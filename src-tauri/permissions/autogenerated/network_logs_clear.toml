@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-network-logs-clear"
+description = "Enables the network_logs_clear command without any pre-configured scope."
+commands.allow = ["network_logs_clear"]
+
+[[permission]]
+identifier = "deny-network-logs-clear"
+description = "Denies the network_logs_clear command without any pre-configured scope."
+commands.deny = ["network_logs_clear"]
