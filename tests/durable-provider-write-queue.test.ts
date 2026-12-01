@@ -21,7 +21,7 @@ describe("durable provider write queue", () => {
     const job = await first.enqueue(sample);
     const second = new DurableProviderWriteQueue();
     expect((await second.list()).map(item => item.id)).toContain(job.id);
-    const result = await second.process(async () => { throw new Error("offline"); }, { now: Date.now() + 1 });
+    const result = await second.process(async () => { throw new Error("offline"); }, { now: Date.now() + 2_000 });
     expect(result.failed).toBe(1);
     const saved = (await first.list())[0]!;
     expect(saved.state).toBe("pending");
@@ -34,7 +34,7 @@ describe("durable provider write queue", () => {
     const job = await queue.enqueue(sample);
     const onError = vi.fn();
     await queue.process(async () => { throw new Error("request failed token=secret-value"); }, {
-      now: Date.now() + 1,
+      now: Date.now() + 2_000,
       onError,
     });
     expect(onError).toHaveBeenCalledWith(job, "request failed token=[redacted]");
@@ -89,7 +89,7 @@ describe("durable provider write queue", () => {
   it("removes a job after successful execution", async () => {
     const queue = new DurableProviderWriteQueue();
     await queue.enqueue(sample);
-    const result = await queue.process(async () => undefined, { now: Date.now() + 1 });
+    const result = await queue.process(async () => undefined, { now: Date.now() + 2_000 });
     expect(result.succeeded).toBe(1);
     expect(await queue.list()).toHaveLength(0);
   });
