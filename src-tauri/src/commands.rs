@@ -627,6 +627,10 @@ struct AnimeGoAccountListItem {
     score: Option<u8>,
 }
 
+fn animego_list_contains_anime_id(items: &[AnimeGoAccountListItem], anime_id: &str) -> bool {
+    items.iter().any(|item| item.anime_id.as_deref() == Some(anime_id))
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AnimeGoAccountListSummary {
@@ -1972,8 +1976,7 @@ pub async fn animego_account_delete(
     // removed the title, confirm the desired remote state without trying to
     // find a delete button or a one-time action CSRF token.
     let before = animego_account_list_fetch().await?;
-    let already_absent = !before.items.iter()
-        .any(|item| item.anime_id.as_deref() == Some(anime_id));
+    let already_absent = !animego_list_contains_anime_id(&before.items, anime_id);
     if already_absent {
         let duration_ms = started.elapsed().as_millis();
         eprintln!(
@@ -1993,7 +1996,7 @@ pub async fn animego_account_delete(
     let (safe_title, http_status, submitted, _) =
         animego_submit_list_mutation(safe_title.to_string(), None).await?;
     let fetched = animego_account_list_fetch().await?;
-    let verified = !fetched.items.iter().any(|item| item.anime_id.as_deref() == Some(anime_id));
+    let verified = !animego_list_contains_anime_id(&fetched.items, anime_id);
     let duration_ms = started.elapsed().as_millis();
     eprintln!(
         "[AnimeGO Sync] operation=delete animeId={} status={} submitted={} verified={} durationMs={}",
@@ -2883,7 +2886,18 @@ mod animego_account_list_tests {
 
 #[cfg(test)]
 mod animego_auth_tests {
-    use super::{animego_action_csrf_token, animego_user_from_html};
+    use super::{animego_action_csrf_token, animego_list_contains_anime_id, animego_user_from_html, parse_animego_mylist_page};
+
+    #[test]
+    fn treats_an_absent_title_as_already_deleted() {
+        let html = r#"<div class="user-mylist__item" data-mylist-id="123">
+          <div class="user-mylist__title"><a href="/anime/example-123">Example</a></div>
+        </div>"#;
+        let base = reqwest::Url::parse("https://animego.me").unwrap();
+        let parsed = parse_animego_mylist_page(html, &base, 1).unwrap();
+        assert!(!animego_list_contains_anime_id(&parsed.items, "692"));
+        assert!(animego_list_contains_anime_id(&parsed.items, "123"));
+    }
 
     #[test]
     fn reads_the_csrf_token_from_the_exact_delete_action_button() {
