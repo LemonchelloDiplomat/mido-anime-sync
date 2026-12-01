@@ -89,7 +89,7 @@ async function createStatusConflict(
     status: "WATCHING",
     score: null,
     favorite: false,
-    updatedAt: "2026-11-15T12:00:00.000Z",
+    updatedAt: "2026-11-14T12:00:00.000Z",
   });
 }
 
@@ -564,7 +564,7 @@ describe("BrowserAnimeRepository merge", () => {
     expect(animeConflicts[0]).toMatchObject({
       animeId: "conflict-anime",
       field: "status",
-      reason: "concurrent_change",
+      reason: "same_timestamp",
     });
 
     expect([
@@ -642,7 +642,7 @@ describe("BrowserAnimeRepository merge", () => {
       status: "WATCHING",
       score: null,
       favorite: false,
-      updatedAt: "2026-11-17T12:00:00.000Z",
+      updatedAt: "2026-11-16T12:00:00.000Z",
     });
 
     const conflicts = await repo.getConflicts("changed-anime");
