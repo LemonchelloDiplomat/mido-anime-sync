@@ -31,7 +31,7 @@ impl DnsProvider {
         }
     }
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum ProxyMode { System, Direct }
 impl ProxyMode {
     fn parse(value: &str) -> Result<Self, String> {
