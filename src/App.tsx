@@ -3536,7 +3536,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             )}
 
             <div className="catalog-heading-row">
-              <div className="search-results-heading"><h2>В каталоге AniList</h2><span>{catalogResults.filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local }) => local.inLibrary && (local.id === anime.id || (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) || (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist)))).length}</span></div>
+              <div className="search-results-heading"><h2>В каталоге AniList</h2><span>{catalogResults.filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local, inLibrary }) => inLibrary && (local.id === anime.id || (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) || (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist)))).length}</span></div>
               <label className="catalog-hide-toggle"><input type="checkbox" checked={hideAnimeInMyLists} onChange={(event) => setHideAnimeInMyLists(event.target.checked)} /> Скрыть аниме из моих списков</label>
             </div>
             {catalogLoading && <p className="catalog-hint">Ищем аниме в AniList...</p>}
@@ -3546,8 +3546,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             {catalogResults.length > 0 && (
               <div className="search-results-list">
                 {catalogResults
-                  .filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local }) =>
-                    local.inLibrary && (local.id === anime.id ||
+                  .filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local, inLibrary }) =>
+                    inLibrary && (local.id === anime.id ||
                     (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) ||
                     (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist))
                   ))
