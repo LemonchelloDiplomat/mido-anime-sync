@@ -143,7 +143,9 @@ impl Resolve for DnsOverHttpsResolver {
     fn resolve(&self, name: Name) -> Resolving {
         let hostname = name.as_str().trim_end_matches('.').to_string();
         if let Ok(address) = hostname.parse::<IpAddr>() {
-            return Box::pin(async move { Ok(Box::new(std::iter::once(SocketAddr::new(address,0)))) });
+            let addresses: reqwest::dns::Addrs =
+                Box::new(std::iter::once(SocketAddr::new(address, 0)));
+            return Box::pin(async move { Ok(addresses) });
         }
         let resolver = self.clone();
         Box::pin(async move {
