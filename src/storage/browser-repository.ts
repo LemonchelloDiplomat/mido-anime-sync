@@ -425,7 +425,7 @@ function buildMergedEntries(
       score: scoreRecords[0]?.score ?? null,
       favorite: records.some((entry) => entry.favorite),
       updatedAt: latestRecord.updatedAt,
-      source: statusRecord.source,
+      source: latestRecord.source,
     });
   }
 
