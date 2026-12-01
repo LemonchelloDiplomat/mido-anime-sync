@@ -217,16 +217,6 @@ export function createBidirectionalSyncPlan(
         newestChangedTime = Math.max(newestChangedTime ?? localTime, localTime);
       }
 
-      changed = true;
-      if (remoteTime > localTime) {
-        desired.sharedMetadata = {
-          ...desired.sharedMetadata,
-          [field]: remoteValue,
-        };
-        newestChangedTime = Math.max(newestChangedTime ?? 0, remoteTime);
-      } else {
-        newestChangedTime = Math.max(newestChangedTime ?? 0, localTime);
-      }
     }
 
     for (const field of fields) {
@@ -265,9 +255,8 @@ export function createBidirectionalSyncPlan(
         continue;
       }
 
-      // First sync or legacy data without a baseline: timestamps are the only
-      // available ordering signal, so never guess when ordering is uncertain.
-      // On first sync, use entry timestamps; ties/invalid values prefer local.
+      // First sync or legacy data without a baseline: newer timestamp wins;
+      // ties and invalid timestamps deterministically prefer local.
       changed = true;
       if (localTime !== null && remoteTime !== null && remoteTime > localTime) {
         (desired as unknown as Record<string, unknown>)[field] = remoteValue;
@@ -276,13 +265,6 @@ export function createBidirectionalSyncPlan(
         newestChangedTime = Math.max(newestChangedTime ?? localTime, localTime);
       }
 
-      changed = true;
-      if (remoteTime > localTime) {
-        (desired as unknown as Record<string, unknown>)[field] = remoteValue;
-        newestChangedTime = Math.max(newestChangedTime ?? 0, remoteTime);
-      } else {
-        newestChangedTime = Math.max(newestChangedTime ?? 0, localTime);
-      }
     }
 
     if (conflicts.length) {
