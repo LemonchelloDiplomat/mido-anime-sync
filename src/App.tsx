@@ -72,6 +72,13 @@ type MetadataEnrichmentProgress = {
   missing: number;
 };
 
+type NetworkLogEntry = {
+  timestamp: number;
+  level: string;
+  area: string;
+  message: string;
+};
+
 type ImportIdentityDiagnostics = {
   provider: SyncProvider;
   total: number;
@@ -244,6 +251,15 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   });
   const [dnsApplyState, setDnsApplyState] = useState<"pending" | "applied" | "error" | "unavailable">("pending");
   const [dnsApplyError, setDnsApplyError] = useState("");
+  const [proxyMode, setProxyMode] = useState<"system" | "direct">(() => {
+    try { return window.localStorage.getItem("mido-anime-sync:proxy-mode") === "direct" ? "direct" : "system"; }
+    catch { return "system"; }
+  });
+  const [proxyApplyState, setProxyApplyState] = useState<"pending" | "applied" | "error" | "unavailable">("pending");
+  const [proxyApplyError, setProxyApplyError] = useState("");
+  const [networkLogs, setNetworkLogs] = useState<NetworkLogEntry[]>([]);
+  const [networkLogsLoading, setNetworkLogsLoading] = useState(false);
+  const [networkLogsError, setNetworkLogsError] = useState("");
   const [appLocale, setAppLocale] = useState<AppLocale>(() => getAppLocale());
   const [integrationStatus, setIntegrationStatus] = useState<IntegrationStatus | null>(null);
   const [integrationStatusLoading, setIntegrationStatusLoading] = useState(false);
@@ -287,6 +303,26 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       });
     return () => { active = false; };
   }, [dnsProvider]);
+
+  useEffect(() => {
+    try { window.localStorage.setItem("mido-anime-sync:proxy-mode", proxyMode); }
+    catch { /* Keep the native setting even if browser storage is unavailable. */ }
+    let invoke: ReturnType<typeof getTauriNativeInvoke>;
+    try { invoke = getTauriNativeInvoke(); }
+    catch { setProxyApplyState("unavailable"); setProxyApplyError(""); return; }
+    let active = true;
+    setProxyApplyState("pending");
+    setProxyApplyError("");
+    void invoke<string>("network_proxy_set", { mode: proxyMode })
+      .then(() => { if (active) setProxyApplyState("applied"); })
+      .catch((error: unknown) => {
+        if (active) {
+          setProxyApplyState("error");
+          setProxyApplyError(error instanceof Error ? error.message : typeof error === "string" ? error : "Не удалось применить режим прокси.");
+        }
+      });
+    return () => { active = false; };
+  }, [proxyMode]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -2728,8 +2764,73 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       : dnsApplyError || "Не удалось применить DNS-сервер."}
               </p>
               <p className="dns-settings-note">
-                DNS работает через HTTPS. Системный прокси сохраняется; если запрос проходит через прокси, адрес сайта может разрешать сам прокси. Встроенный WebView2 и браузерные запросы пока используют DNS Windows.
+                DNS-over-HTTPS используется нативными HTTP-запросами. При включённом системном прокси домен сайта может разрешаться самим прокси. WebView2 и браузерные запросы используют DNS Windows.
               </p>
+              <div className="section-heading dns-settings-heading">
+                <div>
+                  <h2>Прокси</h2>
+                  <p>Настройка влияет только на нативные запросы AnimeGO и Anixart.</p>
+                </div>
+              </div>
+              <article className="integration-provider dns-settings-provider">
+                <div className="integration-provider-info">
+                  <h3>Подключение через прокси</h3>
+                  <p>{proxyMode === "system" ? "Используется системный прокси Windows, если он настроен." : "Нативные запросы идут напрямую, системный прокси обходится."}</p>
+                </div>
+                <select className="dns-settings-select" aria-label="Режим прокси" value={proxyMode}
+                  onChange={(event) => setProxyMode(event.target.value === "direct" ? "direct" : "system")}>
+                  <option value="system">Системный прокси Windows</option>
+                  <option value="direct">Напрямую, без прокси</option>
+                </select>
+              </article>
+              <p className={"dns-settings-status " + (proxyApplyState === "applied" ? "success" : proxyApplyState === "error" ? "error" : "")}>
+                {proxyApplyState === "applied" ? "Режим прокси применён для новых нативных запросов."
+                  : proxyApplyState === "pending" ? "Применяем режим прокси..."
+                    : proxyApplyState === "unavailable" ? "Настройка доступна в настольной версии Tauri."
+                      : proxyApplyError || "Не удалось применить режим прокси."}
+              </p>
+              <div className="section-heading dns-settings-heading">
+                <div>
+                  <h2>Журнал сетевых запросов</h2>
+                  <p>Последние 250 событий. Секретные заголовки, cookie и тела запросов не записываются.</p>
+                </div>
+              </div>
+              <div className="native-account-actions">
+                <button type="button" disabled={networkLogsLoading} onClick={() => {
+                  setNetworkLogsLoading(true);
+                  setNetworkLogsError("");
+                  try {
+                    void getTauriNativeInvoke()<NetworkLogEntry[]>("network_logs_get")
+                      .then(setNetworkLogs)
+                      .catch((error: unknown) => setNetworkLogsError(error instanceof Error ? error.message : String(error)))
+                      .finally(() => setNetworkLogsLoading(false));
+                  } catch (error) {
+                    setNetworkLogsError(error instanceof Error ? error.message : String(error));
+                    setNetworkLogsLoading(false);
+                  }
+                }}>{networkLogsLoading ? "Загружаем..." : "Обновить журнал"}</button>
+                <button type="button" className="secondary" onClick={() => {
+                  try {
+                    void getTauriNativeInvoke()<number>("network_logs_clear")
+                      .then(() => setNetworkLogs([]))
+                      .catch((error: unknown) => setNetworkLogsError(error instanceof Error ? error.message : String(error)));
+                  } catch (error) {
+                    setNetworkLogsError(error instanceof Error ? error.message : String(error));
+                  }
+                }}>Очистить</button>
+              </div>
+              {networkLogsError && <p className="dns-settings-status error">{networkLogsError}</p>}
+              <div className="network-diagnostics-log" aria-live="polite">
+                {networkLogs.length === 0
+                  ? <p className="dns-settings-note">Журнал пуст. Выполни запрос к AnimeGO или Anixart, затем нажми «Обновить журнал».</p>
+                  : [...networkLogs].reverse().map((entry, index) => (
+                    <div className={"network-diagnostics-entry is-" + entry.level} key={entry.timestamp + "-" + index}>
+                      <time>{new Date(entry.timestamp).toLocaleTimeString()}</time>
+                      <strong>{entry.area.toUpperCase()}</strong>
+                      <span>{entry.message}</span>
+                    </div>
+                  ))}
+              </div>
               <article className="integration-provider">
                 <div className="integration-provider-info">
                   <h3>{t(appLocale, "language")}</h3>
