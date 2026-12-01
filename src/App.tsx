@@ -2191,9 +2191,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       await refreshLibrary();
       if (remoteDeleteJobId) {
         const deleteJob = (await animeGoProviderWriteQueue.list()).find((job) => job.id === remoteDeleteJobId);
-        if (deleteJob?.state === "succeeded") {
+        // Successful jobs are deleted from the durable queue, so absence is
+        // the success signal. The queue state union has no "succeeded" state.
+        if (!deleteJob) {
           setCatalogActionMessage("Тайтл убран из библиотеки и удалён из AnimeGO. Оценка и прогресс сохранены локально.");
-        } else if (deleteJob?.state === "failed") {
+        } else if (deleteJob.state === "failed") {
           setError("Тайтл убран локально, но AnimeGO не подтвердил удаление: " + (deleteJob.lastError ?? "неизвестная ошибка"));
         } else {
           setCatalogActionMessage("Тайтл убран локально. Удаление из AnimeGO ожидает выполнения в очереди.");
