@@ -96,11 +96,12 @@ function cloneEntry(entry: AnimeListEntry, animeId = entry.animeId): AnimeListEn
 /**
  * Builds a conservative, bidirectional plan. It never writes anything.
  * With a stored baseline it performs a three-way, field-by-field merge.
- * Without a baseline it falls back to timestamps, treating provider timestamp
- * precision (one second) as ambiguous.
+ * Without a baseline it falls back to timestamps. Newer wins; ties and
+ * unavailable timestamps deterministically prefer the local entry.
  *
- * A single unresolved field conflict blocks the whole entry because the
- * provider write APIs update multiple fields in one operation.
+ * Conflicts are resolved automatically with entry-level Last Write Wins.
+ * Since providers generally expose one timestamp per entry, field-level
+ * ordering within a single entry cannot be reconstructed more precisely.
  */
 export function createBidirectionalSyncPlan(
   localItems: LocalSyncItem[],
@@ -175,17 +176,18 @@ export function createBidirectionalSyncPlan(
         const remoteChanged = remoteValue !== baselineValue;
 
         if (localChanged && remoteChanged) {
-          conflicts.push({
-            animeId: local.anime.id,
-            title: titleOf(local.anime),
-            field,
-            localValue,
-            remoteValue,
-            baselineValue,
-            localUpdatedAt: local.entry.updatedAt,
-            remoteUpdatedAt: remote.entry.updatedAt,
-            reason: "both_changed",
-          });
+          // Last Write Wins. If timestamps tie or are unavailable, local wins
+          // deterministically so sync never blocks on a manual conflict dialog.
+          changed = true;
+          if (localTime !== null && remoteTime !== null && remoteTime > localTime) {
+            desired.sharedMetadata = {
+              ...desired.sharedMetadata,
+              [field]: remoteValue,
+            };
+            newestChangedTime = Math.max(newestChangedTime ?? remoteTime, remoteTime);
+          } else if (localTime !== null) {
+            newestChangedTime = Math.max(newestChangedTime ?? localTime, localTime);
+          }
           continue;
         }
 
@@ -202,18 +204,17 @@ export function createBidirectionalSyncPlan(
         continue;
       }
 
-      if (localTime === null || remoteTime === null || Math.abs(localTime - remoteTime) <= 1000) {
-        conflicts.push({
-          animeId: local.anime.id,
-          title: titleOf(local.anime),
-          field,
-          localValue,
-          remoteValue,
-          localUpdatedAt: local.entry.updatedAt,
-          remoteUpdatedAt: remote.entry.updatedAt,
-          reason: localTime === null || remoteTime === null ? "unknown_order" : "same_timestamp",
-        });
-        continue;
+      // Without a baseline, timestamps are the only ordering signal.
+      // Fall back to local on ties or invalid timestamps to keep sync automatic.
+      changed = true;
+      if (localTime !== null && remoteTime !== null && remoteTime > localTime) {
+        desired.sharedMetadata = {
+          ...desired.sharedMetadata,
+          [field]: remoteValue,
+        };
+        newestChangedTime = Math.max(newestChangedTime ?? remoteTime, remoteTime);
+      } else if (localTime !== null) {
+        newestChangedTime = Math.max(newestChangedTime ?? localTime, localTime);
       }
 
       changed = true;
@@ -242,17 +243,15 @@ export function createBidirectionalSyncPlan(
         const remoteChanged = comparableRemoteValue !== comparableBaselineValue;
 
         if (localChanged && remoteChanged) {
-          conflicts.push({
-            animeId: local.anime.id,
-            title: titleOf(local.anime),
-            field,
-            localValue,
-            remoteValue,
-            baselineValue,
-            localUpdatedAt: local.entry.updatedAt,
-            remoteUpdatedAt: remote.entry.updatedAt,
-            reason: "both_changed",
-          });
+          // Both sides changed the same field after the baseline.
+          // The newer entry timestamp wins; ties and invalid timestamps prefer local.
+          changed = true;
+          if (localTime !== null && remoteTime !== null && remoteTime > localTime) {
+            (desired as unknown as Record<string, unknown>)[field] = remoteValue;
+            newestChangedTime = Math.max(newestChangedTime ?? remoteTime, remoteTime);
+          } else if (localTime !== null) {
+            newestChangedTime = Math.max(newestChangedTime ?? localTime, localTime);
+          }
           continue;
         }
 
@@ -268,18 +267,13 @@ export function createBidirectionalSyncPlan(
 
       // First sync or legacy data without a baseline: timestamps are the only
       // available ordering signal, so never guess when ordering is uncertain.
-      if (localTime === null || remoteTime === null || Math.abs(localTime - remoteTime) <= 1000) {
-        conflicts.push({
-          animeId: local.anime.id,
-          title: titleOf(local.anime),
-          field,
-          localValue,
-          remoteValue,
-          localUpdatedAt: local.entry.updatedAt,
-          remoteUpdatedAt: remote.entry.updatedAt,
-          reason: localTime === null || remoteTime === null ? "unknown_order" : "same_timestamp",
-        });
-        continue;
+      // On first sync, use entry timestamps; ties/invalid values prefer local.
+      changed = true;
+      if (localTime !== null && remoteTime !== null && remoteTime > localTime) {
+        (desired as unknown as Record<string, unknown>)[field] = remoteValue;
+        newestChangedTime = Math.max(newestChangedTime ?? remoteTime, remoteTime);
+      } else if (localTime !== null) {
+        newestChangedTime = Math.max(newestChangedTime ?? localTime, localTime);
       }
 
       changed = true;
