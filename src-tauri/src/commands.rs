@@ -2988,7 +2988,25 @@ mod animego_account_list_tests {
 
 #[cfg(test)]
 mod animego_auth_tests {
-    use super::animego_user_from_html;
+    use super::{animego_action_csrf_token, animego_user_from_html};
+
+    #[test]
+    fn reads_the_csrf_token_from_the_exact_delete_action_button() {
+        let html = r#"<input type="hidden" name="_token" value="generic-token">
+            <button data-ajax-url="/mylist/anime/692/delete" data-csrf-token="delete-action-token"></button>
+            <button data-ajax-url="/mylist/anime/692/2/add" data-csrf-token="status-action-token"></button>"#;
+        assert_eq!(
+            animego_action_csrf_token(html, "/mylist/anime/692/delete").unwrap(),
+            "delete-action-token"
+        );
+    }
+
+    #[test]
+    fn does_not_reuse_a_generic_or_another_actions_csrf_token() {
+        let html = r#"<input type="hidden" name="_token" value="generic-token">
+            <button data-ajax-url="/mylist/anime/692/2/add" data-csrf-token="status-action-token"></button>"#;
+        assert!(animego_action_csrf_token(html, "/mylist/anime/692/delete").is_err());
+    }
 
     #[test]
     fn recognizes_authenticated_homepage_user_payload() {
