@@ -1748,16 +1748,18 @@ pub struct AnimeGoDeleteWriteResult {
     duration_ms: u128,
 }
 
-fn animego_csrf_token(html: &str) -> Result<String, String> {
+fn animego_action_csrf_token(html: &str, action_path: &str) -> Result<String, String> {
     use scraper::{Html, Selector};
     let document = Html::parse_document(html);
-    let selector = Selector::parse("input[name='_token'], input[name='token']")
-        .map_err(|_| "Не удалось разобрать CSRF-поле AnimeGO.".to_string())?;
+    let selector = Selector::parse("[data-ajax-url]")
+        .map_err(|_| "Не удалось разобрать действие списка AnimeGO.".to_string())?;
     document.select(&selector)
-        .find_map(|input| input.value().attr("value")
-            .filter(|value| !value.trim().is_empty())
-            .map(str::to_string))
-        .ok_or_else(|| "На странице AnimeGO не найден CSRF-токен. Запись остановлена.".to_string())
+        .find(|element| element.value().attr("data-ajax-url") == Some(action_path))
+        .and_then(|element| element.value().attr("data-csrf-token"))
+        .map(str::trim)
+        .filter(|token| !token.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| "На кнопке нужного действия AnimeGO не найден отдельный CSRF-токен. Запись остановлена.".to_string())
 }
 
 fn animego_status_list_type(status: &str) -> Result<u8, String> {
@@ -1821,11 +1823,13 @@ async fn animego_submit_list_mutation(
     if confirmed_user_id != session.user_id {
         return Err("Страница AnimeGO принадлежит другому аккаунту или сессия истекла.".to_string());
     }
-    let token = animego_csrf_token(&page.text)?;
     let action_path = match list_type {
         Some(value) => format!("/mylist/anime/{anime_id}/{value}/add"),
         None => format!("/mylist/anime/{anime_id}/delete"),
     };
+    // AnimeGO assigns a separate CSRF token to each list action button.
+    // A generic hidden form token is not interchangeable with this token.
+    let token = animego_action_csrf_token(&page.text, &action_path)?;
     let cookie_header = cookies.iter().map(|(name, value)| format!("{name}={value}")).collect::<Vec<_>>().join("; ");
     if cookie_header.is_empty() || cookie_header.len() > 16 * 1024 {
         return Err("Сохранённая сессия AnimeGO пуста или превышает допустимый размер.".to_string());
@@ -1860,6 +1864,11 @@ async fn animego_submit_list_mutation(
     }
     if !(200..300).contains(&http_status) {
         return Err(format!("AnimeGO отклонил изменение списка (HTTP {}).", http_status));
+    }
+    let response_json: Value = serde_json::from_slice(&response_bytes)
+        .map_err(|_| "AnimeGO вернул не JSON после удаления из списка.".to_string())?;
+    if response_json.get("status").and_then(Value::as_str) != Some("success") {
+        return Err("AnimeGO не подтвердил удаление из списка в JSON-ответе.".to_string());
     }
     session.cookies = cookies.into_iter().collect();
     let serialized = serde_json::to_string(&session)
