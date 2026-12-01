@@ -481,7 +481,7 @@ describe("BrowserAnimeRepository merge", () => {
       progress: 8,
       status: "WATCHING",
       score: 90,
-      favorite: true,
+      favorite: false,
     });
 
     const sources = await repo.getSourceEntries("shared-anime");
@@ -489,7 +489,7 @@ describe("BrowserAnimeRepository merge", () => {
     expect(sources).toHaveLength(2);
   });
 
-  it("uses the newest status independently from the maximum progress", async () => {
+  it("uses the newest timestamp independently for each library field", async () => {
     const repo = await createRepository();
     await repo.saveAnime(makeAnime("status-independent-progress"));
 
@@ -515,9 +515,42 @@ describe("BrowserAnimeRepository merge", () => {
 
     expect(await repo.getEntry("status-independent-progress")).toMatchObject({
       status: "COMPLETED",
-      progress: 10,
+      progress: 3,
       source: "local",
     });
+  });
+
+  it("accepts newer decreases, score removal and favorite removal", async () => {
+    const repo = await createRepository();
+    await repo.saveAnime(makeAnime("reversible-fields"));
+
+    await repo.saveSourceEntries([
+      {
+        animeId: "reversible-fields",
+        source: "animego",
+        status: "WATCHING",
+        progress: 12,
+        score: 90,
+        favorite: true,
+        updatedAt: "2026-11-15T12:00:00.000Z",
+      },
+      {
+        animeId: "reversible-fields",
+        source: "local",
+        status: "WATCHING",
+        progress: 10,
+        score: null,
+        favorite: false,
+        updatedAt: "2026-11-16T12:00:00.000Z",
+      },
+    ]);
+
+    expect(await repo.getEntry("reversible-fields")).toMatchObject({
+      progress: 10,
+      score: null,
+      favorite: false,
+    });
+    expect(await repo.getConflicts("reversible-fields")).toHaveLength(0);
   });
 
   it("detects status conflicts through the repository", async () => {
