@@ -149,6 +149,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         return;
       }
       throw new Error("This AnimeGO write operation is unavailable in the current runtime.");
+    }, (job, message) => {
+      setError(`AnimeGO не применил операцию «${job.kind}» для тайтла ${job.externalId}: ${message}`);
     });
     animeGoQueueRunnerRef.current = runner;
     void runner.start();
