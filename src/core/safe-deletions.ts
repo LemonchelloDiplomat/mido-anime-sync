@@ -65,8 +65,8 @@ function sameProviderEntry(
  * Detects deletions made directly on the remote service.
  *
  * A missing remote entry is only treated as a deletion when a successful
- * provider baseline exists. If the local entry changed
- * since that baseline, the deletion is surfaced as a conflict instead.
+ * provider baseline exists. If any provider-supported local field or shared
+ * metadata changed since that baseline, the caller can restore it remotely.
  * Empty remote lists are rejected when a non-empty baseline exists.
  */
 export function detectRemoteDeletions(
