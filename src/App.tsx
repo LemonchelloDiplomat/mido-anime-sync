@@ -3375,6 +3375,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                               <button type="button" aria-label="Увеличить прогресс" disabled={anime.episodes != null && (entry?.progress ?? 0) >= anime.episodes} onClick={() => void updatePersonalEntry(anime.id, { progress: (entry?.progress ?? 0) + 1 })}>＋</button>
                             </div>
                           </div>
+                          {progress !== null && totalEpisodes != null && totalEpisodes > 0 && (
+                            <div className="progress-track quick-progress-track">
+                              <div className="progress-fill purple" style={{ width: `${percent}%` }} />
+                            </div>
+                          )}
                           <label className="quick-score-control">
                             <span>Моя оценка</span>
                             <select value={entry?.score ?? ""} onChange={(event) => void updatePersonalEntry(anime.id, { score: event.target.value === "" ? null : Number(event.target.value) })}>
