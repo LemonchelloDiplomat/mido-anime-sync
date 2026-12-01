@@ -489,6 +489,37 @@ describe("BrowserAnimeRepository merge", () => {
     expect(sources).toHaveLength(2);
   });
 
+  it("uses the newest status independently from the maximum progress", async () => {
+    const repo = await createRepository();
+    await repo.saveAnime(makeAnime("status-independent-progress"));
+
+    await repo.saveSourceEntry({
+      animeId: "status-independent-progress",
+      source: "animego",
+      progress: 10,
+      status: "WATCHING",
+      score: null,
+      favorite: false,
+      updatedAt: "2026-11-15T12:00:00.000Z",
+    });
+
+    await repo.saveSourceEntry({
+      animeId: "status-independent-progress",
+      source: "local",
+      progress: 3,
+      status: "COMPLETED",
+      score: null,
+      favorite: false,
+      updatedAt: "2026-11-16T12:00:00.000Z",
+    });
+
+    expect(await repo.getEntry("status-independent-progress")).toMatchObject({
+      status: "COMPLETED",
+      progress: 10,
+      source: "local",
+    });
+  });
+
   it("detects status conflicts through the repository", async () => {
     const repo = await createRepository();
 
