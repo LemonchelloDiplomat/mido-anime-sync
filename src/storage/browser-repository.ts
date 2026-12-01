@@ -1026,7 +1026,9 @@ export class BrowserAnimeRepository {
     const sourceEntries = await this.getSourceEntries(animeId);
 
     const conflicts = sourceEntries.flatMap((entry, index) =>
-      sourceEntries.slice(index + 1).flatMap((other) => detectConflicts(entry, other)),
+      sourceEntries.slice(index + 1)
+        .flatMap((other) => detectConflicts(entry, other))
+        .filter((conflict) => conflict.field === "status"),
     );
 
     if (conflicts.length === 0) {
