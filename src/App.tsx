@@ -2165,6 +2165,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     try {
       const anime = await repository.getAnime(id);
       await repository.setLibraryMembership(id, false);
+      // Local-first: reflect the removal immediately. Remote AnimeGO work runs
+      // independently and must never hold the library UI open.
+      await refreshLibrary();
 
       let remoteDeleteJobId: string | null = null;
       const titleUrl = anime?.providerMetadata?.animego?.titleUrl;
@@ -2179,7 +2182,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             payload: {},
           });
           remoteDeleteJobId = job.id;
-          await animeGoQueueRunnerRef.current?.wake();
+          void animeGoQueueRunnerRef.current?.wake().catch((queueError: unknown) => {
+            setError("Тайтл убран локально, но очередь AnimeGO не смогла выполнить удаление: " +
+              (queueError instanceof Error ? queueError.message : "неизвестная ошибка"));
+          });
         } catch (queueError) {
           setError(
             "Тайтл убран локально, оценка и прогресс сохранены, но удаление из AnimeGO не удалось поставить в очередь: " +
@@ -2188,18 +2194,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         }
       }
 
-      await refreshLibrary();
       if (remoteDeleteJobId) {
-        const deleteJob = (await animeGoProviderWriteQueue.list()).find((job) => job.id === remoteDeleteJobId);
-        // Successful jobs are deleted from the durable queue, so absence is
-        // the success signal. The queue state union has no "succeeded" state.
-        if (!deleteJob) {
-          setCatalogActionMessage("Тайтл убран из библиотеки и удалён из AnimeGO. Оценка и прогресс сохранены локально.");
-        } else if (deleteJob.state === "failed") {
-          setError("Тайтл убран локально, но AnimeGO не подтвердил удаление: " + (deleteJob.lastError ?? "неизвестная ошибка"));
-        } else {
-          setCatalogActionMessage("Тайтл убран локально. Удаление из AnimeGO ожидает выполнения в очереди.");
-        }
+        setCatalogActionMessage("Тайтл сразу убран из библиотеки. Удаление из AnimeGO выполняется в фоне; оценка и прогресс сохранены локально.");
       } else if (!externalId || typeof titleUrl !== "string") {
         setCatalogActionMessage("Тайтл убран из библиотеки. Оценка и прогресс сохранены, но связь с записью AnimeGO не найдена.");
       }
@@ -2221,6 +2217,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       if (savedEntry) {
         await repository.saveEntry({ ...savedEntry, status: selectedStatus, source: "local", updatedAt: new Date().toISOString() });
       }
+      await refreshLibrary();
 
       let remoteRestoreQueued = false;
       const titleUrl = anime?.providerMetadata?.animego?.titleUrl;
@@ -2256,7 +2253,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             });
           }
           remoteRestoreQueued = true;
-          await animeGoQueueRunnerRef.current?.wake();
+          void animeGoQueueRunnerRef.current?.wake().catch((queueError: unknown) => {
+            setError("Тайтл восстановлен локально, но очередь AnimeGO не смогла отправить изменения: " +
+              (queueError instanceof Error ? queueError.message : "неизвестная ошибка"));
+          });
         } catch (queueError) {
           setError(
             "Тайтл восстановлен локально с прежней оценкой и прогрессом, но синхронизацию с AnimeGO не удалось поставить в очередь: " +
@@ -2265,7 +2265,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         }
       }
 
-      await refreshLibrary();
       if (remoteRestoreQueued) {
         setCatalogActionMessage("Тайтл снова добавлен в библиотеку. Прежняя оценка и прогресс восстановлены; данные AnimeGO поставлены в очередь.");
       } else if (!externalId || typeof titleUrl !== "string") {
@@ -2319,32 +2318,41 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         throw new Error("Оценка должна быть от 0 до 100.");
       }
       await repository.saveEntry(next);
+      // Commit and render the local value before any remote request starts.
+      await refreshLibrary();
+      setError("");
 
       const titleUrl = anime.providerMetadata?.animego?.titleUrl;
       const externalId = anime.externalIds.animego;
       if (externalId && typeof titleUrl === "string") {
-        if (patch.status !== undefined) {
-          await animeGoProviderWriteQueue.enqueue({
-            provider: "animego", kind: "status", externalId, titleUrl, payload: { status: patch.status },
-          });
-        }
-        if (patch.progress !== undefined) {
-          await animeGoProviderWriteQueue.enqueue({
-            provider: "animego", kind: "progress", externalId, titleUrl, payload: { progress: patch.progress },
-          });
-        }
-        if (patch.score !== undefined && patch.score !== null) {
-          const rating = Math.round(patch.score / 10);
-          if (rating >= 1 && rating <= 10) {
+        try {
+          if (patch.status !== undefined) {
             await animeGoProviderWriteQueue.enqueue({
-              provider: "animego", kind: "rating", externalId, titleUrl, payload: { rating },
+              provider: "animego", kind: "status", externalId, titleUrl, payload: { status: patch.status },
             });
           }
+          if (patch.progress !== undefined) {
+            await animeGoProviderWriteQueue.enqueue({
+              provider: "animego", kind: "progress", externalId, titleUrl, payload: { progress: patch.progress },
+            });
+          }
+          if (patch.score !== undefined && patch.score !== null) {
+            const rating = Math.round(patch.score / 10);
+            if (rating >= 1 && rating <= 10) {
+              await animeGoProviderWriteQueue.enqueue({
+                provider: "animego", kind: "rating", externalId, titleUrl, payload: { rating },
+              });
+            }
+          }
+          void animeGoQueueRunnerRef.current?.wake().catch((queueError: unknown) => {
+            setError("Изменение сохранено локально, но отправка в AnimeGO не удалась: " +
+              (queueError instanceof Error ? queueError.message : "неизвестная ошибка"));
+          });
+        } catch (queueError) {
+          setError("Изменение сохранено локально, но не удалось поставить его в очередь AnimeGO: " +
+            (queueError instanceof Error ? queueError.message : "неизвестная ошибка"));
         }
-        await animeGoQueueRunnerRef.current?.wake();
       }
-      await refreshLibrary();
-      setError("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не удалось сохранить личные данные тайтла.");
     }
