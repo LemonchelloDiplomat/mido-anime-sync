@@ -524,7 +524,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     setSelectedAnime(anime);
   }
 
-  async function addCatalogAnime(anime: AnimeIdentity) {
+  async function addCatalogAnime(anime: AnimeIdentity, selectedStatus: AnimeStatus = "PLANNING") {
     if (!repository || addingCatalogId) return;
 
     setAddingCatalogId(anime.id);
@@ -562,7 +562,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       if (!existing?.entry) {
         const newEntry: AnimeListEntry = {
           animeId: targetId,
-          status: "PLANNING",
+          status: selectedStatus,
           progress: 0,
           score: null,
           favorite: false,
@@ -3525,8 +3525,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       <span>Список</span>
                       <select value={inLibrary ? (entry?.status ?? "PLANNING") : "__ADD_TO_LIBRARY__"} onChange={(event) => {
                         const value = event.target.value;
-                        if (value === "__ADD_TO_LIBRARY__") return;
-                        if (!inLibrary) void restoreToLibrary(anime.id, value as AnimeStatus);
+                        if (value === "__ADD_TO_LIBRARY__") void restoreToLibrary(anime.id, "WATCHING");
+                        else if (!inLibrary) void restoreToLibrary(anime.id, value as AnimeStatus);
                         else if (value === "__REMOVE_FROM_LIBRARY__") void removeFromLibrary(anime.id);
                         else void updatePersonalEntry(anime.id, { status: value as AnimeStatus });
                       }}>
@@ -3619,8 +3619,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       <span>Статус списка</span>
                       <select value={selectedLibraryItem?.inLibrary ? (selectedLibraryItem.entry?.status ?? "PLANNING") : "__ADD_TO_LIBRARY__"} onChange={(event) => {
                         const value = event.target.value;
-                        if (value === "__ADD_TO_LIBRARY__") return;
-                        if (!selectedLibraryItem?.inLibrary && value !== "__REMOVE_FROM_LIBRARY__") {
+                        if (value === "__ADD_TO_LIBRARY__") {
+                          if (selectedLibraryItem) void restoreToLibrary(selectedLibraryItem.anime.id, "WATCHING");
+                          else void addCatalogAnime(selectedAnime, "WATCHING");
+                        } else if (!selectedLibraryItem?.inLibrary && value !== "__REMOVE_FROM_LIBRARY__") {
                           if (selectedLibraryItem) void restoreToLibrary(selectedLibraryItem.anime.id, value as AnimeStatus);
                           else void addCatalogAnime(selectedAnime, value as AnimeStatus);
                         } else if (value === "__REMOVE_FROM_LIBRARY__" && selectedLibraryItem) {
