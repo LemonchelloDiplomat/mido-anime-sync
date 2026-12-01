@@ -17,6 +17,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             network_dns::network_dns_set,
+            network_dns::network_proxy_set,
+            network_dns::network_logs_get,
+            network_dns::network_logs_clear,
             commands::streaming_secret_get,
             commands::streaming_secret_set,
             commands::streaming_secret_remove,
