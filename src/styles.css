@@ -2655,3 +2655,30 @@ button:disabled {
   font: inherit;
   font-size: 11px;
 }
+
+
+.dns-settings-heading { margin-top: 4px; margin-bottom: 2px; }
+.dns-settings-provider {
+  align-items: center;
+  border-top: 1px solid #302d3a;
+  border-bottom: 1px solid #302d3a;
+}
+.dns-settings-select {
+  min-width: 250px;
+  max-width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #49435d;
+  border-radius: 9px;
+  color: #eeeaf8;
+  background: #111119;
+  font: inherit;
+  font-size: 12px;
+}
+.dns-settings-status { margin: 10px 0 0; color: #b9b5c8; font-size: 12px; }
+.dns-settings-status.success { color: #70d6a0; }
+.dns-settings-status.error { color: #ff9ca8; }
+.dns-settings-note { margin: 7px 0 18px; color: #9290a2; font-size: 11px; line-height: 1.5; }
+@media (max-width: 700px) {
+  .dns-settings-provider { align-items: stretch; flex-direction: column; }
+  .dns-settings-select { width: 100%; min-width: 0; }
+}
