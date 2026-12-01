@@ -2163,9 +2163,37 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       return;
     }
     try {
+      const anime = await repository.getAnime(id);
       await repository.setLibraryMembership(id, false);
+
+      let remoteDeleteQueued = false;
+      const titleUrl = anime?.providerMetadata?.animego?.titleUrl;
+      const externalId = anime?.externalIds.animego;
+      if (externalId && typeof titleUrl === "string") {
+        try {
+          await animeGoProviderWriteQueue.enqueue({
+            provider: "animego",
+            kind: "delete",
+            externalId,
+            titleUrl,
+            payload: {},
+          });
+          remoteDeleteQueued = true;
+          await animeGoQueueRunnerRef.current?.wake();
+        } catch (queueError) {
+          setError(
+            "Тайтл убран локально, оценка и прогресс сохранены, но удаление из AnimeGO не удалось поставить в очередь: " +
+            (queueError instanceof Error ? queueError.message : "неизвестная ошибка"),
+          );
+        }
+      }
+
       await refreshLibrary();
-      setCatalogActionMessage("Тайтл убран из библиотеки. Оценка и прогресс сохранены.");
+      if (remoteDeleteQueued) {
+        setCatalogActionMessage("Тайтл убран из библиотеки. Оценка и прогресс сохранены; удаление из AnimeGO поставлено в очередь.");
+      } else if (!externalId || typeof titleUrl !== "string") {
+        setCatalogActionMessage("Тайтл убран из библиотеки. Оценка и прогресс сохранены.");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не удалось убрать тайтл из библиотеки.");
     }
@@ -2174,9 +2202,63 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   async function restoreToLibrary(id: string) {
     if (!repository || syncInProgressRef.current || restoreInProgressRef.current || accountSyncing) return;
     try {
+      const anime = await repository.getAnime(id);
+      const [aggregate, sources] = await Promise.all([
+        repository.getEntry(id),
+        repository.getSourceEntries(id),
+      ]);
+      const savedEntry = sources.find((entry) => entry.source === "local") ?? aggregate;
       await repository.setLibraryMembership(id, true);
+
+      let remoteRestoreQueued = false;
+      const titleUrl = anime?.providerMetadata?.animego?.titleUrl;
+      const externalId = anime?.externalIds.animego;
+      if (externalId && typeof titleUrl === "string") {
+        try {
+          await animeGoProviderWriteQueue.enqueue({
+            provider: "animego",
+            kind: "status",
+            externalId,
+            titleUrl,
+            payload: { status: savedEntry?.status ?? "PLANNING" },
+          });
+          if (savedEntry?.score != null) {
+            const rating = Math.round(savedEntry.score / 10);
+            if (rating >= 1 && rating <= 10) {
+              await animeGoProviderWriteQueue.enqueue({
+                provider: "animego",
+                kind: "rating",
+                externalId,
+                titleUrl,
+                payload: { rating },
+              });
+            }
+          }
+          if (savedEntry && savedEntry.progress > 0) {
+            await animeGoProviderWriteQueue.enqueue({
+              provider: "animego",
+              kind: "progress",
+              externalId,
+              titleUrl,
+              payload: { progress: savedEntry.progress },
+            });
+          }
+          remoteRestoreQueued = true;
+          await animeGoQueueRunnerRef.current?.wake();
+        } catch (queueError) {
+          setError(
+            "Тайтл восстановлен локально с прежней оценкой и прогрессом, но синхронизацию с AnimeGO не удалось поставить в очередь: " +
+            (queueError instanceof Error ? queueError.message : "неизвестная ошибка"),
+          );
+        }
+      }
+
       await refreshLibrary();
-      setCatalogActionMessage("Тайтл снова добавлен в библиотеку. Прежняя оценка и прогресс восстановлены.");
+      if (remoteRestoreQueued) {
+        setCatalogActionMessage("Тайтл снова добавлен в библиотеку. Прежняя оценка и прогресс восстановлены; данные AnimeGO поставлены в очередь.");
+      } else if (!externalId || typeof titleUrl !== "string") {
+        setCatalogActionMessage("Тайтл снова добавлен в библиотеку. Прежняя оценка и прогресс восстановлены.");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не удалось добавить тайтл в библиотеку.");
     }
