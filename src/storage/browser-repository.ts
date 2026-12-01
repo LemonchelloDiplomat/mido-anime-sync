@@ -1006,13 +1006,15 @@ export class BrowserAnimeRepository {
     return [...grouped.entries()].flatMap(([id, group]) => {
       const resolution = resolutionsByAnimeId.get(id);
 
-      if (resolution && resolution.fingerprint === createFingerprint(group)) {
-        return [];
-      }
-
-      return group.flatMap((entry, index) =>
+      const conflicts = group.flatMap((entry, index) =>
         group.slice(index + 1).flatMap((other) => detectConflicts(entry, other)),
       );
+
+      if (resolution && resolution.fingerprint === createFingerprint(group)) {
+        return conflicts.filter((conflict) => conflict.field !== "status");
+      }
+
+      return conflicts;
     });
   }
 
