@@ -2285,9 +2285,18 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       ]);
       const savedEntry = sources.find((entry) => entry.source === "local") ?? aggregate;
       await repository.setLibraryMembership(id, true);
-      if (savedEntry) {
-        await repository.saveEntry({ ...savedEntry, status: selectedStatus, source: "local", updatedAt: new Date().toISOString() });
-      }
+      const restoredEntry: AnimeListEntry = savedEntry
+        ? { ...savedEntry, status: selectedStatus, source: "local", updatedAt: new Date().toISOString() }
+        : {
+            animeId: id,
+            status: selectedStatus,
+            progress: 0,
+            score: null,
+            favorite: false,
+            updatedAt: new Date().toISOString(),
+            source: "local",
+          };
+      await repository.saveEntry(restoredEntry);
       await refreshLibrary();
 
       let remoteRestoreQueued = false;
@@ -3717,7 +3726,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                         else void updatePersonalEntry(anime.id, { status: value as AnimeStatus });
                       }}>
                         {!inLibrary && <option value="__ADD_TO_LIBRARY__">Добавить в список</option>}
-                        {Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{!inLibrary && value === "WATCHING" ? `${label} · по умолчанию` : label}</option>)}
+                        {Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
                         {inLibrary && <option value="__REMOVE_FROM_LIBRARY__">Удалить из списка</option>}
                       </select>
                     </label>
