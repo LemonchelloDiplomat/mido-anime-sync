@@ -2352,7 +2352,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     }
   }
 
-  async function handleDelete(id: string) {
+  async function removeFromLibrary(id: string) {
     if (!repository) return;
     if (syncInProgressRef.current || restoreInProgressRef.current || accountSyncing) {
       setError("Нельзя менять библиотеку во время синхронизации или восстановления.");
@@ -3403,7 +3403,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 <p>
                   {loading
                     ? "Загружаем данные..."
-                    : `Найдено: ${filteredLibrary.length} из ${library.length}`}
+                    : `Найдено: ${filteredLibrary.length} из ${library.filter((item) => item.inLibrary).length}`}
                 </p>
               </div>
             </div>
