@@ -226,7 +226,8 @@ pub async fn streaming_http_request(request: NativeHttpRequest) -> Result<Native
     }
     let method = reqwest::Method::from_bytes(method.as_bytes())
         .map_err(|_| "Unsupported HTTP method.".to_string())?;
-    crate::network_dns::record_network_log("info", "http", format!("{provider} {method} {host}: request started"));
+    let method_label = method.to_string();
+    crate::network_dns::record_network_log("info", "http", format!("{provider} {method_label} {host}: request started"));
     let body = if let Some(encoded) = request.body_base64 {
         if encoded.len() > (MAX_HTTP_BODY_BYTES * 4 / 3) + 8 {
             return Err("Provider request body is too large.".to_string());
@@ -260,7 +261,7 @@ pub async fn streaming_http_request(request: NativeHttpRequest) -> Result<Native
     builder = builder.user_agent("MidoAnimeSync/0.5");
     let client = builder.build().map_err(|error| {
         let detail = error.without_url().to_string();
-        crate::network_dns::record_network_log("error", "http", format!("{provider} {method} {host}: client build failed: {detail}"));
+        crate::network_dns::record_network_log("error", "http", format!("{provider} {method_label} {host}: client build failed: {detail}"));
         format!("Native HTTP client could not start: {detail}")
     })?;
     let mut outgoing = client.request(method, url.clone());
@@ -288,7 +289,7 @@ pub async fn streaming_http_request(request: NativeHttpRequest) -> Result<Native
     let mut response = outgoing.send().await.map_err(|error| {
         let elapsed = request_started.elapsed().as_millis();
         let detail = error.without_url().to_string();
-        crate::network_dns::record_network_log("error", "http", format!("{provider} {method} {host}: request failed after {elapsed} ms: {detail}"));
+        crate::network_dns::record_network_log("error", "http", format!("{provider} {method_label} {host}: request failed after {elapsed} ms: {detail}"));
         format!("Provider HTTP request failed after {elapsed} ms: {detail}")
     })?;
     if response.content_length().map(|length| length > MAX_HTTP_RESPONSE_BYTES as u64).unwrap_or(false) {
@@ -298,7 +299,7 @@ pub async fn streaming_http_request(request: NativeHttpRequest) -> Result<Native
     crate::network_dns::record_network_log(
         if status >= 400 { "warn" } else { "info" },
         "http",
-        format!("{provider} {method} {host}: HTTP {status}, response headers in {} ms", request_started.elapsed().as_millis()),
+        format!("{provider} {method_label} {host}: HTTP {status}, response headers in {} ms", request_started.elapsed().as_millis()),
     );
     let final_url = response.url().to_string();
     if !response.url().host_str().map(|host| allowed_provider_host(&provider, host)).unwrap_or(false) {
@@ -315,7 +316,7 @@ pub async fn streaming_http_request(request: NativeHttpRequest) -> Result<Native
     while let Some(chunk) = response.chunk().await.map_err(|error| {
         let elapsed = request_started.elapsed().as_millis();
         let detail = error.without_url().to_string();
-        crate::network_dns::record_network_log("error", "http", format!("{provider} {method} {host}: response body failed after {elapsed} ms: {detail}"));
+        crate::network_dns::record_network_log("error", "http", format!("{provider} {method_label} {host}: response body failed after {elapsed} ms: {detail}"));
         format!("Could not read provider response after {elapsed} ms: {detail}")
     })? {
         if bytes.len() + chunk.len() > MAX_HTTP_RESPONSE_BYTES {
@@ -337,7 +338,7 @@ pub async fn streaming_http_request(request: NativeHttpRequest) -> Result<Native
     crate::network_dns::record_network_log(
         "info",
         "http",
-        format!("{provider} {method} {host}: completed HTTP {status} in {} ms ({} bytes)", request_started.elapsed().as_millis(), bytes.len()),
+        format!("{provider} {method_label} {host}: completed HTTP {status} in {} ms ({} bytes)", request_started.elapsed().as_millis(), bytes.len()),
     );
     Ok(NativeHttpResponse { status, headers: safe_headers, data, url: final_url })
 }
