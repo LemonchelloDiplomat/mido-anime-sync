@@ -516,7 +516,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       });
 
     return () => controller.abort();
-  }, [selectedAnime, repository, library]);
+  }, [selectedAnime, repository]);
 
   function openAnimeDetails(anime: AnimeIdentity) {
     setSelectedAnime(anime);
