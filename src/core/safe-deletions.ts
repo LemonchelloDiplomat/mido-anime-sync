@@ -39,6 +39,14 @@ function comparableScore(provider: SyncProvider, value: number | null): number |
   return Math.max(10, Math.min(100, Math.round(value / 10) * 10));
 }
 
+function sharedMetadataFields(
+  provider: SyncProvider,
+): Array<"rewatchCount" | "startedAt" | "completedAt"> {
+  return provider === "shikimori"
+    ? ["rewatchCount"]
+    : ["rewatchCount", "startedAt", "completedAt"];
+}
+
 function sameProviderEntry(
   provider: SyncProvider,
   baseline: AnimeListEntry,
@@ -47,7 +55,10 @@ function sameProviderEntry(
   return baseline.status === current.status &&
     baseline.progress === current.progress &&
     comparableScore(provider, baseline.score) === comparableScore(provider, current.score) &&
-    (!providerSupportsFavorite(provider) || baseline.favorite === current.favorite);
+    (!providerSupportsFavorite(provider) || baseline.favorite === current.favorite) &&
+    sharedMetadataFields(provider).every(
+      (field) => baseline.sharedMetadata?.[field] === current.sharedMetadata?.[field],
+    );
 }
 
 /**
