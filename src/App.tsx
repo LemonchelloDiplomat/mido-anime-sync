@@ -2166,19 +2166,19 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       const anime = await repository.getAnime(id);
       await repository.setLibraryMembership(id, false);
 
-      let remoteDeleteQueued = false;
+      let remoteDeleteJobId: string | null = null;
       const titleUrl = anime?.providerMetadata?.animego?.titleUrl;
       const externalId = anime?.externalIds.animego;
       if (externalId && typeof titleUrl === "string") {
         try {
-          await animeGoProviderWriteQueue.enqueue({
+          const job = await animeGoProviderWriteQueue.enqueue({
             provider: "animego",
             kind: "delete",
             externalId,
             titleUrl,
             payload: {},
           });
-          remoteDeleteQueued = true;
+          remoteDeleteJobId = job.id;
           await animeGoQueueRunnerRef.current?.wake();
         } catch (queueError) {
           setError(
@@ -2189,10 +2189,17 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }
 
       await refreshLibrary();
-      if (remoteDeleteQueued) {
-        setCatalogActionMessage("Тайтл убран из библиотеки. Оценка и прогресс сохранены; удаление из AnimeGO поставлено в очередь.");
+      if (remoteDeleteJobId) {
+        const deleteJob = (await animeGoProviderWriteQueue.list()).find((job) => job.id === remoteDeleteJobId);
+        if (deleteJob?.state === "succeeded") {
+          setCatalogActionMessage("Тайтл убран из библиотеки и удалён из AnimeGO. Оценка и прогресс сохранены локально.");
+        } else if (deleteJob?.state === "failed") {
+          setError("Тайтл убран локально, но AnimeGO не подтвердил удаление: " + (deleteJob.lastError ?? "неизвестная ошибка"));
+        } else {
+          setCatalogActionMessage("Тайтл убран локально. Удаление из AnimeGO ожидает выполнения в очереди.");
+        }
       } else if (!externalId || typeof titleUrl !== "string") {
-        setCatalogActionMessage("Тайтл убран из библиотеки. Оценка и прогресс сохранены.");
+        setCatalogActionMessage("Тайтл убран из библиотеки. Оценка и прогресс сохранены, но связь с записью AnimeGO не найдена.");
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не удалось убрать тайтл из библиотеки.");
