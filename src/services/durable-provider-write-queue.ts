@@ -181,7 +181,11 @@ export class DurableProviderWriteQueue {
 
   async process(
     execute: (job: ProviderWriteJob) => Promise<void>,
-    options: { now?: number; limit?: number } = {},
+    options: {
+      now?: number;
+      limit?: number;
+      onError?: (job: ProviderWriteJob, message: string) => void;
+    } = {},
   ): Promise<{ succeeded: number; failed: number; deferred: number }> {
     const nowMs = options.now ?? Date.now();
     const limit = Math.max(1, Math.min(100, options.limit ?? 20));
@@ -208,14 +212,16 @@ export class DurableProviderWriteQueue {
         const attempts = job.attempts + 1;
         const terminal = attempts >= MAX_ATTEMPTS;
         const delay = Math.min(MAX_RETRY_MS, BASE_RETRY_MS * 2 ** Math.min(attempts - 1, 16));
+        const message = safeError(error);
         await db.put(STORE_NAME, {
           ...job,
           attempts,
           state: terminal ? "failed" : "pending",
           updatedAt: new Date().toISOString(),
           nextAttemptAt: Date.now() + delay,
-          lastError: safeError(error),
+          lastError: message,
         });
+        try { options.onError?.(structuredClone(job), message); } catch { /* UI reporting must not interrupt queue recovery. */ }
         failed++;
       }
     }
@@ -235,6 +241,7 @@ export class ProviderWriteQueueRunner {
   constructor(
     private readonly queue: DurableProviderWriteQueue,
     private readonly execute: (job: ProviderWriteJob) => Promise<void>,
+    private readonly onJobError?: (job: ProviderWriteJob, message: string) => void,
   ) {}
 
   async start(): Promise<void> {
@@ -270,7 +277,7 @@ export class ProviderWriteQueueRunner {
     this.timer = null;
     await this.queue.recoverInterrupted();
     // Keep the processing lease bounded even when many writes are queued.
-    await this.queue.process(this.execute, { limit: 1 });
+    await this.queue.process(this.execute, { limit: 1, onError: this.onJobError });
     if (!this.running) return;
     const nextAttemptAt = await this.queue.nextPendingAt();
     if (nextAttemptAt !== null) {
