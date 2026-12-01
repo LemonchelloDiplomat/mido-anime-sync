@@ -11,6 +11,7 @@ import type {
   ConflictResolution,
   ServiceId,
   SyncDeletionIntent,
+  LibraryMembershipRecord,
 } from "../core/types.js";
 
 const VALID_STATUSES = [
@@ -668,6 +669,22 @@ export function validateSnapshot(value: unknown): AnimeSnapshotV4 {
       ? validateAnimeRelations(v.animeRelations, animeIds)
       : [];
   const deletionIntents = validateDeletionIntents(v.deletionIntents, anime, animeIds);
+  const libraryMembership: LibraryMembershipRecord[] = v.libraryMembership === undefined
+    ? []
+    : (() => {
+      if (!Array.isArray(v.libraryMembership)) throw new Error("Invalid library membership records");
+      const seen = new Set<string>();
+      return v.libraryMembership.map((record) => {
+        if (!record || typeof record !== "object" || typeof record.animeId !== "string" ||
+            !animeIds.has(record.animeId) || typeof record.inLibrary !== "boolean" ||
+            typeof record.updatedAt !== "string" || !Number.isFinite(Date.parse(record.updatedAt)) ||
+            seen.has(record.animeId)) {
+          throw new Error("Invalid library membership record");
+        }
+        seen.add(record.animeId);
+        return structuredClone(record) as LibraryMembershipRecord;
+      });
+    })();
 
   const snapshot: AnimeSnapshotV4 = {
     schemaVersion: 4,
@@ -681,6 +698,7 @@ export function validateSnapshot(value: unknown): AnimeSnapshotV4 {
     conflictResolutions: structuredClone(conflictResolutions),
     animeRelations: structuredClone(animeRelations),
     deletionIntents: structuredClone(deletionIntents),
+    libraryMembership: structuredClone(libraryMembership),
   };
 
   return snapshot;
