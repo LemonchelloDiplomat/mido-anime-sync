@@ -176,7 +176,15 @@ impl DnsOverHttpsResolver {
                 .error_for_status().map_err(|error| format!("DoH HTTP error: {}", error.without_url()))?;
             response.json::<DnsJsonResponse>().await
                 .map_err(|error| format!("DoH response parse error: {}", error.without_url()))
-        }).await.map_err(|_| "DoH request timed out after 8 seconds.".to_string())?;
+        }).await;
+        let result = match result {
+            Ok(result) => result,
+            Err(_) => {
+                let error = "DoH request timed out after 8 seconds.".to_string();
+                record_network_log("warn", "dns", format!("{hostname} {record_type}: {error} ({} ms)", started.elapsed().as_millis()));
+                return Err(error);
+            }
+        };
         let response = match result {
             Ok(response) => response,
             Err(error) => {
