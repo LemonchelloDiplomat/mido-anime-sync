@@ -651,7 +651,7 @@ describe("BrowserAnimeRepository merge", () => {
     expect(conflicts[0]).toMatchObject({
       animeId: "changed-anime",
       field: "status",
-      reason: "concurrent_change",
+      reason: "same_timestamp",
     });
   });
 });
@@ -757,10 +757,12 @@ describe("BrowserAnimeRepository real-world two-title backup round-trip", () => 
         }),
       ]),
     );
+    // Equal timestamps prefer the local canonical library by default.
+    // Provider-specific watch metadata remains preserved in sourceEntries.
     expect(await targetRepo.getEntry(sankarea.id)).toMatchObject({
-      source: "yummyanime",
-      status: "WATCHING",
-      progress: 4,
+      source: "local",
+      status: "PLANNING",
+      progress: 0,
     });
     expect(await targetRepo.getEntry(blackClover.id)).toMatchObject({
       source: "local",
@@ -2329,7 +2331,7 @@ describe("BrowserAnimeRepository identity reconciliation", () => {
       expect.objectContaining({ animeId: "mal:100", source: "myanimelist", progress: 10, score: 80, sourceMetadata: { comments: "MAL note" } }),
       expect.objectContaining({ animeId: "mal:100", source: "anilist", progress: 8, score: 90, favorite: true, sourceMetadata: { repeat: 1 } }),
     ]));
-    expect(snapshot.entries[0]).toMatchObject({ animeId: "mal:100", progress: 10, favorite: true });
+    expect(snapshot.entries[0]).toMatchObject({ animeId: "mal:100", progress: 8, score: 90, favorite: true });
   });
 
   it("removes only the Shikimori source entry and preserves other providers", async () => {
