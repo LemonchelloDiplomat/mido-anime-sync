@@ -1956,14 +1956,56 @@ pub async fn animego_account_status_write(
 pub async fn animego_account_delete(
     title_url: String,
 ) -> Result<AnimeGoDeleteWriteResult, String> {
-    let (safe_title, http_status, submitted, duration_ms) =
-        animego_submit_list_mutation(title_url, None).await?;
+    let started = std::time::Instant::now();
+    let requested = reqwest::Url::parse(&title_url)
+        .map_err(|_| "Некорректная ссылка на тайтл AnimeGO.".to_string())?;
+    let origin = reqwest::Url::parse(ANIMEGO_ORIGIN)
+        .map_err(|_| "Некорректный адрес AnimeGO.".to_string())?;
+    let safe_title = safe_animego_title_url(requested.as_str(), &origin)
+        .ok_or_else(|| "Для удаления нужна HTTPS-ссылка на карточку animego.me/anime/…".to_string())?;
     let anime_id = safe_title.path().trim_end_matches('/').rsplit('-').next().unwrap_or("");
+    if anime_id.is_empty() || !anime_id.chars().all(|character| character.is_ascii_digit()) {
+        return Err("Не удалось определить ID тайтла AnimeGO.".to_string());
+    }
+
+    // Deletion is idempotent: if a previous attempt (or the user) already
+    // removed the title, confirm the desired remote state without trying to
+    // find a delete button or a one-time action CSRF token.
+    let before = animego_account_list_fetch().await?;
+    let already_absent = !before.items.iter()
+        .any(|item| item.anime_id.as_deref() == Some(anime_id));
+    if already_absent {
+        let duration_ms = started.elapsed().as_millis();
+        eprintln!(
+            "[AnimeGO Sync] operation=delete animeId={} result=already_absent verified=true durationMs={}",
+            anime_id, duration_ms
+        );
+        return Ok(AnimeGoDeleteWriteResult {
+            provider: "animego",
+            title_url: safe_title.to_string(),
+            http_status: 200,
+            submitted: false,
+            verified: true,
+            duration_ms,
+        });
+    }
+
+    let (safe_title, http_status, submitted, _) =
+        animego_submit_list_mutation(safe_title.to_string(), None).await?;
     let fetched = animego_account_list_fetch().await?;
     let verified = !fetched.items.iter().any(|item| item.anime_id.as_deref() == Some(anime_id));
+    let duration_ms = started.elapsed().as_millis();
+    eprintln!(
+        "[AnimeGO Sync] operation=delete animeId={} status={} submitted={} verified={} durationMs={}",
+        anime_id, http_status, submitted, verified, duration_ms
+    );
     Ok(AnimeGoDeleteWriteResult {
-        provider: "animego", title_url: safe_title.to_string(),
-        http_status, submitted, verified, duration_ms,
+        provider: "animego",
+        title_url: safe_title.to_string(),
+        http_status,
+        submitted,
+        verified,
+        duration_ms,
     })
 }
 
