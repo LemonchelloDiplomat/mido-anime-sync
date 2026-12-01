@@ -2479,6 +2479,16 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     [library, filters, searchQuery],
   );
 
+  const selectedLibraryItem = useMemo(() => {
+    if (!selectedAnime) return undefined;
+    return library.find(({ anime }) =>
+      anime.id === selectedAnime.id ||
+      Object.entries(selectedAnime.externalIds).some(([service, externalId]) =>
+        Boolean(externalId && anime.externalIds[service as keyof AnimeIdentity["externalIds"]] === externalId),
+      ),
+    );
+  }, [selectedAnime, library]);
+
   const genres = [
     "CGDCT", "Авангард", "Антропоморфизм", "Боевые искусства", "Вампиры", "Взрослые персонажи", "Видеоигры", "Военное", "Выживание", "Гарем", "Гонки", "Городское фэнтези", "Гурман", "Гэг-юмор", "Детектив", "Детское", "Дзёсей", "Драма", "Жестокость", "Забота о детях", "Злодейка", "Игра с высокими ставками", "Идолы (Жен.)", "Идолы (Муж.)", "Изобразительное искусство", "Исполнительское искусство", "Исторический", "Исэкай", "Иясикэй", "Командный спорт", "Комедия", "Космос", "Кроссдрессинг", "Культура отаку", "Любовный многоугольник", "Магическая смена пола", "Махо-сёдзё", "Медицина", "Меха", "Мифология", "Музыка", "Образовательное", "Организованная преступность", "Пародия", "Питомцы", "Повседневность", "Приключения", "Психологическое", "Путешествие во времени", "Работа", "Реверс-гарем", "Реинкарнация", "Романтика", "Романтический подтекст", "Самураи", "Сверхъестественное", "Сёдзё", "Сёдзё-ай", "Сёнен", "Сёнен-ай", "Спорт", "Спортивные единоборства", "Стратегические игры", "Супер сила", "Сэйнэн", "Тайна", "Триллер", "Ужасы", "Фантастика", "Фэнтези", "Хентай", "Хулиганы", "Школа", "Шоу-бизнес", "Экшен", "Эротика", "Этти",
   ];
@@ -3572,7 +3582,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                         </div>
                       </div>
                     </article>
-                  );                })}
+                  );
+                })}
               </div>
             )}
           </section>
@@ -3687,6 +3698,45 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       {(animeDetails?.anime.averageScore ?? selectedAnime.averageScore) != null && <strong>★ {(animeDetails?.anime.averageScore ?? selectedAnime.averageScore)!.toFixed(1)}</strong>}
                     </div>
                     <div className="anime-detail-genres">{(animeDetails?.anime.genres ?? selectedAnime.genres ?? []).map((genre) => <span key={genre}>{genre}</span>)}</div>
+                  </div>
+                </div>
+                <div className="anime-detail-personal">
+                  <div className="anime-detail-personal-heading">
+                    <div>
+                      <strong>Моя запись</strong>
+                      <span>{selectedLibraryItem?.inLibrary ? "В библиотеке" : "Не в библиотеке"}</span>
+                    </div>
+                    {selectedLibraryItem?.inLibrary ? (
+                      <button type="button" className="small-action delete-action" onClick={() => void handleDelete(selectedLibraryItem.anime.id)}>Удалить из списка</button>
+                    ) : selectedLibraryItem ? (
+                      <button type="button" className="catalog-add-button" onClick={() => void restoreToLibrary(selectedLibraryItem.anime.id)}>Добавить в список</button>
+                    ) : (
+                      <button type="button" className="catalog-add-button" disabled={addingCatalogId !== null} onClick={() => void addCatalogAnime(selectedAnime)}>Добавить в список</button>
+                    )}
+                  </div>
+                  <div className="anime-detail-personal-controls">
+                    <label>
+                      <span>Статус</span>
+                      <select value={selectedLibraryItem?.entry?.status ?? "PLANNING"} onChange={(event) => void updatePersonalEntry(selectedAnime.id, { status: event.target.value as AnimeStatus })}>
+                        {Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+                      </select>
+                    </label>
+                    <div className="quick-progress-control">
+                      <span>Просмотрено эпизодов</span>
+                      <div>
+                        <button type="button" aria-label="Уменьшить прогресс" disabled={(selectedLibraryItem?.entry?.progress ?? 0) <= 0} onClick={() => void updatePersonalEntry(selectedAnime.id, { progress: Math.max(0, (selectedLibraryItem?.entry?.progress ?? 0) - 1) })}>−</button>
+                        <strong>{selectedLibraryItem?.entry?.progress ?? 0}{selectedAnime.episodes ? ` / ${selectedAnime.episodes}` : ""}</strong>
+                        <button type="button" aria-label="Увеличить прогресс" disabled={selectedAnime.episodes != null && (selectedLibraryItem?.entry?.progress ?? 0) >= selectedAnime.episodes} onClick={() => void updatePersonalEntry(selectedAnime.id, { progress: (selectedLibraryItem?.entry?.progress ?? 0) + 1 })}>＋</button>
+                      </div>
+                    </div>
+                    <label>
+                      <span>Моя оценка</span>
+                      <select value={selectedLibraryItem?.entry?.score ?? ""} onChange={(event) => void updatePersonalEntry(selectedAnime.id, { score: event.target.value === "" ? null : Number(event.target.value) })}>
+                        <option value="">Не оценено</option>
+                        {Array.from({ length: 11 }, (_, index) => index * 10).map((score) => <option value={score} key={score}>{score} / 100</option>)}
+                      </select>
+                    </label>
+                    <button type="button" className={selectedLibraryItem?.entry?.favorite ? "quick-favorite active" : "quick-favorite"} onClick={() => void updatePersonalEntry(selectedAnime.id, { favorite: !selectedLibraryItem?.entry?.favorite })}>{selectedLibraryItem?.entry?.favorite ? "★ В избранном" : "☆ В избранное"}</button>
                   </div>
                 </div>
                 <div className="anime-detail-body">
