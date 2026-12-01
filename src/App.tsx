@@ -2275,7 +2275,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     }
   }
 
-  async function restoreToLibrary(id: string, selectedStatus: AnimeStatus = "WATCHING") {
+  async function restoreToLibrary(id: string, selectedStatus: AnimeStatus = "PLANNING") {
     if (!repository || syncInProgressRef.current || restoreInProgressRef.current || accountSyncing) return;
     try {
       const anime = await repository.getAnime(id);
@@ -3711,7 +3711,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       <span>Список</span>
                       <select value={inLibrary ? (entry?.status ?? "PLANNING") : "__ADD_TO_LIBRARY__"} onChange={(event) => {
                         const value = event.target.value;
-                        if (value === "__ADD_TO_LIBRARY__") void restoreToLibrary(anime.id, "WATCHING");
+                        if (value === "__ADD_TO_LIBRARY__") void restoreToLibrary(anime.id, "PLANNING");
                         else if (!inLibrary) void restoreToLibrary(anime.id, value as AnimeStatus);
                         else if (value === "__REMOVE_FROM_LIBRARY__") void removeFromLibrary(anime.id);
                         else void updatePersonalEntry(anime.id, { status: value as AnimeStatus });
@@ -3806,8 +3806,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       <select value={selectedLibraryItem?.inLibrary ? (selectedLibraryItem.entry?.status ?? "PLANNING") : "__ADD_TO_LIBRARY__"} onChange={(event) => {
                         const value = event.target.value;
                         if (value === "__ADD_TO_LIBRARY__") {
-                          if (selectedLibraryItem) void restoreToLibrary(selectedLibraryItem.anime.id, "WATCHING");
-                          else void addCatalogAnime(selectedAnime, "WATCHING");
+                          if (selectedLibraryItem) void restoreToLibrary(selectedLibraryItem.anime.id, "PLANNING");
+                          else void addCatalogAnime(selectedAnime, "PLANNING");
                         } else if (!selectedLibraryItem?.inLibrary && value !== "__REMOVE_FROM_LIBRARY__") {
                           if (selectedLibraryItem) void restoreToLibrary(selectedLibraryItem.anime.id, value as AnimeStatus);
                           else void addCatalogAnime(selectedAnime, value as AnimeStatus);
@@ -3818,7 +3818,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                         }
                       }}>
                         {!selectedLibraryItem?.inLibrary && <option value="__ADD_TO_LIBRARY__">Добавить в список</option>}
-                        {Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{!selectedLibraryItem?.inLibrary && value === "WATCHING" ? `${label} · по умолчанию` : label}</option>)}
+                        {Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
                         {selectedLibraryItem?.inLibrary && <option value="__REMOVE_FROM_LIBRARY__">Удалить из списка</option>}
                       </select>
                     </label>
