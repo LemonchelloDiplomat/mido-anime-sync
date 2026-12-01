@@ -152,6 +152,20 @@ describe("bidirectional sync planner", () => {
     expect(plan.localUpdates[0]?.entry.progress).toBe(9);
   });
 
+  it("automatically imports the newer remote value for concurrent edits to the same field", () => {
+    const localAnime = anime("local:10");
+    const baseline = entry(localAnime.id, "myanimelist", "2026-11-15T10:00:00.000Z", { progress: 3 });
+    const plan = createBidirectionalSyncPlan(
+      [{ anime: localAnime, entry: entry(localAnime.id, "local", "2026-11-16T10:00:00.000Z", { progress: 5 }), baseline }],
+      remoteSnapshot([anime("mal:10")], [entry("mal:10", "myanimelist", "2026-11-17T10:00:00.000Z", { progress: 7 })]),
+      "mal",
+    );
+    expect(plan.conflicts).toHaveLength(0);
+    expect(plan.localUpdates).toHaveLength(1);
+    expect(plan.localUpdates[0]?.entry.progress).toBe(7);
+    expect(plan.remoteUpdates).toHaveLength(0);
+  });
+
   it("automatically chooses the newer local value for concurrent edits to the same field", () => {
     const localAnime = anime("local:10");
     const baseline = entry(localAnime.id, "myanimelist", "2026-11-15T10:00:00.000Z", { progress: 3 });
