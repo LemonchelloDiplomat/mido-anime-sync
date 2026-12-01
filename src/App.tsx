@@ -3684,7 +3684,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             {detailsError && <p className="catalog-error" role="alert">{detailsError}</p>}
             {selectedAnime && (
               <>
-                {(animeDetails?.bannerImage ?? selectedAnime.bannerUrl) && <div className="anime-detail-banner" style={{ backgroundImage: `linear-gradient(90deg, #101016 0%, #10101655 100%), url("${animeDetails?.bannerImage ?? selectedAnime.bannerUrl}")` }} />}
+                <div className="anime-detail-banner" style={{ backgroundImage: `linear-gradient(90deg, #101016dd 0%, #10101655 100%), url("${animeDetails?.bannerImage ?? selectedAnime.bannerUrl ?? selectedAnime.posterUrl ?? ""}")` }} />
                 <div className="anime-detail-main">
                   <img className="anime-detail-poster" src={animeDetails?.anime.posterUrl ?? selectedAnime.posterUrl ?? ""} alt="" />
                   <div className="anime-detail-heading">
@@ -3714,29 +3714,30 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       <button type="button" className="catalog-add-button" disabled={addingCatalogId !== null} onClick={() => void addCatalogAnime(selectedAnime)}>Добавить в список</button>
                     )}
                   </div>
+                  {!selectedLibraryItem && <p className="catalog-hint">Добавь тайтл в библиотеку, чтобы сохранять личный статус, прогресс и оценку.</p>}
                   <div className="anime-detail-personal-controls">
                     <label>
                       <span>Статус</span>
-                      <select value={selectedLibraryItem?.entry?.status ?? "PLANNING"} onChange={(event) => void updatePersonalEntry(selectedAnime.id, { status: event.target.value as AnimeStatus })}>
+                      <select disabled={!selectedLibraryItem} value={selectedLibraryItem?.entry?.status ?? "PLANNING"} onChange={(event) => void updatePersonalEntry(selectedAnime.id, { status: event.target.value as AnimeStatus })}>
                         {Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
                       </select>
                     </label>
                     <div className="quick-progress-control">
                       <span>Просмотрено эпизодов</span>
                       <div>
-                        <button type="button" aria-label="Уменьшить прогресс" disabled={(selectedLibraryItem?.entry?.progress ?? 0) <= 0} onClick={() => void updatePersonalEntry(selectedAnime.id, { progress: Math.max(0, (selectedLibraryItem?.entry?.progress ?? 0) - 1) })}>−</button>
+                        <button type="button" aria-label="Уменьшить прогресс" disabled={!selectedLibraryItem || (selectedLibraryItem?.entry?.progress ?? 0) <= 0} onClick={() => void updatePersonalEntry(selectedAnime.id, { progress: Math.max(0, (selectedLibraryItem?.entry?.progress ?? 0) - 1) })}>−</button>
                         <strong>{selectedLibraryItem?.entry?.progress ?? 0}{selectedAnime.episodes ? ` / ${selectedAnime.episodes}` : ""}</strong>
-                        <button type="button" aria-label="Увеличить прогресс" disabled={selectedAnime.episodes != null && (selectedLibraryItem?.entry?.progress ?? 0) >= selectedAnime.episodes} onClick={() => void updatePersonalEntry(selectedAnime.id, { progress: (selectedLibraryItem?.entry?.progress ?? 0) + 1 })}>＋</button>
+                        <button type="button" aria-label="Увеличить прогресс" disabled={!selectedLibraryItem || (selectedAnime.episodes != null && (selectedLibraryItem?.entry?.progress ?? 0) >= selectedAnime.episodes)} onClick={() => void updatePersonalEntry(selectedAnime.id, { progress: (selectedLibraryItem?.entry?.progress ?? 0) + 1 })}>＋</button>
                       </div>
                     </div>
                     <label>
                       <span>Моя оценка</span>
-                      <select value={selectedLibraryItem?.entry?.score ?? ""} onChange={(event) => void updatePersonalEntry(selectedAnime.id, { score: event.target.value === "" ? null : Number(event.target.value) })}>
+                      <select disabled={!selectedLibraryItem} value={selectedLibraryItem?.entry?.score ?? ""} onChange={(event) => void updatePersonalEntry(selectedAnime.id, { score: event.target.value === "" ? null : Number(event.target.value) })}>
                         <option value="">Не оценено</option>
                         {Array.from({ length: 11 }, (_, index) => index * 10).map((score) => <option value={score} key={score}>{score} / 100</option>)}
                       </select>
                     </label>
-                    <button type="button" className={selectedLibraryItem?.entry?.favorite ? "quick-favorite active" : "quick-favorite"} onClick={() => void updatePersonalEntry(selectedAnime.id, { favorite: !selectedLibraryItem?.entry?.favorite })}>{selectedLibraryItem?.entry?.favorite ? "★ В избранном" : "☆ В избранное"}</button>
+                    <button type="button" disabled={!selectedLibraryItem} className={selectedLibraryItem?.entry?.favorite ? "quick-favorite active" : "quick-favorite"} onClick={() => void updatePersonalEntry(selectedAnime.id, { favorite: !selectedLibraryItem?.entry?.favorite })}>{selectedLibraryItem?.entry?.favorite ? "★ В избранном" : "☆ В избранное"}</button>
                   </div>
                 </div>
                 <div className="anime-detail-body">
