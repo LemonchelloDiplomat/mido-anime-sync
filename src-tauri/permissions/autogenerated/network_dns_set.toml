@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-network-dns-set"
+description = "Enables the network_dns_set command without any pre-configured scope."
+commands.allow = ["network_dns_set"]
+
+[[permission]]
+identifier = "deny-network-dns-set"
+description = "Denies the network_dns_set command without any pre-configured scope."
+commands.deny = ["network_dns_set"]
