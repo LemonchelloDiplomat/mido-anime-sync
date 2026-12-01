@@ -1618,6 +1618,15 @@ export class BrowserAnimeRepository {
     const incoming = validateSnapshot(value);
     const current = await this.snapshot();
 
+    const membershipByAnimeId = new Map<string, LibraryMembershipRecord>(
+      (current.libraryMembership ?? []).map((record) => [record.animeId, structuredClone(record)]),
+    );
+    for (const record of incoming.libraryMembership ?? []) {
+      if (!membershipByAnimeId.has(record.animeId)) {
+        membershipByAnimeId.set(record.animeId, structuredClone(record));
+      }
+    }
+
     const animeMap = new Map<string, AnimeIdentity>();
 
     for (const item of current.anime) {
@@ -1666,6 +1675,7 @@ export class BrowserAnimeRepository {
         "conflictResolutions",
         "animeRelations",
         "deletionIntents",
+        "libraryMembership",
       ],
       "readwrite",
     );
@@ -1676,6 +1686,7 @@ export class BrowserAnimeRepository {
     const resolutionStore = transaction.objectStore("conflictResolutions");
     const relationStore = transaction.objectStore("animeRelations");
     const deletionStore = transaction.objectStore("deletionIntents");
+    const membershipStore = transaction.objectStore("libraryMembership");
     const pendingDeletions = await deletionStore.getAll();
     const intentsToCancel = pendingDeletions.filter((intent) => {
       const service = getProviderServiceId(intent.provider);
@@ -1693,6 +1704,7 @@ export class BrowserAnimeRepository {
         resolutionStore.put(structuredClone(item)),
       ),
       ...animeRelations.map((item) => relationStore.put(structuredClone(item))),
+      ...[...membershipByAnimeId.values()].map((item) => membershipStore.put(structuredClone(item))),
     ];
 
     await Promise.all(requests);
