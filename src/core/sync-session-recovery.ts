@@ -1,4 +1,5 @@
 import type { SyncOperation, SyncSession } from "./types.js";
+import { summarizeSyncOperations } from "./sync-journal.js";
 
 export interface InterruptedSyncSessionDependencies {
   updateSyncSession: (
@@ -34,19 +35,14 @@ export async function reconcileInterruptedSyncSessions(
     const sessionOperations = operations.filter(
       (operation) => operation.sessionId === session.sessionId,
     );
-    const succeededCount = sessionOperations.filter(
-      (operation) => operation.status === "succeeded",
-    ).length;
+    const counts = summarizeSyncOperations(sessionOperations);
     const failedOperations = sessionOperations.filter(
       (operation) => operation.status === "failed",
     );
     const cancelledCount = sessionOperations.filter(
       (operation) => operation.status === "cancelled",
     ).length;
-    const pendingCount = sessionOperations.filter(
-      (operation) =>
-        operation.status === "pending" || operation.status === "in_progress",
-    ).length;
+    const { pendingCount } = counts;
 
     // Do not finalize while any journal entry is still unresolved.
     if (pendingCount > 0) continue;
@@ -71,9 +67,7 @@ export async function reconcileInterruptedSyncSessions(
     await dependencies.updateSyncSession(session.sessionId, {
       status,
       finishedAt,
-      operationCount: sessionOperations.length,
-      succeededCount,
-      failedCount: failedOperations.length,
+      ...counts,
       pendingCount: 0,
       ...(error ? { error } : {}),
     });

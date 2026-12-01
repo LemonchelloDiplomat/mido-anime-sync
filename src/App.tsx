@@ -44,6 +44,7 @@ import { executeRemoteDeletions, resolvePendingRemoteDeletionIntents } from "./c
 import { reconcileUnfinishedSyncOperations } from "./core/sync-recovery.js";
 import { mergeSharedMetadataIntoProviderMetadata } from "./core/shared-entry-metadata.js";
 import { reconcileInterruptedSyncSessions } from "./core/sync-session-recovery.js";
+import { summarizeSyncOperations } from "./core/sync-journal.js";
 import { findExactIdentityDuplicatePairs } from "./core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "./core/anime-metadata.js";
 import { getProviderLabel, getProviderServiceId } from "./core/provider-capabilities.js";
@@ -1592,15 +1593,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           // Older journal versions did not persist session metadata.
           if (!knownSessionIds.has(recoveredSessionId)) continue;
           const sessionOperations = allJournalOperations.filter((operation) => operation.sessionId === recoveredSessionId);
-          const sessionPending = sessionOperations.filter((operation) => operation.status === "pending" || operation.status === "in_progress").length;
-          const sessionFailed = sessionOperations.filter((operation) => operation.status === "failed").length;
+          const counts = summarizeSyncOperations(sessionOperations);
           await activeRepository.updateSyncSession(recoveredSessionId, {
-            status: sessionPending > 0 ? "running" : sessionFailed > 0 ? "failed" : "succeeded",
-            ...(sessionPending === 0 ? { finishedAt: new Date().toISOString() } : {}),
-            operationCount: sessionOperations.length,
-            succeededCount: sessionOperations.filter((operation) => operation.status === "succeeded").length,
-            failedCount: sessionFailed,
-            pendingCount: sessionPending,
+            status: counts.pendingCount > 0 ? "running" : counts.failedCount > 0 ? "failed" : "succeeded",
+            ...(counts.pendingCount === 0 ? { finishedAt: new Date().toISOString() } : {}),
+            ...counts,
           });
         }
       }
@@ -2103,9 +2100,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       const message = err instanceof Error ? err.message : "Не удалось выполнить двустороннюю синхронизацию.";
       setIntegrationStatusError(message);
       try {
+        const allOperations = await activeRepository.getSyncOperations();
+        const sessionOperations = allOperations.filter((operation) => operation.sessionId === sessionId);
         await activeRepository.updateSyncSession(sessionId, {
           status: "failed",
           finishedAt: new Date().toISOString(),
+          ...summarizeSyncOperations(sessionOperations),
           error: message,
         });
       } catch {
@@ -2533,7 +2533,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     const sessions = historySessionRecords
       .filter((session) => historyProviderFilter === "all" || session.provider === historyProviderFilter)
       .map((session) => {
-        const operations = (operationsBySession.get(session.sessionId) ?? [])
+        const allOperations = operationsBySession.get(session.sessionId) ?? [];
+        const operations = allOperations
           .filter((operation) => historyStatusFilter === "all" || operation.status === historyStatusFilter)
           .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
         return {
@@ -3055,7 +3056,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 <div className="empty-state">
                   <div className="empty-icon">◷</div>
                   <h3>{historyOperations.length === 0 ? "История пока пуста" : "Ничего не найдено"}</h3>
-                  <p>{historyOperations.length === 0 && historySessionRecords.length === 0 ? "Когда ты запустишь синхронизацию с MAL или AniList, каждый запуск появится здесь, даже если изменений не будет." : "Измени фильтры, чтобы увидеть другие сеансы и операции."}</p>
+                  <p>{historyOperations.length === 0 && historySessionRecords.length === 0 ? "Когда ты запустишь синхронизацию или импорт через подключённый сервис, запись появится здесь, даже если изменений не будет." : "Измени фильтры, чтобы увидеть другие сеансы и операции."}</p>
                 </div>
               ) : (
                 <div className="history-session-list">
@@ -3079,7 +3080,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                             <span className="history-count-success">✓ {succeeded}</span>
                             {pending > 0 && <span className="history-count-pending">◷ {pending}</span>}
                             {failed > 0 && <span className="history-count-failed">! {failed}</span>}
-                            <span>{session.operationCount} операций</span>
+                            <span>{session.operations.length}{historyStatusFilter !== "all" ? " из " + session.operationCount : ""} операций</span>
                             {session.unchangedCount > 0 && <span>{session.unchangedCount} без изменений</span>}
                             {hasUnfinished && (session.provider === "mal" || session.provider === "anilist" || session.provider === "shikimori") && (
                               <button
@@ -3094,6 +3095,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                             )}
                           </div>
                         </header>
+                        {session.error && (
+                          <div className="history-operation-error history-session-error" role="alert">
+                            {session.error}
+                          </div>
+                        )}
                         <div className="history-operation-list">
                           {session.operations.map((operation) => (
                             <details className={"history-operation " + operation.status} key={operation.id}>
