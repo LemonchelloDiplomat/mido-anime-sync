@@ -86,8 +86,22 @@ function validate(input: NewProviderWriteJob): void {
 }
 
 function safeError(error: unknown): string {
-  const message = error instanceof Error ? error.message : "Provider write failed.";
-  return message.replace(/(token|cookie|authorization|password)\s*[:=]\s*[^\s&]+/gi, "$1=[redacted]").slice(0, 500);
+  // Tauri's invoke() rejects Rust command errors as plain strings, not always
+  // as Error instances. Preserve those diagnostics instead of collapsing
+  // every native provider failure into the unhelpful fallback.
+  let message = "Provider write failed.";
+  if (typeof error === "string" && error.trim()) {
+    message = error;
+  } else if (error instanceof Error && error.message) {
+    message = error.message;
+  } else if (error && typeof error === "object" && "message" in error) {
+    const candidate = (error as { message?: unknown }).message;
+    if (typeof candidate === "string" && candidate.trim()) message = candidate;
+  }
+  return message
+    .replace(/(token|cookie|authorization|password)\s*[:=]\s*[^\s&]+/gi, "$1=[redacted]")
+    .replace(/Bearer\s+[^\s]+/gi, "Bearer [redacted]")
+    .slice(0, 500);
 }
 
 export class DurableProviderWriteQueue {
