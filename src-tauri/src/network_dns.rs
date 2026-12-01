@@ -99,17 +99,31 @@ fn active_proxy_mode() -> ProxyMode {
 #[tauri::command]
 pub fn network_dns_set(provider: String) -> Result<String, String> {
     let provider = DnsProvider::parse(&provider)?;
-    *ACTIVE_DNS_PROVIDER.get_or_init(|| RwLock::new(DnsProvider::Cloudflare))
-        .write().unwrap_or_else(|poisoned| poisoned.into_inner()) = provider;
-    record_network_log("info", "dns", format!("DNS provider selected: {}", provider.key()));
+    let changed = {
+        let mut active = ACTIVE_DNS_PROVIDER.get_or_init(|| RwLock::new(DnsProvider::Cloudflare))
+            .write().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let changed = *active != provider;
+        *active = provider;
+        changed
+    };
+    if changed {
+        record_network_log("info", "dns", format!("DNS provider changed to: {}", provider.key()));
+    }
     Ok(provider.key().to_string())
 }
 #[tauri::command]
 pub fn network_proxy_set(mode: String) -> Result<String, String> {
     let mode = ProxyMode::parse(&mode)?;
-    *ACTIVE_PROXY_MODE.get_or_init(|| RwLock::new(ProxyMode::System))
-        .write().unwrap_or_else(|poisoned| poisoned.into_inner()) = mode;
-    record_network_log("info", "proxy", format!("Proxy mode selected: {}", mode.key()));
+    let changed = {
+        let mut active = ACTIVE_PROXY_MODE.get_or_init(|| RwLock::new(ProxyMode::System))
+            .write().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let changed = *active != mode;
+        *active = mode;
+        changed
+    };
+    if changed {
+        record_network_log("info", "proxy", format!("Proxy mode changed to: {}", mode.key()));
+    }
     Ok(mode.key().to_string())
 }
 pub fn apply_client_dns(builder: reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder, String> {
