@@ -2638,3 +2638,20 @@ button:disabled {
   .anime-detail-personal { margin: 20px 16px 0; padding: 14px; }
   .anime-detail-personal-heading { align-items: flex-start; flex-direction: column; }
 }
+
+.quick-membership-control {
+  display: grid;
+  gap: 5px;
+  color: #9291a1;
+  font-size: 10px;
+}
+.quick-membership-control select {
+  min-width: 150px;
+  padding: 8px 10px;
+  border: 1px solid #393747;
+  border-radius: 7px;
+  color: #eeeaf8;
+  background: #111119;
+  font: inherit;
+  font-size: 11px;
+}
