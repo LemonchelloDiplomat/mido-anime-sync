@@ -2519,7 +2519,7 @@ describe("BrowserAnimeRepository migration regression", () => {
     const checkRequest = indexedDB.open(name);
     const checkDatabase = await requestValue(checkRequest);
 
-    expect(checkDatabase.version).toBe(9);
+    expect(checkDatabase.version).toBe(10);
     expect(checkDatabase.objectStoreNames.contains("appMetadata")).toBe(true);
     expect(checkDatabase.objectStoreNames.contains("importHistory")).toBe(true);
 
@@ -2540,7 +2540,7 @@ describe("BrowserAnimeRepository migration regression", () => {
     });
     expect(schemaVersion).toMatchObject({
       key: "schemaVersion",
-      value: 9,
+      value: 10,
     });
 
     expect(
@@ -2589,7 +2589,7 @@ describe("BrowserAnimeRepository migration regression", () => {
     const checkRequest = indexedDB.open(name);
     const checkDatabase = await requestValue(checkRequest);
 
-    expect(checkDatabase.version).toBe(9);
+    expect(checkDatabase.version).toBe(10);
     expect(checkDatabase.objectStoreNames.contains("appMetadata")).toBe(true);
     expect(checkDatabase.objectStoreNames.contains("importHistory")).toBe(true);
 
@@ -2607,7 +2607,7 @@ describe("BrowserAnimeRepository migration regression", () => {
     expect(preservedEvent).toEqual(importEvent);
     expect(schemaVersion).toMatchObject({
       key: "schemaVersion",
-      value: 9,
+      value: 10,
     });
 
     expect(
