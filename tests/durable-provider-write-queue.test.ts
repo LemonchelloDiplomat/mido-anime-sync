@@ -29,6 +29,17 @@ describe("durable provider write queue", () => {
     expect(saved.lastError).toBe("offline");
   });
 
+  it("reports sanitized provider write failures to the runner", async () => {
+    const queue = new DurableProviderWriteQueue();
+    const job = await queue.enqueue(sample);
+    const onError = vi.fn();
+    await queue.process(async () => { throw new Error("request failed token=secret-value"); }, {
+      now: Date.now() + 1,
+      onError,
+    });
+    expect(onError).toHaveBeenCalledWith(job, "request failed token=[redacted]");
+  });
+
   it("coalesces superseded pending writes for the same title and operation", async () => {
     const queue = new DurableProviderWriteQueue();
     const first = await queue.enqueue(sample);
