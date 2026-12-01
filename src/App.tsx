@@ -2411,13 +2411,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     });
   }
 
-  const watching = library.filter((item) => item.entry?.status === "WATCHING");
+  const activeLibrary = library.filter((item) => item.inLibrary);
+  const watching = activeLibrary.filter((item) => item.entry?.status === "WATCHING");
 
-  const completed = library.filter(
+  const completed = activeLibrary.filter(
     (item) => item.entry?.status === "COMPLETED",
   );
 
-  const favorites = library.filter((item) => item.entry?.favorite);
+  const favorites = activeLibrary.filter((item) => item.entry?.favorite);
 
   const filteredHistoryOperations = historyOperations.filter((operation) =>
     (historyProviderFilter === "all" || operation.provider === historyProviderFilter) &&
