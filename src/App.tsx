@@ -2156,7 +2156,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       return;
     }
     const confirmed = window.confirm("Убрать тайтл из библиотеки? Его страница, оценка и прогресс останутся в каталоге.");
-    if (!confirmed) return;
+    if (!confirmed) {
+      await refreshLibrary();
+      return;
+    }
     try {
       await repository.setLibraryMembership(id, false);
       await refreshLibrary();
