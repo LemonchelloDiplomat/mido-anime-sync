@@ -29,6 +29,7 @@ import { StreamingCatalogPanel } from "./components/StreamingCatalogPanel.js";
 import { StreamingTrackerPanel } from "./components/StreamingTrackerPanel.js";
 import { StreamingAccountManagerPanel } from "./components/StreamingAccountManagerPanel.js";
 import type { StreamingRuntime } from "./services/platform/streaming-runtime.js";
+import { getTauriNativeInvoke } from "./services/platform/native-platform-adapters.js";
 import type { AnimeGoAccountListResponse } from "./services/platform/web-streaming-account-manager.js";
 import { initializeStreamingRuntimeFromHost } from "./services/platform/runtime-bootstrap.js";
 import { reconcileStreamingAccountSnapshot } from "./services/streaming-account-import.js";
@@ -237,6 +238,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [metadataProgress, setMetadataProgress] = useState<MetadataEnrichmentProgress | null>(null);
   const [metadataEnrichmentError, setMetadataEnrichmentError] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [dnsProvider, setDnsProvider] = useState<"cloudflare" | "google">(() => {
+    try { return window.localStorage.getItem("mido-anime-sync:dns-provider") === "google" ? "google" : "cloudflare"; }
+    catch { return "cloudflare"; }
+  });
+  const [dnsApplyState, setDnsApplyState] = useState<"pending" | "applied" | "error" | "unavailable">("pending");
+  const [dnsApplyError, setDnsApplyError] = useState("");
   const [appLocale, setAppLocale] = useState<AppLocale>(() => getAppLocale());
   const [integrationStatus, setIntegrationStatus] = useState<IntegrationStatus | null>(null);
   const [integrationStatusLoading, setIntegrationStatusLoading] = useState(false);
@@ -254,6 +261,26 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [historyError, setHistoryError] = useState("");
   const [historyProviderFilter, setHistoryProviderFilter] = useState<"all" | SyncJournalProvider>("all");
   const [historyStatusFilter, setHistoryStatusFilter] = useState<"all" | SyncOperation["status"]>("all");
+
+  useEffect(() => {
+    try { window.localStorage.setItem("mido-anime-sync:dns-provider", dnsProvider); }
+    catch { /* Keep the native setting even if browser storage is unavailable. */ }
+    let invoke: ReturnType<typeof getTauriNativeInvoke>;
+    try { invoke = getTauriNativeInvoke(); }
+    catch { setDnsApplyState("unavailable"); setDnsApplyError(""); return; }
+    let active = true;
+    setDnsApplyState("pending");
+    setDnsApplyError("");
+    void invoke<string>("network_dns_set", { provider: dnsProvider })
+      .then(() => { if (active) setDnsApplyState("applied"); })
+      .catch((error: unknown) => {
+        if (active) {
+          setDnsApplyState("error");
+          setDnsApplyError(error instanceof Error ? error.message : "Не удалось применить DNS-сервер.");
+        }
+      });
+    return () => { active = false; };
+  }, [dnsProvider]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -2572,7 +2599,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         </nav>
 
         <div className="sidebar-bottom">
-          <button className="nav-item" type="button" disabled aria-disabled="true" title="Раздел настроек пока не реализован">
+          <button className={"nav-item " + (settingsOpen ? "active" : "")} type="button" onClick={() => { setHistoryOpen(false); setSettingsOpen(true); }}>
             ⚙ <span>{appLocale === "ru" ? "Настройки" : appLocale === "ja" ? "設定" : "Settings"}</span>
           </button>
           <div className="version">mido-anime-sync v0.5</div>
@@ -2667,6 +2694,36 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           )}
           {settingsOpen && (
             <section className="integration-settings">
+              <div className="section-heading dns-settings-heading">
+                <div>
+                  <div className="eyebrow">СЕТЬ И ПОДКЛЮЧЕНИЕ</div>
+                  <h2>Безопасный DNS</h2>
+                  <p>Выбери DNS-сервер, который будет использоваться нативными сетевыми запросами приложения.</p>
+                </div>
+              </div>
+              <article className="integration-provider dns-settings-provider">
+                <div className="integration-provider-info">
+                  <h3>DNS-сервер</h3>
+                  <p>Cloudflare: 1.1.1.1 / 1.0.0.1 · Google: 8.8.8.8 / 8.8.4.4</p>
+                </div>
+                <select className="dns-settings-select" aria-label="DNS-сервер" value={dnsProvider}
+                  onChange={(event) => setDnsProvider(event.target.value === "google" ? "google" : "cloudflare")}>
+                  <option value="cloudflare">Cloudflare DNS (1.1.1.1)</option>
+                  <option value="google">Google Public DNS (8.8.8.8)</option>
+                </select>
+              </article>
+              <p className={"dns-settings-status " + (dnsApplyState === "applied" ? "success" : dnsApplyState === "error" ? "error" : "")}>
+                {dnsApplyState === "applied"
+                  ? "Выбранный DNS-over-HTTPS применяется к нативным HTTP-запросам."
+                  : dnsApplyState === "pending"
+                    ? "Применяем выбранный DNS-сервер..."
+                    : dnsApplyState === "unavailable"
+                      ? "Настройка действует только в настольной версии Tauri."
+                      : dnsApplyError || "Не удалось применить DNS-сервер."}
+              </p>
+              <p className="dns-settings-note">
+                DNS работает через HTTPS. Системный прокси сохраняется; если запрос проходит через прокси, адрес сайта может разрешать сам прокси.
+              </p>
               <article className="integration-provider">
                 <div className="integration-provider-info">
                   <h3>{t(appLocale, "language")}</h3>
