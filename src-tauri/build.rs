@@ -6,6 +6,7 @@ const APP_COMMANDS: &[&str] = &[
     "streaming_secret_set",
     "streaming_secret_remove",
     "streaming_http_request",
+    "network_dns_set",
     "animego_auth_open",
     "animego_auth_complete",
     "animego_auth_status",
