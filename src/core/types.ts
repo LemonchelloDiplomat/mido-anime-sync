@@ -281,6 +281,12 @@ export interface AnimeSnapshotV3 {
   conflictResolutions: ConflictResolution[];
 }
 
+export interface LibraryMembershipRecord {
+  animeId: string;
+  inLibrary: boolean;
+  updatedAt: string;
+}
+
 export interface AnimeSnapshotV4 {
   schemaVersion: 4;
   exportedAt: string;
@@ -291,6 +297,8 @@ export interface AnimeSnapshotV4 {
   animeRelations: AnimeRelation[];
   /** Pending explicit local deletions that must be confirmed on the provider at next sync. */
   deletionIntents?: SyncDeletionIntent[];
+  /** User-owned library membership, independent from catalog and watch history. */
+  libraryMembership?: LibraryMembershipRecord[];
 }
 
 export type AnimeSnapshot = AnimeSnapshotV2 | AnimeSnapshotV3 | AnimeSnapshotV4;
