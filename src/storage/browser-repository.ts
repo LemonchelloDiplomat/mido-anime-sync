@@ -1184,6 +1184,7 @@ export class BrowserAnimeRepository {
         "animeRelations",
         "syncOperations",
         "deletionIntents",
+        "libraryMembership",
       ],
       "readwrite",
     );
@@ -1198,6 +1199,7 @@ export class BrowserAnimeRepository {
     const relationStore = transaction.objectStore("animeRelations");
     const operationsStore = transaction.objectStore("syncOperations");
     const deletionStore = transaction.objectStore("deletionIntents");
+    const membershipStore = transaction.objectStore("libraryMembership");
 
     try {
       const [
@@ -1208,6 +1210,8 @@ export class BrowserAnimeRepository {
         allRelations,
         allOperations,
         allDeletionIntents,
+        sourceMembership,
+        targetMembership,
       ] = await Promise.all([
         animeStore.getAll(),
         entriesStore.getAll(),
@@ -1216,6 +1220,8 @@ export class BrowserAnimeRepository {
         relationStore.getAll(),
         operationsStore.getAll(),
         deletionStore.getAll(),
+        membershipStore.get(sourceId),
+        membershipStore.get(targetId),
       ]);
 
       const sourceAnime = allAnime.find((anime) => anime.id === sourceId);
@@ -1340,8 +1346,16 @@ export class BrowserAnimeRepository {
           anime: { ...structuredClone(intent.anime), id: targetId },
         }));
 
+      const mergedMembership = targetMembership ?? sourceMembership;
       await Promise.all([
         animeStore.delete(sourceId),
+        animeStore.put(mergedAnime),
+        entriesStore.delete(sourceId),
+        entriesStore.delete(targetId),
+        resolutionStore.delete(sourceId),
+        resolutionStore.delete(targetId),
+        membershipStore.delete(sourceId),
+        ...(mergedMembership ? [membershipStore.put({ ...mergedMembership, animeId: targetId })] : []),
         animeStore.put(mergedAnime),
         entriesStore.delete(sourceId),
         entriesStore.delete(targetId),
@@ -1413,6 +1427,7 @@ export class BrowserAnimeRepository {
         "deletionIntents",
         "syncOperations",
         "syncSessions",
+        "libraryMembership",
       ],
       "readwrite",
     );
@@ -1428,6 +1443,7 @@ export class BrowserAnimeRepository {
       const deletionStore = transaction.objectStore("deletionIntents");
       const operationsStore = transaction.objectStore("syncOperations");
       const sessionsStore = transaction.objectStore("syncSessions");
+      const membershipStore = transaction.objectStore("libraryMembership");
 
       const [sourceRecords, relations, operations, sessions] = await Promise.all([
         sourceStore.getAll(IDBKeyRange.bound([id, ""], [id, "\uffff"])),
@@ -1490,6 +1506,7 @@ export class BrowserAnimeRepository {
       await Promise.all([
         animeStore.delete(id),
         entriesStore.delete(id),
+        membershipStore.delete(id),
         resolutionStore.delete(id),
         ...sourceRecords.map((entry) => sourceStore.delete([entry.animeId, entry.source])),
         ...relatedRelations.map((relation) => relationStore.delete(relation.id)),
