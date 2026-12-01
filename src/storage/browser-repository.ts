@@ -399,21 +399,18 @@ function buildMergedEntries(
 
     const maxProgress = Math.max(...records.map((entry) => entry.progress));
 
-    const progressRecords = records
-      .filter((entry) => entry.progress === maxProgress)
-      .sort((a, b) => getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt));
-
-    const statusRecord = progressRecords[0];
+    // Progress is monotonic across providers, but status is an independent
+    // user choice. A provider with a higher episode count must not overwrite
+    // a newer local status (for example COMPLETED -> WATCHING).
+    const latestRecord = [...records].sort(
+      (a, b) => getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt),
+    )[0];
 
     const scoreRecords = records
       .filter((entry) => entry.score !== null)
       .sort((a, b) => getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt));
 
-    const latestRecord = [...records].sort(
-      (a, b) => getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt),
-    )[0];
-
-    if (!statusRecord || !latestRecord) continue;
+    if (!latestRecord) continue;
 
     const resolution = resolutionsByAnimeId.get(animeId);
 
@@ -421,10 +418,10 @@ function buildMergedEntries(
       resolution?.fingerprint === createFingerprint(records);
 
     result.push({
-      ...statusRecord,
+      ...latestRecord,
       animeId,
       progress: maxProgress,
-      status: resolutionIsCurrent ? resolution.status : statusRecord.status,
+      status: resolutionIsCurrent ? resolution.status : latestRecord.status,
       score: scoreRecords[0]?.score ?? null,
       favorite: records.some((entry) => entry.favorite),
       updatedAt: latestRecord.updatedAt,
