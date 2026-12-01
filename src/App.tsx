@@ -188,6 +188,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [watchEventTargetId, setWatchEventTargetId] = useState("");
   const [watchEventSaving, setWatchEventSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  // Shared guard used by destructive library operations and backup restore.
+  const [saving] = useState(false);
   const [error, setError] = useState("");
 
   const [filters, setFilters] = useState<LibraryFilters>(DEFAULT_LIBRARY_FILTERS);
