@@ -165,6 +165,47 @@ describe("safe remote deletion detection", () => {
     expect(result.localRemovals).toHaveLength(0);
     expect(result.blockedReason).toBeNull();
   });
+  it("restores a locally changed rewatch count when the remote entry was deleted", () => {
+    const localAnime = anime("local:rewatch");
+    const baseline = entry(localAnime.id, "myanimelist", {
+      sharedMetadata: { rewatchCount: 1 },
+    });
+    const current = entry(localAnime.id, "local", {
+      sharedMetadata: { rewatchCount: 3 },
+    });
+    const result = detectRemoteDeletions(
+      [{ anime: localAnime, entry: current, baseline }],
+      nonEmptyRemoteSnapshot("mal"),
+      "mal",
+    );
+
+    expect(result.localRemovals).toHaveLength(0);
+    expect(result.conflicts).toHaveLength(1);
+    expect(result.conflicts[0]?.localEntry.sharedMetadata?.rewatchCount).toBe(3);
+  });
+
+  it("restores locally changed start and completion dates when the remote entry was deleted", () => {
+    const localAnime = anime("local:dates");
+    const baseline = entry(localAnime.id, "myanimelist", {
+      sharedMetadata: { startedAt: "2025-01-01", completedAt: "2025-02-01" },
+    });
+    const current = entry(localAnime.id, "local", {
+      sharedMetadata: { startedAt: "2025-01-02", completedAt: "2025-02-02" },
+    });
+    const result = detectRemoteDeletions(
+      [{ anime: localAnime, entry: current, baseline }],
+      nonEmptyRemoteSnapshot("mal"),
+      "mal",
+    );
+
+    expect(result.localRemovals).toHaveLength(0);
+    expect(result.conflicts).toHaveLength(1);
+    expect(result.conflicts[0]?.localEntry.sharedMetadata).toEqual({
+      startedAt: "2025-01-02",
+      completedAt: "2025-02-02",
+    });
+  });
+
 });
 
 
