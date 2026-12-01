@@ -461,9 +461,43 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     }
     if (!externalId) {
       setAnimeDetails(null);
-      setDetailsLoading(false);
+      const malId = selectedAnime.externalIds.myanimelist;
+      const isStoredTitle = library.some((item) => item.anime.id === selectedAnime.id);
+      if (!repository || !isStoredTitle || !malId || !/^\\d+$/.test(malId)) {
+        setDetailsLoading(false);
+        setDetailsError("");
+        return;
+      }
+
+      const controller = new AbortController();
+      setDetailsLoading(true);
       setDetailsError("");
-      return;
+      void aniListMetadataProvider.enrich([selectedAnime], {
+        signal: controller.signal,
+        onBatch: async (batch) => {
+          for (const match of batch.matches) {
+            await repository.updateAnimeMetadata(match.animeId, match.metadata);
+          }
+        },
+      })
+        .then(async () => {
+          if (controller.signal.aborted) return;
+          const refreshed = await repository.getAnime(selectedAnime.id);
+          await refreshLibrary();
+          if (refreshed?.externalIds.anilist) {
+            setSelectedAnime(refreshed);
+          } else {
+            setDetailsError("AniList не нашёл подтверждённое совпадение по MAL ID. Показаны сохранённые данные каталога.");
+          }
+        })
+        .catch((err: unknown) => {
+          if (err instanceof Error && err.name === "AbortError") return;
+          setDetailsError(err instanceof Error ? err.message : "Не удалось дополнить данные тайтла.");
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setDetailsLoading(false);
+        });
+      return () => controller.abort();
     }
 
     const controller = new AbortController();
@@ -482,7 +516,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       });
 
     return () => controller.abort();
-  }, [selectedAnime]);
+  }, [selectedAnime, repository, library]);
 
   function openAnimeDetails(anime: AnimeIdentity) {
     setSelectedAnime(anime);
