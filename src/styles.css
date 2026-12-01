@@ -2682,3 +2682,37 @@ button:disabled {
   .dns-settings-provider { align-items: stretch; flex-direction: column; }
   .dns-settings-select { width: 100%; min-width: 0; }
 }
+
+
+/* Native network diagnostics */
+.network-diagnostics-log {
+  display: grid;
+  gap: 6px;
+  max-height: 360px;
+  overflow: auto;
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid #302d3a;
+  border-radius: 10px;
+  background: #111019;
+}
+.network-diagnostics-entry {
+  display: grid;
+  grid-template-columns: 82px 58px minmax(0, 1fr);
+  gap: 9px;
+  align-items: start;
+  padding: 7px 4px;
+  border-bottom: 1px solid rgba(255,255,255,.06);
+  color: #c7c3d2;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.network-diagnostics-entry:last-child { border-bottom: 0; }
+.network-diagnostics-entry time { color: #858194; font-variant-numeric: tabular-nums; }
+.network-diagnostics-entry strong { color: #b9a4ed; font-size: 10px; }
+.network-diagnostics-entry span { overflow-wrap: anywhere; }
+.network-diagnostics-entry.is-error strong { color: #ff929e; }
+.network-diagnostics-entry.is-warn strong { color: #e8c17a; }
+@media (max-width: 620px) {
+  .network-diagnostics-entry { grid-template-columns: 68px 48px minmax(0, 1fr); gap: 6px; font-size: 10px; }
+}
