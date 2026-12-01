@@ -151,6 +151,23 @@ describe("BrowserAnimeRepository merge", () => {
     expect((await repo.getAll()).find((record) => record.anime.id === anime.id)?.inLibrary).toBe(true);
   });
 
+  it("keeps a removed title out of the library when provider data is merged", async () => {
+    const repo = await createRepository();
+    const anime = makeAnime("removed-before-sync");
+    await repo.saveAnime(anime);
+    await repo.saveEntry(makeEntry(anime.id, 4, "2026-11-14T12:00:00.000Z"));
+    await repo.setLibraryMembership(anime.id, false);
+
+    const incoming = makeSnapshot([anime.id], 7);
+    incoming.sourceEntries[0]!.updatedAt = "2026-11-20T12:00:00.000Z";
+    incoming.entries[0]!.updatedAt = "2026-11-20T12:00:00.000Z";
+    await repo.mergeSnapshot(incoming);
+
+    const item = (await repo.getAll()).find((record) => record.anime.id === anime.id);
+    expect(item?.inLibrary).toBe(false);
+    expect(item?.entry?.progress).toBe(7);
+  });
+
   it("rolls back the whole baseline batch if one anime is missing", async () => {
     const repo = await createRepository();
     await repo.saveAnime(makeAnime("exists"));
