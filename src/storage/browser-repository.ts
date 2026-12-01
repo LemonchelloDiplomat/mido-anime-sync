@@ -111,9 +111,6 @@ function createFingerprint(entries: AnimeSourceEntry[]): string {
       source: entry.source,
       status: entry.status,
       progress: entry.progress,
-      score: entry.score,
-      favorite: entry.favorite,
-      sharedMetadata: entry.sharedMetadata ?? null,
       updatedAt: entry.updatedAt,
     }));
 
