@@ -47,7 +47,7 @@ impl ProxyMode {
 }
 static ACTIVE_DNS_PROVIDER: OnceLock<RwLock<DnsProvider>> = OnceLock::new();
 static ACTIVE_PROXY_MODE: OnceLock<RwLock<ProxyMode>> = OnceLock::new();
-static DNS_RESOLVERS: OnceLock<Mutex<HashMap<DnsProvider, Arc<DnsOverHttpsResolver>>>> = OnceLock::new();
+static DNS_RESOLVERS: OnceLock<Mutex<HashMap<(DnsProvider, ProxyMode), Arc<DnsOverHttpsResolver>>>> = OnceLock::new();
 static NETWORK_LOGS: OnceLock<Mutex<VecDeque<NetworkLogEntry>>> = OnceLock::new();
 const MAX_NETWORK_LOGS: usize = 250;
 
@@ -117,11 +117,12 @@ pub fn apply_client_dns(builder: reqwest::ClientBuilder) -> Result<reqwest::Clie
     let proxy_mode = active_proxy_mode();
     let mut resolvers = DNS_RESOLVERS.get_or_init(|| Mutex::new(HashMap::new()))
         .lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let resolver = if let Some(resolver) = resolvers.get(&provider) {
+    let resolver_key = (provider, proxy_mode);
+    let resolver = if let Some(resolver) = resolvers.get(&resolver_key) {
         resolver.clone()
     } else {
         let resolver = Arc::new(DnsOverHttpsResolver::new(provider)?);
-        resolvers.insert(provider, resolver.clone());
+        resolvers.insert(resolver_key, resolver.clone());
         resolver
     };
     let builder = builder.dns_resolver(resolver);
