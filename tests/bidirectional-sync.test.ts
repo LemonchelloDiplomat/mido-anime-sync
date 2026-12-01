@@ -129,29 +129,30 @@ describe("bidirectional sync planner", () => {
     expect(plan.localCreates[0]?.anime.id).toBe("mal:10");
   });
 
-  it("blocks the whole entry when timestamps are equal and values differ", () => {
+  it("keeps the local value when timestamps are equal", () => {
     const localAnime = anime("local:10");
     const plan = createBidirectionalSyncPlan(
       [{ anime: localAnime, entry: entry(localAnime.id, "local", "2026-11-17T10:00:00.000Z", { progress: 5 }) }],
       remoteSnapshot([anime("mal:10")], [entry("mal:10", "myanimelist", "2026-11-17T10:00:00.000Z", { progress: 7 })]),
       "mal",
     );
-    expect(plan.conflicts).toHaveLength(1);
-    expect(plan.remoteUpdates).toHaveLength(0);
+    expect(plan.conflicts).toHaveLength(0);
+    expect(plan.remoteUpdates).toHaveLength(1);
+    expect(plan.remoteUpdates[0]?.entry.progress).toBe(5);
     expect(plan.localUpdates).toHaveLength(0);
   });
-
-  it("blocks the whole entry when either timestamp is invalid", () => {
+  it("keeps the local value when either timestamp is invalid", () => {
     const localAnime = anime("local:10");
     const plan = createBidirectionalSyncPlan(
       [{ anime: localAnime, entry: entry(localAnime.id, "local", "not-a-date", { progress: 5 }) }],
       remoteSnapshot([anime("mal:10")], [entry("mal:10", "myanimelist", "2026-11-17T10:00:00.000Z")]),
       "mal",
     );
-    expect(plan.conflicts[0]?.reason).toBe("unknown_order");
-    expect(plan.remoteUpdates).toHaveLength(0);
+    expect(plan.conflicts).toHaveLength(0);
+    expect(plan.remoteUpdates).toHaveLength(1);
+    expect(plan.remoteUpdates[0]?.entry.progress).toBe(5);
+    expect(plan.localUpdates).toHaveLength(0);
   });
-
   it("does not sync AniList favorites to MAL", () => {
     const localAnime = anime("local:10");
     const plan = createBidirectionalSyncPlan(

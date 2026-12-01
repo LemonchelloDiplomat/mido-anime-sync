@@ -203,24 +203,16 @@ export function createBidirectionalSyncPlan(
         const remoteChanged = remoteValue !== baselineValue;
 
         if (localChanged && remoteChanged) {
-          if (localTime === null || remoteTime === null || Math.abs(localTime - remoteTime) <= 1000) {
-            conflicts.push({
-              animeId: local.anime.id,
-              title: titleOf(local.anime),
-              field,
-              localValue,
-              remoteValue,
-              baselineValue,
-              localUpdatedAt: local.entry.updatedAt,
-              remoteUpdatedAt: remote.entry.updatedAt,
-              reason: localTime === null || remoteTime === null ? "unknown_order" : "same_timestamp",
-            });
-          } else {
-            changed = true;
-            if (remoteTime > localTime) {
-              desired.sharedMetadata = { ...desired.sharedMetadata, [field]: remoteValue };
-            }
-            newestChangedTime = Math.max(localTime, remoteTime);
+          // Deterministic LWW: local wins ties and missing timestamps.
+          changed = true;
+          if (localTime !== null) {
+            newestChangedTime = Math.max(newestChangedTime ?? localTime, localTime);
+          }
+          if (remoteTime !== null) {
+            newestChangedTime = Math.max(newestChangedTime ?? remoteTime, remoteTime);
+          }
+          if (localTime !== null && remoteTime !== null && remoteTime > localTime + 1000) {
+            desired.sharedMetadata = { ...desired.sharedMetadata, [field]: remoteValue };
           }
           continue;
         }
@@ -238,30 +230,18 @@ export function createBidirectionalSyncPlan(
         continue;
       }
 
-      if (localTime === null || remoteTime === null || Math.abs(localTime - remoteTime) <= 1000) {
-        conflicts.push({
-          animeId: local.anime.id,
-          title: titleOf(local.anime),
-          field,
-          localValue,
-          remoteValue,
-          localUpdatedAt: local.entry.updatedAt,
-          remoteUpdatedAt: remote.entry.updatedAt,
-          reason: localTime === null || remoteTime === null ? "unknown_order" : "same_timestamp",
-        });
-        continue;
-      }
-
+      // Without a baseline, use timestamps; local wins ties and uncertainty.
       changed = true;
-      if (remoteTime > localTime) {
-        desired.sharedMetadata = {
-          ...desired.sharedMetadata,
-          [field]: remoteValue,
-        };
-        newestChangedTime = Math.max(newestChangedTime ?? 0, remoteTime);
-      } else {
-        newestChangedTime = Math.max(newestChangedTime ?? 0, localTime);
+      if (localTime !== null) {
+        newestChangedTime = Math.max(newestChangedTime ?? localTime, localTime);
       }
+      if (remoteTime !== null) {
+        newestChangedTime = Math.max(newestChangedTime ?? remoteTime, remoteTime);
+      }
+      if (localTime !== null && remoteTime !== null && remoteTime > localTime + 1000) {
+        desired.sharedMetadata = { ...desired.sharedMetadata, [field]: remoteValue };
+      }
+      continue;
     }
 
     for (const field of fields) {
@@ -278,24 +258,16 @@ export function createBidirectionalSyncPlan(
         const remoteChanged = comparableRemoteValue !== comparableBaselineValue;
 
         if (localChanged && remoteChanged) {
-          if (localTime === null || remoteTime === null || Math.abs(localTime - remoteTime) <= 1000) {
-            conflicts.push({
-              animeId: local.anime.id,
-              title: titleOf(local.anime),
-              field,
-              localValue,
-              remoteValue,
-              baselineValue,
-              localUpdatedAt: local.entry.updatedAt,
-              remoteUpdatedAt: remote.entry.updatedAt,
-              reason: localTime === null || remoteTime === null ? "unknown_order" : "same_timestamp",
-            });
-          } else {
-            changed = true;
-            if (remoteTime > localTime) {
-              (desired as unknown as Record<string, unknown>)[field] = remoteValue;
-            }
-            newestChangedTime = Math.max(localTime, remoteTime);
+          // Deterministic LWW: local wins ties and missing timestamps.
+          changed = true;
+          if (localTime !== null) {
+            newestChangedTime = Math.max(newestChangedTime ?? localTime, localTime);
+          }
+          if (remoteTime !== null) {
+            newestChangedTime = Math.max(newestChangedTime ?? remoteTime, remoteTime);
+          }
+          if (localTime !== null && remoteTime !== null && remoteTime > localTime + 1000) {
+            (desired as unknown as Record<string, unknown>)[field] = remoteValue;
           }
           continue;
         }
@@ -310,29 +282,18 @@ export function createBidirectionalSyncPlan(
         continue;
       }
 
-      // First sync or legacy data without a baseline: timestamps are the only
-      // available ordering signal, so never guess when ordering is uncertain.
-      if (localTime === null || remoteTime === null || Math.abs(localTime - remoteTime) <= 1000) {
-        conflicts.push({
-          animeId: local.anime.id,
-          title: titleOf(local.anime),
-          field,
-          localValue,
-          remoteValue,
-          localUpdatedAt: local.entry.updatedAt,
-          remoteUpdatedAt: remote.entry.updatedAt,
-          reason: localTime === null || remoteTime === null ? "unknown_order" : "same_timestamp",
-        });
-        continue;
-      }
-
+      // Without a baseline, use timestamps; local wins ties and uncertainty.
       changed = true;
-      if (remoteTime > localTime) {
-        (desired as unknown as Record<string, unknown>)[field] = remoteValue;
-        newestChangedTime = Math.max(newestChangedTime ?? 0, remoteTime);
-      } else {
-        newestChangedTime = Math.max(newestChangedTime ?? 0, localTime);
+      if (localTime !== null) {
+        newestChangedTime = Math.max(newestChangedTime ?? localTime, localTime);
       }
+      if (remoteTime !== null) {
+        newestChangedTime = Math.max(newestChangedTime ?? remoteTime, remoteTime);
+      }
+      if (localTime !== null && remoteTime !== null && remoteTime > localTime + 1000) {
+        (desired as unknown as Record<string, unknown>)[field] = remoteValue;
+      }
+      continue;
     }
 
     if (conflicts.length) {
