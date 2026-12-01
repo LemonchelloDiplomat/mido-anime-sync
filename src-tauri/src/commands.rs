@@ -237,7 +237,7 @@ pub async fn streaming_http_request(request: NativeHttpRequest) -> Result<Native
     }
 
     let redirect_provider = provider.clone();
-    let mut builder = reqwest::Client::builder()
+    let mut builder = crate::network_dns::apply_client_dns(reqwest::Client::builder())?
         .timeout(std::time::Duration::from_secs(30))
         .redirect(reqwest::redirect::Policy::custom(move |attempt| {
             if attempt.previous().len() >= 5 {
@@ -960,7 +960,7 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
     }
 
     let mut cookies = session.cookies.iter().cloned().collect::<HashMap<_, _>>();
-    let client = reqwest::Client::builder()
+    let client = crate::network_dns::apply_client_dns(reqwest::Client::builder())?
         .timeout(std::time::Duration::from_secs(20))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 5 {
@@ -1406,7 +1406,7 @@ pub async fn animego_account_write_inspect(title_url: String) -> Result<AnimeGoW
     }
 
     let mut cookies = session.cookies.iter().cloned().collect::<HashMap<_, _>>();
-    let client = reqwest::Client::builder()
+    let client = crate::network_dns::apply_client_dns(reqwest::Client::builder())?
         .timeout(std::time::Duration::from_secs(20))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 5 { attempt.stop() }
@@ -1634,7 +1634,7 @@ pub async fn animego_account_rating_write(
         return Err("Сохранённая сессия AnimeGO неполная. Подключи аккаунт заново.".to_string());
     }
     let mut cookies = session.cookies.iter().cloned().collect::<HashMap<_, _>>();
-    let client = reqwest::Client::builder()
+    let client = crate::network_dns::apply_client_dns(reqwest::Client::builder())?
         .timeout(std::time::Duration::from_secs(20))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 5 { attempt.stop() }
@@ -1802,7 +1802,7 @@ async fn animego_submit_list_mutation(
         return Err("Сохранённая сессия AnimeGO неполная. Подключи аккаунт заново.".to_string());
     }
     let mut cookies = session.cookies.iter().cloned().collect::<HashMap<_, _>>();
-    let client = reqwest::Client::builder()
+    let client = crate::network_dns::apply_client_dns(reqwest::Client::builder())?
         .timeout(std::time::Duration::from_secs(20))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 5 { attempt.stop() }
@@ -2208,7 +2208,7 @@ async fn animego_progress_native_operation(
     }
 
     let mut cookies = session.cookies.iter().cloned().collect::<HashMap<_, _>>();
-    let client = reqwest::Client::builder()
+    let client = crate::network_dns::apply_client_dns(reqwest::Client::builder())?
         .timeout(std::time::Duration::from_secs(30))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 5 { attempt.stop() }
