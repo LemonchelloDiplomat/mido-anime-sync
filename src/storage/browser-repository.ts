@@ -1768,6 +1768,7 @@ export class BrowserAnimeRepository {
         "conflictResolutions",
         "animeRelations",
         "deletionIntents",
+        "libraryMembership",
       ],
       "readwrite",
     );
@@ -1781,6 +1782,7 @@ export class BrowserAnimeRepository {
     const resolutionStore = transaction.objectStore("conflictResolutions");
     const relationStore = transaction.objectStore("animeRelations");
     const deletionStore = transaction.objectStore("deletionIntents");
+    const membershipStore = transaction.objectStore("libraryMembership");
 
     try {
       const [
@@ -1790,6 +1792,7 @@ export class BrowserAnimeRepository {
         currentResolutions,
         currentRelations,
         currentDeletionIntents,
+        currentMembership,
       ] = await Promise.all([
         animeStore.getAll(),
         entriesStore.getAll(),
@@ -1797,6 +1800,7 @@ export class BrowserAnimeRepository {
         resolutionStore.getAll(),
         relationStore.getAll(),
         deletionStore.getAll(),
+        membershipStore.getAll(),
       ]);
 
       const currentAnimeMap = new Map(
@@ -1926,6 +1930,15 @@ export class BrowserAnimeRepository {
       );
 
       const mergedAnime = [...animeMap.values()];
+      const membershipByAnimeId = new Map<string, LibraryMembershipRecord>(
+        currentMembership.map((record) => [record.animeId, structuredClone(record)]),
+      );
+      for (const record of incoming.libraryMembership ?? []) {
+        const targetId = mappings[record.animeId] ?? record.animeId;
+        if (!membershipByAnimeId.has(targetId)) {
+          membershipByAnimeId.set(targetId, { ...structuredClone(record), animeId: targetId });
+        }
+      }
       const deletionIntentsToCancel = currentDeletionIntents.filter((intent) => {
         const service = getProviderServiceId(intent.provider);
         return mergedAnime.some((item) => item.externalIds[service] === intent.externalId);
@@ -1956,6 +1969,7 @@ export class BrowserAnimeRepository {
         ...mergedRelations.map((relation) =>
           relationStore.put(structuredClone(relation)),
         ),
+        ...[...membershipByAnimeId.values()].map((record) => membershipStore.put(structuredClone(record))),
       ]);
 
       await transactionDone;
@@ -2011,6 +2025,7 @@ export class BrowserAnimeRepository {
         "syncOperations",
         "syncSessions",
         "deletionIntents",
+        "libraryMembership",
       ],
       "readwrite",
     );
@@ -2026,6 +2041,7 @@ export class BrowserAnimeRepository {
       const operationsStore = transaction.objectStore("syncOperations");
       const sessionsStore = transaction.objectStore("syncSessions");
       const deletionIntentsStore = transaction.objectStore("deletionIntents");
+      const membershipStore = transaction.objectStore("libraryMembership");
 
       const [operations, sessions] = await Promise.all([
         operationsStore.getAll(),
@@ -2080,6 +2096,7 @@ export class BrowserAnimeRepository {
         resolutionStore.clear(),
         relationStore.clear(),
         deletionIntentsStore.clear(),
+        membershipStore.clear(),
       ]);
 
       await Promise.all([
@@ -2096,6 +2113,9 @@ export class BrowserAnimeRepository {
         ),
         ...(snapshot.deletionIntents ?? []).map((item) =>
           deletionIntentsStore.put(structuredClone(item)),
+        ),
+        ...(snapshot.libraryMembership ?? []).map((item) =>
+          membershipStore.put(structuredClone(item)),
         ),
         ...updatedOperations
           .filter((operation, index) => operation !== operations[index])
@@ -2130,6 +2150,7 @@ export class BrowserAnimeRepository {
         "conflictResolutions",
         "animeRelations",
         "deletionIntents",
+        "libraryMembership",
         "syncOperations",
         "syncSessions",
       ],
@@ -2145,6 +2166,7 @@ export class BrowserAnimeRepository {
       const resolutionStore = transaction.objectStore("conflictResolutions");
       const relationStore = transaction.objectStore("animeRelations");
       const deletionIntentsStore = transaction.objectStore("deletionIntents");
+      const membershipStore = transaction.objectStore("libraryMembership");
       const operationsStore = transaction.objectStore("syncOperations");
       const sessionsStore = transaction.objectStore("syncSessions");
 
@@ -2194,6 +2216,7 @@ export class BrowserAnimeRepository {
         resolutionStore.clear(),
         relationStore.clear(),
         deletionIntentsStore.clear(),
+        membershipStore.clear(),
         ...updatedOperations
           .filter((operation, index) => operation !== operations[index])
           .map((operation) => operationsStore.put(operation)),
