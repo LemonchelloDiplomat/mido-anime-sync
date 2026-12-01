@@ -208,6 +208,8 @@ export class DurableProviderWriteQueue {
     const pending = await tx.store.index("by-state").getAll("pending");
     const ready = pending.filter(job => job.nextAttemptAt <= nowMs)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(0, limit);
+    // Keep the queued snapshot for diagnostics; processing mutates the records below.
+    const queuedSnapshots = new Map(ready.map(job => [job.id, structuredClone(job)]));
     for (const job of ready) {
       job.state = "processing";
       job.updatedAt = new Date(nowMs).toISOString();
@@ -235,7 +237,7 @@ export class DurableProviderWriteQueue {
           nextAttemptAt: Date.now() + delay,
           lastError: message,
         });
-        try { options.onError?.(structuredClone(job), message); } catch { /* UI reporting must not interrupt queue recovery. */ }
+        try { options.onError?.(queuedSnapshots.get(job.id) ?? structuredClone(job), message); } catch { /* UI reporting must not interrupt queue recovery. */ }
         failed++;
       }
     }
