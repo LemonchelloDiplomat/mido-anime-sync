@@ -276,7 +276,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       .catch((error: unknown) => {
         if (active) {
           setDnsApplyState("error");
-          setDnsApplyError(error instanceof Error ? error.message : "Не удалось применить DNS-сервер.");
+          setDnsApplyError(
+            error instanceof Error ? error.message
+              : typeof error === "string" ? error
+                : error && typeof error === "object" && "message" in error
+                  ? String((error as { message: unknown }).message)
+                  : "Не удалось применить DNS-сервер."
+          );
         }
       });
     return () => { active = false; };
