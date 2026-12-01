@@ -100,6 +100,13 @@ const statusLabels: Record<AnimeStatus, string> = {
   REWATCHING: "Пересматриваю",
 };
 
+function getProgressOptions(totalEpisodes: number | null | undefined, currentProgress: number): number[] {
+  const maximum = typeof totalEpisodes === "number" && totalEpisodes > 0
+    ? Math.max(totalEpisodes, currentProgress)
+    : Math.max(100, currentProgress);
+  return Array.from({ length: maximum + 1 }, (_, episode) => episode);
+}
+
 function AnimeCover({ url, score }: { url?: string | null; score?: number | null }) {
   const [failed, setFailed] = useState(false);
 
@@ -3649,14 +3656,18 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                               <option value="__REMOVE_FROM_LIBRARY__">Удалить из списка</option>
                             </select>
                           </label>
-                          <div className="quick-progress-control">
+                          <label className="quick-progress-control">
                             <span>Эпизоды</span>
-                            <div>
-                              <button type="button" aria-label="Уменьшить прогресс" disabled={(entry?.progress ?? 0) <= 0} onClick={() => void updatePersonalEntry(anime.id, { progress: Math.max(0, (entry?.progress ?? 0) - 1) })}>−</button>
-                              <strong>{entry?.progress ?? 0}{anime.episodes ? ` / ${anime.episodes}` : ""}</strong>
-                              <button type="button" aria-label="Увеличить прогресс" disabled={anime.episodes != null && (entry?.progress ?? 0) >= anime.episodes} onClick={() => void updatePersonalEntry(anime.id, { progress: (entry?.progress ?? 0) + 1 })}>＋</button>
-                            </div>
-                          </div>
+                            <select
+                              aria-label={`Просмотрено эпизодов: ${title}`}
+                              value={entry?.progress ?? 0}
+                              onChange={(event) => void updatePersonalEntry(anime.id, { progress: Number(event.target.value) })}
+                            >
+                              {getProgressOptions(anime.episodes, entry?.progress ?? 0).map((episode) => (
+                                <option value={episode} key={episode}>{episode}{anime.episodes ? ` / ${anime.episodes}` : " эп."}</option>
+                              ))}
+                            </select>
+                          </label>
                           {progress !== null && totalEpisodes != null && totalEpisodes > 0 && (
                             <div className="progress-track quick-progress-track">
                               <div className="progress-fill purple" style={{ width: `${percent}%` }} />
@@ -3834,14 +3845,19 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   </div>
                   {!selectedLibraryItem && <p className="catalog-hint">Добавь тайтл в библиотеку, чтобы сохранять личный статус, прогресс и оценку.</p>}
                   <div className="anime-detail-personal-controls">
-                    <div className="quick-progress-control">
+                    <label className="quick-progress-control">
                       <span>Просмотрено эпизодов</span>
-                      <div>
-                        <button type="button" aria-label="Уменьшить прогресс" disabled={!selectedLibraryItem || (selectedLibraryItem?.entry?.progress ?? 0) <= 0} onClick={() => void updatePersonalEntry(selectedAnime.id, { progress: Math.max(0, (selectedLibraryItem?.entry?.progress ?? 0) - 1) })}>−</button>
-                        <strong>{selectedLibraryItem?.entry?.progress ?? 0}{selectedAnime.episodes ? ` / ${selectedAnime.episodes}` : ""}</strong>
-                        <button type="button" aria-label="Увеличить прогресс" disabled={!selectedLibraryItem || (selectedAnime.episodes != null && (selectedLibraryItem?.entry?.progress ?? 0) >= selectedAnime.episodes)} onClick={() => void updatePersonalEntry(selectedAnime.id, { progress: (selectedLibraryItem?.entry?.progress ?? 0) + 1 })}>＋</button>
-                      </div>
-                    </div>
+                      <select
+                        aria-label="Просмотрено эпизодов"
+                        disabled={!selectedLibraryItem}
+                        value={selectedLibraryItem?.entry?.progress ?? 0}
+                        onChange={(event) => void updatePersonalEntry(selectedAnime.id, { progress: Number(event.target.value) })}
+                      >
+                        {getProgressOptions(selectedAnime.episodes, selectedLibraryItem?.entry?.progress ?? 0).map((episode) => (
+                          <option value={episode} key={episode}>{episode}{selectedAnime.episodes ? ` / ${selectedAnime.episodes}` : " эп."}</option>
+                        ))}
+                      </select>
+                    </label>
                     <label>
                       <span>Моя оценка</span>
                       <select disabled={!selectedLibraryItem} value={selectedLibraryItem?.entry?.score ?? ""} onChange={(event) => void updatePersonalEntry(selectedAnime.id, { score: event.target.value === "" ? null : Number(event.target.value) })}>
