@@ -2800,7 +2800,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   setNetworkLogsLoading(true);
                   setNetworkLogsError("");
                   try {
-                    void getTauriNativeInvoke()<NetworkLogEntry[]>("network_logs_get")
+                    const invoke = getTauriNativeInvoke();
+                    void invoke<NetworkLogEntry[]>("network_logs_get")
                       .then(setNetworkLogs)
                       .catch((error: unknown) => setNetworkLogsError(error instanceof Error ? error.message : String(error)))
                       .finally(() => setNetworkLogsLoading(false));
@@ -2811,7 +2812,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 }}>{networkLogsLoading ? "Загружаем..." : "Обновить журнал"}</button>
                 <button type="button" className="secondary" onClick={() => {
                   try {
-                    void getTauriNativeInvoke()<number>("network_logs_clear")
+                    const invoke = getTauriNativeInvoke();
+                    void invoke<number>("network_logs_clear")
                       .then(() => setNetworkLogs([]))
                       .catch((error: unknown) => setNetworkLogsError(error instanceof Error ? error.message : String(error)));
                   } catch (error) {
