@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
-import { detectMaxProgressStatusConflicts } from "../core/conflicts.js";
+import { detectConflicts } from "../core/conflicts.js";
 import { getProviderServiceId } from "../core/provider-capabilities.js";
 import { findExactIdentityDuplicatePairs } from "../core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
@@ -111,6 +111,9 @@ function createFingerprint(entries: AnimeSourceEntry[]): string {
       source: entry.source,
       status: entry.status,
       progress: entry.progress,
+      score: entry.score,
+      favorite: entry.favorite,
+      sharedMetadata: entry.sharedMetadata ?? null,
       updatedAt: entry.updatedAt,
     }));
 
@@ -392,38 +395,58 @@ function buildMergedEntries(
     resolutions.map((resolution) => [resolution.animeId, resolution]),
   );
 
+  const compareRecency = (a: AnimeSourceEntry, b: AnimeSourceEntry): number => {
+    const timeDifference = getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt);
+    if (timeDifference !== 0) return timeDifference;
+    // Mido Anime Sync is the canonical source by default when timestamps tie
+    // or cannot be ordered. The tie-break never overrides a newer timestamp.
+    if (a.source === "local" && b.source !== "local") return -1;
+    if (b.source === "local" && a.source !== "local") return 1;
+    return a.source.localeCompare(b.source);
+  };
+
+  const newestValue = <K extends "status" | "progress" | "score" | "favorite">(
+    records: AnimeSourceEntry[],
+    field: K,
+  ): AnimeSourceEntry[K] => {
+    const latest = [...records].sort(compareRecency)[0];
+    return latest ? latest[field] : records[0]![field];
+  };
+
   const result: AnimeListEntry[] = [];
 
   for (const [animeId, records] of grouped) {
     if (records.length === 0) continue;
 
-    const maxProgress = Math.max(...records.map((entry) => entry.progress));
-
-    // Progress is monotonic across providers, but status is an independent
-    // user choice. A provider with a higher episode count must not overwrite
-    // a newer local status (for example COMPLETED -> WATCHING).
-    const latestRecord = [...records].sort(
-      (a, b) => getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt),
-    )[0];
-
-    const scoreRecords = records
-      .filter((entry) => entry.score !== null)
-      .sort((a, b) => getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt));
-
+    const latestRecord = [...records].sort(compareRecency)[0];
     if (!latestRecord) continue;
 
     const resolution = resolutionsByAnimeId.get(animeId);
-
     const resolutionIsCurrent =
       resolution?.fingerprint === createFingerprint(records);
+
+    const metadataFields = ["rewatchCount", "startedAt", "completedAt"] as const;
+    const sharedMetadata: NonNullable<AnimeListEntry["sharedMetadata"]> = {};
+    for (const field of metadataFields) {
+      const candidates = records.filter((entry) =>
+        Object.prototype.hasOwnProperty.call(entry.sharedMetadata ?? {}, field),
+      );
+      if (candidates.length === 0) continue;
+      const latest = [...candidates].sort(compareRecency)[0];
+      if (latest) {
+        (sharedMetadata as Record<string, unknown>)[field] =
+          latest.sharedMetadata?.[field];
+      }
+    }
 
     result.push({
       ...latestRecord,
       animeId,
-      progress: maxProgress,
-      status: resolutionIsCurrent ? resolution.status : latestRecord.status,
-      score: scoreRecords[0]?.score ?? null,
-      favorite: records.some((entry) => entry.favorite),
+      status: resolutionIsCurrent ? resolution.status : newestValue(records, "status"),
+      progress: newestValue(records, "progress"),
+      score: newestValue(records, "score"),
+      favorite: newestValue(records, "favorite"),
+      ...(Object.keys(sharedMetadata).length > 0 ? { sharedMetadata } : {}),
       updatedAt: latestRecord.updatedAt,
       source: latestRecord.source,
     });
@@ -990,7 +1013,15 @@ export class BrowserAnimeRepository {
         return [];
       }
 
-      return detectMaxProgressStatusConflicts(group);
+      const conflicts: SyncConflict[] = [];
+      for (let index = 0; index < group.length; index += 1) {
+        for (let otherIndex = index + 1; otherIndex < group.length; otherIndex += 1) {
+          const left = group[index];
+          const right = group[otherIndex];
+          if (left && right) conflicts.push(...detectConflicts(left, right));
+        }
+      }
+      return conflicts;
     });
   }
 
@@ -1000,21 +1031,15 @@ export class BrowserAnimeRepository {
   ): Promise<void> {
     const sourceEntries = await this.getSourceEntries(animeId);
 
-    const conflicts = detectMaxProgressStatusConflicts(sourceEntries);
+    const conflicts = sourceEntries.slice(1).flatMap((entry, index) =>
+      detectConflicts(sourceEntries[index]!, entry),
+    );
 
     if (conflicts.length === 0) {
       throw new Error("No status conflict exists for this anime");
     }
 
-    const maxProgress = Math.max(
-      ...sourceEntries.map((entry) => entry.progress),
-    );
-
-    const availableStatuses = new Set(
-      sourceEntries
-        .filter((entry) => entry.progress === maxProgress)
-        .map((entry) => entry.status),
-    );
+    const availableStatuses = new Set(sourceEntries.map((entry) => entry.status));
 
     if (!availableStatuses.has(status)) {
       throw new Error("Selected status is not one of the conflicting statuses");
