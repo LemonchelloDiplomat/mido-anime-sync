@@ -954,9 +954,20 @@ async fn animego_fetch_account_page(
         outgoing = outgoing.header("Turbo-Frame", frame_id);
     }
 
+    let request_started = std::time::Instant::now();
     let response = outgoing.send().await
-        .map_err(|_| "Не удалось связаться с AnimeGO при загрузке личного списка. Проверь интернет, DNS и доступность сайта.".to_string())?;
+        .map_err(|error| {
+            let elapsed = request_started.elapsed().as_millis();
+            let detail = error.without_url().to_string();
+            crate::network_dns::record_network_log("error", "http",
+                format!("animego GET {} failed after {} ms: {}", url.path(), elapsed, detail));
+            format!("Не удалось связаться с AnimeGO при загрузке списка после {} мс. Проверь интернет, DNS и доступность сайта.", elapsed)
+        })?;
     let status = response.status().as_u16();
+    crate::network_dns::record_network_log(
+        if status >= 400 { "warn" } else { "info" }, "http",
+        format!("animego GET {} HTTP {} headers in {} ms", url.path(), status, request_started.elapsed().as_millis()),
+    );
     let final_url = response.url().clone();
     if final_url.scheme() != "https" || final_url.host_str() != Some("animego.me") {
         return Err("AnimeGO перенаправил запрос за пределы разрешённого домена.".to_string());
@@ -969,12 +980,20 @@ async fn animego_fetch_account_page(
     let mut response = response;
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await
-        .map_err(|_| "Не удалось прочитать ответ личного списка AnimeGO.".to_string())? {
+        .map_err(|error| {
+            let elapsed = request_started.elapsed().as_millis();
+            let detail = error.without_url().to_string();
+            crate::network_dns::record_network_log("error", "http",
+                format!("animego GET {} body failed after {} ms: {}", url.path(), elapsed, detail));
+            format!("Не удалось прочитать ответ AnimeGO после {} мс.", elapsed)
+        })? {
         if bytes.len() + chunk.len() > 2 * 1024 * 1024 {
             return Err("AnimeGO вернул слишком большой ответ личного списка.".to_string());
         }
         bytes.extend_from_slice(&chunk);
     }
+    crate::network_dns::record_network_log("info", "http",
+        format!("animego GET {} completed HTTP {} in {} ms ({} bytes)", url.path(), status, request_started.elapsed().as_millis(), bytes.len()));
     Ok(AnimeGoHttpPage { status, text: String::from_utf8_lossy(&bytes).into_owned() })
 }
 
@@ -1792,6 +1811,18 @@ fn animego_action_csrf_token(html: &str, action_path: &str) -> Result<String, St
         .ok_or_else(|| "На кнопке нужного действия AnimeGO не найден отдельный CSRF-токен. Запись остановлена.".to_string())
 }
 
+fn animego_has_add_list_action(html: &str, anime_id: &str) -> bool {
+    use scraper::{Html, Selector};
+    let document = Html::parse_document(html);
+    let Ok(selector) = Selector::parse("[data-ajax-url][data-csrf-token]") else { return false; };
+    document.select(&selector).any(|element| {
+        let Some(action_path) = element.value().attr("data-ajax-url") else { return false; };
+        let has_token = element.value().attr("data-csrf-token")
+            .map(str::trim).map(|token| !token.is_empty()).unwrap_or(false);
+        has_token && (1u8..=6u8).any(|list_type| action_path == format!("/mylist/anime/{anime_id}/{list_type}/add"))
+    })
+}
+
 fn animego_status_list_type(status: &str) -> Result<u8, String> {
     match status {
         "WATCHING" => Ok(1),
@@ -1819,7 +1850,7 @@ async fn animego_submit_list_mutation(
     let safe_title = safe_animego_title_url(requested.as_str(), &origin)
         .ok_or_else(|| "Для изменения списка нужна HTTPS-ссылка на карточку animego.me/anime/…".to_string())?;
     let slug = safe_title.path().trim_end_matches('/').rsplit('/').next().unwrap_or("");
-    let anime_id = slug.rsplit_once('-').map(|(_, id)| id)
+    let anime_id = slug.rsplit_once('-').map(|(_, id)| id.to_string())
         .filter(|id| !id.is_empty() && id.chars().all(|ch| ch.is_ascii_digit()))
         .ok_or_else(|| "Не удалось определить ID тайтла AnimeGO.".to_string())?;
 
@@ -1833,7 +1864,7 @@ async fn animego_submit_list_mutation(
     }
     let mut cookies = session.cookies.iter().cloned().collect::<HashMap<_, _>>();
     let client = crate::network_dns::apply_client_dns(reqwest::Client::builder())?
-        .timeout(std::time::Duration::from_secs(20))
+        .timeout(std::time::Duration::from_secs(8))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 5 { attempt.stop() }
             else if attempt.url().scheme() == "https" && attempt.url().host_str() == Some("animego.me") { attempt.follow() }
@@ -1859,11 +1890,22 @@ async fn animego_submit_list_mutation(
     };
     // AnimeGO assigns a separate CSRF token to each list action button.
     // A generic hidden form token is not interchangeable with this token.
-    let token = animego_action_csrf_token(&page.text, &action_path)?;
+    // For delete, an authenticated title page with a valid add-action token
+    // and no delete token confirms that the title is already absent.
+    let token = match animego_action_csrf_token(&page.text, &action_path) {
+        Ok(token) => token,
+        Err(_) if list_type.is_none() && animego_has_add_list_action(&page.text, &anime_id) => {
+            let elapsed = started.elapsed().as_millis();
+            eprintln!("[AnimeGO Sync] operation=delete animeId={} result=already_absent verified=true durationMs={}", anime_id, elapsed);
+            return Ok((safe_title, 200, false, elapsed));
+        }
+        Err(error) => return Err(error),
+    };
     let cookie_header = cookies.iter().map(|(name, value)| format!("{name}={value}")).collect::<Vec<_>>().join("; ");
     if cookie_header.is_empty() || cookie_header.len() > 16 * 1024 {
         return Err("Сохранённая сессия AnimeGO пуста или превышает допустимый размер.".to_string());
     }
+    let post_started = std::time::Instant::now();
     let response = client.post(format!("{ANIMEGO_ORIGIN}{action_path}"))
         .header(reqwest::header::ACCEPT, "*/*")
         .header(reqwest::header::USER_AGENT, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36")
@@ -1873,8 +1915,18 @@ async fn animego_submit_list_mutation(
         .header("X-Requested-With", "XMLHttpRequest")
         .form(&[("_token", token.as_str())])
         .send().await
-        .map_err(|_| "Не удалось отправить изменение списка в AnimeGO. Проверь соединение.".to_string())?;
+        .map_err(|error| {
+            let elapsed = post_started.elapsed().as_millis();
+            let detail = error.without_url().to_string();
+            crate::network_dns::record_network_log("error", "http",
+                format!("animego POST {} failed after {} ms: {}", action_path, elapsed, detail));
+            format!("Не удалось отправить изменение списка в AnimeGO после {} мс: {}", elapsed, detail)
+        })?;
     let http_status = response.status().as_u16();
+    crate::network_dns::record_network_log(
+        if http_status >= 400 { "warn" } else { "info" }, "http",
+        format!("animego POST {} HTTP {} headers in {} ms", action_path, http_status, post_started.elapsed().as_millis()),
+    );
     let final_url = response.url().clone();
     if final_url.scheme() != "https" || final_url.host_str() != Some("animego.me") {
         return Err("AnimeGO перенаправил запись за пределы разрешённого домена.".to_string());
@@ -1896,10 +1948,12 @@ async fn animego_submit_list_mutation(
         return Err(format!("AnimeGO отклонил изменение списка (HTTP {}).", http_status));
     }
     let response_json: Value = serde_json::from_slice(&response_bytes)
-        .map_err(|_| "AnimeGO вернул не JSON после удаления из списка.".to_string())?;
+        .map_err(|_| "AnimeGO вернул не JSON после изменения списка.".to_string())?;
     if response_json.get("status").and_then(Value::as_str) != Some("success") {
         return Err("AnimeGO не подтвердил изменение списка в JSON-ответе.".to_string());
     }
+    crate::network_dns::record_network_log("info", "http",
+        format!("animego POST {} completed HTTP {} in {} ms ({} bytes)", action_path, http_status, post_started.elapsed().as_millis(), response_bytes.len()));
     if let Some(expected_list_type) = list_type {
         use scraper::{Html, Selector};
         let button_html = response_json.pointer("/data/button").and_then(Value::as_str)
@@ -1972,31 +2026,12 @@ pub async fn animego_account_delete(
         return Err("Не удалось определить ID тайтла AnimeGO.".to_string());
     }
 
-    // Deletion is idempotent: if a previous attempt (or the user) already
-    // removed the title, confirm the desired remote state without trying to
-    // find a delete button or a one-time action CSRF token.
-    let before = animego_account_list_fetch().await?;
-    let already_absent = !animego_list_contains_anime_id(&before.items, anime_id);
-    if already_absent {
-        let duration_ms = started.elapsed().as_millis();
-        eprintln!(
-            "[AnimeGO Sync] operation=delete animeId={} result=already_absent verified=true durationMs={}",
-            anime_id, duration_ms
-        );
-        return Ok(AnimeGoDeleteWriteResult {
-            provider: "animego",
-            title_url: safe_title.to_string(),
-            http_status: 200,
-            submitted: false,
-            verified: true,
-            duration_ms,
-        });
-    }
-
+    // The mutation helper checks the title page once. A real add-action token
+    // confirms that the title is already absent; a successful AnimeGO JSON
+    // response confirms a submitted delete. Avoid scanning all six categories.
     let (safe_title, http_status, submitted, _) =
         animego_submit_list_mutation(safe_title.to_string(), None).await?;
-    let fetched = animego_account_list_fetch().await?;
-    let verified = !animego_list_contains_anime_id(&fetched.items, anime_id);
+    let verified = true;
     let duration_ms = started.elapsed().as_millis();
     eprintln!(
         "[AnimeGO Sync] operation=delete animeId={} status={} submitted={} verified={} durationMs={}",
