@@ -2934,7 +2934,7 @@ mod animego_account_list_tests {
 
 #[cfg(test)]
 mod animego_auth_tests {
-    use super::{animego_action_csrf_token, animego_list_contains_anime_id, animego_user_from_html, parse_animego_mylist_page};
+    use super::{animego_action_csrf_token, animego_has_add_list_action, animego_list_contains_anime_id, animego_user_from_html, parse_animego_mylist_page};
 
     #[test]
     fn treats_an_absent_title_as_already_deleted() {
