@@ -2492,3 +2492,149 @@ button:disabled {
     flex: 1;
   }
 }
+
+
+
+/* ===== User-facing library and title pages ===== */
+.anime-card {
+  align-items: flex-start;
+  gap: 16px;
+  padding: 16px;
+}
+.anime-card-cover-button {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.anime-card .anime-cover {
+  width: 104px;
+  height: 142px;
+  border-radius: 9px;
+}
+.anime-details { align-self: stretch; }
+.anime-title-button {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #f3f2fa;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 750;
+  text-align: left;
+  cursor: pointer;
+}
+.anime-title-button:hover { color: #c3aaff; }
+.card-quick-actions {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+.quick-status-control, .quick-score-control, .anime-detail-personal-controls > label {
+  display: grid;
+  gap: 5px;
+  color: #9291a1;
+  font-size: 10px;
+}
+.quick-status-control select, .quick-score-control select, .anime-detail-personal-controls select {
+  min-width: 130px;
+  max-width: 180px;
+  padding: 8px 10px;
+  border: 1px solid #393747;
+  border-radius: 7px;
+  color: #eeeaf8;
+  background: #111119;
+  font: inherit;
+  font-size: 11px;
+}
+.quick-progress-control {
+  display: grid;
+  gap: 5px;
+  color: #9291a1;
+  font-size: 10px;
+}
+.quick-progress-control > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  padding: 3px 7px;
+  border: 1px solid #393747;
+  border-radius: 7px;
+  background: #111119;
+}
+.quick-progress-control button {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 5px;
+  color: #d9caff;
+  background: #302743;
+  cursor: pointer;
+}
+.quick-progress-control strong { color: #eeeaf8; font-size: 11px; white-space: nowrap; }
+.quick-favorite {
+  min-width: 34px;
+  height: 34px;
+  border: 1px solid #51402f;
+  border-radius: 7px;
+  color: #c7b6a0;
+  background: #241f1b;
+  cursor: pointer;
+}
+.quick-favorite.active { color: #ffc078; background: #3a2b1e; }
+.card-quick-actions .delete-action { align-self: center; }
+.search-personal-data {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  color: #c9b7ff;
+  font-size: 10px;
+}
+.search-personal-data span {
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: #302743;
+}
+.anime-detail-personal {
+  margin: 24px 32px 0;
+  padding: 18px;
+  border: 1px solid #393747;
+  border-radius: 12px;
+  background: #191923;
+}
+.anime-detail-personal-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.anime-detail-personal-heading > div { display: grid; gap: 4px; }
+.anime-detail-personal-heading strong { color: #f3f2fa; font-size: 14px; }
+.anime-detail-personal-heading span { color: #9291a1; font-size: 10px; }
+.anime-detail-personal-controls {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 16px;
+}
+.anime-detail-personal-controls .quick-progress-control > div { min-height: 36px; }
+.anime-detail-personal-controls .quick-favorite { padding: 0 12px; width: auto; }
+.anime-detail-banner { min-height: 210px; }
+.anime-detail-page { padding-bottom: 12px; }
+.anime-detail-heading { flex: 1; }
+@media (max-width: 700px) {
+  .anime-card { align-items: flex-start; gap: 12px; padding: 12px; }
+  .anime-card .anime-cover { width: 78px; height: 112px; }
+  .anime-title-button { font-size: 14px; }
+  .card-quick-actions { gap: 8px; }
+  .quick-status-control select, .quick-score-control select { min-width: 112px; }
+  .card-quick-actions .delete-action { width: 100%; }
+  .anime-detail-personal { margin: 20px 16px 0; padding: 14px; }
+  .anime-detail-personal-heading { align-items: flex-start; flex-direction: column; }
+}
