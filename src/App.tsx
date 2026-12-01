@@ -3496,19 +3496,17 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <div className="empty-state">
                 <div className="empty-icon">✦</div>
                 <h3>
-                  {library.length === 0
+                  {library.length === 0 || !library.some((item) => item.inLibrary)
                     ? "Твоя библиотека пока пуста"
                     : "Ничего не найдено"}
                 </h3>
                 <p>
-                  {library.length === 0
-                    ? "Добавь первое аниме или позже импортируй свою коллекцию."
+                  {library.length === 0 || !library.some((item) => item.inLibrary)
+                    ? "Найди тайтл в каталоге и добавь его в свою библиотеку."
                     : "Попробуй изменить запрос или фильтр."}
                 </p>
-                {library.length === 0 && (
-                  <button className="add-button" onClick={openAddModal}>
-                    ＋ Добавить первое аниме
-                  </button>
+                {(library.length === 0 || !library.some((item) => item.inLibrary)) && (
+                  <button className="add-button" onClick={() => setSearchPageOpen(true)}>Найти аниме</button>
                 )}
               </div>
             ) : (
@@ -3538,105 +3536,43 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
                   return (
                     <article className="anime-card" key={anime.id}>
-                      <AnimeCover url={anime.posterUrl ?? null} score={anime.averageScore ?? null} />
-
+                      <button type="button" className="anime-card-cover-button" onClick={() => openAnimeDetails(anime)} aria-label={`Открыть страницу ${title}`}>
+                        <AnimeCover url={anime.posterUrl ?? null} score={anime.averageScore ?? null} />
+                      </button>
                       <div className="anime-details">
-                        <h3>{title}</h3>
-                        <p className="anime-subtitle">{anime.titles.romaji ?? " "}</p>
+                        <button type="button" className="anime-title-button" onClick={() => openAnimeDetails(anime)}>{title}</button>
+                        <p className="anime-subtitle">{anime.titles.romaji ?? anime.titles.native ?? " "}</p>
                         <div className="anime-catalog-meta">
-                          {[anime.format, anime.year, anime.season ? `${anime.season} ${anime.seasonYear ?? ""}`.trim() : null, anime.ageRating, anime.startDate, anime.endDate, releaseStatusLabel, anime.episodes != null ? `${anime.episodes} эп.` : null, anime.episodesAired != null ? `${anime.episodesAired} вышло` : null, anime.durationMinutes != null ? `${anime.durationMinutes} мин.` : null, anime.countryOfOrigin, anime.sourceMaterial, ...(anime.genres ?? [])].filter(Boolean).join(" · ") || "Метаданные пока не добавлены"}
+                          {[anime.format, anime.year, anime.episodes != null ? `${anime.episodes} эп.` : null, ...(anime.genres ?? []).slice(0, 4)].filter(Boolean).join(" · ") || "Дополнительная информация пока недоступна"}
                         </div>
-                        {Object.entries(anime.providerScores ?? {}).some(([, metrics]) => metrics.averageScore || metrics.meanScore) && (
-                          <div className="anime-catalog-meta">
-                            {Object.entries(anime.providerScores ?? {}).flatMap(([provider, metrics]) => {
-                              const label = ({ myanimelist: "MAL", anilist: "AniList", shikimori: "Shikimori", animego: "AnimeGO", anixart: "AnixART", yummyanime: "YummyAnime" } as Record<string, string>)[provider] ?? provider;
-                              return [
-                                ...(metrics.averageScore ? [`${label} avg: ${metrics.averageScore.value} / ${metrics.averageScore.scale}${metrics.averageScore.voteCount != null ? ` (голосов: ${metrics.averageScore.voteCount})` : ""}`] : []),
-                                ...(metrics.meanScore ? [`${label} mean: ${metrics.meanScore.value} / ${metrics.meanScore.scale}${metrics.meanScore.voteCount != null ? ` (голосов: ${metrics.meanScore.voteCount})` : ""}`] : []),
-                              ];
-                            }).join(" · ")}
-                          </div>
-                        )}
-                        {(anime.themes?.length || anime.demographics?.length || anime.studios?.length || anime.producers?.length || anime.licensors?.length || anime.tags?.length || anime.staff?.length) ? (
-                          <div className="anime-catalog-meta">
-                            {[
-                              anime.themes?.length ? `Темы: ${anime.themes.join(", ")}` : null,
-                              anime.demographics?.length ? `Демография: ${anime.demographics.join(", ")}` : null,
-                              anime.studios?.length ? `Студии: ${anime.studios.map((studio) => studio.name).join(", ")}` : null,
-                              anime.producers?.length ? `Продюсеры: ${anime.producers.map((producer) => producer.name).join(", ")}` : null,
-                              anime.licensors?.length ? `Лицензии: ${anime.licensors.map((licensor) => licensor.name).join(", ")}` : null,
-                              anime.tags?.length ? `Теги: ${anime.tags.slice(0, 5).map((tag) => tag.name).join(", ")}` : null,
-                              anime.staff?.length ? `Участники: ${anime.staff.slice(0, 3).map((person) => person.name).join(", ")}` : null,
-                            ].filter(Boolean).join(" · ")}
-                          </div>
-                        ) : null}
-
-                        {entry && (
-                          <>
-                            <div className="anime-meta">
-                              <span className="status-label">
-                                {entry.source === "anixart" && entry.sourceMetadata?.statusKnown === false && entry.favorite ? "Избранное" : statusLabels[entry.status]}
-                              </span>
-
-                              {entry.favorite && (
-                                <span className="favorite-label">★</span>
-                              )}
-
-                              {entry.score !== null && (
-                                <span className="score-label">
-                                  Оценка: {entry.score}/100
-                                </span>
-                              )}
+                        <div className="card-quick-actions">
+                          <label className="quick-status-control">
+                            <span>Статус</span>
+                            <select value={entry?.status ?? "PLANNING"} onChange={(event) => void updatePersonalEntry(anime.id, { status: event.target.value as AnimeStatus })}>
+                              {Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+                            </select>
+                          </label>
+                          <div className="quick-progress-control">
+                            <span>Эпизоды</span>
+                            <div>
+                              <button type="button" aria-label="Уменьшить прогресс" disabled={(entry?.progress ?? 0) <= 0} onClick={() => void updatePersonalEntry(anime.id, { progress: Math.max(0, (entry?.progress ?? 0) - 1) })}>−</button>
+                              <strong>{entry?.progress ?? 0}{anime.episodes ? ` / ${anime.episodes}` : ""}</strong>
+                              <button type="button" aria-label="Увеличить прогресс" disabled={anime.episodes != null && (entry?.progress ?? 0) >= anime.episodes} onClick={() => void updatePersonalEntry(anime.id, { progress: (entry?.progress ?? 0) + 1 })}>＋</button>
                             </div>
-
-                            <div className="progress-info">
-                              <span>
-                                {progress === null
-                                  ? `Прогресс просмотра не предоставлен${typeof totalEpisodes === "number" ? ` · всего ${totalEpisodes} эп.` : ""}`
-                                  : typeof totalEpisodes === "number" && totalEpisodes > 0
-                                    ? `Эпизод ${progress} из ${totalEpisodes}`
-                                    : `Просмотрено ${progress} эпизодов`}
-                              </span>
-
-                              <span>
-                                {progress !== null && typeof totalEpisodes === "number" && totalEpisodes > 0 ? `${percent}%` : ""}
-                              </span>
-                            </div>
-
-                            {progress !== null && typeof totalEpisodes === "number" &&
-                              totalEpisodes > 0 && (
-                                <div className="progress-track">
-                                  <div
-                                    className="progress-fill purple"
-                                    style={{ width: `${percent}%` }}
-                                  />
-                                </div>
-                              )}
-                          </>
-                        )}
-                      </div>
-
-                      <div className="card-actions">
-                        <button
-                          className="small-action"
-                          onClick={() =>
-                            entry ? openEditModal({ anime, entry }) : undefined
-                          }
-                          disabled={!entry}
-                        >
-                          Изменить
-                        </button>
-
-                        <button
-                          className="small-action delete-action"
-                          onClick={() => void handleDelete(anime.id)}
-                        >
-                          Удалить
-                        </button>
+                          </div>
+                          <label className="quick-score-control">
+                            <span>Моя оценка</span>
+                            <select value={entry?.score ?? ""} onChange={(event) => void updatePersonalEntry(anime.id, { score: event.target.value === "" ? null : Number(event.target.value) })}>
+                              <option value="">Не оценено</option>
+                              {Array.from({ length: 11 }, (_, index) => index * 10).map((score) => <option value={score} key={score}>{score === 0 ? "0" : score + " / 100"}</option>)}
+                            </select>
+                          </label>
+                          <button type="button" className={entry?.favorite ? "quick-favorite active" : "quick-favorite"} aria-label={entry?.favorite ? "Убрать из избранного" : "Добавить в избранное"} onClick={() => void updatePersonalEntry(anime.id, { favorite: !entry?.favorite })}>{entry?.favorite ? "★" : "☆"}</button>
+                          <button type="button" className="small-action delete-action" onClick={() => void handleDelete(anime.id)}>Удалить из списка</button>
+                        </div>
                       </div>
                     </article>
-                  );
-                })}
+                  );                })}
               </div>
             )}
           </section>
@@ -3663,16 +3599,23 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               </svg>
               <input autoFocus className="search-input" type="search" aria-label="Поиск по моей библиотеке" placeholder="Аниме" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
             </div>
-            <div className="search-results-heading"><h2>В моей библиотеке</h2><span>{searchResults.length}</span></div>
+            <div className="search-results-heading"><h2>Мои тайтлы</h2><span>{searchResults.length}</span></div>
             {searchQuery.trim().length < 2 ? (
-              <div className="catalog-hint">Введи хотя бы 2 символа, чтобы искать в своей библиотеке и общем каталоге AniList.</div>
+              <div className="catalog-hint">Введи хотя бы 2 символа, чтобы искать среди сохранённых тайтлов и в каталоге AniList.</div>
             ) : searchResults.length === 0 ? (
-              <div className="catalog-hint">В своей библиотеке ничего не найдено.</div>
+              <div className="catalog-hint">Сохранённых тайтлов с таким названием не найдено.</div>
             ) : (
               <div className="search-results-list">
-                {searchResults.map(({ anime, entry }) => <article className="search-result-card" key={anime.id}>
+                {searchResults.map(({ anime, entry, inLibrary }) => <article className="search-result-card" key={anime.id}>
                   <div className="search-result-poster">{anime.posterUrl ? <img src={anime.posterUrl} alt="" loading="lazy" /> : <span>✦</span>}{anime.averageScore != null && <b className={`poster-score ${anime.averageScore >= 8 ? "excellent" : anime.averageScore >= 7 ? "good" : anime.averageScore >= 5 ? "average" : "poor"}`}>{anime.averageScore.toFixed(1)}</b>}</div>
-                  <div className="search-result-details"><button className="detail-title-button" disabled={!anime.externalIds.anilist} title={!anime.externalIds.anilist ? "Подробная страница пока недоступна для этого источника" : "Открыть подробную страницу"} onClick={() => openAnimeDetails(anime)}>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? "Без названия"}</button><p>{anime.titles.romaji ?? anime.titles.native ?? ""}</p><div>{anime.format ?? "Формат не указан"}{anime.year ? ` · ${anime.year}` : ""}</div><small>{(anime.genres ?? []).join(" · ") || "Жанры пока не добавлены"}</small>{entry && <span className="status-label">{statusLabels[entry.status]}</span>}</div>
+                  <div className="search-result-details">
+                    <button className="detail-title-button" onClick={() => openAnimeDetails(anime)}>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? "Без названия"}</button>
+                    <p>{anime.titles.romaji ?? anime.titles.native ?? ""}</p>
+                    <div>{anime.format ?? "Формат не указан"}{anime.year ? ` · ${anime.year}` : ""}{anime.episodes ? ` · ${anime.episodes} эп.` : ""}</div>
+                    <small>{(anime.genres ?? []).join(" · ") || "Жанры пока не добавлены"}</small>
+                    {entry && <div className="search-personal-data"><span>{statusLabels[entry.status]}</span><span>{entry.progress} эп.</span>{entry.score !== null && <span>Оценка {entry.score}/100</span>}</div>}
+                    <button type="button" className="catalog-add-button" onClick={() => void (inLibrary ? handleDelete(anime.id) : restoreToLibrary(anime.id))}>{inLibrary ? "Удалить из списка" : "Добавить в список"}</button>
+                  </div>
                 </article>)}
               </div>
             )}
@@ -3762,11 +3705,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       <div><dt>Студия</dt><dd>{animeDetails?.studios.join(", ") || selectedAnime.studios?.map((studio) => studio.name).join(", ") || "Не указана"}</dd></div>
                     </dl>
                   </section>
-                  {animeDetails.relations.length > 0 && (
+                  {(animeDetails?.relations?.length ?? 0) > 0 && (
                     <section>
                       <h2>Связанные произведения</h2>
                       <div className="anime-relations-grid">
-                        {animeDetails.relations.map(({ relationType, anime }) => (
+                        {(animeDetails?.relations ?? []).map(({ relationType, anime }) => (
                           <button type="button" className="anime-relation-card" key={`${relationType}-${anime.id}`} onClick={() => openAnimeDetails(anime)}>
                             {anime.posterUrl ? <img src={anime.posterUrl} alt="" loading="lazy" /> : <span className="anime-relation-placeholder">✦</span>}
                             <span><small>{relationType.replaceAll("_", " ")}</small><strong>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? "Без названия"}</strong><small>{anime.format ?? "Аниме"}{anime.year ? ` · ${anime.year}` : ""}</small></span>
