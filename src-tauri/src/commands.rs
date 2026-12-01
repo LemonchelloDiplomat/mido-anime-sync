@@ -2865,6 +2865,19 @@ mod animego_account_list_tests {
     }
 
     #[test]
+    fn recognizes_animego_add_action_as_already_absent_from_list() {
+        let html = r#"<button data-ajax-url="/mylist/anime/692/5/add" data-csrf-token="valid-token">Add</button>"#;
+        assert!(animego_has_add_list_action(html, "692"));
+        assert!(!animego_has_add_list_action(html, "693"));
+    }
+
+    #[test]
+    fn does_not_treat_an_empty_add_token_as_already_absent() {
+        let html = r#"<button data-ajax-url="/mylist/anime/692/5/add" data-csrf-token="">Add</button>"#;
+        assert!(!animego_has_add_list_action(html, "692"));
+    }
+
+    #[test]
     fn prefers_lazy_poster_url_over_root_placeholder_src() {
         let html = r#"<div class="user-mylist__item" data-mylist-id="3">
           <a href="/anime/example-123">
