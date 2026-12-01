@@ -1868,7 +1868,30 @@ async fn animego_submit_list_mutation(
     let response_json: Value = serde_json::from_slice(&response_bytes)
         .map_err(|_| "AnimeGO вернул не JSON после удаления из списка.".to_string())?;
     if response_json.get("status").and_then(Value::as_str) != Some("success") {
-        return Err("AnimeGO не подтвердил удаление из списка в JSON-ответе.".to_string());
+        return Err("AnimeGO не подтвердил изменение списка в JSON-ответе.".to_string());
+    }
+    if let Some(expected_list_type) = list_type {
+        use scraper::{Html, Selector};
+        let button_html = response_json.pointer("/data/button").and_then(Value::as_str)
+            .ok_or_else(|| "AnimeGO подтвердил запрос, но не вернул обновлённую кнопку статуса.".to_string())?;
+        let document = Html::parse_fragment(button_html);
+        let selector = Selector::parse("span.mylist-btn")
+            .map_err(|_| "Не удалось разобрать подтверждённый статус AnimeGO.".to_string())?;
+        let actual_label = document.select(&selector).next()
+            .map(|element| element.text().collect::<String>().trim().to_string())
+            .ok_or_else(|| "AnimeGO не вернул элемент текущего статуса.".to_string())?;
+        let expected_label = match expected_list_type {
+            1 => "Смотрю",
+            2 => "Просмотрено",
+            3 => "Отложено",
+            4 => "Брошено",
+            5 => "Запланировано",
+            6 => "Пересматриваю",
+            _ => return Err("Неизвестная категория AnimeGO.".to_string()),
+        };
+        if actual_label != expected_label {
+            return Err("Ответ AnimeGO не соответствует выбранному статусу.".to_string());
+        }
     }
     session.cookies = cookies.into_iter().collect();
     let serialized = serde_json::to_string(&session)
@@ -1881,221 +1904,25 @@ async fn animego_submit_list_mutation(
 
 #[tauri::command]
 pub async fn animego_account_status_write(
-    app: tauri::AppHandle,
     title_url: String,
     status: String,
 ) -> Result<AnimeGoStatusWriteResult, String> {
-    let started = std::time::Instant::now();
     let list_type = animego_status_list_type(&status)?;
-    let requested = reqwest::Url::parse(&title_url)
-        .map_err(|_| "Некорректная ссылка на тайтл AnimeGO.".to_string())?;
-    let origin = reqwest::Url::parse(ANIMEGO_ORIGIN)
-        .map_err(|_| "Некорректный адрес AnimeGO.".to_string())?;
-    let safe_title = safe_animego_title_url(requested.as_str(), &origin)
-        .ok_or_else(|| "Для изменения статуса нужна HTTPS-ссылка на карточку animego.me/anime/…".to_string())?;
-    let slug = safe_title.path().trim_end_matches('/').rsplit('/').next().unwrap_or("");
-    let anime_id = slug.rsplit_once('-').map(|(_, id)| id)
-        .filter(|id| !id.is_empty() && id.chars().all(|ch| ch.is_ascii_digit()))
-        .ok_or_else(|| "Не удалось определить ID тайтла AnimeGO.".to_string())?;
-
-    let raw = streaming_secret_get(ANIMEGO_SESSION_KEY.to_string())?
-        .ok_or_else(|| "Сначала подключи аккаунт AnimeGO.".to_string())?;
-    let session: AnimeGoStoredSession = serde_json::from_str(&raw)
-        .map_err(|_| "Сохранённая сессия AnimeGO повреждена. Подключи аккаунт заново.".to_string())?;
-    if session.user_id.is_empty() || !session.user_id.chars().all(|ch| ch.is_ascii_digit()) {
-        return Err("Сохранённая сессия AnimeGO неполная. Подключи аккаунт заново.".to_string());
-    }
-
-    let window = crate::animego_event_bridge::ensure_auth_window(&app).await?;
-    let current_url = window.url()
-        .map_err(|_| "Не удалось проверить адрес окна AnimeGO.".to_string())?;
-    if current_url.scheme() != "https" || current_url.host_str() != Some("animego.me") {
-        return Err("Окно AnimeGO находится вне доверенного домена. Открой AnimeGO и повтори операцию.".to_string());
-    }
-
-    let title_path = format!("{}{}", safe_title.path(),
-        safe_title.query().map(|query| format!("?{query}")).unwrap_or_default());
-    let title_path_json = serde_json::to_string(&title_path)
-        .map_err(|_| "Не удалось подготовить адрес тайтла AnimeGO.".to_string())?;
-    let user_id_json = serde_json::to_string(&session.user_id)
-        .map_err(|_| "Не удалось подготовить идентификатор аккаунта AnimeGO.".to_string())?;
-    let list_type_json = serde_json::to_string(&list_type)
-        .map_err(|_| "Не удалось подготовить категорию списка AnimeGO.".to_string())?;
-    let anime_id_json = serde_json::to_string(anime_id)
-        .map_err(|_| "Не удалось подготовить ID тайтла AnimeGO.".to_string())?;
-
-    let script = format!(r#"(async () => {{
-        const origin = "https://animego.me";
-        const titlePath = {title_path_json};
-        const expectedUserId = {user_id_json};
-        const listType = {list_type_json};
-        const animeId = {anime_id_json};
-        const fail = (message) => JSON.stringify({{ ok: false, error: String(message).slice(0, 500) }});
-        const setStage = (stage) => window.__midoAnimeGoSetStage?.(stage);
-        setStage("title_fetch_start");
-        try {{
-            const titleResponse = await fetch(new URL(titlePath, origin).href, {{
-                method: "GET", credentials: "include", redirect: "follow",
-                headers: {{ "Accept": "text/html,application/xhtml+xml" }}
-            }});
-            setStage("title_fetch_response_http_" + titleResponse.status);
-            if (new URL(titleResponse.url).origin !== origin) return fail("Карточка тайтла перенаправила запрос за пределы AnimeGO.");
-            if (!titleResponse.ok) return fail("Не удалось открыть карточку тайтла (HTTP " + titleResponse.status + ").");
-            setStage("title_read_body");
-            const titleHtml = await titleResponse.text();
-            setStage("title_body_received");
-            if (titleHtml.length > 2097152) return fail("HTML карточки тайтла превышает лимит 2 МБ.");
-            setStage("title_parse_html");
-            const titleDocument = new DOMParser().parseFromString(titleHtml, "text/html");
-            const userRaw = titleDocument.documentElement?.dataset?.user;
-            if (!userRaw) return fail("AnimeGO не подтвердил авторизованный профиль.");
-            let user;
-            try {{ user = JSON.parse(userRaw); }} catch {{ return fail("Не удалось прочитать профиль AnimeGO."); }}
-            const actualUserId = String(user.id ?? user.userId ?? "");
-            if (actualUserId !== expectedUserId) return fail("Открыта сессия другого аккаунта AnimeGO.");
-
-            setStage("csrf_lookup");
-            const actionPath = "/mylist/anime/" + animeId + "/" + listType + "/add";
-            const actionButton = Array.from(titleDocument.querySelectorAll("[data-ajax-url]"))
-                .find((el) => el.getAttribute("data-ajax-url") === actionPath);
-            const token = actionButton?.getAttribute("data-csrf-token")?.trim();
-            if (!token) return fail("Для действия AnimeGO не найден CSRF-токен.");
-
-            setStage("status_post_start");
-            const postResponse = await fetch(new URL(actionPath, origin).href, {{
-                method: "POST",
-                credentials: "include",
-                redirect: "follow",
-                referrer: new URL(titlePath, origin).href,
-                headers: {{
-                    "Accept": "*/*",
-                    "X-Requested-With": "XMLHttpRequest",
-                    "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"
-                }},
-                body: new URLSearchParams([["_token", token]]).toString()
-            }});
-            if (new URL(postResponse.url).origin !== origin) return fail("Запрос записи перенаправлен за пределы AnimeGO.");
-            setStage("status_post_response_http_" + postResponse.status);
-            const postContentType = postResponse.headers.get("content-type") ?? "unknown";
-            const postFinalUrl = new URL(postResponse.url);
-            const postBody = await postResponse.text();
-            setStage("status_post_body_received");
-            if (postBody.length > 2097152) return fail("Ответ AnimeGO после записи превышает лимит 2 МБ.");
-            if (!postResponse.ok) {{
-                return fail("AnimeGO отклонил изменение статуса: HTTP " + postResponse.status
-                    + "; Content-Type=" + postContentType
-                    + "; URL=" + postFinalUrl.pathname
-                    + "; redirected=" + postResponse.redirected + ".");
-            }}
-
-            let postData;
-            try {{ postData = JSON.parse(postBody); }}
-            catch {{
-                const trimmedBody = postBody.trimStart();
-                let bodyKind = !trimmedBody ? "empty"
-                    : /^<!doctype html|^<html/i.test(trimmedBody) ? "html"
-                    : (trimmedBody.startsWith("{{") || trimmedBody.startsWith("[")) ? "invalid-json"
-                    : "plain-text";
-                if (bodyKind === "html") {{
-                    const responseDocument = new DOMParser().parseFromString(postBody, "text/html");
-                    const titleText = (responseDocument.querySelector("title")?.textContent ?? "").toLowerCase();
-                    if (/captcha|cloudflare|проверка безопасности/.test(titleText)) bodyKind = "captcha-page";
-                    else if (/login|sign in|вход|авторизац/.test(titleText) || postFinalUrl.pathname.toLowerCase().includes("/login")) bodyKind = "login-page";
-                    else if (/403|forbidden|доступ запрещ/.test(titleText)) bodyKind = "forbidden-page";
-                }}
-                return fail("AnimeGO вернул не JSON: HTTP " + postResponse.status
-                    + "; Content-Type=" + postContentType
-                    + "; URL=" + postFinalUrl.pathname
-                    + "; redirected=" + postResponse.redirected
-                    + "; body=" + bodyKind
-                    + "; bytes=" + new TextEncoder().encode(postBody).length + ".");
-            }}
-            if (postData?.status !== "success") {{
-                return fail("AnimeGO вернул JSON, но не подтвердил запись: status="
-                    + String(postData?.status ?? "missing") + "; HTTP=" + postResponse.status + ".");
-            }}
-
-            const buttonHtml = postData?.data?.button;
-            if (typeof buttonHtml !== "string" || !buttonHtml.trim()) {{
-                return fail("AnimeGO подтвердил запрос, но не вернул кнопку статуса.");
-            }}
-            const buttonDocument = new DOMParser().parseFromString(buttonHtml, "text/html");
-            const statusElement = buttonDocument.querySelector("span.mylist-btn");
-            if (!statusElement) return fail("AnimeGO не вернул элемент текущего статуса.");
-            const statusLabel = statusElement.textContent?.trim() ?? "";
-            const expectedStatusLabels = {{
-                1: "Смотрю",
-                2: "Просмотрено",
-                3: "Отложено",
-                4: "Брошено",
-                5: "Запланировано",
-                6: "Пересматриваю"
-            }};
-            if (statusLabel !== expectedStatusLabels[listType]) {{
-                return fail("Ответ AnimeGO не соответствует запрошенной категории.");
-            }}
-
-            setStage("status_api_confirmed");
-            return JSON.stringify({{
-                ok: true,
-                postStatus: postResponse.status,
-                apiStatus: postData.status,
-                statusLabel,
-                titleHtml
-            }});
-        }} catch (error) {{
-            return fail(error?.message ?? error);
-        }}
-    }})()"#);
-
-    let payload = crate::animego_event_bridge::evaluate(
-        &app, script, std::time::Duration::from_secs(35)
-    ).await?;
-    if payload.get("ok").and_then(Value::as_bool) != Some(true) {
-        let message = payload.get("error").and_then(Value::as_str)
-            .unwrap_or("Не удалось выполнить запись статуса через WebView2 AnimeGO.");
-        return Err(message.to_string());
-    }
-    let post_status = payload.get("postStatus").and_then(Value::as_u64)
-        .and_then(|value| u16::try_from(value).ok())
-        .ok_or_else(|| "AnimeGO не вернул HTTP-статус операции.".to_string())?;
-    if !(200..300).contains(&post_status) {
-        return Err(format!("AnimeGO отклонил изменение статуса (HTTP {}).", post_status));
-    }
-    let api_status = payload.get("apiStatus").and_then(Value::as_str)
-        .ok_or_else(|| "AnimeGO не вернул результат операции.".to_string())?;
-    if api_status != "success" {
-        return Err("AnimeGO не подтвердил изменение статуса.".to_string());
-    }
-    let status_label = payload.get("statusLabel").and_then(Value::as_str)
-        .ok_or_else(|| "AnimeGO не вернул подтверждённый статус.".to_string())?;
-    let expected_status_label = match list_type {
-        1 => "Смотрю",
-        2 => "Просмотрено",
-        3 => "Отложено",
-        4 => "Брошено",
-        5 => "Запланировано",
-        6 => "Пересматриваю",
-        _ => return Err("Неизвестная категория AnimeGO.".to_string()),
-    };
-    if status_label != expected_status_label {
-        return Err("Ответ AnimeGO не соответствует запрошенной категории.".to_string());
-    }
-
-    let title_html = payload.get("titleHtml").and_then(Value::as_str)
-        .ok_or_else(|| "AnimeGO не вернул карточку тайтла для проверки аккаунта.".to_string())?;
-    let (confirmed_user_id, _) = animego_user_from_html(title_html)
-        .ok_or_else(|| "Не удалось подтвердить аккаунт AnimeGO по карточке тайтла.".to_string())?;
-    if confirmed_user_id != session.user_id {
-        return Err("Карточка AnimeGO принадлежит другому аккаунту. Проверка остановлена.".to_string());
-    }
-
-    let verified = true;
-    let duration_ms = started.elapsed().as_millis();
-    eprintln!("[AnimeGO Sync] operation=status transport=webview2 endpoint=/mylist/anime/{anime_id}/{list_type}/add httpStatus={post_status} verified=true durationMs={duration_ms}");
+    // Use the same native HTTP/session path as deletion. The old status path
+    // depended on a WebView-to-Rust IPC callback which timed out in WebView2.
+    // The shared mutation helper verifies the exact action token and the
+    // response's returned status button before reporting success.
+    let (safe_title, http_status, submitted, duration_ms) =
+        animego_submit_list_mutation(title_url, Some(list_type)).await?;
     Ok(AnimeGoStatusWriteResult {
-        provider: "animego", title_url: safe_title.to_string(), status, list_type,
-        http_status: post_status, submitted: true, verified: true, duration_ms,
+        provider: "animego",
+        title_url: safe_title.to_string(),
+        status,
+        list_type,
+        http_status,
+        submitted,
+        verified: true,
+        duration_ms,
     })
 }
 
