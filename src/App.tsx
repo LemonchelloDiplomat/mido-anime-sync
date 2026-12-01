@@ -2540,6 +2540,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         return {
           ...session,
           createdAt: session.startedAt,
+          totalOperationCount: allOperations.length,
           operations,
         };
       })
@@ -2573,6 +2574,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         unchangedCount: 0,
         conflictCount: 0,
         recoveredCount: 0,
+        totalOperationCount: operations.length,
         operations,
       });
     }
@@ -3056,7 +3058,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 <div className="empty-state">
                   <div className="empty-icon">◷</div>
                   <h3>{historyOperations.length === 0 ? "История пока пуста" : "Ничего не найдено"}</h3>
-                  <p>{historyOperations.length === 0 && historySessionRecords.length === 0 ? "Когда ты запустишь синхронизацию или импорт через подключённый сервис, запись появится здесь, даже если изменений не будет." : "Измени фильтры, чтобы увидеть другие сеансы и операции."}</p>
+                  <p>{historyOperations.length === 0 && historySessionRecords.length === 0 ? "Когда ты запустишь синхронизацию с подключённым сервисом, запись появится здесь, даже если изменений не будет." : "Измени фильтры, чтобы увидеть другие сеансы и операции."}</p>
                 </div>
               ) : (
                 <div className="history-session-list">
@@ -3080,7 +3082,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                             <span className="history-count-success">✓ {succeeded}</span>
                             {pending > 0 && <span className="history-count-pending">◷ {pending}</span>}
                             {failed > 0 && <span className="history-count-failed">! {failed}</span>}
-                            <span>{session.operations.length}{historyStatusFilter !== "all" ? " из " + session.operationCount : ""} операций</span>
+                            <span>{session.operations.length}{historyStatusFilter !== "all" ? " из " + session.totalOperationCount : ""} операций</span>
                             {session.unchangedCount > 0 && <span>{session.unchangedCount} без изменений</span>}
                             {hasUnfinished && (session.provider === "mal" || session.provider === "anilist" || session.provider === "shikimori") && (
                               <button
