@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAdvanceSyncBaseline, createBidirectionalSyncPlan } from "../src/core/bidirectional-sync.js";
+import { canAdvanceSyncBaseline, createBidirectionalSyncPlan, verifyProviderEntry } from "../src/core/bidirectional-sync.js";
 import type { AnimeIdentity, AnimeListEntry, AnimeSnapshotV4 } from "../src/core/types.js";
 
 function anime(id: string, mal = "10", al = "20"): AnimeIdentity {
@@ -24,6 +24,43 @@ function remoteSnapshot(animeItems: AnimeIdentity[], entries: AnimeListEntry[]):
     conflictResolutions: [], animeRelations: [],
   };
 }
+
+describe("provider write read-back verification", () => {
+  it("compares MAL scores at the provider's ten-point precision", () => {
+    const expected = entry("anime-1", "local", "2026-11-15T10:00:00.000Z", { score: 85 });
+    const actual = entry("anime-1", "myanimelist", "2026-11-15T10:00:00.000Z", { score: 90 });
+
+    expect(verifyProviderEntry("mal", expected, actual)).toEqual([]);
+  });
+
+  it("reports status and progress values that the provider did not persist", () => {
+    const expected = entry("anime-1", "local", "2026-11-15T10:00:00.000Z", {
+      status: "COMPLETED",
+      progress: 12,
+      score: 80,
+    });
+    const actual = entry("anime-1", "myanimelist", "2026-11-15T10:00:00.000Z", {
+      status: "WATCHING",
+      progress: 8,
+      score: 80,
+    });
+
+    expect(verifyProviderEntry("mal", expected, actual)).toEqual([
+      "status: expected COMPLETED, received WATCHING",
+      "progress: expected 12, received 8",
+    ]);
+  });
+
+  it("verifies favorites only for providers that support them", () => {
+    const expected = entry("anime-1", "local", "2026-11-15T10:00:00.000Z", { favorite: true });
+    const actual = entry("anime-1", "anilist", "2026-11-15T10:00:00.000Z", { favorite: false });
+
+    expect(verifyProviderEntry("anilist", expected, actual)).toContain(
+      "favorite: expected true, received false",
+    );
+    expect(verifyProviderEntry("mal", expected, actual)).toEqual([]);
+  });
+});
 
 describe("bidirectional sync planner", () => {
   it("does not advance the baseline after partial writes", () => {
