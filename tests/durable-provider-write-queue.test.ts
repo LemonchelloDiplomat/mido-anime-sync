@@ -51,6 +51,32 @@ describe("durable provider write queue", () => {
     expect(jobs[0]?.id).not.toBe(first.id);
   });
 
+  it("debounces rapid progress edits and sends only the latest value", async () => {
+    const queue = new DurableProviderWriteQueue();
+    await queue.enqueue({ ...sample, payload: { progress: 0 } });
+    await queue.enqueue({ ...sample, payload: { progress: 2 } });
+    await queue.enqueue({ ...sample, payload: { progress: 8 } });
+    const latest = await queue.enqueue({ ...sample, payload: { progress: 11 } });
+
+    const queued = await queue.list();
+    expect(queued).toHaveLength(1);
+    expect(queued[0]).toMatchObject({
+      id: latest.id,
+      payload: { progress: 11 },
+      state: "pending",
+    });
+    expect(queued[0]!.nextAttemptAt).toBeGreaterThan(Date.now());
+
+    const sent: number[] = [];
+    const result = await queue.process(async job => {
+      sent.push(job.payload.progress!);
+    }, { now: Date.now() + 2_000 });
+
+    expect(result.succeeded).toBe(1);
+    expect(sent).toEqual([11]);
+    expect(await queue.list()).toHaveLength(0);
+  });
+
   it("a queued delete supersedes older pending writes for the same AnimeGO title", async () => {
     const queue = new DurableProviderWriteQueue();
     await queue.enqueue({ ...sample, kind: "rating", payload: { rating: 8 } });
