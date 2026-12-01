@@ -218,12 +218,15 @@ fn validate_request_url(provider: &str, raw: &str) -> Result<reqwest::Url, Strin
 pub async fn streaming_http_request(request: NativeHttpRequest) -> Result<NativeHttpResponse, String> {
     let provider = request.provider.clone();
     let url = validate_request_url(&provider, &request.url)?;
+    let host = url.host_str().unwrap_or("unknown").to_string();
+    let request_started = std::time::Instant::now();
     let method = request.method.as_deref().unwrap_or("GET").to_uppercase();
     if !matches!(method.as_str(), "GET" | "POST" | "PUT" | "PATCH" | "DELETE") {
         return Err("Unsupported HTTP method.".to_string());
     }
     let method = reqwest::Method::from_bytes(method.as_bytes())
         .map_err(|_| "Unsupported HTTP method.".to_string())?;
+    crate::network_dns::record_network_log("info", "http", format!("{provider} {method} {host}: request started"));
     let body = if let Some(encoded) = request.body_base64 {
         if encoded.len() > (MAX_HTTP_BODY_BYTES * 4 / 3) + 8 {
             return Err("Provider request body is too large.".to_string());
@@ -255,7 +258,11 @@ pub async fn streaming_http_request(request: NativeHttpRequest) -> Result<Native
     // Keep redirects constrained to the provider domains to prevent forwarding
     // session headers to an unrelated host.
     builder = builder.user_agent("MidoAnimeSync/0.5");
-    let client = builder.build().map_err(|_| "Native HTTP client could not start.".to_string())?;
+    let client = builder.build().map_err(|error| {
+        let detail = error.without_url().to_string();
+        crate::network_dns::record_network_log("error", "http", format!("{provider} {method} {host}: client build failed: {detail}"));
+        format!("Native HTTP client could not start: {detail}")
+    })?;
     let mut outgoing = client.request(method, url.clone());
 
     for (name, value) in request.headers.unwrap_or_default() {
@@ -278,12 +285,21 @@ pub async fn streaming_http_request(request: NativeHttpRequest) -> Result<Native
         outgoing = outgoing.body(body);
     }
 
-    let mut response = outgoing.send().await
-        .map_err(|_| "Provider HTTP request failed.".to_string())?;
+    let mut response = outgoing.send().await.map_err(|error| {
+        let elapsed = request_started.elapsed().as_millis();
+        let detail = error.without_url().to_string();
+        crate::network_dns::record_network_log("error", "http", format!("{provider} {method} {host}: request failed after {elapsed} ms: {detail}"));
+        format!("Provider HTTP request failed after {elapsed} ms: {detail}")
+    })?;
     if response.content_length().map(|length| length > MAX_HTTP_RESPONSE_BYTES as u64).unwrap_or(false) {
         return Err("Provider response is too large.".to_string());
     }
     let status = response.status().as_u16();
+    crate::network_dns::record_network_log(
+        if status >= 400 { "warn" } else { "info" },
+        "http",
+        format!("{provider} {method} {host}: HTTP {status}, response headers in {} ms", request_started.elapsed().as_millis()),
+    );
     let final_url = response.url().to_string();
     if !response.url().host_str().map(|host| allowed_provider_host(&provider, host)).unwrap_or(false) {
         return Err("Provider redirected outside the allowed domains.".to_string());
@@ -296,8 +312,12 @@ pub async fn streaming_http_request(request: NativeHttpRequest) -> Result<Native
         }
     }
     let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await
-        .map_err(|_| "Could not read provider response.".to_string())? {
+    while let Some(chunk) = response.chunk().await.map_err(|error| {
+        let elapsed = request_started.elapsed().as_millis();
+        let detail = error.without_url().to_string();
+        crate::network_dns::record_network_log("error", "http", format!("{provider} {method} {host}: response body failed after {elapsed} ms: {detail}"));
+        format!("Could not read provider response after {elapsed} ms: {detail}")
+    })? {
         if bytes.len() + chunk.len() > MAX_HTTP_RESPONSE_BYTES {
             return Err("Provider response is too large.".to_string());
         }
@@ -314,6 +334,11 @@ pub async fn streaming_http_request(request: NativeHttpRequest) -> Result<Native
         _ => return Err("Unsupported provider response type.".to_string()),
     };
 
+    crate::network_dns::record_network_log(
+        "info",
+        "http",
+        format!("{provider} {method} {host}: completed HTTP {status} in {} ms ({} bytes)", request_started.elapsed().as_millis(), bytes.len()),
+    );
     Ok(NativeHttpResponse { status, headers: safe_headers, data, url: final_url })
 }
 
