@@ -116,6 +116,41 @@ describe("BrowserAnimeRepository merge", () => {
     expect(await repo.getSourceEntries("two")).toHaveLength(1);
   });
 
+  it("removes a title from the library without deleting its catalog or personal data", async () => {
+    const repo = await createRepository();
+    const anime = makeAnime("kept-title");
+    await repo.saveAnime(anime);
+    await repo.saveEntry({
+      animeId: anime.id,
+      status: "WATCHING",
+      progress: 5,
+      score: 85,
+      favorite: true,
+      updatedAt: "2026-11-20T12:00:00.000Z",
+      source: "local",
+    });
+
+    await repo.setLibraryMembership(anime.id, false);
+
+    const item = (await repo.getAll()).find((record) => record.anime.id === anime.id);
+    expect(item?.inLibrary).toBe(false);
+    expect(item?.anime).toMatchObject({ id: "kept-title" });
+    expect(item?.entry).toMatchObject({ status: "WATCHING", progress: 5, score: 85, favorite: true });
+
+    const backup = await repo.snapshot();
+    expect(backup.libraryMembership).toEqual([
+      expect.objectContaining({ animeId: "kept-title", inLibrary: false }),
+    ]);
+
+    await repo.restoreSnapshot(backup);
+    const restored = (await repo.getAll()).find((record) => record.anime.id === anime.id);
+    expect(restored?.inLibrary).toBe(false);
+    expect(restored?.entry).toMatchObject({ progress: 5, score: 85, favorite: true });
+
+    await repo.setLibraryMembership(anime.id, true);
+    expect((await repo.getAll()).find((record) => record.anime.id === anime.id)?.inLibrary).toBe(true);
+  });
+
   it("rolls back the whole baseline batch if one anime is missing", async () => {
     const repo = await createRepository();
     await repo.saveAnime(makeAnime("exists"));
