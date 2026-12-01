@@ -2714,7 +2714,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               </article>
               <p className={"dns-settings-status " + (dnsApplyState === "applied" ? "success" : dnsApplyState === "error" ? "error" : "")}>
                 {dnsApplyState === "applied"
-                  ? "Выбранный DNS-over-HTTPS применяется к нативным HTTP-запросам."
+                  ? "Выбранный DNS установлен для новых нативных HTTP-запросов. Доступность проверится при первом запросе."
                   : dnsApplyState === "pending"
                     ? "Применяем выбранный DNS-сервер..."
                     : dnsApplyState === "unavailable"
