@@ -39,6 +39,9 @@ const STORE_NAME = "jobs";
 const MAX_ATTEMPTS = 12;
 const BASE_RETRY_MS = 5_000;
 const MAX_RETRY_MS = 6 * 60 * 60 * 1000;
+// Progress controls can emit intermediate values while the user is editing.
+// Keep the latest value durable, but briefly wait before sending it to AnimeGO.
+const PROGRESS_DEBOUNCE_MS = 1_500;
 // A second app window must not steal work from a tab that is still executing it.
 // A two-minute lease recovers jobs left behind by a crash or forced shutdown.
 const PROCESSING_LEASE_MS = 2 * 60 * 1000;
@@ -110,7 +113,9 @@ export class DurableProviderWriteQueue {
     const now = new Date().toISOString();
     const job: ProviderWriteJob = {
       ...structuredClone(input), id: crypto.randomUUID(), state: "pending", attempts: 0,
-      createdAt: now, updatedAt: now, nextAttemptAt: Date.now(), lastError: null,
+      createdAt: now, updatedAt: now,
+      nextAttemptAt: Date.now() + (input.kind === "progress" ? PROGRESS_DEBOUNCE_MS : 0),
+      lastError: null,
     };
     const db = await database();
     const tx = db.transaction(STORE_NAME, "readwrite");
@@ -221,6 +226,19 @@ export class DurableProviderWriteQueue {
     let failed = 0;
     for (const job of ready) {
       try {
+        // A newer pending value may have arrived after this job was claimed.
+        // Skip the stale snapshot instead of briefly writing it to AnimeGO.
+        const newerPending = await db.getAllFromIndex(STORE_NAME, "by-state", "pending");
+        const superseded = newerPending.some((candidate) =>
+          candidate.provider === job.provider &&
+          candidate.externalId === job.externalId &&
+          (candidate.kind === job.kind || candidate.kind === "delete")
+        );
+        if (superseded) {
+          await db.delete(STORE_NAME, job.id);
+          succeeded++;
+          continue;
+        }
         await execute(structuredClone(job));
         await db.delete(STORE_NAME, job.id);
         succeeded++;
