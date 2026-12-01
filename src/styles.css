@@ -2567,6 +2567,18 @@ button:disabled {
   border-radius: 7px;
   background: #111119;
 }
+.quick-progress-control select {
+  width: 100%;
+  min-width: 78px;
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 1px solid #393747;
+  border-radius: 7px;
+  color: #eeeaf8;
+  background: #111119;
+  font: inherit;
+  font-size: 11px;
+}
 .quick-progress-control button {
   width: 24px;
   height: 24px;
