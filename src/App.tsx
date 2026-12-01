@@ -3355,8 +3355,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                         <div className="card-quick-actions">
                           <label className="quick-status-control">
                             <span>Статус</span>
-                            <select value={entry?.status ?? "PLANNING"} onChange={(event) => void updatePersonalEntry(anime.id, { status: event.target.value as AnimeStatus })}>
+                            <select value={entry?.status ?? "PLANNING"} onChange={(event) => {
+                              const value = event.target.value;
+                              if (value === "__REMOVE_FROM_LIBRARY__") void removeFromLibrary(anime.id);
+                              else void updatePersonalEntry(anime.id, { status: value as AnimeStatus });
+                            }}>
                               {Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+                              <option value="__REMOVE_FROM_LIBRARY__">Удалить из списка</option>
                             </select>
                           </label>
                           <div className="quick-progress-control">
@@ -3375,7 +3380,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                             </select>
                           </label>
                           <button type="button" className={entry?.favorite ? "quick-favorite active" : "quick-favorite"} aria-label={entry?.favorite ? "Убрать из избранного" : "Добавить в избранное"} onClick={() => void updatePersonalEntry(anime.id, { favorite: !entry?.favorite })}>{entry?.favorite ? "★" : "☆"}</button>
-                          <button type="button" className="small-action delete-action" onClick={() => void handleDelete(anime.id)}>Удалить из списка</button>
                         </div>
                       </div>
                     </article>
@@ -3422,7 +3426,18 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     <div>{anime.format ?? "Формат не указан"}{anime.year ? ` · ${anime.year}` : ""}{anime.episodes ? ` · ${anime.episodes} эп.` : ""}</div>
                     <small>{(anime.genres ?? []).join(" · ") || "Жанры пока не добавлены"}</small>
                     {entry && <div className="search-personal-data"><span>{statusLabels[entry.status]}</span><span>{entry.progress} эп.</span>{entry.score !== null && <span>Оценка {entry.score}/100</span>}</div>}
-                    <button type="button" className="catalog-add-button" onClick={() => void (inLibrary ? handleDelete(anime.id) : restoreToLibrary(anime.id))}>{inLibrary ? "Удалить из списка" : "Добавить в список"}</button>
+                    <label className="quick-membership-control">
+                      <span>Список</span>
+                      <select value={inLibrary ? (entry?.status ?? "PLANNING") : "__ADD_TO_LIBRARY__"} onChange={(event) => {
+                        const value = event.target.value;
+                        if (value === "__ADD_TO_LIBRARY__") void restoreToLibrary(anime.id);
+                        else if (value === "__REMOVE_FROM_LIBRARY__") void removeFromLibrary(anime.id);
+                        else void updatePersonalEntry(anime.id, { status: value as AnimeStatus });
+                      }}>
+                        {inLibrary ? Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>) : <option value="__ADD_TO_LIBRARY__">Добавить в список</option>}
+                        {inLibrary && <option value="__REMOVE_FROM_LIBRARY__">Удалить из списка</option>}
+                      </select>
+                    </label>
                   </div>
                 </article>)}
               </div>
@@ -3503,13 +3518,23 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       <strong>Моя запись</strong>
                       <span>{selectedLibraryItem?.inLibrary ? "В библиотеке" : "Не в библиотеке"}</span>
                     </div>
-                    {selectedLibraryItem?.inLibrary ? (
-                      <button type="button" className="small-action delete-action" onClick={() => void handleDelete(selectedLibraryItem.anime.id)}>Удалить из списка</button>
-                    ) : selectedLibraryItem ? (
-                      <button type="button" className="catalog-add-button" onClick={() => void restoreToLibrary(selectedLibraryItem.anime.id)}>Добавить в список</button>
-                    ) : (
-                      <button type="button" className="catalog-add-button" disabled={addingCatalogId !== null} onClick={() => void addCatalogAnime(selectedAnime)}>Добавить в список</button>
-                    )}
+                    <label className="quick-status-control">
+                      <span>Статус списка</span>
+                      <select value={selectedLibraryItem?.inLibrary ? (selectedLibraryItem.entry?.status ?? "PLANNING") : "__ADD_TO_LIBRARY__"} onChange={(event) => {
+                        const value = event.target.value;
+                        if (value === "__ADD_TO_LIBRARY__") {
+                          if (selectedLibraryItem) void restoreToLibrary(selectedLibraryItem.anime.id);
+                          else void addCatalogAnime(selectedAnime);
+                        } else if (value === "__REMOVE_FROM_LIBRARY__" && selectedLibraryItem) {
+                          void removeFromLibrary(selectedLibraryItem.anime.id);
+                        } else {
+                          void updatePersonalEntry(selectedAnime.id, { status: value as AnimeStatus });
+                        }
+                      }}>
+                        {selectedLibraryItem?.inLibrary ? Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>) : <option value="__ADD_TO_LIBRARY__">Добавить в список</option>}
+                        {selectedLibraryItem?.inLibrary && <option value="__REMOVE_FROM_LIBRARY__">Удалить из списка</option>}
+                      </select>
+                    </label>
                   </div>
                   {!selectedLibraryItem && <p className="catalog-hint">Добавь тайтл в библиотеку, чтобы сохранять личный статус, прогресс и оценку.</p>}
                   <div className="anime-detail-personal-controls">
