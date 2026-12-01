@@ -168,7 +168,7 @@ impl DnsOverHttpsResolver {
     }
     async fn query_record_type(&self, hostname: &str, record_type: &'static str) -> Result<(Vec<IpAddr>, u64), String> {
         let started = Instant::now();
-        let result = tokio::time::timeout(Duration::from_secs(8), async {
+        let result = tokio::time::timeout(Duration::from_secs(4), async {
             let response = self.client.get(self.endpoint)
                 .query(&[("name", hostname), ("type", record_type)])
                 .header("accept", "application/dns-json")
@@ -180,7 +180,7 @@ impl DnsOverHttpsResolver {
         let result = match result {
             Ok(result) => result,
             Err(_) => {
-                let error = "DoH request timed out after 8 seconds.".to_string();
+                let error = "DoH request timed out after 4 seconds.".to_string();
                 record_network_log("warn", "dns", format!("{hostname} {record_type}: {error} ({} ms)", started.elapsed().as_millis()));
                 return Err(error);
             }
@@ -215,8 +215,12 @@ impl DnsOverHttpsResolver {
         let mut addresses = Vec::new();
         let mut minimum_ttl = 3600_u64;
         let mut successful_queries = 0_u8;
-        for record_type in ["A", "AAAA"] {
-            if let Ok((resolved, ttl)) = self.query_record_type(hostname, record_type).await {
+        let (ipv4_result, ipv6_result) = tokio::join!(
+            self.query_record_type(hostname, "A"),
+            self.query_record_type(hostname, "AAAA"),
+        );
+        for result in [ipv4_result, ipv6_result] {
+            if let Ok((resolved, ttl)) = result {
                 successful_queries += 1;
                 minimum_ttl = minimum_ttl.min(ttl);
                 for address in resolved {
