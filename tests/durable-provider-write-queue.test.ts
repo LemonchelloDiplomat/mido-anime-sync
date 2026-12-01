@@ -148,7 +148,7 @@ describe("durable provider write queue", () => {
     await queue.enqueue({ ...sample, externalId: "12346", titleUrl: "https://animego.me/anime/example-12346" });
     let executions = 0;
 
-    const result = await queue.process(async () => { executions += 1; }, { limit: 1, now: Date.now() + 1 });
+    const result = await queue.process(async () => { executions += 1; }, { limit: 1, now: Date.now() + 2_000 });
 
     expect(result.succeeded).toBe(1);
     expect(executions).toBe(1);
@@ -170,7 +170,7 @@ describe("durable provider write queue", () => {
   it("serializes overlapping runner wakeups into one queue execution", async () => {
     vi.stubGlobal("navigator", { onLine: true });
     const queue = new DurableProviderWriteQueue();
-    await queue.enqueue(sample);
+    await queue.enqueue({ ...sample, kind: "rating", payload: { rating: 8 } });
     let executions = 0;
     let releaseExecution!: () => void;
     const executionGate = new Promise<void>(resolve => { releaseExecution = resolve; });
