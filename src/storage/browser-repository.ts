@@ -1013,15 +1013,9 @@ export class BrowserAnimeRepository {
         return [];
       }
 
-      const conflicts: SyncConflict[] = [];
-      for (let index = 0; index < group.length; index += 1) {
-        for (let otherIndex = index + 1; otherIndex < group.length; otherIndex += 1) {
-          const left = group[index];
-          const right = group[otherIndex];
-          if (left && right) conflicts.push(...detectConflicts(left, right));
-        }
-      }
-      return conflicts;
+      return group.flatMap((entry, index) =>
+        group.slice(index + 1).flatMap((other) => detectConflicts(entry, other)),
+      );
     });
   }
 
@@ -1031,8 +1025,8 @@ export class BrowserAnimeRepository {
   ): Promise<void> {
     const sourceEntries = await this.getSourceEntries(animeId);
 
-    const conflicts = sourceEntries.slice(1).flatMap((entry, index) =>
-      detectConflicts(sourceEntries[index]!, entry),
+    const conflicts = sourceEntries.flatMap((entry, index) =>
+      sourceEntries.slice(index + 1).flatMap((other) => detectConflicts(entry, other)),
     );
 
     if (conflicts.length === 0) {
