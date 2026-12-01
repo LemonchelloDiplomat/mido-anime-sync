@@ -3538,12 +3538,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   </div>
                   {!selectedLibraryItem && <p className="catalog-hint">Добавь тайтл в библиотеку, чтобы сохранять личный статус, прогресс и оценку.</p>}
                   <div className="anime-detail-personal-controls">
-                    <label>
-                      <span>Статус</span>
-                      <select disabled={!selectedLibraryItem} value={selectedLibraryItem?.entry?.status ?? "PLANNING"} onChange={(event) => void updatePersonalEntry(selectedAnime.id, { status: event.target.value as AnimeStatus })}>
-                        {Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-                      </select>
-                    </label>
                     <div className="quick-progress-control">
                       <span>Просмотрено эпизодов</span>
                       <div>
