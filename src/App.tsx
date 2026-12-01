@@ -3516,7 +3516,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   <div className="anime-detail-personal-heading">
                     <div>
                       <strong>Моя запись</strong>
-                      <span>{selectedLibraryItem?.inLibrary ? "В библиотеке" : "Не в библиотеке"}</span>
+                      <span>{selectedLibraryItem?.inLibrary ? `В библиотеке · ${statusLabels[selectedLibraryItem.entry?.status ?? "PLANNING"]}` : selectedLibraryItem?.entry ? `Не в библиотеке · ${statusLabels[selectedLibraryItem.entry.status]}` : "Не в библиотеке"}</span>
                     </div>
                     <label className="quick-status-control">
                       <span>Статус списка</span>
