@@ -2722,7 +2722,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       : dnsApplyError || "Не удалось применить DNS-сервер."}
               </p>
               <p className="dns-settings-note">
-                DNS работает через HTTPS. Системный прокси сохраняется; если запрос проходит через прокси, адрес сайта может разрешать сам прокси.
+                DNS работает через HTTPS. Системный прокси сохраняется; если запрос проходит через прокси, адрес сайта может разрешать сам прокси. Встроенный WebView2 и браузерные запросы пока используют DNS Windows.
               </p>
               <article className="integration-provider">
                 <div className="integration-provider-info">
