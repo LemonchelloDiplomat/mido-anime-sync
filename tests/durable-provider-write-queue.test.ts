@@ -37,7 +37,10 @@ describe("durable provider write queue", () => {
       now: Date.now() + 1,
       onError,
     });
-    expect(onError).toHaveBeenCalledWith(job, "request failed token=[redacted]");
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({ id: job.id, state: "processing" }),
+      "request failed token=[redacted]",
+    );
   });
 
   it("coalesces superseded pending writes for the same title and operation", async () => {
