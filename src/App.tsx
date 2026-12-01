@@ -63,6 +63,7 @@ import {
 type LibraryItem = {
   anime: AnimeIdentity;
   entry: AnimeListEntry | undefined;
+  inLibrary: boolean;
 };
 
 type MetadataEnrichmentProgress = {
@@ -504,7 +505,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     if (!externalId) {
       setAnimeDetails(null);
       setDetailsLoading(false);
-      setDetailsError("Для подробной страницы пока нет AniList ID у этого тайтла.");
+      setDetailsError("");
       return;
     }
 
@@ -563,6 +564,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       };
 
       await repository.saveAnime(mergedAnime);
+      await repository.setLibraryMembership(targetId, true);
 
       if (!existing?.entry) {
         const newEntry: AnimeListEntry = {
@@ -2353,57 +2355,111 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   async function handleDelete(id: string) {
     if (!repository) return;
     if (syncInProgressRef.current || restoreInProgressRef.current || accountSyncing) {
-      setError("Нельзя удалять аниме во время синхронизации или восстановления.");
+      setError("Нельзя менять библиотеку во время синхронизации или восстановления.");
       return;
     }
-
-    const confirmed = window.confirm(
-      "Удалить аниме из локальной библиотеки?\n\nДля AnimeGO удаление будет поставлено в очередь и выполнено автоматически при доступности аккаунта. Для MAL/AniList приложение запомнит намерение удалить связанные записи при следующей синхронизации.",
-    );
+    const confirmed = window.confirm("Убрать тайтл из библиотеки? Его страница, оценка и прогресс останутся в каталоге.");
     if (!confirmed) return;
-
     try {
-      const anime = await repository.getAnime(id);
-      if (!anime) throw new Error("Аниме уже отсутствует в библиотеке.");
-      const sourceEntries = await repository.getSourceEntries(id);
-      const createdAt = new Date().toISOString();
-      const deletionIntents: SyncDeletionIntent[] = sourceEntries.flatMap((entry) => {
-        if (entry.source !== "myanimelist" && entry.source !== "anilist") return [];
-        const provider = entry.source === "myanimelist" ? "mal" : "anilist";
-        const externalId = anime.externalIds[entry.source];
-        if (!externalId) return [];
-        return [{
-          id: "delete-" + provider + "-" + id + "-" + createdAt,
-          provider,
-          animeId: id,
-          externalId,
-          anime: structuredClone(anime),
-          entry: structuredClone(entry),
-          createdAt,
-        }];
-      });
-      if (deletionIntents.length > 0) {
-        downloadSnapshot(await repository.snapshot());
-      }
-      await repository.deleteAnime(id, deletionIntents);
+      await repository.setLibraryMembership(id, false);
       await refreshLibrary();
-      if (deletionIntents.length > 0) {
-        window.alert("Аниме удалено локально. На следующей синхронизации приложение предложит удалить связанные записи на MAL/AniList.");
-      }
+      setCatalogActionMessage("Тайтл убран из библиотеки. Оценка и прогресс сохранены.");
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Не удалось удалить аниме.",
-      );
+      setError(err instanceof Error ? err.message : "Не удалось убрать тайтл из библиотеки.");
     }
   }
 
+  async function restoreToLibrary(id: string) {
+    if (!repository || syncInProgressRef.current || restoreInProgressRef.current || accountSyncing) return;
+    try {
+      await repository.setLibraryMembership(id, true);
+      await refreshLibrary();
+      setCatalogActionMessage("Тайтл снова добавлен в библиотеку. Прежняя оценка и прогресс восстановлены.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось добавить тайтл в библиотеку.");
+    }
+  }
+
+  async function updatePersonalEntry(
+    animeId: string,
+    patch: Partial<Pick<AnimeListEntry, "status" | "progress" | "score" | "favorite">>,
+  ) {
+    if (!repository) return;
+    const anime = await repository.getAnime(animeId);
+    if (!anime) {
+      setError("Тайтл больше не найден в каталоге.");
+      return;
+    }
+    try {
+      const [aggregate, sources] = await Promise.all([
+        repository.getEntry(animeId),
+        repository.getSourceEntries(animeId),
+      ]);
+      const local = sources.find((entry) => entry.source === "local");
+      const base: AnimeListEntry = local ?? aggregate ?? {
+        animeId,
+        status: "PLANNING",
+        progress: 0,
+        score: null,
+        favorite: false,
+        updatedAt: new Date().toISOString(),
+        source: "local",
+      };
+      const next: AnimeListEntry = {
+        ...base,
+        ...patch,
+        animeId,
+        source: "local",
+        updatedAt: new Date().toISOString(),
+      };
+      if (patch.progress !== undefined) {
+        const maximum = anime.episodes ?? Number.MAX_SAFE_INTEGER;
+        if (!Number.isSafeInteger(patch.progress) || patch.progress < 0 || patch.progress > maximum) {
+          throw new Error("Прогресс должен быть целым числом в пределах количества эпизодов.");
+        }
+      }
+      if (patch.score !== undefined && patch.score !== null &&
+          (!Number.isFinite(patch.score) || patch.score < 0 || patch.score > 100)) {
+        throw new Error("Оценка должна быть от 0 до 100.");
+      }
+      await repository.saveEntry(next);
+
+      const titleUrl = anime.providerMetadata?.animego?.titleUrl;
+      const externalId = anime.externalIds.animego;
+      if (externalId && typeof titleUrl === "string") {
+        if (patch.status !== undefined) {
+          await animeGoProviderWriteQueue.enqueue({
+            provider: "animego", kind: "status", externalId, titleUrl, payload: { status: patch.status },
+          });
+        }
+        if (patch.progress !== undefined) {
+          await animeGoProviderWriteQueue.enqueue({
+            provider: "animego", kind: "progress", externalId, titleUrl, payload: { progress: patch.progress },
+          });
+        }
+        if (patch.score !== undefined && patch.score !== null) {
+          const rating = Math.round(patch.score / 10);
+          if (rating >= 1 && rating <= 10) {
+            await animeGoProviderWriteQueue.enqueue({
+              provider: "animego", kind: "rating", externalId, titleUrl, payload: { rating },
+            });
+          }
+        }
+        await animeGoQueueRunnerRef.current?.wake();
+      }
+      await refreshLibrary();
+      setError("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось сохранить личные данные тайтла.");
+    }
+  }
 
   const pendingWatchEventMatches = pendingWatchEvent
     ? findExactAnimeTitleMatches(library.map((item) => item.anime), pendingWatchEvent.title)
     : [];
 
   const filteredLibrary = useMemo(
-    () => filterLibrary(library, filters).sort((a, b) => {
+    () => filterLibrary(library.filter((item) => item.inLibrary), filters).sort((a, b) => {
       const titleA = a.anime.titles.english ?? a.anime.titles.romaji ?? "";
       const titleB = b.anime.titles.english ?? b.anime.titles.romaji ?? "";
       return titleA.localeCompare(titleB);
@@ -2984,7 +3040,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <p>Всё твоё аниме. В одном месте. Без хаоса.</p>
             </div>
 
-            <button className="add-button" onClick={openAddModal}>
+            <button className="add-button" onClick={() => setSearchPageOpen(true)}>
               ＋ Добавить аниме
             </button>
           </section>
@@ -3622,7 +3678,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             )}
 
             <div className="catalog-heading-row">
-              <div className="search-results-heading"><h2>В каталоге AniList</h2><span>{catalogResults.filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local }) => local.id === anime.id || (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) || (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist))).length}</span></div>
+              <div className="search-results-heading"><h2>В каталоге AniList</h2><span>{catalogResults.filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local }) => local.inLibrary && (local.id === anime.id || (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) || (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist)))).length}</span></div>
               <label className="catalog-hide-toggle"><input type="checkbox" checked={hideAnimeInMyLists} onChange={(event) => setHideAnimeInMyLists(event.target.checked)} /> Скрыть аниме из моих списков</label>
             </div>
             {catalogLoading && <p className="catalog-hint">Ищем аниме в AniList...</p>}
@@ -3633,9 +3689,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <div className="search-results-list">
                 {catalogResults
                   .filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local }) =>
-                    local.id === anime.id ||
+                    local.inLibrary && (local.id === anime.id ||
                     (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) ||
-                    (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist)
+                    (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist))
                   ))
                   .map((anime) => {
                     const existing = library.find(({ anime: local }) =>
@@ -3651,7 +3707,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                         <div>{anime.format ?? "Формат не указан"}{anime.year ? ` · ${anime.year}` : ""}{anime.episodes ? ` · ${anime.episodes} эп.` : ""}</div>
                         <small>{(anime.genres ?? []).join(" · ")}</small>
                         <button className="catalog-add-button" disabled={addingCatalogId !== null} onClick={() => void addCatalogAnime(anime)}>
-                          {addingCatalogId === anime.id ? "Сохраняем..." : pendingWatchEvent ? "＋ Добавить и выбрать для просмотра" : existing?.entry ? "Обновить данные" : existing ? "Добавить в список" : "＋ Добавить в библиотеку"}
+                          {addingCatalogId === anime.id ? "Сохраняем..." : pendingWatchEvent ? "＋ Добавить и выбрать для просмотра" : existing?.inLibrary ? "Уже в библиотеке" : existing ? "Добавить в список" : "＋ Добавить в библиотеку"}
                         </button>
                       </div>
                     </article>;
@@ -3663,7 +3719,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         </div>
       )}
 
-      {searchPageOpen && selectedAnime && (
+      {selectedAnime && (
         <div className="anime-detail-overlay">
           <section className="anime-detail-page" role="dialog" aria-modal="true" aria-labelledby="anime-detail-title">
             <header className="anime-detail-header">
@@ -3672,38 +3728,38 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             </header>
             {detailsLoading && <p className="catalog-hint">Загружаем подробную информацию...</p>}
             {detailsError && <p className="catalog-error" role="alert">{detailsError}</p>}
-            {animeDetails && (
+            {selectedAnime && (
               <>
-                {animeDetails.bannerImage && <div className="anime-detail-banner" style={{ backgroundImage: `linear-gradient(90deg, #101016 0%, #10101655 100%), url("${animeDetails.bannerImage}")` }} />}
+                {(animeDetails?.bannerImage ?? selectedAnime.bannerUrl) && <div className="anime-detail-banner" style={{ backgroundImage: `linear-gradient(90deg, #101016 0%, #10101655 100%), url("${animeDetails?.bannerImage ?? selectedAnime.bannerUrl}")` }} />}
                 <div className="anime-detail-main">
-                  <img className="anime-detail-poster" src={animeDetails.anime.posterUrl ?? selectedAnime.posterUrl ?? ""} alt="" />
+                  <img className="anime-detail-poster" src={animeDetails?.anime.posterUrl ?? selectedAnime.posterUrl ?? ""} alt="" />
                   <div className="anime-detail-heading">
-                    <h1 id="anime-detail-title">{animeDetails.anime.titles.english ?? animeDetails.anime.titles.romaji ?? animeDetails.anime.titles.native}</h1>
-                    <p>{animeDetails.anime.titles.romaji ?? ""}</p>
-                    {animeDetails.anime.titles.native && <p>{animeDetails.anime.titles.native}</p>}
+                    <h1 id="anime-detail-title">{animeDetails?.anime.titles.english ?? selectedAnime.titles.english ?? selectedAnime.titles.romaji ?? selectedAnime.titles.native ?? "Без названия"}</h1>
+                    <p>{animeDetails?.anime.titles.romaji ?? selectedAnime.titles.romaji ?? ""}</p>
+                    {(animeDetails?.anime.titles.native ?? selectedAnime.titles.native) && <p>{animeDetails?.anime.titles.native ?? selectedAnime.titles.native}</p>}
                     <div className="anime-detail-tags">
-                      <span>{animeDetails.anime.format ?? "Формат не указан"}</span>
-                      {animeDetails.anime.year && <span>{animeDetails.anime.year}</span>}
-                      {animeDetails.anime.episodes && <span>{animeDetails.anime.episodes} эп.</span>}
-                      {animeDetails.anime.averageScore != null && <strong>★ {animeDetails.anime.averageScore.toFixed(1)}</strong>}
+                      <span>{animeDetails?.anime.format ?? selectedAnime.format ?? "Формат не указан"}</span>
+                      {(animeDetails?.anime.year ?? selectedAnime.year) && <span>{animeDetails?.anime.year ?? selectedAnime.year}</span>}
+                      {(animeDetails?.anime.episodes ?? selectedAnime.episodes) && <span>{animeDetails?.anime.episodes ?? selectedAnime.episodes} эп.</span>}
+                      {(animeDetails?.anime.averageScore ?? selectedAnime.averageScore) != null && <strong>★ {(animeDetails?.anime.averageScore ?? selectedAnime.averageScore)!.toFixed(1)}</strong>}
                     </div>
-                    <div className="anime-detail-genres">{(animeDetails.anime.genres ?? []).map((genre) => <span key={genre}>{genre}</span>)}</div>
+                    <div className="anime-detail-genres">{(animeDetails?.anime.genres ?? selectedAnime.genres ?? []).map((genre) => <span key={genre}>{genre}</span>)}</div>
                   </div>
                 </div>
                 <div className="anime-detail-body">
                   <section>
                     <h2>Описание</h2>
-                    <p className="anime-detail-description">{animeDetails.description || "Описание пока отсутствует в AniList."}</p>
+                    <p className="anime-detail-description">{animeDetails?.description || selectedAnime.synopsis || "Описание пока отсутствует в подключённых каталогах."}</p>
                   </section>
                   <section className="anime-detail-facts">
                     <h2>Информация</h2>
                     <dl>
-                      <div><dt>Статус выхода</dt><dd>{animeDetails.anime.releaseStatus === "ONGOING" ? "Выходит" : animeDetails.anime.releaseStatus === "ANNOUNCED" ? "Анонсировано" : animeDetails.anime.releaseStatus === "RELEASED" ? "Вышло" : "Не указан"}</dd></div>
-                      <div><dt>Премьера</dt><dd>{animeDetails.anime.startDate ?? "Не указана"}</dd></div>
-                      <div><dt>Сезон</dt><dd>{animeDetails.season ? `${animeDetails.season} ${animeDetails.seasonYear ?? ""}`.trim() : "Не указан"}</dd></div>
-                      <div><dt>Длительность эпизода</dt><dd>{animeDetails.duration ? `${animeDetails.duration} мин.` : "Не указана"}</dd></div>
-                      <div><dt>Первоисточник</dt><dd>{animeDetails.source ?? "Не указан"}</dd></div>
-                      <div><dt>Студия</dt><dd>{animeDetails.studios.join(", ") || "Не указана"}</dd></div>
+                      <div><dt>Статус выхода</dt><dd>{(animeDetails?.anime.releaseStatus ?? selectedAnime.releaseStatus) === "ONGOING" ? "Выходит" : (animeDetails?.anime.releaseStatus ?? selectedAnime.releaseStatus) === "ANNOUNCED" ? "Анонсировано" : (animeDetails?.anime.releaseStatus ?? selectedAnime.releaseStatus) === "RELEASED" ? "Вышло" : "Не указан"}</dd></div>
+                      <div><dt>Премьера</dt><dd>{animeDetails?.anime.startDate ?? selectedAnime.startDate ?? "Не указана"}</dd></div>
+                      <div><dt>Сезон</dt><dd>{animeDetails?.season ? `${animeDetails.season} ${animeDetails.seasonYear ?? ""}`.trim() : selectedAnime.season ? `${selectedAnime.season} ${selectedAnime.seasonYear ?? ""}`.trim() : "Не указан"}</dd></div>
+                      <div><dt>Длительность эпизода</dt><dd>{animeDetails?.duration ? `${animeDetails.duration} мин.` : selectedAnime.durationMinutes ? `${selectedAnime.durationMinutes} мин.` : "Не указана"}</dd></div>
+                      <div><dt>Первоисточник</dt><dd>{animeDetails?.source ?? selectedAnime.sourceMaterial ?? "Не указан"}</dd></div>
+                      <div><dt>Студия</dt><dd>{animeDetails?.studios.join(", ") || selectedAnime.studios?.map((studio) => studio.name).join(", ") || "Не указана"}</dd></div>
                     </dl>
                   </section>
                   {animeDetails.relations.length > 0 && (
