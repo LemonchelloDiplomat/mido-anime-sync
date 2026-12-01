@@ -165,10 +165,111 @@ describe("safe remote deletion detection", () => {
     expect(result.localRemovals).toHaveLength(0);
     expect(result.blockedReason).toBeNull();
   });
+  it("restores a locally changed rewatch count when the remote entry was deleted", () => {
+    const localAnime = anime("local:rewatch");
+    const baseline = entry(localAnime.id, "myanimelist", {
+      sharedMetadata: { rewatchCount: 1 },
+    });
+    const current = entry(localAnime.id, "local", {
+      sharedMetadata: { rewatchCount: 3 },
+    });
+    const result = detectRemoteDeletions(
+      [{ anime: localAnime, entry: current, baseline }],
+      nonEmptyRemoteSnapshot("mal"),
+      "mal",
+    );
+
+    expect(result.localRemovals).toHaveLength(0);
+    expect(result.conflicts).toHaveLength(1);
+    expect(result.conflicts[0]?.localEntry.sharedMetadata?.rewatchCount).toBe(3);
+  });
+
+  it("restores locally changed start and completion dates when the remote entry was deleted", () => {
+    const localAnime = anime("local:dates");
+    const baseline = entry(localAnime.id, "myanimelist", {
+      sharedMetadata: { startedAt: "2025-01-01", completedAt: "2025-02-01" },
+    });
+    const current = entry(localAnime.id, "local", {
+      sharedMetadata: { startedAt: "2025-01-02", completedAt: "2025-02-02" },
+    });
+    const result = detectRemoteDeletions(
+      [{ anime: localAnime, entry: current, baseline }],
+      nonEmptyRemoteSnapshot("mal"),
+      "mal",
+    );
+
+    expect(result.localRemovals).toHaveLength(0);
+    expect(result.conflicts).toHaveLength(1);
+    expect(result.conflicts[0]?.localEntry.sharedMetadata).toEqual({
+      startedAt: "2025-01-02",
+      completedAt: "2025-02-02",
+    });
+  });
+
 });
 
 
 describe("Shikimori safe deletion detection", () => {
+  it("ignores unsupported Shikimori dates but detects a changed rewatch count", () => {
+    const localAnime: AnimeIdentity = {
+      id: "local:metadata",
+      titles: { english: "Example anime", synonyms: [] },
+      externalIds: { shikimori: "41" },
+    };
+    const remoteAnime: AnimeIdentity = {
+      id: "shikimori:999",
+      titles: { english: "Other anime", synonyms: [] },
+      externalIds: { shikimori: "999" },
+    };
+    const baseline: AnimeListEntry = {
+      animeId: localAnime.id,
+      source: "shikimori",
+      status: "WATCHING",
+      progress: 3,
+      score: 80,
+      favorite: false,
+      updatedAt: "2026-11-15T10:00:00.000Z",
+      sharedMetadata: { rewatchCount: 1, startedAt: "2025-01-01" },
+    };
+    const current: AnimeListEntry = {
+      ...baseline,
+      source: "local",
+      sharedMetadata: { rewatchCount: 1, startedAt: "2025-02-01" },
+    };
+    const remoteSnapshotWithoutThisEntry = snapshot(
+      [remoteAnime],
+      [{
+        animeId: remoteAnime.id,
+        source: "shikimori",
+        status: "WATCHING",
+        progress: 1,
+        score: 70,
+        favorite: false,
+        updatedAt: "2026-11-17T10:00:00.000Z",
+      }],
+    );
+
+    const dateOnlyChange = detectRemoteDeletions(
+      [{ anime: localAnime, entry: current, baseline }],
+      remoteSnapshotWithoutThisEntry,
+      "shikimori",
+    );
+    expect(dateOnlyChange.localRemovals).toHaveLength(1);
+    expect(dateOnlyChange.conflicts).toHaveLength(0);
+
+    const rewatchChange = detectRemoteDeletions(
+      [{
+        anime: localAnime,
+        entry: { ...current, sharedMetadata: { rewatchCount: 2, startedAt: "2025-02-01" } },
+        baseline,
+      }],
+      remoteSnapshotWithoutThisEntry,
+      "shikimori",
+    );
+    expect(rewatchChange.localRemovals).toHaveLength(0);
+    expect(rewatchChange.conflicts).toHaveLength(1);
+  });
+
   it("uses the Shikimori identity and ten-point score precision", () => {
     const localAnime: AnimeIdentity = {
       id: "local:41",

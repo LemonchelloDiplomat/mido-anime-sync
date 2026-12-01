@@ -1,4 +1,5 @@
 import type { AnimeIdentity, AnimeListEntry, AnimeSnapshotV4 } from "../core/types.js";
+import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 
 const EXACT_EXTERNAL_KEYS: Array<keyof AnimeIdentity["externalIds"]> = [
   "myanimelist",
@@ -14,6 +15,16 @@ const EXACT_EXTERNAL_KEYS: Array<keyof AnimeIdentity["externalIds"]> = [
  * Only exact shared external IDs are eligible. Title-only matches and
  * ambiguous many-to-one matches remain separate for a later user decision.
  */
+function isUsablePosterUrl(value: string | null | undefined): value is string {
+  if (!value) return false;
+  try {
+    const url = new URL(value);
+    return (url.protocol === "https:" || url.protocol === "http:") && url.pathname.length > 1;
+  } catch {
+    return false;
+  }
+}
+
 export function reconcileStreamingAccountSnapshot(
   snapshot: AnimeSnapshotV4,
   existingAnime: AnimeIdentity[],
@@ -46,9 +57,10 @@ export function reconcileStreamingAccountSnapshot(
     const targetId = remappedIds.get(incoming.id) ?? incoming.id;
     const existing = localById.get(targetId);
     const genres = existing?.genres?.length ? existing.genres : incoming.genres;
+    const format = existing?.format ?? incoming.format;
+    const releaseStatus = existing?.releaseStatus ?? incoming.releaseStatus;
     const merged: AnimeIdentity = existing ? {
-      ...incoming,
-      ...existing,
+      ...mergeAnimeMetadata(incoming, existing),
       id: targetId,
       titles: {
         ...incoming.titles,
@@ -58,9 +70,13 @@ export function reconcileStreamingAccountSnapshot(
       externalIds: { ...incoming.externalIds, ...existing.externalIds },
       year: existing.year ?? incoming.year ?? null,
       episodes: existing.episodes ?? incoming.episodes ?? null,
+      ...(format ? { format } : {}),
       ...(genres ? { genres } : {}),
-      posterUrl: existing.posterUrl ?? incoming.posterUrl ?? null,
+      ageRating: existing.ageRating ?? incoming.ageRating ?? null,
+      posterUrl: isUsablePosterUrl(existing.posterUrl) ? existing.posterUrl : (incoming.posterUrl ?? null),
       averageScore: existing.averageScore ?? incoming.averageScore ?? null,
+      startDate: existing.startDate ?? incoming.startDate ?? null,
+      ...(releaseStatus ? { releaseStatus } : {}),
     } : { ...incoming, id: targetId };
     const previous = animeById.get(targetId);
     if (previous) {

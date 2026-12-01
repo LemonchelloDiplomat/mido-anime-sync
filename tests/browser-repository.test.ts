@@ -89,7 +89,7 @@ async function createStatusConflict(
     status: "WATCHING",
     score: null,
     favorite: false,
-    updatedAt: "2026-11-15T12:00:00.000Z",
+    updatedAt: "2026-11-14T12:00:00.000Z",
   });
 }
 
@@ -114,6 +114,58 @@ describe("BrowserAnimeRepository merge", () => {
 
     expect(await repo.getSourceEntries("one")).toHaveLength(1);
     expect(await repo.getSourceEntries("two")).toHaveLength(1);
+  });
+
+  it("removes a title from the library without deleting its catalog or personal data", async () => {
+    const repo = await createRepository();
+    const anime = makeAnime("kept-title");
+    await repo.saveAnime(anime);
+    await repo.saveEntry({
+      animeId: anime.id,
+      status: "WATCHING",
+      progress: 5,
+      score: 85,
+      favorite: true,
+      updatedAt: "2026-11-20T12:00:00.000Z",
+      source: "local",
+    });
+
+    await repo.setLibraryMembership(anime.id, false);
+
+    const item = (await repo.getAll()).find((record) => record.anime.id === anime.id);
+    expect(item?.inLibrary).toBe(false);
+    expect(item?.anime).toMatchObject({ id: "kept-title" });
+    expect(item?.entry).toMatchObject({ status: "WATCHING", progress: 5, score: 85, favorite: true });
+
+    const backup = await repo.snapshot();
+    expect(backup.libraryMembership).toEqual([
+      expect.objectContaining({ animeId: "kept-title", inLibrary: false }),
+    ]);
+
+    await repo.restoreSnapshot(backup);
+    const restored = (await repo.getAll()).find((record) => record.anime.id === anime.id);
+    expect(restored?.inLibrary).toBe(false);
+    expect(restored?.entry).toMatchObject({ progress: 5, score: 85, favorite: true });
+
+    await repo.setLibraryMembership(anime.id, true);
+    expect((await repo.getAll()).find((record) => record.anime.id === anime.id)?.inLibrary).toBe(true);
+  });
+
+  it("keeps a removed title out of the library when provider data is merged", async () => {
+    const repo = await createRepository();
+    const anime = makeAnime("removed-before-sync");
+    await repo.saveAnime(anime);
+    await repo.saveEntry(makeEntry(anime.id, 4, "2026-11-14T12:00:00.000Z"));
+    await repo.setLibraryMembership(anime.id, false);
+
+    const incoming = makeSnapshot([anime.id], 7);
+    incoming.sourceEntries[0]!.updatedAt = "2026-11-20T12:00:00.000Z";
+    incoming.entries[0]!.updatedAt = "2026-11-20T12:00:00.000Z";
+    await repo.mergeSnapshot(incoming);
+
+    const item = (await repo.getAll()).find((record) => record.anime.id === anime.id);
+    expect(item?.inLibrary).toBe(false);
+    expect(item?.entry?.progress).toBe(7);
   });
 
   it("rolls back the whole baseline batch if one anime is missing", async () => {
@@ -429,12 +481,76 @@ describe("BrowserAnimeRepository merge", () => {
       progress: 8,
       status: "WATCHING",
       score: 90,
-      favorite: true,
+      favorite: false,
     });
 
     const sources = await repo.getSourceEntries("shared-anime");
 
     expect(sources).toHaveLength(2);
+  });
+
+  it("uses the newest timestamp independently for each library field", async () => {
+    const repo = await createRepository();
+    await repo.saveAnime(makeAnime("status-independent-progress"));
+
+    await repo.saveSourceEntry({
+      animeId: "status-independent-progress",
+      source: "animego",
+      progress: 10,
+      status: "WATCHING",
+      score: null,
+      favorite: false,
+      updatedAt: "2026-11-15T12:00:00.000Z",
+    });
+
+    await repo.saveSourceEntry({
+      animeId: "status-independent-progress",
+      source: "local",
+      progress: 3,
+      status: "COMPLETED",
+      score: null,
+      favorite: false,
+      updatedAt: "2026-11-16T12:00:00.000Z",
+    });
+
+    expect(await repo.getEntry("status-independent-progress")).toMatchObject({
+      status: "COMPLETED",
+      progress: 3,
+      source: "local",
+    });
+  });
+
+  it("accepts newer decreases, score removal and favorite removal", async () => {
+    const repo = await createRepository();
+    await repo.saveAnime(makeAnime("reversible-fields"));
+
+    await repo.saveSourceEntries([
+      {
+        animeId: "reversible-fields",
+        source: "animego",
+        status: "WATCHING",
+        progress: 12,
+        score: 90,
+        favorite: true,
+        updatedAt: "2026-11-15T12:00:00.000Z",
+      },
+      {
+        animeId: "reversible-fields",
+        source: "local",
+        status: "WATCHING",
+        progress: 10,
+        score: null,
+        favorite: false,
+        updatedAt: "2026-11-16T12:00:00.000Z",
+      },
+    ]);
+
+    expect(await repo.getEntry("reversible-fields")).toMatchObject({
+      progress: 10,
+      score: null,
+      favorite: false,
+    });
+    expect(await repo.getConflicts("reversible-fields")).toHaveLength(0);
   });
 
   it("detects status conflicts through the repository", async () => {
@@ -448,7 +564,7 @@ describe("BrowserAnimeRepository merge", () => {
     expect(animeConflicts[0]).toMatchObject({
       animeId: "conflict-anime",
       field: "status",
-      reason: "concurrent_change",
+      reason: "same_timestamp",
     });
 
     expect([
@@ -526,7 +642,7 @@ describe("BrowserAnimeRepository merge", () => {
       status: "WATCHING",
       score: null,
       favorite: false,
-      updatedAt: "2026-11-17T12:00:00.000Z",
+      updatedAt: "2026-11-16T12:00:00.000Z",
     });
 
     const conflicts = await repo.getConflicts("changed-anime");
@@ -535,7 +651,7 @@ describe("BrowserAnimeRepository merge", () => {
     expect(conflicts[0]).toMatchObject({
       animeId: "changed-anime",
       field: "status",
-      reason: "concurrent_change",
+      reason: "same_timestamp",
     });
   });
 });
@@ -641,10 +757,12 @@ describe("BrowserAnimeRepository real-world two-title backup round-trip", () => 
         }),
       ]),
     );
+    // Equal timestamps prefer the local canonical library by default.
+    // Provider-specific watch metadata remains preserved in sourceEntries.
     expect(await targetRepo.getEntry(sankarea.id)).toMatchObject({
-      source: "yummyanime",
-      status: "WATCHING",
-      progress: 4,
+      source: "local",
+      status: "PLANNING",
+      progress: 0,
     });
     expect(await targetRepo.getEntry(blackClover.id)).toMatchObject({
       source: "local",
@@ -1564,6 +1682,51 @@ describe("BrowserAnimeRepository catalog metadata", () => {
     ]);
   });
 
+  it("round-trips expanded provider metadata through a V4 backup", async () => {
+    const sourceRepo = await createRepository();
+    const anime: AnimeIdentity = {
+      ...makeAnime("metadata-roundtrip"),
+      externalIds: { myanimelist: "100", anilist: "200" },
+      synopsis: "Original synopsis",
+      background: "Production background",
+      bannerUrl: "https://example.com/banner.jpg",
+      season: "SPRING",
+      seasonYear: 2024,
+      durationMinutes: 24,
+      episodesAired: 12,
+      themes: ["Space"],
+      demographics: ["Seinen"],
+      tags: [{ name: "Found Family", category: "Theme", rank: 92 }],
+      studios: [{ name: "Sunrise", externalId: "14" }],
+      producers: [{ name: "Bandai Visual", externalId: "23" }],
+      licensors: [{ name: "Example Licensee", externalId: "24" }],
+      staff: [{ name: "Director A", externalId: "5", role: "Director", language: "Japanese" }],
+      providerScores: {
+        myanimelist: {
+          meanScore: { value: 8.5, scale: 10, normalizedValue: 85, kind: "mean", voteCount: 1200 },
+        },
+        anilist: {
+          averageScore: { value: 86, scale: 100, normalizedValue: 86, kind: "average" },
+        },
+      },
+      providerMetadata: {
+        myanimelist: { rank: 42, rating: "pg_13" },
+        anilist: { popularity: 900, favourites: 120 },
+      },
+    };
+
+    await sourceRepo.saveAnime(anime);
+    const backup = await sourceRepo.snapshot();
+
+    const targetRepo = await createRepository();
+    await targetRepo.importSnapshot(backup);
+
+    expect(await targetRepo.getAnime(anime.id)).toEqual(anime);
+    const restoredBackup = await targetRepo.snapshot();
+    expect(restoredBackup.anime[0]).toEqual(anime);
+    expect(restoredBackup.schemaVersion).toBe(4);
+  });
+
   it("rejects catalog metadata with a conflicting external ID", async () => {
     const repo = await createRepository();
     const anime = makeAnime("mal:100");
@@ -1585,6 +1748,85 @@ describe("BrowserAnimeRepository catalog metadata", () => {
 
 
 describe("BrowserAnimeRepository sync operation journal", () => {
+  it("atomically saves streaming import sessions and their title operations", async () => {
+    const repo = await createRepository();
+    const now = "2026-11-27T12:00:00.000Z";
+    const session: SyncSession = {
+      sessionId: "animego-import-session",
+      provider: "animego",
+      status: "succeeded",
+      startedAt: now,
+      finishedAt: now,
+      operationCount: 1,
+      succeededCount: 1,
+      failedCount: 0,
+      pendingCount: 0,
+      unchangedCount: 0,
+      conflictCount: 0,
+      recoveredCount: 0,
+    };
+    const operation: SyncOperation = {
+      id: "animego-import-operation",
+      sessionId: session.sessionId,
+      provider: "animego",
+      direction: "local",
+      kind: "create",
+      animeId: "animego-692",
+      externalId: "692",
+      anime: {
+        ...makeAnime("animego-692"),
+        externalIds: { animego: "692" },
+      },
+      entry: makeEntry("animego-692", 3, now),
+      status: "succeeded",
+      attempts: 1,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    await repo.saveSyncJournal(session, [operation]);
+
+    expect(await repo.getSyncSessions()).toEqual([session]);
+    expect(await repo.getSyncOperations()).toEqual([operation]);
+  });
+
+  it("rejects journal operations that do not belong to the session", async () => {
+    const repo = await createRepository();
+    const now = "2026-11-27T12:00:00.000Z";
+    const session: SyncSession = {
+      sessionId: "animego-import-session-mismatch",
+      provider: "animego",
+      status: "succeeded",
+      startedAt: now,
+      operationCount: 0,
+      succeededCount: 0,
+      failedCount: 0,
+      pendingCount: 0,
+      unchangedCount: 0,
+      conflictCount: 0,
+      recoveredCount: 0,
+    };
+    const operation: SyncOperation = {
+      id: "wrong-provider-operation",
+      sessionId: session.sessionId,
+      provider: "yummyanime",
+      direction: "local",
+      kind: "create",
+      animeId: "animego-692",
+      entry: makeEntry("animego-692", 1, now),
+      status: "succeeded",
+      attempts: 1,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    await expect(repo.saveSyncJournal(session, [operation])).rejects.toThrow(
+      "Sync journal operations must match their parent session",
+    );
+    expect(await repo.getSyncSessions()).toEqual([]);
+    expect(await repo.getSyncOperations()).toEqual([]);
+  });
+
 
   it("atomically creates an anime with its first provider entry", async () => {
     const repo = await createRepository();
@@ -2089,7 +2331,7 @@ describe("BrowserAnimeRepository identity reconciliation", () => {
       expect.objectContaining({ animeId: "mal:100", source: "myanimelist", progress: 10, score: 80, sourceMetadata: { comments: "MAL note" } }),
       expect.objectContaining({ animeId: "mal:100", source: "anilist", progress: 8, score: 90, favorite: true, sourceMetadata: { repeat: 1 } }),
     ]));
-    expect(snapshot.entries[0]).toMatchObject({ animeId: "mal:100", progress: 10, favorite: true });
+    expect(snapshot.entries[0]).toMatchObject({ animeId: "mal:100", progress: 8, score: 90, favorite: true });
   });
 
   it("removes only the Shikimori source entry and preserves other providers", async () => {
@@ -2247,6 +2489,202 @@ describe("BrowserAnimeRepository identity reconciliation", () => {
 
 
 describe("BrowserAnimeRepository migration regression", () => {
+  async function createVersion8Database(
+    name: string,
+    includeMetadata: boolean,
+    includeImportHistory: boolean,
+  ): Promise<IDBDatabase> {
+    const request = indexedDB.open(name, 8);
+
+    request.onupgradeneeded = () => {
+      const database = request.result;
+
+      database.createObjectStore("anime", { keyPath: "id" });
+      database.createObjectStore("entries", { keyPath: "animeId" });
+      database.createObjectStore("sourceEntries", {
+        keyPath: ["animeId", "source"],
+      });
+      database.createObjectStore("conflictResolutions", {
+        keyPath: "animeId",
+      });
+      database.createObjectStore("animeRelations", { keyPath: "id" });
+
+      const operations = database.createObjectStore("syncOperations", {
+        keyPath: "id",
+      });
+      operations.createIndex("by-session", "sessionId");
+      operations.createIndex("by-status", "status");
+      operations.createIndex("by-provider", "provider");
+
+      const sessions = database.createObjectStore("syncSessions", {
+        keyPath: "sessionId",
+      });
+      sessions.createIndex("by-started-at", "startedAt");
+      sessions.createIndex("by-provider", "provider");
+      sessions.createIndex("by-status", "status");
+
+      const deletions = database.createObjectStore("deletionIntents", {
+        keyPath: "id",
+      });
+      deletions.createIndex("by-provider", "provider");
+      deletions.createIndex("by-created-at", "createdAt");
+
+      if (includeMetadata) {
+        database.createObjectStore("appMetadata", { keyPath: "key" });
+      }
+
+      if (includeImportHistory) {
+        const imports = database.createObjectStore("importHistory", {
+          keyPath: "id",
+        });
+        imports.createIndex("by-started-at", "startedAt");
+        imports.createIndex("by-provider", "provider");
+      }
+    };
+
+    return new Promise<IDBDatabase>((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  function requestValue<T>(request: IDBRequest<T>): Promise<T> {
+    return new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  it("repairs a version 8 database containing appMetadata but no importHistory", async () => {
+    const name = `anime-sync-v8-metadata-${Date.now()}-${Math.random()}`;
+    const oldDatabase = await createVersion8Database(name, true, false);
+    const anime = makeAnime("legacy-v8-metadata");
+
+    await new Promise<void>((resolve, reject) => {
+      const transaction = oldDatabase.transaction(
+        ["anime", "appMetadata"],
+        "readwrite",
+      );
+      transaction.objectStore("anime").put(anime);
+      transaction.objectStore("appMetadata").put({
+        key: "legacy-marker",
+        value: "preserve-me",
+        updatedAt: "2026-11-20T12:00:00.000Z",
+      });
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+    oldDatabase.close();
+
+    const upgraded = await BrowserAnimeRepository.open(name);
+    repositories.push(upgraded);
+
+    expect(await upgraded.getAnime(anime.id)).toEqual(anime);
+
+    const checkRequest = indexedDB.open(name);
+    const checkDatabase = await requestValue(checkRequest);
+
+    expect(checkDatabase.version).toBe(10);
+    expect(checkDatabase.objectStoreNames.contains("appMetadata")).toBe(true);
+    expect(checkDatabase.objectStoreNames.contains("importHistory")).toBe(true);
+
+    const transaction = checkDatabase.transaction(
+      ["appMetadata", "importHistory"],
+      "readonly",
+    );
+    const metadata = await requestValue(
+      transaction.objectStore("appMetadata").get("legacy-marker"),
+    );
+    const schemaVersion = await requestValue(
+      transaction.objectStore("appMetadata").get("schemaVersion"),
+    );
+
+    expect(metadata).toMatchObject({
+      key: "legacy-marker",
+      value: "preserve-me",
+    });
+    expect(schemaVersion).toMatchObject({
+      key: "schemaVersion",
+      value: 10,
+    });
+
+    expect(
+      transaction.objectStore("importHistory").indexNames.contains("by-started-at"),
+    ).toBe(true);
+    expect(
+      transaction.objectStore("importHistory").indexNames.contains("by-provider"),
+    ).toBe(true);
+
+    checkDatabase.close();
+  });
+
+  it("repairs a version 8 database containing importHistory but no appMetadata", async () => {
+    const name = `anime-sync-v8-imports-${Date.now()}-${Math.random()}`;
+    const oldDatabase = await createVersion8Database(name, false, true);
+    const anime = makeAnime("legacy-v8-imports");
+    const importEvent = {
+      id: "legacy-import-event",
+      provider: "animego" as const,
+      kind: "account_list_import" as const,
+      status: "succeeded" as const,
+      importedCount: 12,
+      skippedCount: 3,
+      startedAt: "2026-11-20T12:00:00.000Z",
+      finishedAt: "2026-11-20T12:00:05.000Z",
+    };
+
+    await new Promise<void>((resolve, reject) => {
+      const transaction = oldDatabase.transaction(
+        ["anime", "importHistory"],
+        "readwrite",
+      );
+      transaction.objectStore("anime").put(anime);
+      transaction.objectStore("importHistory").put(importEvent);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+    oldDatabase.close();
+
+    const upgraded = await BrowserAnimeRepository.open(name);
+    repositories.push(upgraded);
+
+    expect(await upgraded.getAnime(anime.id)).toEqual(anime);
+
+    const checkRequest = indexedDB.open(name);
+    const checkDatabase = await requestValue(checkRequest);
+
+    expect(checkDatabase.version).toBe(10);
+    expect(checkDatabase.objectStoreNames.contains("appMetadata")).toBe(true);
+    expect(checkDatabase.objectStoreNames.contains("importHistory")).toBe(true);
+
+    const transaction = checkDatabase.transaction(
+      ["appMetadata", "importHistory"],
+      "readonly",
+    );
+    const preservedEvent = await requestValue(
+      transaction.objectStore("importHistory").get(importEvent.id),
+    );
+    const schemaVersion = await requestValue(
+      transaction.objectStore("appMetadata").get("schemaVersion"),
+    );
+
+    expect(preservedEvent).toEqual(importEvent);
+    expect(schemaVersion).toMatchObject({
+      key: "schemaVersion",
+      value: 10,
+    });
+
+    expect(
+      transaction.objectStore("importHistory").indexNames.contains("by-started-at"),
+    ).toBe(true);
+    expect(
+      transaction.objectStore("importHistory").indexNames.contains("by-provider"),
+    ).toBe(true);
+
+    checkDatabase.close();
+  });
   it("upgrades a version 2 database while preserving its provider baseline", async () => {
     const name = `anime-sync-v2-upgrade-${Date.now()}-${Math.random()}`;
     const request = indexedDB.open(name, 2);
@@ -2519,4 +2957,3 @@ describe("three-tracker import order integration", () => {
       .toMatchObject({ status: "COMPLETED", progress: 12, score: 80, favorite: false });
   });
 });
-

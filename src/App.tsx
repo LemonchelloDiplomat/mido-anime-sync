@@ -1,18 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getAppLocale, saveAppLocale, type AppLocale, t } from "./i18n.js";
-import type { ChangeEvent, FormEvent } from "react";
+import type { ChangeEvent } from "react";
 
 import type {
   AnimeIdentity,
-  AnimeAgeRating,
-  AnimeFormat,
-  AnimeReleaseStatus,
   AnimeListEntry,
   AnimeSnapshot,
   AnimeSnapshotV4,
   AnimeStatus,
   SyncOperation,
   SyncSession,
+  SyncJournalProvider,
   SyncDeletionIntent,
   SyncProvider,
 } from "./core/types.js";
@@ -28,14 +26,27 @@ import { parseMyAnimeListApiList } from "./services/myanimelist-account.js";
 import { parseAniListAccountList, type AniListScoreFormat } from "./services/anilist-account.js";
 import { parseShikimoriAccountList } from "./services/shikimori-account.js";
 import { StreamingCatalogPanel } from "./components/StreamingCatalogPanel.js";
+import { StreamingTrackerPanel } from "./components/StreamingTrackerPanel.js";
+import { StreamingAccountManagerPanel } from "./components/StreamingAccountManagerPanel.js";
+import type { StreamingRuntime } from "./services/platform/streaming-runtime.js";
+import { getTauriNativeInvoke } from "./services/platform/native-platform-adapters.js";
+import type { AnimeGoAccountListResponse } from "./services/platform/web-streaming-account-manager.js";
+import { initializeStreamingRuntimeFromHost } from "./services/platform/runtime-bootstrap.js";
 import { reconcileStreamingAccountSnapshot } from "./services/streaming-account-import.js";
-import { canAdvanceSyncBaseline, createBidirectionalSyncPlan } from "./core/bidirectional-sync.js";
+import { mergeAnimeGoTitleMetadata, normalizeAnimeGoAccountList, normalizeAnimeGoFetchedAt, type AnimeGoAccountListPayload } from "./services/animego-account-import.js";
+import { AnimeGoCatalogProvider } from "./services/animego.js";
+import { animeGoProviderWriteQueue, ProviderWriteQueueRunner } from "./services/durable-provider-write-queue.js";
+import { parseAnixartBookmarkExport } from "./services/anixart-export-import.js";
+import { canAdvanceSyncBaseline, createBidirectionalSyncPlan, verifyProviderEntry } from "./core/bidirectional-sync.js";
+import { suggestTrackerMatches, type TrackerMatchSuggestion } from "./services/streaming-tracker-sync.js";
 import { detectRemoteDeletions } from "./core/safe-deletions.js";
 import { executeRemoteDeletions, resolvePendingRemoteDeletionIntents } from "./core/remote-deletion.js";
 import { reconcileUnfinishedSyncOperations } from "./core/sync-recovery.js";
 import { mergeSharedMetadataIntoProviderMetadata } from "./core/shared-entry-metadata.js";
 import { reconcileInterruptedSyncSessions } from "./core/sync-session-recovery.js";
+import { summarizeSyncOperations } from "./core/sync-journal.js";
 import { findExactIdentityDuplicatePairs } from "./core/identity-reconciliation.js";
+import { mergeAnimeMetadata } from "./core/anime-metadata.js";
 import { getProviderLabel, getProviderServiceId } from "./core/provider-capabilities.js";
 import { createWatchSourceEntry, findExactAnimeTitleMatches, validateWatchEvent, type WatchEvent } from "./core/watch-events.js";
 
@@ -51,6 +62,7 @@ import {
 type LibraryItem = {
   anime: AnimeIdentity;
   entry: AnimeListEntry | undefined;
+  inLibrary: boolean;
 };
 
 type MetadataEnrichmentProgress = {
@@ -59,6 +71,13 @@ type MetadataEnrichmentProgress = {
   total: number;
   matched: number;
   missing: number;
+};
+
+type NetworkLogEntry = {
+  timestamp: number;
+  level: string;
+  area: string;
+  message: string;
 };
 
 type ImportIdentityDiagnostics = {
@@ -73,42 +92,6 @@ type ImportIdentityDiagnostics = {
   sampleUnmatchedTitles: string[];
 };
 
-type AnimeForm = {
-  title: string;
-  year: string;
-  format: AnimeFormat | "";
-  genres: string;
-  ageRating: AnimeAgeRating | "";
-  posterUrl: string;
-  averageScore: string;
-  startDate: string;
-  releaseStatus: AnimeReleaseStatus | "";
-  subtitle: string;
-  episodes: string;
-  progress: string;
-  status: AnimeStatus;
-  score: string;
-  favorite: boolean;
-};
-
-const emptyForm: AnimeForm = {
-  title: "",
-  year: "",
-  format: "",
-  genres: "",
-  ageRating: "",
-  posterUrl: "",
-  averageScore: "",
-  startDate: "",
-  releaseStatus: "",
-  subtitle: "",
-  episodes: "",
-  progress: "0",
-  status: "PLANNING",
-  score: "",
-  favorite: false,
-};
-
 const statusLabels: Record<AnimeStatus, string> = {
   PLANNING: "В планах",
   WATCHING: "Смотрю",
@@ -117,6 +100,13 @@ const statusLabels: Record<AnimeStatus, string> = {
   DROPPED: "Брошено",
   REWATCHING: "Пересматриваю",
 };
+
+function getProgressOptions(totalEpisodes: number | null | undefined, currentProgress: number): number[] {
+  const maximum = typeof totalEpisodes === "number" && totalEpisodes > 0
+    ? Math.max(totalEpisodes, currentProgress)
+    : Math.max(100, currentProgress);
+  return Array.from({ length: maximum + 1 }, (_, episode) => episode);
+}
 
 function AnimeCover({ url, score }: { url?: string | null; score?: number | null }) {
   const [failed, setFailed] = useState(false);
@@ -144,17 +134,80 @@ function AnimeCover({ url, score }: { url?: string | null; score?: number | null
   );
 }
 
-function App() {
+function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }) {
+  const [activeStreamingRuntime, setActiveStreamingRuntime] = useState(streamingRuntime);
+  const [runtimeRefreshing, setRuntimeRefreshing] = useState(false);
+  const [runtimeRefreshError, setRuntimeRefreshError] = useState("");
+  const animeGoQueueRunnerRef = useRef<ProviderWriteQueueRunner | null>(null);
+
+  useEffect(() => {
+    const accounts = activeStreamingRuntime?.accounts;
+    if (!accounts?.setRating && !accounts?.setProgress && !accounts?.setStatus && !accounts?.deleteFromList) return;
+    const runner = new ProviderWriteQueueRunner(animeGoProviderWriteQueue, async (job) => {
+      if (job.kind === "rating" && typeof job.payload.rating === "number" && accounts.setRating) {
+        const result = await accounts.setRating("animego", job.titleUrl, job.payload.rating);
+        if (!result.verified) throw new Error("AnimeGO has not confirmed the saved rating yet.");
+        return;
+      }
+      if (job.kind === "progress" && typeof job.payload.progress === "number" && accounts.setProgress) {
+        const result = await accounts.setProgress("animego", job.titleUrl, job.payload.progress);
+        if (!result.verified) throw new Error("AnimeGO has not confirmed the saved episode progress yet.");
+        return;
+      }
+      if (job.kind === "status" && job.payload.status && accounts.setStatus) {
+        const result = await accounts.setStatus("animego", job.titleUrl, job.payload.status);
+        if (!result.verified) throw new Error("AnimeGO has not confirmed the saved list status yet.");
+        return;
+      }
+      if (job.kind === "delete" && accounts.deleteFromList) {
+        const result = await accounts.deleteFromList("animego", job.titleUrl);
+        if (!result.verified) throw new Error("AnimeGO has not confirmed the list deletion yet.");
+        return;
+      }
+      throw new Error("This AnimeGO write operation is unavailable in the current runtime.");
+    }, (job, message) => {
+      setError(`AnimeGO не применил операцию «${job.kind}» для тайтла ${job.externalId}: ${message}`);
+    });
+    animeGoQueueRunnerRef.current = runner;
+    void runner.start();
+    return () => {
+      runner.stop();
+      if (animeGoQueueRunnerRef.current === runner) animeGoQueueRunnerRef.current = null;
+    };
+  }, [activeStreamingRuntime]);
+
+  async function retryStreamingRuntime() {
+    if (runtimeRefreshing || activeStreamingRuntime) return;
+    setRuntimeRefreshing(true);
+    setRuntimeRefreshError("");
+    try {
+      const nextRuntime = await initializeStreamingRuntimeFromHost();
+      setActiveStreamingRuntime(nextRuntime);
+      if (!nextRuntime) {
+        setRuntimeRefreshError("API отвечает, но приложение не смогло создать веб-сеанс. Повтори проверку или перезапусти приложение.");
+      }
+    } catch (runtimeError) {
+      setRuntimeRefreshError(runtimeError instanceof Error
+        ? runtimeError.message
+        : "Не удалось повторно подключить локальный API.");
+    } finally {
+      setRuntimeRefreshing(false);
+    }
+  }
   const [repository, setRepository] = useState<BrowserAnimeRepository | null>(
     null,
   );
 
   const [library, setLibrary] = useState<LibraryItem[]>([]);
   const [pendingWatchEvent, setPendingWatchEvent] = useState<WatchEvent | null>(null);
+  const [pendingAnimeGoImportId, setPendingAnimeGoImportId] = useState("");
+  const requestedAnimeGoImports = useRef(new Set<string>());
   const [pendingWatchEventId, setPendingWatchEventId] = useState("");
   const [watchEventTargetId, setWatchEventTargetId] = useState("");
   const [watchEventSaving, setWatchEventSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  // Shared guard used by destructive library operations and backup restore.
+  const [saving] = useState(false);
   const [error, setError] = useState("");
 
   const [filters, setFilters] = useState<LibraryFilters>(DEFAULT_LIBRARY_FILTERS);
@@ -172,10 +225,6 @@ function App() {
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState("");
 
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState<AnimeForm>(emptyForm);
-  const [saving, setSaving] = useState(false);
 
   const [importSnapshot, setImportSnapshot] = useState<AnimeSnapshot | null>(
     null,
@@ -184,6 +233,8 @@ function App() {
   const [importAnalysis, setImportAnalysis] = useState<ImportPreview | null>(
     null,
   );
+  const [importSuggestions, setImportSuggestions] = useState<Record<string, TrackerMatchSuggestion[]>>({});
+  const [importManualMappings, setImportManualMappings] = useState<Record<string, string>>({});
 
   const [importFormat, setImportFormat] = useState("");
   const [importIdentityDiagnostics, setImportIdentityDiagnostics] = useState<ImportIdentityDiagnostics | null>(null);
@@ -202,23 +253,119 @@ function App() {
   const [metadataProgress, setMetadataProgress] = useState<MetadataEnrichmentProgress | null>(null);
   const [metadataEnrichmentError, setMetadataEnrichmentError] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [dnsProvider, setDnsProvider] = useState<"cloudflare" | "google">(() => {
+    try { return window.localStorage.getItem("mido-anime-sync:dns-provider") === "google" ? "google" : "cloudflare"; }
+    catch { return "cloudflare"; }
+  });
+  const [dnsApplyState, setDnsApplyState] = useState<"pending" | "applied" | "error" | "unavailable">("pending");
+  const [dnsApplyError, setDnsApplyError] = useState("");
+  const [proxyMode, setProxyMode] = useState<"system" | "direct">(() => {
+    try { return window.localStorage.getItem("mido-anime-sync:proxy-mode") === "direct" ? "direct" : "system"; }
+    catch { return "system"; }
+  });
+  const [proxyApplyState, setProxyApplyState] = useState<"pending" | "applied" | "error" | "unavailable">("pending");
+  const [proxyApplyError, setProxyApplyError] = useState("");
+  const [networkLogs, setNetworkLogs] = useState<NetworkLogEntry[]>([]);
+  const [networkLogsLoading, setNetworkLogsLoading] = useState(false);
+  const [networkLogsError, setNetworkLogsError] = useState("");
   const [appLocale, setAppLocale] = useState<AppLocale>(() => getAppLocale());
   const [integrationStatus, setIntegrationStatus] = useState<IntegrationStatus | null>(null);
   const [integrationStatusLoading, setIntegrationStatusLoading] = useState(false);
   const [integrationStatusError, setIntegrationStatusError] = useState("");
   const [accountSyncing, setAccountSyncing] = useState<SyncProvider | null>(null);
-  const [syncConflictDialog, setSyncConflictDialog] = useState<{
-    title: string;
-    fields: string;
-    resolve: (choice: "l" | "r" | "s") => void;
-  } | null>(null);
+
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyOperations, setHistoryOperations] = useState<SyncOperation[]>([]);
   const [historySessionRecords, setHistorySessionRecords] = useState<SyncSession[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
-  const [historyProviderFilter, setHistoryProviderFilter] = useState<"all" | SyncProvider>("all");
+  const [historyProviderFilter, setHistoryProviderFilter] = useState<"all" | SyncJournalProvider>("all");
   const [historyStatusFilter, setHistoryStatusFilter] = useState<"all" | SyncOperation["status"]>("all");
+
+  useEffect(() => {
+    try { window.localStorage.setItem("mido-anime-sync:dns-provider", dnsProvider); }
+    catch { /* Keep the native setting even if browser storage is unavailable. */ }
+    let invoke: ReturnType<typeof getTauriNativeInvoke>;
+    try { invoke = getTauriNativeInvoke(); }
+    catch { setDnsApplyState("unavailable"); setDnsApplyError(""); return; }
+    let active = true;
+    setDnsApplyState("pending");
+    setDnsApplyError("");
+    void invoke<string>("network_dns_set", { provider: dnsProvider })
+      .then(() => { if (active) setDnsApplyState("applied"); })
+      .catch((error: unknown) => {
+        if (active) {
+          setDnsApplyState("error");
+          setDnsApplyError(
+            error instanceof Error ? error.message
+              : typeof error === "string" ? error
+                : error && typeof error === "object" && "message" in error
+                  ? String((error as { message: unknown }).message)
+                  : "Не удалось применить DNS-сервер."
+          );
+        }
+      });
+    return () => { active = false; };
+  }, [dnsProvider]);
+
+  useEffect(() => {
+    try { window.localStorage.setItem("mido-anime-sync:proxy-mode", proxyMode); }
+    catch { /* Keep the native setting even if browser storage is unavailable. */ }
+    let invoke: ReturnType<typeof getTauriNativeInvoke>;
+    try { invoke = getTauriNativeInvoke(); }
+    catch { setProxyApplyState("unavailable"); setProxyApplyError(""); return; }
+    let active = true;
+    setProxyApplyState("pending");
+    setProxyApplyError("");
+    void invoke<string>("network_proxy_set", { mode: proxyMode })
+      .then(() => { if (active) setProxyApplyState("applied"); })
+      .catch((error: unknown) => {
+        if (active) {
+          setProxyApplyState("error");
+          setProxyApplyError(error instanceof Error ? error.message : typeof error === "string" ? error : "Не удалось применить режим прокси.");
+        }
+      });
+    return () => { active = false; };
+  }, [proxyMode]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const importId = params.get("animegoImportId") || "";
+    if (/^[0-9a-f-]{36}$/i.test(importId)) setPendingAnimeGoImportId(importId);
+  }, []);
+
+  useEffect(() => {
+    if (!pendingAnimeGoImportId || !repository || loading) return;
+    if (requestedAnimeGoImports.current.has(pendingAnimeGoImportId)) return;
+    requestedAnimeGoImports.current.add(pendingAnimeGoImportId);
+
+    const importId = pendingAnimeGoImportId;
+    const handleMessage = (event: MessageEvent) => {
+      if (event.source !== window || event.origin !== window.location.origin) return;
+      const data = event.data;
+      if (data?.source !== "mido-anime-extension" ||
+          data?.type !== "ANIMEGO_IMPORT_RESULT" || data.importId !== importId) return;
+      if (!data.result?.ok || !data.result.payload) {
+        setError(data.result?.error || "Не удалось получить список AnimeGO из расширения.");
+        return;
+      }
+      void importAnimeGoAccountList(data.result.payload as AnimeGoAccountListPayload)
+        .then(() => {
+          window.postMessage({ source: "mido-anime-app", type: "ACK_ANIMEGO_IMPORT", importId }, window.location.origin);
+          const params = new URLSearchParams(window.location.search);
+          params.delete("animegoImportId");
+          const query = params.toString();
+          window.history.replaceState({}, "", window.location.pathname + (query ? "?" + query : "") + window.location.hash);
+          setPendingAnimeGoImportId("");
+        })
+        .catch((error: unknown) => {
+          setError(error instanceof Error ? error.message : "Не удалось импортировать список AnimeGO.");
+        });
+    };
+    window.addEventListener("message", handleMessage);
+    window.postMessage({ source: "mido-anime-app", type: "REQUEST_ANIMEGO_IMPORT", importId }, window.location.origin);
+    return () => window.removeEventListener("message", handleMessage);
+  }, [pendingAnimeGoImportId, repository, loading]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -391,9 +538,43 @@ function App() {
     }
     if (!externalId) {
       setAnimeDetails(null);
-      setDetailsLoading(false);
-      setDetailsError("Для подробной страницы пока нет AniList ID у этого тайтла.");
-      return;
+      const malId = selectedAnime.externalIds.myanimelist;
+      const isStoredTitle = library.some((item) => item.anime.id === selectedAnime.id);
+      if (!repository || !isStoredTitle || !malId || !/^\\d+$/.test(malId)) {
+        setDetailsLoading(false);
+        setDetailsError("");
+        return;
+      }
+
+      const controller = new AbortController();
+      setDetailsLoading(true);
+      setDetailsError("");
+      void aniListMetadataProvider.enrich([selectedAnime], {
+        signal: controller.signal,
+        onBatch: async (batch) => {
+          for (const match of batch.matches) {
+            await repository.updateAnimeMetadata(match.animeId, match.metadata);
+          }
+        },
+      })
+        .then(async () => {
+          if (controller.signal.aborted) return;
+          const refreshed = await repository.getAnime(selectedAnime.id);
+          await refreshLibrary();
+          if (refreshed?.externalIds.anilist) {
+            setSelectedAnime(refreshed);
+          } else {
+            setDetailsError("AniList не нашёл подтверждённое совпадение по MAL ID. Показаны сохранённые данные каталога.");
+          }
+        })
+        .catch((err: unknown) => {
+          if (err instanceof Error && err.name === "AbortError") return;
+          setDetailsError(err instanceof Error ? err.message : "Не удалось дополнить данные тайтла.");
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setDetailsLoading(false);
+        });
+      return () => controller.abort();
     }
 
     const controller = new AbortController();
@@ -412,13 +593,13 @@ function App() {
       });
 
     return () => controller.abort();
-  }, [selectedAnime]);
+  }, [selectedAnime, repository]);
 
   function openAnimeDetails(anime: AnimeIdentity) {
     setSelectedAnime(anime);
   }
 
-  async function addCatalogAnime(anime: AnimeIdentity) {
+  async function addCatalogAnime(anime: AnimeIdentity, selectedStatus: AnimeStatus = "PLANNING") {
     if (!repository || addingCatalogId) return;
 
     setAddingCatalogId(anime.id);
@@ -442,48 +623,21 @@ function App() {
       const targetId = existing?.anime.id ?? anime.id;
       const currentAnime = existing?.anime;
       const mergedAnime: AnimeIdentity = {
-        ...anime,
-        ...(currentAnime ?? {}),
+        ...mergeAnimeMetadata(anime, currentAnime ?? anime),
         id: targetId,
-        titles: {
-          ...anime.titles,
-          ...(currentAnime?.titles ?? {}),
-          synonyms: [...new Set([
-            ...anime.titles.synonyms,
-            ...(currentAnime?.titles.synonyms ?? []),
-          ])],
-        },
         externalIds: {
           ...anime.externalIds,
           ...(currentAnime?.externalIds ?? {}),
-          ...(anime.externalIds.anilist
-            ? { anilist: anime.externalIds.anilist }
-            : {}),
-          ...(anime.externalIds.myanimelist
-            ? { myanimelist: anime.externalIds.myanimelist }
-            : {}),
         },
-        year: currentAnime?.year ?? anime.year ?? null,
-        ...(currentAnime?.format ?? anime.format
-          ? { format: currentAnime?.format ?? anime.format! }
-          : {}),
-        episodes: currentAnime?.episodes ?? anime.episodes ?? null,
-        genres: currentAnime?.genres?.length ? currentAnime.genres : (anime.genres ?? []),
-        ageRating: currentAnime?.ageRating ?? anime.ageRating ?? null,
-        posterUrl: currentAnime?.posterUrl ?? anime.posterUrl ?? null,
-        averageScore: currentAnime?.averageScore ?? anime.averageScore ?? null,
-        startDate: currentAnime?.startDate ?? anime.startDate ?? null,
-        ...(currentAnime?.releaseStatus ?? anime.releaseStatus
-          ? { releaseStatus: currentAnime?.releaseStatus ?? anime.releaseStatus! }
-          : {}),
       };
 
       await repository.saveAnime(mergedAnime);
+      await repository.setLibraryMembership(targetId, true);
 
       if (!existing?.entry) {
         const newEntry: AnimeListEntry = {
           animeId: targetId,
-          status: "PLANNING",
+          status: selectedStatus,
           progress: 0,
           score: null,
           favorite: false,
@@ -547,15 +701,346 @@ function App() {
     }
   }
 
-  async function importYummyAnimeSnapshot(snapshot: AnimeSnapshotV4) {
+  async function importStreamingAccountSnapshot(snapshot: AnimeSnapshotV4, provider: "animego" | "yummyanime") {
     if (!repository) throw new Error("Локальная библиотека ещё не готова.");
     const currentItems = await repository.getAll();
     const reconciled = reconcileStreamingAccountSnapshot(
       snapshot,
       currentItems.map((item) => item.anime),
     );
-    await repository.mergeSnapshot(reconciled);
+    // Account-list endpoints often omit progress, score or favorite. Preserve
+    // the last known provider value instead of interpreting omission as zero/null/false.
+    const sourceEntries = await Promise.all(reconciled.sourceEntries.map(async (entry) => {
+      const previous = (await repository!.getSourceEntries(entry.animeId))
+        .find((item) => item.source === provider);
+      if (!previous) return entry;
+      return {
+        ...entry,
+        ...(entry.sourceMetadata?.progressKnown === false ? { progress: previous.progress } : {}),
+        ...(entry.sourceMetadata?.scoreKnown === false ? { score: previous.score } : {}),
+        ...(entry.sourceMetadata?.favoriteKnown === false ? { favorite: previous.favorite } : {}),
+      };
+    }));
+    const importStartedAt = new Date().toISOString();
+    const sessionId = `import-${provider}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const existingExternalIds = new Set(
+      currentItems
+        .map((item) => item.anime.externalIds[provider])
+        .filter((id): id is string => Boolean(id)),
+    );
+    const animeById = new Map(reconciled.anime.map((anime) => [anime.id, anime]));
+    const journalOperations: SyncOperation[] = sourceEntries.flatMap((entry, index) => {
+      const anime = animeById.get(entry.animeId);
+      if (!anime) return [];
+      const externalId = anime.externalIds[provider];
+      const exists = externalId
+        ? existingExternalIds.has(externalId)
+        : currentItems.some((item) => item.anime.id === entry.animeId);
+      return [{
+        id: `${sessionId}-${index}`,
+        sessionId,
+        provider,
+        direction: "local" as const,
+        kind: exists ? "update" as const : "create" as const,
+        animeId: entry.animeId,
+        ...(externalId ? { externalId } : {}),
+        entry: structuredClone(entry),
+        anime: structuredClone(anime),
+        status: "pending" as const,
+        attempts: 1,
+        createdAt: importStartedAt,
+        updatedAt: importStartedAt,
+      }];
+    });
+
+    try {
+      await repository.mergeSnapshot({ ...reconciled, sourceEntries });
+    } catch (error) {
+      const finishedAt = new Date().toISOString();
+      const message = error instanceof Error ? error.message : "Не удалось применить импортированный список.";
+      await repository.saveSyncJournal({
+        sessionId,
+        provider,
+        status: "failed",
+        startedAt: importStartedAt,
+        finishedAt,
+        operationCount: journalOperations.length,
+        succeededCount: 0,
+        failedCount: journalOperations.length,
+        pendingCount: 0,
+        unchangedCount: 0,
+        conflictCount: 0,
+        recoveredCount: 0,
+        error: message,
+      }, journalOperations.map((operation) => ({
+        ...operation,
+        status: "failed" as const,
+        error: message,
+        updatedAt: finishedAt,
+      })));
+      throw error;
+    }
+
+    const importFinishedAt = new Date().toISOString();
+    await repository.saveSyncJournal({
+      sessionId,
+      provider,
+      status: "succeeded",
+      startedAt: importStartedAt,
+      finishedAt: importFinishedAt,
+      operationCount: journalOperations.length,
+      succeededCount: journalOperations.length,
+      failedCount: 0,
+      pendingCount: 0,
+      unchangedCount: 0,
+      conflictCount: 0,
+      recoveredCount: 0,
+    }, journalOperations.map((operation) => ({
+      ...operation,
+      status: "succeeded" as const,
+      updatedAt: importFinishedAt,
+    })));
+
+    // YummyAnime does not publish an exact premiere date in its anime-card schema.
+    // When it supplies an exact MAL ID, resolve missing catalog fields by that ID
+    // through AniList rather than guessing dates from the year or title.
+    if (provider === "yummyanime") {
+      const metadataCandidates = getAniListMetadataCandidates(reconciled.anime);
+      if (metadataCandidates.length > 0) {
+        setMetadataEnriching(true);
+        setMetadataEnrichmentError("");
+        setMetadataProgress({
+          provider: aniListMetadataProvider.name,
+          completed: 0,
+          total: metadataCandidates.length,
+          matched: 0,
+          missing: 0,
+        });
+        try {
+          await aniListMetadataProvider.enrich(reconciled.anime, {
+            onBatch: async (batch) => {
+              for (const match of batch.matches) {
+                await repository!.updateAnimeMetadata(match.animeId, match.metadata);
+              }
+              setMetadataProgress({
+                provider: aniListMetadataProvider.name,
+                completed: batch.completed,
+                total: batch.total,
+                matched: batch.matched,
+                missing: batch.missing,
+              });
+            },
+          });
+        } catch (metadataError) {
+          setMetadataEnrichmentError(
+            metadataError instanceof Error
+              ? "Импорт YummyAnime выполнен, но часть метаданных AniList не обновлена: " + metadataError.message
+              : "Импорт YummyAnime выполнен, но метаданные AniList не удалось обновить.",
+          );
+        } finally {
+          setMetadataEnriching(false);
+        }
+      }
+    }
+
     await refreshLibrary();
+  }
+
+  async function importYummyAnimeSnapshot(snapshot: AnimeSnapshotV4) {
+    await importStreamingAccountSnapshot(snapshot, "yummyanime");
+  }
+
+  async function importAnimeGoAccountList(payload: AnimeGoAccountListPayload) {
+    const normalized = normalizeAnimeGoAccountList(payload);
+    const snapshot: AnimeSnapshotV4 = {
+      schemaVersion: 4,
+      exportedAt: new Date().toISOString(),
+      anime: normalized.rows.map((row) => row.anime),
+      entries: [],
+      sourceEntries: normalized.rows.map((row) => row.entry),
+      conflictResolutions: [],
+      animeRelations: [],
+    };
+    await importStreamingAccountSnapshot(snapshot, "animego");
+    window.alert(
+      "Импорт AnimeGO завершён. Добавлено или обновлено записей: " +
+      normalized.rows.length + ". Пропущено некорректных строк: " + normalized.skipped +
+      ". Прогресс и избранное не изменялись.",
+    );
+  }
+
+
+  async function importAnimeGoAccountLists(payload: AnimeGoAccountListResponse) {
+    const rows: Array<{ anime: AnimeIdentity; entry: AnimeListEntry }> = [];
+    let skipped = 0;
+    for (const list of payload.lists) {
+      const normalized = normalizeAnimeGoAccountList({
+        listType: list.listType,
+        sourceUrl: "https://animego.me/profile/" + payload.account.userId + "?type=" + list.listType,
+        entries: payload.items
+          .filter((item) => item.listType === list.listType)
+          .map((item) => ({
+            animeId: item.animeId ?? "",
+            title: item.title,
+            originalTitle: item.alternativeTitle,
+            posterUrl: item.posterUrl,
+            href: item.url,
+            episodesWatched: item.episodesWatched,
+            episodesTotal: item.episodesTotal,
+            score: item.score,
+          })),
+      });
+      rows.push(...normalized.rows);
+      skipped += normalized.skipped;
+    }
+
+    const seenAnimeIds = new Set<string>();
+    const uniqueRows = rows.filter((row) => {
+      const externalId = row.anime.externalIds.animego;
+      if (!externalId || seenAnimeIds.has(externalId)) {
+        skipped += 1;
+        return false;
+      }
+      seenAnimeIds.add(externalId);
+      return true;
+    });
+
+    const localItems = repository ? await repository.getAll() : [];
+    const localByAnimeGoId = new Map(
+      localItems
+        .filter((item) => item.anime.externalIds.animego)
+        .map((item) => [item.anime.externalIds.animego!, item.anime]),
+    );
+    const itemByAnimeId = new Map(
+      payload.items
+        .filter((item) => item.animeId)
+        .map((item) => [item.animeId!, item]),
+    );
+    const metadataTargets = uniqueRows.flatMap((row) => {
+      const externalId = row.anime.externalIds.animego;
+      const slug = externalId ? itemByAnimeId.get(externalId)?.animeSlug : undefined;
+      const identity = (externalId ? localByAnimeGoId.get(externalId) : undefined) ?? row.anime;
+      const missingCoreFields = [
+        identity.year == null,
+        identity.format == null,
+        !identity.genres?.length,
+        identity.averageScore == null,
+      ].filter(Boolean).length;
+      const posterUrl = identity.posterUrl;
+      let posterMissing = !posterUrl;
+      if (posterUrl) {
+        try {
+          const url = new URL(posterUrl);
+          posterMissing = (url.protocol !== "https:" && url.protocol !== "http:") || url.pathname.length <= 1;
+        } catch {
+          posterMissing = true;
+        }
+      }
+      return slug && (posterMissing || missingCoreFields >= 1) ? [{ row, slug }] : [];
+    });
+
+    let metadataCompleted = 0;
+    let metadataMatched = 0;
+    let metadataFailed = 0;
+    const metadataFailureReasons = new Map<string, number>();
+    if (metadataTargets.length > 0) {
+      setMetadataEnriching(true);
+      setMetadataEnrichmentError("");
+      setMetadataProgress({
+        provider: "AnimeGO",
+        completed: 0,
+        total: metadataTargets.length,
+        matched: 0,
+        missing: 0,
+      });
+      const metadataProvider = new AnimeGoCatalogProvider();
+      let cursor = 0;
+      const worker = async () => {
+        while (cursor < metadataTargets.length) {
+          const target = metadataTargets[cursor++];
+          if (!target) continue;
+          try {
+            const details = await metadataProvider.getMetadata(target.slug);
+            target.row.anime = mergeAnimeGoTitleMetadata(target.row.anime, details.identity);
+            metadataMatched += 1;
+          } catch (error) {
+            metadataFailed += 1;
+            const message = error instanceof Error ? error.message : String(error);
+            const reason = message.match(/HTTP \d{3}/i)?.[0]?.toUpperCase() ??
+              (message.toLowerCase().includes("timeout") || message.toLowerCase().includes("тайм-аут") ? "TIMEOUT" :
+                message.toLowerCase().includes("dns") ? "DNS" :
+                  message.toLowerCase().includes("network") || message.toLowerCase().includes("fetch") ? "NETWORK" :
+                    message.slice(0, 72) || "UNKNOWN");
+            metadataFailureReasons.set(reason, (metadataFailureReasons.get(reason) ?? 0) + 1);
+          }
+          metadataCompleted += 1;
+          setMetadataProgress({
+            provider: "AnimeGO",
+            completed: metadataCompleted,
+            total: metadataTargets.length,
+            matched: metadataMatched,
+            missing: metadataFailed,
+          });
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+      };
+      try {
+        await Promise.all(Array.from(
+          { length: Math.min(3, metadataTargets.length) },
+          () => worker(),
+        ));
+      } finally {
+        setMetadataEnriching(false);
+        setMetadataProgress(null);
+      }
+    }
+
+    const snapshot: AnimeSnapshotV4 = {
+      schemaVersion: 4,
+      exportedAt: normalizeAnimeGoFetchedAt(payload.fetchedAt),
+      anime: uniqueRows.map((row) => row.anime),
+      entries: [],
+      sourceEntries: uniqueRows.map((row) => row.entry),
+      conflictResolutions: [],
+      animeRelations: [],
+    };
+    await importStreamingAccountSnapshot(snapshot, "animego");
+    const progressCount = uniqueRows.filter((row) => row.entry.sourceMetadata?.progressKnown === true).length;
+    const scoreCount = uniqueRows.filter((row) => row.entry.sourceMetadata?.scoreKnown === true).length;
+    window.alert(
+      "Импорт AnimeGO завершён. Добавлено или обновлено записей: " +
+      uniqueRows.length + ". Пропущено некорректных или повторных строк: " + skipped +
+      ". Прогресс эпизодов получен для " + progressCount + " записей, личные оценки для " + scoreCount +
+      ". Метаданные карточек получены для " + metadataMatched + " тайтлов, ошибок загрузки: " + metadataFailed +
+      (metadataFailureReasons.size
+        ? ". Причины ошибок: " + [...metadataFailureReasons.entries()]
+            .sort((left, right) => right[1] - left[1])
+            .slice(0, 3)
+            .map(([reason, count]) => reason + " (" + count + ")")
+            .join(", ")
+        : "") +
+      ". Данные на AnimeGO не изменялись.",
+    );
+  }
+
+  async function prepareAnixartExportImport(file: File): Promise<{ imported: number; skipped: number }> {
+    if (!repository) throw new Error("Локальная библиотека ещё не готова.");
+    if (file.size > 25 * 1024 * 1024) throw new Error("Файл Anixart слишком большой. Максимум 25 МБ.");
+    const result = parseAnixartBookmarkExport(await file.text(), file.name);
+    const localAnime = library.map((item) => item.anime);
+    const analysis = createImportPreview(result.snapshot.anime, localAnime);
+    const suggestions = Object.fromEntries(analysis.items
+      .filter((item) => item.status === "new")
+      .map((item) => [item.imported.id, suggestTrackerMatches(item.imported, localAnime, 5)])
+      .filter(([, matches]) => (matches as TrackerMatchSuggestion[]).length > 0));
+    setImportSnapshot(result.snapshot);
+    setImportIdentityDiagnostics(null);
+    setImportFormat("Anixart export");
+    setImportAnalysis(analysis);
+    setImportSuggestions(suggestions);
+    setImportManualMappings({});
+    setError("");
+    return { imported: result.snapshot.anime.length, skipped: result.skipped };
   }
 
   async function refreshLibrary() {
@@ -699,6 +1184,8 @@ function App() {
   }
 
   async function handleImportFile(event: ChangeEvent<HTMLInputElement>) {
+    setImportSuggestions({});
+    setImportManualMappings({});
     const input = event.currentTarget;
     const file = input.files?.[0];
 
@@ -948,6 +1435,8 @@ function App() {
 
   async function handleImportFromAccount(provider: SyncProvider) {
     if (!repository || importing) return;
+    setImportSuggestions({});
+    setImportManualMappings({});
     setImporting(true);
     setError("");
     try {
@@ -1100,15 +1589,11 @@ function App() {
           // Older journal versions did not persist session metadata.
           if (!knownSessionIds.has(recoveredSessionId)) continue;
           const sessionOperations = allJournalOperations.filter((operation) => operation.sessionId === recoveredSessionId);
-          const sessionPending = sessionOperations.filter((operation) => operation.status === "pending" || operation.status === "in_progress").length;
-          const sessionFailed = sessionOperations.filter((operation) => operation.status === "failed").length;
+          const counts = summarizeSyncOperations(sessionOperations);
           await activeRepository.updateSyncSession(recoveredSessionId, {
-            status: sessionPending > 0 ? "running" : sessionFailed > 0 ? "failed" : "succeeded",
-            ...(sessionPending === 0 ? { finishedAt: new Date().toISOString() } : {}),
-            operationCount: sessionOperations.length,
-            succeededCount: sessionOperations.filter((operation) => operation.status === "succeeded").length,
-            failedCount: sessionFailed,
-            pendingCount: sessionPending,
+            status: counts.pendingCount > 0 ? "running" : counts.failedCount > 0 ? "failed" : "succeeded",
+            ...(counts.pendingCount === 0 ? { finishedAt: new Date().toISOString() } : {}),
+            ...counts,
           });
         }
       }
@@ -1178,66 +1663,18 @@ function App() {
       const localCreates = plan.localCreates.filter((change) => !pendingDeletionExternalIds.has(change.anime.externalIds[providerSource] ?? ""));
       const localUpdates = [...plan.localUpdates];
 
-      // Each conflicting anime is resolved explicitly. Cancel or S keeps it untouched.
-      const conflictAnimeIds = [...new Set(plan.conflicts.map((conflict) => conflict.animeId))];
+      // Timestamp conflicts are resolved automatically by the sync planner.
+      const conflictAnimeIds: string[] = [];
       const resolvedConflictAnimeIds = new Set<string>();
-      for (const animeId of conflictAnimeIds) {
-        const local = localItems.find((item) => item.anime.id === animeId);
-        if (!local?.entry) continue;
-        const externalId = local.anime.externalIds[providerSource];
-        if (!externalId) continue;
-        const remoteAnime = remoteSnapshot.anime.find((anime) => anime.externalIds[providerSource] === externalId);
-        const remoteEntry = remoteAnime
-          ? remoteSnapshot.entries.find((entry) => entry.animeId === remoteAnime.id)
-          : undefined;
-        if (!remoteEntry) continue;
 
-        const fields = plan.conflicts
-          .filter((conflict) => conflict.animeId === animeId)
-          .map((conflict) => conflict.field + ": " + String(conflict.localValue) + " ↔ " + String(conflict.remoteValue))
-          .join("\n");
-        const choice = await new Promise<"l" | "r" | "s">((resolve) => {
-          setSyncConflictDialog({
-            title: local.anime.titles.english || local.anime.titles.romaji || animeId,
-            fields,
-            resolve,
-          });
-        });
-        if (choice?.trim().toLowerCase() === "l") {
-          resolvedConflictAnimeIds.add(animeId);
-          remoteUpdates.push({ externalId, entry: local.entry });
-        } else if (choice?.trim().toLowerCase() === "r") {
-          resolvedConflictAnimeIds.add(animeId);
-          localUpdates.push({
-            animeId: local.anime.id,
-            entry: {
-              ...remoteEntry,
-              animeId: local.anime.id,
-              source: providerSource,
-            },
-          });
-        }
-      }
-
-      const unresolvedDeletionConflictItems: typeof deletionDetection.conflicts = [];
+      // A locally modified entry is restored remotely instead of prompting.
       for (const conflict of deletionDetection.conflicts) {
-        const choice = window.prompt(
-          "На сервисе удалено аниме «" + conflict.title + "», но локальная запись изменилась после последней синхронизации.\n\nВведи LOCAL, чтобы восстановить запись на сервисе.\nВведи REMOTE, чтобы принять удаление на сервисе и удалить локальную запись этого сервиса.\nОставь поле пустым, чтобы пропустить конфликт.",
-        )?.trim().toUpperCase();
-        if (choice === "LOCAL") {
-          remoteCreates.push({ externalId: conflict.externalId, entry: structuredClone(conflict.localEntry) });
-        } else if (choice === "REMOTE") {
-          deletionDetection.localRemovals.push({
-            animeId: conflict.animeId,
-            title: conflict.title,
-            externalId: conflict.externalId,
-            baseline: structuredClone(conflict.baseline),
-          });
-        } else {
-          unresolvedDeletionConflictItems.push(conflict);
-        }
+        remoteCreates.push({
+          externalId: conflict.externalId,
+          entry: structuredClone(conflict.localEntry),
+        });
       }
-      deletionDetection.conflicts.splice(0, deletionDetection.conflicts.length, ...unresolvedDeletionConflictItems);
+      deletionDetection.conflicts.splice(0, deletionDetection.conflicts.length);
 
       const remoteChanges = remoteCreates.length + remoteUpdates.length + remoteDeletionCandidates.length;
       const localChanges = localCreates.length + localUpdates.length + deletionDetection.localRemovals.length;
@@ -1508,6 +1945,95 @@ function App() {
       remoteDeleted += deletionResult.deleted;
       failures.push(...deletionResult.failures);
 
+      // HTTP success is not enough for a bidirectional sync: read the account
+      // again and verify every remote mutation before marking the session clean
+      // or advancing the shared baseline.
+      try {
+        const verificationPayload = await fetchAccountList(provider);
+        const verifiedSnapshot = provider === "mal"
+          ? parseMyAnimeListApiList(verificationPayload.data)
+          : provider === "anilist"
+            ? parseAniListAccountList(verificationPayload.data, verificationPayload.scoreFormat as AniListScoreFormat)
+            : parseShikimoriAccountList(verificationPayload.data);
+        if (verificationPayload.count !== verifiedSnapshot.entries.length) {
+          throw new Error("Количество записей в ответе проверки не совпадает с разобранным списком.");
+        }
+        const verifiedEntryByAnimeId = new Map(
+          verifiedSnapshot.entries.map((entry) => [entry.animeId, entry]),
+        );
+        const operationsAfterWrites = await activeRepository.getSyncOperations();
+
+        for (let index = 0; index < remoteChangesToApply.length; index += 1) {
+          const operation = remoteJournalOperations[index]!;
+          const storedOperation = operationsAfterWrites.find((item) => item.id === operation.id);
+          if (storedOperation?.status !== "succeeded") continue;
+
+          const change = remoteChangesToApply[index]!;
+          const remoteAnime = verifiedSnapshot.anime.find(
+            (anime) => anime.externalIds[providerSource] === change.externalId,
+          );
+          const actualEntry = remoteAnime
+            ? verifiedEntryByAnimeId.get(remoteAnime.id)
+            : undefined;
+          const mismatches = actualEntry
+            ? verifyProviderEntry(provider, change.entry, actualEntry)
+            : ["entry is missing from the refreshed provider list"];
+
+          if (mismatches.length > 0) {
+            const message = "Read-back verification failed: " + mismatches.join("; ");
+            await activeRepository.updateSyncOperation(operation.id, {
+              status: "failed",
+              error: message,
+            });
+            failures.push("ID " + change.externalId + " (" + message + ")");
+          }
+        }
+
+        const operationsAfterUpdates = await activeRepository.getSyncOperations();
+        for (let index = 0; index < remoteDeletionCandidates.length; index += 1) {
+          const operation = remoteDeletionJournalOperations[index]!;
+          const storedOperation = operationsAfterUpdates.find((item) => item.id === operation.id);
+          if (storedOperation?.status !== "succeeded") continue;
+
+          const candidate = remoteDeletionCandidates[index]!;
+          const stillExists = verifiedSnapshot.anime.some(
+            (anime) => anime.externalIds[providerSource] === candidate.intent.externalId,
+          );
+          if (stillExists) {
+            const message = "Read-back verification failed: deleted entry is still present on the provider.";
+            await activeRepository.updateSyncOperation(operation.id, {
+              status: "failed",
+              error: message,
+            });
+            failures.push("ID " + candidate.intent.externalId + " (" + message + ")");
+          }
+        }
+      } catch (error) {
+        const message = "Не удалось проверить результат записи на сервисе: " +
+          (error instanceof Error ? error.message : "неизвестная ошибка");
+        const operationsAfterWrites = await activeRepository.getSyncOperations();
+        for (const operation of [...remoteJournalOperations, ...remoteDeletionJournalOperations]) {
+          const storedOperation = operationsAfterWrites.find((item) => item.id === operation.id);
+          if (storedOperation?.status !== "succeeded") continue;
+          await activeRepository.updateSyncOperation(operation.id, {
+            status: "failed",
+            error: message,
+          });
+        }
+        failures.push(message);
+      }
+
+      const verifiedJournal = await activeRepository.getSyncOperations();
+      remoteSucceeded = verifiedJournal.filter(
+        (operation) => operation.sessionId === sessionId &&
+          operation.direction === "remote" && operation.status === "succeeded",
+      ).length;
+      remoteDeleted = verifiedJournal.filter(
+        (operation) => operation.sessionId === sessionId &&
+          operation.direction === "remote" && operation.kind === "delete" &&
+          operation.status === "succeeded",
+      ).length;
+
       for (let index = 0; index < localChangesToApply.length; index += 1) {
         const change = localChangesToApply[index]!;
         const operation = localJournalOperations[index]!;
@@ -1611,9 +2137,12 @@ function App() {
       const message = err instanceof Error ? err.message : "Не удалось выполнить двустороннюю синхронизацию.";
       setIntegrationStatusError(message);
       try {
+        const allOperations = await activeRepository.getSyncOperations();
+        const sessionOperations = allOperations.filter((operation) => operation.sessionId === sessionId);
         await activeRepository.updateSyncSession(sessionId, {
           status: "failed",
           finishedAt: new Date().toISOString(),
+          ...summarizeSyncOperations(sessionOperations),
           error: message,
         });
       } catch {
@@ -1657,11 +2186,25 @@ function App() {
 
       const mappings: Record<string, string> = {};
       const mappedTargets = new Set<string>();
+      let manualMappedCount = 0;
 
       for (const item of freshAnalysis.items) {
-        const match = item.matchedAnime;
+        const selectedTargetId = importManualMappings[item.imported.id];
+        const selectedTarget = selectedTargetId
+          ? currentLibrary.find((candidate) => candidate.anime.id === selectedTargetId)?.anime
+          : null;
+        if (selectedTargetId && !selectedTarget) {
+          throw new Error("Выбранная запись для ручного сопоставления больше не существует.");
+        }
+        const match = item.matchedAnime ?? selectedTarget;
         if (!match || match.id === item.imported.id) continue;
 
+        for (const [service, externalId] of Object.entries(item.imported.externalIds)) {
+          const existingExternalId = match.externalIds[service as keyof AnimeIdentity["externalIds"]];
+          if (existingExternalId && externalId && existingExternalId !== externalId) {
+            throw new Error("Нельзя объединить записи: внешний ID " + service + " различается.");
+          }
+        }
         if (mappedTargets.has(match.id)) {
           throw new Error(
             `Несколько импортируемых записей указывают на один и тот же тайтл в библиотеке: ${match.titles.english ?? match.titles.romaji ?? match.id}.`,
@@ -1670,24 +2213,44 @@ function App() {
 
         mappedTargets.add(match.id);
         mappings[item.imported.id] = match.id;
+        if (!item.matchedAnime && selectedTarget) manualMappedCount += 1;
       }
 
       // Автоматически создаём резервную копию перед безопасным добавлением/слиянием.
       const backup = await repository.snapshot();
       downloadSnapshot(backup);
 
-      await repository.mergeSnapshotWithMappings(importSnapshot, mappings);
+      let snapshotToMerge = importSnapshot;
+      if (importSnapshot.schemaVersion === 4) {
+        const sourceEntries = await Promise.all(importSnapshot.sourceEntries.map(async (entry) => {
+          const targetId = mappings[entry.animeId] ?? entry.animeId;
+          const previous = (await repository!.getSourceEntries(targetId))
+            .find((existing) => existing.source === entry.source);
+          if (!previous) return entry;
+          return {
+            ...entry,
+            ...(entry.sourceMetadata?.progressKnown === false ? { progress: previous.progress } : {}),
+            ...(entry.sourceMetadata?.statusKnown === false ? { status: previous.status } : {}),
+            ...(entry.sourceMetadata?.scoreKnown === false ? { score: previous.score } : {}),
+            ...(entry.sourceMetadata?.favoriteKnown === false ? { favorite: previous.favorite } : {}),
+          };
+        }));
+        snapshotToMerge = { ...importSnapshot, sourceEntries };
+      }
+      await repository.mergeSnapshotWithMappings(snapshotToMerge, mappings);
       await refreshLibrary();
 
-      const importedCount = freshAnalysis.summary.new;
-      const matchedCount = freshAnalysis.summary.matched;
+      const importedCount = freshAnalysis.summary.new - manualMappedCount;
+      const matchedCount = freshAnalysis.summary.matched + manualMappedCount;
 
       setImportSnapshot(null);
       setImportAnalysis(null);
       setImportFormat("");
+      setImportSuggestions({});
+      setImportManualMappings({});
 
       window.alert(
-        `Импорт завершён! Новых тайтлов добавлено: ${importedCount}. Точных совпадений объединено: ${matchedCount}. Резервная копия скачана.`,
+        `Импорт завершён! Новых тайтлов добавлено: ${importedCount}. Совпадений объединено: ${matchedCount} (включая ручные сопоставления). Резервная копия скачана.`,
       );
       if (freshAnalysis.items.some((item) => item.imported.externalIds.myanimelist)) {
         void runMetadataEnrichment();
@@ -1703,195 +2266,237 @@ function App() {
     }
   }
 
-  function openAddModal() {
-    setEditingId(null);
-    setForm(emptyForm);
-    setModalOpen(true);
-  }
-
-  function openEditModal(item: LibraryItem) {
-    if (!item.entry) return;
-
-    setEditingId(item.anime.id);
-
-    setForm({
-      year: item.anime.year?.toString() ?? "",
-      format: item.anime.format ?? "",
-      genres: item.anime.genres?.join(", ") ?? "",
-      ageRating: item.anime.ageRating ?? "",
-      posterUrl: item.anime.posterUrl ?? "",
-      averageScore: item.anime.averageScore?.toString() ?? "",
-      startDate: item.anime.startDate ?? "",
-      releaseStatus: item.anime.releaseStatus ?? "",
-      title:
-        item.anime.titles.english ??
-        item.anime.titles.romaji ??
-        item.anime.titles.native ??
-        "",
-      subtitle: item.anime.titles.romaji ?? "",
-      episodes: item.anime.episodes?.toString() ?? "",
-      progress: item.entry.progress.toString(),
-      status: item.entry.status,
-      score: item.entry.score?.toString() ?? "",
-      favorite: item.entry.favorite,
-    });
-
-    setModalOpen(true);
-  }
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    if (!repository || saving) return;
-
-    const title = form.title.trim();
-    const progress = Number(form.progress);
-    const episodes = form.episodes.trim() === "" ? null : Number(form.episodes);
-    const score = form.score.trim() === "" ? null : Number(form.score);
-    const year = form.year.trim() === "" ? null : Number(form.year);
-    const averageScore = form.averageScore.trim() === "" ? null : Number(form.averageScore);
-    const genres = [...new Set(form.genres.split(",").map((genre) => genre.trim()).filter(Boolean))];
-    const posterUrl = form.posterUrl.trim();
-
-    if (!title) {
-      setError("Укажи название аниме.");
-      return;
-    }
-
-    if (
-      !Number.isInteger(progress) ||
-      progress < 0 ||
-      (episodes !== null && (!Number.isInteger(episodes) || episodes < 0)) ||
-      (episodes !== null && progress > episodes) ||
-      (score !== null && (!Number.isFinite(score) || score < 0 || score > 100)) ||
-      (year !== null && (!Number.isInteger(year) || year < 1900 || year > 2100)) ||
-      (averageScore !== null && (!Number.isFinite(averageScore) || averageScore < 0 || averageScore > 10)) ||
-      (posterUrl !== "" && !/^https?:\/\//i.test(posterUrl))
-    ) {
-      setError("Проверь количество серий и оценку.");
-      return;
-    }
-
-    setSaving(true);
-    setError("");
-
-    try {
-      const id = editingId ?? crypto.randomUUID();
-
-      const previous = editingId
-        ? library.find((item) => item.anime.id === editingId)
-        : undefined;
-
-      const anime: AnimeIdentity = {
-        ...(previous?.anime ?? {}),
-        id,
-        titles: {
-          english: title,
-          ...(form.subtitle.trim() ? { romaji: form.subtitle.trim() } : {}),
-          synonyms: previous?.anime.titles.synonyms ?? [],
-        },
-        externalIds: previous?.anime.externalIds ?? {},
-        episodes,
-        year,
-        ...(form.format ? { format: form.format } : {}),
-        genres,
-        ageRating: form.ageRating || null,
-        posterUrl: posterUrl || null,
-        averageScore,
-        startDate: form.startDate || null,
-        ...(form.releaseStatus ? { releaseStatus: form.releaseStatus } : {}),
-      };
-
-      const entry: AnimeListEntry = {
-        animeId: id,
-        status: form.status,
-        progress,
-        score,
-        favorite: form.favorite,
-        updatedAt: new Date().toISOString(),
-        source: "local",
-        ...(previous?.entry?.sourceMetadata
-          ? { sourceMetadata: previous.entry.sourceMetadata }
-          : {}),
-      };
-
-      await repository.saveAnime(anime);
-      await repository.saveEntry(entry);
-
-      await refreshLibrary();
-
-      setModalOpen(false);
-      setForm(emptyForm);
-      setEditingId(null);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Не удалось сохранить аниме.",
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleDelete(id: string) {
+  async function removeFromLibrary(id: string) {
     if (!repository) return;
     if (syncInProgressRef.current || restoreInProgressRef.current || accountSyncing) {
-      setError("Нельзя удалять аниме во время синхронизации или восстановления.");
+      setError("Нельзя менять библиотеку во время синхронизации или восстановления.");
       return;
     }
-
-    const confirmed = window.confirm(
-      "Удалить аниме из локальной библиотеки?\n\nЕсли для него сохранены записи MAL/AniList, приложение запомнит намерение удалить их на соответствующем сервисе при следующей синхронизации. Удаление на сервисе потребует отдельного подтверждения.",
-    );
-    if (!confirmed) return;
-
+    const confirmed = window.confirm("Убрать тайтл из библиотеки? Его страница, оценка и прогресс останутся в каталоге.");
+    if (!confirmed) {
+      await refreshLibrary();
+      return;
+    }
     try {
       const anime = await repository.getAnime(id);
-      if (!anime) throw new Error("Аниме уже отсутствует в библиотеке.");
-      const sourceEntries = await repository.getSourceEntries(id);
-      const createdAt = new Date().toISOString();
-      const deletionIntents: SyncDeletionIntent[] = sourceEntries.flatMap((entry) => {
-        if (entry.source !== "myanimelist" && entry.source !== "anilist") return [];
-        const provider = entry.source === "myanimelist" ? "mal" : "anilist";
-        const externalId = anime.externalIds[entry.source];
-        if (!externalId) return [];
-        return [{
-          id: "delete-" + provider + "-" + id + "-" + createdAt,
-          provider,
-          animeId: id,
-          externalId,
-          anime: structuredClone(anime),
-          entry: structuredClone(entry),
-          createdAt,
-        }];
-      });
-      if (deletionIntents.length > 0) {
-        downloadSnapshot(await repository.snapshot());
-      }
-      await repository.deleteAnime(id, deletionIntents);
+      await repository.setLibraryMembership(id, false);
+      // Local-first: reflect the removal immediately. Remote AnimeGO work runs
+      // independently and must never hold the library UI open.
       await refreshLibrary();
-      if (deletionIntents.length > 0) {
-        window.alert("Аниме удалено локально. На следующей синхронизации приложение предложит удалить связанные записи на MAL/AniList.");
+
+      let remoteDeleteJobId: string | null = null;
+      const titleUrl = anime?.providerMetadata?.animego?.titleUrl;
+      const externalId = anime?.externalIds.animego;
+      if (externalId && typeof titleUrl === "string") {
+        try {
+          const job = await animeGoProviderWriteQueue.enqueue({
+            provider: "animego",
+            kind: "delete",
+            externalId,
+            titleUrl,
+            payload: {},
+          });
+          remoteDeleteJobId = job.id;
+          void animeGoQueueRunnerRef.current?.wake().catch((queueError: unknown) => {
+            setError("Тайтл убран локально, но очередь AnimeGO не смогла выполнить удаление: " +
+              (queueError instanceof Error ? queueError.message : "неизвестная ошибка"));
+          });
+        } catch (queueError) {
+          setError(
+            "Тайтл убран локально, оценка и прогресс сохранены, но удаление из AnimeGO не удалось поставить в очередь: " +
+            (queueError instanceof Error ? queueError.message : "неизвестная ошибка"),
+          );
+        }
+      }
+
+      if (remoteDeleteJobId) {
+        setCatalogActionMessage("Тайтл сразу убран из библиотеки. Удаление из AnimeGO выполняется в фоне; оценка и прогресс сохранены локально.");
+      } else if (!externalId || typeof titleUrl !== "string") {
+        setCatalogActionMessage("Тайтл убран из библиотеки. Оценка и прогресс сохранены, но связь с записью AnimeGO не найдена.");
       }
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Не удалось удалить аниме.",
-      );
+      setError(err instanceof Error ? err.message : "Не удалось убрать тайтл из библиотеки.");
     }
   }
 
+  async function restoreToLibrary(id: string, selectedStatus: AnimeStatus = "PLANNING") {
+    if (!repository || syncInProgressRef.current || restoreInProgressRef.current || accountSyncing) return;
+    try {
+      const anime = await repository.getAnime(id);
+      const [aggregate, sources] = await Promise.all([
+        repository.getEntry(id),
+        repository.getSourceEntries(id),
+      ]);
+      const savedEntry = sources.find((entry) => entry.source === "local") ?? aggregate;
+      await repository.setLibraryMembership(id, true);
+      const restoredEntry: AnimeListEntry = savedEntry
+        ? { ...savedEntry, status: selectedStatus, source: "local", updatedAt: new Date().toISOString() }
+        : {
+            animeId: id,
+            status: selectedStatus,
+            progress: 0,
+            score: null,
+            favorite: false,
+            updatedAt: new Date().toISOString(),
+            source: "local",
+          };
+      await repository.saveEntry(restoredEntry);
+      await refreshLibrary();
+
+      let remoteRestoreQueued = false;
+      const titleUrl = anime?.providerMetadata?.animego?.titleUrl;
+      const externalId = anime?.externalIds.animego;
+      if (externalId && typeof titleUrl === "string") {
+        try {
+          await animeGoProviderWriteQueue.enqueue({
+            provider: "animego",
+            kind: "status",
+            externalId,
+            titleUrl,
+            payload: { status: selectedStatus },
+          });
+          if (savedEntry?.score != null) {
+            const rating = Math.round(savedEntry.score / 10);
+            if (rating >= 1 && rating <= 10) {
+              await animeGoProviderWriteQueue.enqueue({
+                provider: "animego",
+                kind: "rating",
+                externalId,
+                titleUrl,
+                payload: { rating },
+              });
+            }
+          }
+          if (savedEntry && savedEntry.progress > 0) {
+            await animeGoProviderWriteQueue.enqueue({
+              provider: "animego",
+              kind: "progress",
+              externalId,
+              titleUrl,
+              payload: { progress: savedEntry.progress },
+            });
+          }
+          remoteRestoreQueued = true;
+          void animeGoQueueRunnerRef.current?.wake().catch((queueError: unknown) => {
+            setError("Тайтл восстановлен локально, но очередь AnimeGO не смогла отправить изменения: " +
+              (queueError instanceof Error ? queueError.message : "неизвестная ошибка"));
+          });
+        } catch (queueError) {
+          setError(
+            "Тайтл восстановлен локально с прежней оценкой и прогрессом, но синхронизацию с AnimeGO не удалось поставить в очередь: " +
+            (queueError instanceof Error ? queueError.message : "неизвестная ошибка"),
+          );
+        }
+      }
+
+      if (remoteRestoreQueued) {
+        setCatalogActionMessage("Тайтл снова добавлен в библиотеку. Прежняя оценка и прогресс восстановлены; данные AnimeGO поставлены в очередь.");
+      } else if (!externalId || typeof titleUrl !== "string") {
+        setCatalogActionMessage("Тайтл снова добавлен в библиотеку. Прежняя оценка и прогресс восстановлены.");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось добавить тайтл в библиотеку.");
+    }
+  }
+
+  async function updatePersonalEntry(
+    animeId: string,
+    patch: Partial<Pick<AnimeListEntry, "status" | "progress" | "score" | "favorite">>,
+  ) {
+    if (!repository) return;
+    const anime = await repository.getAnime(animeId);
+    if (!anime) {
+      setError("Тайтл больше не найден в каталоге.");
+      return;
+    }
+    try {
+      const [aggregate, sources] = await Promise.all([
+        repository.getEntry(animeId),
+        repository.getSourceEntries(animeId),
+      ]);
+      const local = sources.find((entry) => entry.source === "local");
+      const base: AnimeListEntry = local ?? aggregate ?? {
+        animeId,
+        status: "PLANNING",
+        progress: 0,
+        score: null,
+        favorite: false,
+        updatedAt: new Date().toISOString(),
+        source: "local",
+      };
+      const next: AnimeListEntry = {
+        ...base,
+        ...patch,
+        animeId,
+        source: "local",
+        updatedAt: new Date().toISOString(),
+      };
+      if (patch.progress !== undefined) {
+        const maximum = anime.episodes ?? Number.MAX_SAFE_INTEGER;
+        if (!Number.isSafeInteger(patch.progress) || patch.progress < 0 || patch.progress > maximum) {
+          throw new Error("Прогресс должен быть целым числом в пределах количества эпизодов.");
+        }
+      }
+      if (patch.score !== undefined && patch.score !== null &&
+          (!Number.isFinite(patch.score) || patch.score < 0 || patch.score > 100)) {
+        throw new Error("Оценка должна быть от 0 до 100.");
+      }
+      await repository.saveEntry(next);
+      // Commit and render the local value before any remote request starts.
+      await refreshLibrary();
+      setError("");
+
+      const titleUrl = anime.providerMetadata?.animego?.titleUrl;
+      const externalId = anime.externalIds.animego;
+      if (externalId && typeof titleUrl === "string") {
+        try {
+          if (patch.status !== undefined) {
+            await animeGoProviderWriteQueue.enqueue({
+              provider: "animego", kind: "status", externalId, titleUrl, payload: { status: patch.status },
+            });
+          }
+          if (patch.progress !== undefined) {
+            await animeGoProviderWriteQueue.enqueue({
+              provider: "animego", kind: "progress", externalId, titleUrl, payload: { progress: patch.progress },
+            });
+          }
+          if (patch.score !== undefined && patch.score !== null) {
+            const rating = Math.round(patch.score / 10);
+            if (rating >= 1 && rating <= 10) {
+              await animeGoProviderWriteQueue.enqueue({
+                provider: "animego", kind: "rating", externalId, titleUrl, payload: { rating },
+              });
+            }
+          }
+          void animeGoQueueRunnerRef.current?.wake().catch((queueError: unknown) => {
+            setError("Изменение сохранено локально, но отправка в AnimeGO не удалась: " +
+              (queueError instanceof Error ? queueError.message : "неизвестная ошибка"));
+          });
+        } catch (queueError) {
+          setError("Изменение сохранено локально, но не удалось поставить его в очередь AnimeGO: " +
+            (queueError instanceof Error ? queueError.message : "неизвестная ошибка"));
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось сохранить личные данные тайтла.");
+    }
+  }
 
   const pendingWatchEventMatches = pendingWatchEvent
     ? findExactAnimeTitleMatches(library.map((item) => item.anime), pendingWatchEvent.title)
     : [];
 
   const filteredLibrary = useMemo(
-    () => filterLibrary(library, filters).sort((a, b) => {
+    () => filterLibrary(library.filter((item) => item.inLibrary), filters).sort((a, b) => {
       const titleA = a.anime.titles.english ?? a.anime.titles.romaji ?? "";
       const titleB = b.anime.titles.english ?? b.anime.titles.romaji ?? "";
       return titleA.localeCompare(titleB);
     }),
     [library, filters],
   );
+  const selectedManualImportTargets = Object.values(importManualMappings).filter(Boolean);
+  const hasDuplicateManualImportTargets = new Set(selectedManualImportTargets).size !== selectedManualImportTargets.length;
+  const manualImportMappingCount = selectedManualImportTargets.length;
 
   const searchResults = useMemo(
     () => filterLibrary(library, { ...filters, query: searchQuery }).sort((a, b) => {
@@ -1901,6 +2506,16 @@ function App() {
     }),
     [library, filters, searchQuery],
   );
+
+  const selectedLibraryItem = useMemo(() => {
+    if (!selectedAnime) return undefined;
+    return library.find(({ anime }) =>
+      anime.id === selectedAnime.id ||
+      Object.entries(selectedAnime.externalIds).some(([service, externalId]) =>
+        Boolean(externalId && anime.externalIds[service as keyof AnimeIdentity["externalIds"]] === externalId),
+      ),
+    );
+  }, [selectedAnime, library]);
 
   const genres = [
     "CGDCT", "Авангард", "Антропоморфизм", "Боевые искусства", "Вампиры", "Взрослые персонажи", "Видеоигры", "Военное", "Выживание", "Гарем", "Гонки", "Городское фэнтези", "Гурман", "Гэг-юмор", "Детектив", "Детское", "Дзёсей", "Драма", "Жестокость", "Забота о детях", "Злодейка", "Игра с высокими ставками", "Идолы (Жен.)", "Идолы (Муж.)", "Изобразительное искусство", "Исполнительское искусство", "Исторический", "Исэкай", "Иясикэй", "Командный спорт", "Комедия", "Космос", "Кроссдрессинг", "Культура отаку", "Любовный многоугольник", "Магическая смена пола", "Махо-сёдзё", "Медицина", "Меха", "Мифология", "Музыка", "Образовательное", "Организованная преступность", "Пародия", "Питомцы", "Повседневность", "Приключения", "Психологическое", "Путешествие во времени", "Работа", "Реверс-гарем", "Реинкарнация", "Романтика", "Романтический подтекст", "Самураи", "Сверхъестественное", "Сёдзё", "Сёдзё-ай", "Сёнен", "Сёнен-ай", "Спорт", "Спортивные единоборства", "Стратегические игры", "Супер сила", "Сэйнэн", "Тайна", "Триллер", "Ужасы", "Фантастика", "Фэнтези", "Хентай", "Хулиганы", "Школа", "Шоу-бизнес", "Экшен", "Эротика", "Этти",
@@ -1930,13 +2545,14 @@ function App() {
     });
   }
 
-  const watching = library.filter((item) => item.entry?.status === "WATCHING");
+  const activeLibrary = library.filter((item) => item.inLibrary);
+  const watching = activeLibrary.filter((item) => item.entry?.status === "WATCHING");
 
-  const completed = library.filter(
+  const completed = activeLibrary.filter(
     (item) => item.entry?.status === "COMPLETED",
   );
 
-  const favorites = library.filter((item) => item.entry?.favorite);
+  const favorites = activeLibrary.filter((item) => item.entry?.favorite);
 
   const filteredHistoryOperations = historyOperations.filter((operation) =>
     (historyProviderFilter === "all" || operation.provider === historyProviderFilter) &&
@@ -1954,12 +2570,14 @@ function App() {
     const sessions = historySessionRecords
       .filter((session) => historyProviderFilter === "all" || session.provider === historyProviderFilter)
       .map((session) => {
-        const operations = (operationsBySession.get(session.sessionId) ?? [])
+        const allOperations = operationsBySession.get(session.sessionId) ?? [];
+        const operations = allOperations
           .filter((operation) => historyStatusFilter === "all" || operation.status === historyStatusFilter)
           .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
         return {
           ...session,
           createdAt: session.startedAt,
+          totalOperationCount: allOperations.length,
           operations,
         };
       })
@@ -1993,11 +2611,19 @@ function App() {
         unchangedCount: 0,
         conflictCount: 0,
         recoveredCount: 0,
+        totalOperationCount: operations.length,
         operations,
       });
     }
     return sessions.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }, [historyOperations, historySessionRecords, filteredHistoryOperations, historyProviderFilter, historyStatusFilter]);
+
+  function historyProviderLabel(provider: SyncJournalProvider) {
+    if (provider === "animego") return "AnimeGO";
+    if (provider === "yummyanime") return "YummyAnime";
+    if (provider === "anixart") return "Anixart";
+    return getProviderLabel(provider);
+  }
 
   function formatHistoryDate(value: string) {
     const date = new Date(value);
@@ -2071,7 +2697,7 @@ function App() {
         </nav>
 
         <div className="sidebar-bottom">
-          <button className="nav-item" type="button" disabled aria-disabled="true" title="Раздел настроек пока не реализован">
+          <button className={"nav-item " + (settingsOpen ? "active" : "")} type="button" onClick={() => { setHistoryOpen(false); setSettingsOpen(true); }}>
             ⚙ <span>{appLocale === "ru" ? "Настройки" : appLocale === "ja" ? "設定" : "Settings"}</span>
           </button>
           <div className="version">mido-anime-sync v0.5</div>
@@ -2166,6 +2792,103 @@ function App() {
           )}
           {settingsOpen && (
             <section className="integration-settings">
+              <div className="section-heading dns-settings-heading">
+                <div>
+                  <div className="eyebrow">СЕТЬ И ПОДКЛЮЧЕНИЕ</div>
+                  <h2>Безопасный DNS</h2>
+                  <p>Выбери DNS-сервер, который будет использоваться нативными сетевыми запросами приложения.</p>
+                </div>
+              </div>
+              <article className="integration-provider dns-settings-provider">
+                <div className="integration-provider-info">
+                  <h3>DNS-сервер</h3>
+                  <p>Cloudflare: 1.1.1.1 / 1.0.0.1 · Google: 8.8.8.8 / 8.8.4.4</p>
+                </div>
+                <select className="dns-settings-select" aria-label="DNS-сервер" value={dnsProvider}
+                  onChange={(event) => setDnsProvider(event.target.value === "google" ? "google" : "cloudflare")}>
+                  <option value="cloudflare">Cloudflare DNS (1.1.1.1)</option>
+                  <option value="google">Google Public DNS (8.8.8.8)</option>
+                </select>
+              </article>
+              <p className={"dns-settings-status " + (dnsApplyState === "applied" ? "success" : dnsApplyState === "error" ? "error" : "")}>
+                {dnsApplyState === "applied"
+                  ? "Выбранный DNS установлен для новых нативных HTTP-запросов. Доступность проверится при первом запросе."
+                  : dnsApplyState === "pending"
+                    ? "Применяем выбранный DNS-сервер..."
+                    : dnsApplyState === "unavailable"
+                      ? "Настройка действует только в настольной версии Tauri."
+                      : dnsApplyError || "Не удалось применить DNS-сервер."}
+              </p>
+              <p className="dns-settings-note">
+                DNS-over-HTTPS используется нативными HTTP-запросами. При включённом системном прокси домен сайта может разрешаться самим прокси. WebView2 и браузерные запросы используют DNS Windows.
+              </p>
+              <div className="section-heading dns-settings-heading">
+                <div>
+                  <h2>Прокси</h2>
+                  <p>Настройка влияет только на нативные запросы AnimeGO и Anixart.</p>
+                </div>
+              </div>
+              <article className="integration-provider dns-settings-provider">
+                <div className="integration-provider-info">
+                  <h3>Подключение через прокси</h3>
+                  <p>{proxyMode === "system" ? "Используется системный прокси Windows, если он настроен." : "Нативные запросы идут напрямую, системный прокси обходится."}</p>
+                </div>
+                <select className="dns-settings-select" aria-label="Режим прокси" value={proxyMode}
+                  onChange={(event) => setProxyMode(event.target.value === "direct" ? "direct" : "system")}>
+                  <option value="system">Системный прокси Windows</option>
+                  <option value="direct">Напрямую, без прокси</option>
+                </select>
+              </article>
+              <p className={"dns-settings-status " + (proxyApplyState === "applied" ? "success" : proxyApplyState === "error" ? "error" : "")}>
+                {proxyApplyState === "applied" ? "Режим прокси применён для новых нативных запросов."
+                  : proxyApplyState === "pending" ? "Применяем режим прокси..."
+                    : proxyApplyState === "unavailable" ? "Настройка доступна в настольной версии Tauri."
+                      : proxyApplyError || "Не удалось применить режим прокси."}
+              </p>
+              <div className="section-heading dns-settings-heading">
+                <div>
+                  <h2>Журнал сетевых запросов</h2>
+                  <p>Последние 250 событий. Секретные заголовки, cookie и тела запросов не записываются.</p>
+                </div>
+              </div>
+              <div className="native-account-actions">
+                <button type="button" disabled={networkLogsLoading} onClick={() => {
+                  setNetworkLogsLoading(true);
+                  setNetworkLogsError("");
+                  try {
+                    const invoke = getTauriNativeInvoke();
+                    void invoke<NetworkLogEntry[]>("network_logs_get")
+                      .then(setNetworkLogs)
+                      .catch((error: unknown) => setNetworkLogsError(error instanceof Error ? error.message : String(error)))
+                      .finally(() => setNetworkLogsLoading(false));
+                  } catch (error) {
+                    setNetworkLogsError(error instanceof Error ? error.message : String(error));
+                    setNetworkLogsLoading(false);
+                  }
+                }}>{networkLogsLoading ? "Загружаем..." : "Обновить журнал"}</button>
+                <button type="button" className="secondary" onClick={() => {
+                  try {
+                    const invoke = getTauriNativeInvoke();
+                    void invoke<number>("network_logs_clear")
+                      .then(() => setNetworkLogs([]))
+                      .catch((error: unknown) => setNetworkLogsError(error instanceof Error ? error.message : String(error)));
+                  } catch (error) {
+                    setNetworkLogsError(error instanceof Error ? error.message : String(error));
+                  }
+                }}>Очистить</button>
+              </div>
+              {networkLogsError && <p className="dns-settings-status error">{networkLogsError}</p>}
+              <div className="network-diagnostics-log" aria-live="polite">
+                {networkLogs.length === 0
+                  ? <p className="dns-settings-note">Журнал пуст. Выполни запрос к AnimeGO или Anixart, затем нажми «Обновить журнал».</p>
+                  : [...networkLogs].reverse().map((entry, index) => (
+                    <div className={"network-diagnostics-entry is-" + entry.level} key={entry.timestamp + "-" + index}>
+                      <time>{new Date(entry.timestamp).toLocaleTimeString()}</time>
+                      <strong>{entry.area.toUpperCase()}</strong>
+                      <span>{entry.message}</span>
+                    </div>
+                  ))}
+              </div>
               <article className="integration-provider">
                 <div className="integration-provider-info">
                   <h3>{t(appLocale, "language")}</h3>
@@ -2183,9 +2906,9 @@ function App() {
               </article>
               <div className="section-heading">
                 <div>
-                  <div className="eyebrow">ACCOUNT CONNECTIONS</div>
+                  <div className="eyebrow">ПОДКЛЮЧЕНИЕ АККАУНТОВ</div>
                   <h2>{appLocale === "ru" ? "Подключение аккаунтов" : appLocale === "ja" ? "アカウント接続" : "Account connections"}</h2>
-                  <p>Авторизация проходит на официальных сайтах. Пароли от аккаунтов приложение не запрашивает.</p>
+                  <p>Способ авторизации зависит от сервиса. Пароли не сохраняются в локальной библиотеке.</p>
                 </div>
                 <button className="secondary-button" onClick={() => {
                   setIntegrationStatusLoading(true);
@@ -2255,6 +2978,23 @@ function App() {
                   </article>
                 );
               })}
+              <StreamingAccountManagerPanel runtime={activeStreamingRuntime} onRetryRuntime={retryStreamingRuntime} runtimeRefreshing={runtimeRefreshing} runtimeRefreshError={runtimeRefreshError} onImportAnimeGoList={importAnimeGoAccountLists} />
+              <StreamingTrackerPanel
+                items={library}
+                onImportAnixart={prepareAnixartExportImport}
+                onImport={async (rows) => {
+                  const snapshot: AnimeSnapshotV4 = {
+                    schemaVersion: 4,
+                    exportedAt: new Date().toISOString(),
+                    anime: rows.map((row) => row.anime),
+                    entries: [],
+                    sourceEntries: rows.map((row) => row.entry),
+                    conflictResolutions: [],
+                    animeRelations: [],
+                  };
+                  await importYummyAnimeSnapshot(snapshot);
+                }}
+              />
               <div className="integration-security-note">
                 <strong>Безопасность:</strong> токены сохраняются локально в зашифрованном виде. Не публикуй .env.local и папку .local-data.
               </div>
@@ -2330,6 +3070,9 @@ function App() {
                     <option value="mal">MyAnimeList</option>
                     <option value="anilist">AniList</option>
                     <option value="shikimori">Shikimori</option>
+                    <option value="animego">AnimeGO</option>
+                    <option value="yummyanime">YummyAnime</option>
+                    <option value="anixart">Anixart</option>
                   </select>
                 </label>
                 <label>
@@ -2352,7 +3095,7 @@ function App() {
                 <div className="empty-state">
                   <div className="empty-icon">◷</div>
                   <h3>{historyOperations.length === 0 ? "История пока пуста" : "Ничего не найдено"}</h3>
-                  <p>{historyOperations.length === 0 && historySessionRecords.length === 0 ? "Когда ты запустишь синхронизацию с MAL или AniList, каждый запуск появится здесь, даже если изменений не будет." : "Измени фильтры, чтобы увидеть другие сеансы и операции."}</p>
+                  <p>{historyOperations.length === 0 && historySessionRecords.length === 0 ? "Когда ты запустишь синхронизацию с подключённым сервисом, запись появится здесь, даже если изменений не будет." : "Измени фильтры, чтобы увидеть другие сеансы и операции."}</p>
                 </div>
               ) : (
                 <div className="history-session-list">
@@ -2366,7 +3109,7 @@ function App() {
                         <header className="history-session-header">
                           <div>
                             <span className="history-session-date">{formatHistoryDate(session.createdAt)}</span>
-                            <h2>{getProviderLabel(session.provider)}</h2>
+                            <h2>{historyProviderLabel(session.provider)}</h2>
                             <small>{session.sessionId}</small>
                             <span className={"history-session-status " + session.status}>
                               {session.status === "running" ? "Выполняется" : session.status === "succeeded" ? "Успешно" : session.status === "failed" ? "Ошибка" : "Отменено"}
@@ -2376,14 +3119,14 @@ function App() {
                             <span className="history-count-success">✓ {succeeded}</span>
                             {pending > 0 && <span className="history-count-pending">◷ {pending}</span>}
                             {failed > 0 && <span className="history-count-failed">! {failed}</span>}
-                            <span>{session.operationCount} операций</span>
+                            <span>{session.operations.length}{historyStatusFilter !== "all" ? " из " + session.totalOperationCount : ""} операций</span>
                             {session.unchangedCount > 0 && <span>{session.unchangedCount} без изменений</span>}
-                            {hasUnfinished && (
+                            {hasUnfinished && (session.provider === "mal" || session.provider === "anilist" || session.provider === "shikimori") && (
                               <button
                                 className="secondary-button"
                                 type="button"
                                 disabled={accountSyncing !== null}
-                                onClick={() => void handleSyncToAccount(session.provider)}
+                                onClick={() => void handleSyncToAccount(session.provider as SyncProvider)}
                                 title="Сначала заново сверить текущее состояние сервиса, затем построить новый план"
                               >
                                 {accountSyncing === session.provider ? "Сверяем..." : "Пересверить и продолжить"}
@@ -2391,6 +3134,11 @@ function App() {
                             )}
                           </div>
                         </header>
+                        {session.error && (
+                          <div className="history-operation-error history-session-error" role="alert">
+                            {session.error}
+                          </div>
+                        )}
                         <div className="history-operation-list">
                           {session.operations.map((operation) => (
                             <details className={"history-operation " + operation.status} key={operation.id}>
@@ -2401,7 +3149,7 @@ function App() {
                                   <small>
                                     {operation.direction === "remote" ? "Отправка в сервис" : "Запись в библиотеку"}
                                     {" · "}{operation.kind === "create" ? "Создание" : operation.kind === "delete" ? "Удаление" : "Обновление"}
-                                    {" · "}{getProviderLabel(operation.provider)}
+                                    {" · "}{historyProviderLabel(operation.provider)}
                                   </small>
                                 </span>
                                 <span className={"history-status-label " + operation.status}>{historyStatusLabel(operation.status)}</span>
@@ -2436,7 +3184,7 @@ function App() {
               <p>Всё твоё аниме. В одном месте. Без хаоса.</p>
             </div>
 
-            <button className="add-button" onClick={openAddModal}>
+            <button className="add-button" onClick={() => setSearchPageOpen(true)}>
               ＋ Добавить аниме
             </button>
           </section>
@@ -2453,7 +3201,7 @@ function App() {
               <div className="stat-icon purple-bg">▤</div>
               <div className="stat-name">Всего в библиотеке</div>
               <div className="stat-number">
-                {loading ? "..." : library.length}
+                {loading ? "..." : library.filter((item) => item.inLibrary).length}
               </div>
               <div className="stat-note">Записей аниме</div>
             </div>
@@ -2630,7 +3378,9 @@ function App() {
                   <div className="eyebrow">IMPORT CENTER</div>
                   <h2>Предварительный просмотр импорта</h2>
                   <p>
-                    Новые тайтлы будут добавлены автоматически. Совпадения определяются только по точным ID, а похожие названия не объединяются.
+                    {importFormat === "Anixart export"
+                      ? "Совпадения по точным ID объединяются автоматически. Похожие названия показаны только как подсказки и объединяются лишь после твоего выбора."
+                      : "Новые тайтлы будут добавлены автоматически. Совпадения определяются только по точным ID, а похожие названия не объединяются."}
                   </p>
                 </div>
 
@@ -2655,12 +3405,12 @@ function App() {
 
                 <div className="import-summary-card new">
                   <span>Новые</span>
-                  <strong>{importAnalysis.summary.new}</strong>
+                  <strong>{Math.max(0, importAnalysis.summary.new - (importFormat === "Anixart export" ? manualImportMappingCount : 0))}</strong>
                 </div>
 
                 <div className="import-summary-card matched">
                   <span>Совпадения</span>
-                  <strong>{importAnalysis.summary.matched}</strong>
+                  <strong>{importAnalysis.summary.matched + (importFormat === "Anixart export" ? manualImportMappingCount : 0)}</strong>
                 </div>
 
               </div>
@@ -2668,7 +3418,44 @@ function App() {
               <div className="import-file-info">
                 <span>Формат: {importFormat || `JSON v${importSnapshot.schemaVersion}`}</span>
                 <span>Записей библиотеки: {importSnapshot.entries.length}</span>
+                {importSnapshot.schemaVersion === 4 && <span>Записей источника: {importSnapshot.sourceEntries.length}</span>}
               </div>
+
+              {importFormat === "Anixart export" && Object.keys(importSuggestions).length > 0 && (
+                <div className="import-title-suggestions">
+                  <strong>Ручное сопоставление похожих названий</strong>
+                  <p>Предлагаемые совпадения не применяются автоматически. Выбери правильный тайтл или оставь запись отдельной.</p>
+                  {Object.entries(importSuggestions).map(([importedId, suggestions]) => {
+                    const imported = importSnapshot.anime.find((anime) => anime.id === importedId);
+                    if (!imported) return null;
+                    return (
+                      <label key={importedId}>
+                        <span>{imported.titles.english ?? imported.titles.romaji ?? imported.id}</span>
+                        <select
+                          value={importManualMappings[importedId] ?? ""}
+                          onChange={(event) => setImportManualMappings((previous) => ({
+                            ...previous,
+                            [importedId]: event.target.value,
+                          }))}
+                          disabled={importing}
+                        >
+                          <option value="">Оставить отдельной записью</option>
+                          {suggestions.map((suggestion) => (
+                            <option
+                              key={suggestion.anime.id}
+                              value={suggestion.anime.id}
+                              disabled={Object.entries(importManualMappings).some(([otherId, targetId]) => otherId !== importedId && targetId === suggestion.anime.id) || importAnalysis.items.some((item) => item.imported.id !== importedId && item.matchedAnime?.id === suggestion.anime.id)}
+                            >
+                              {suggestion.anime.titles.english ?? suggestion.anime.titles.romaji ?? suggestion.anime.id}
+                              {" · совпадение "}{Math.round(suggestion.score * 100)}%
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
 
               {importIdentityDiagnostics?.provider === "shikimori" && (
                 <div className="import-safety-note">
@@ -2693,6 +3480,13 @@ function App() {
                   {importIdentityDiagnostics.matchedInLibrary === 0 && (
                     <p>Импорт заблокирован: нет ни одного подтверждённого совпадения с библиотекой. Новые записи не будут добавлены.</p>
                   )}
+                </div>
+              )}
+
+              {hasDuplicateManualImportTargets && (
+                <div className="import-safety-note">
+                  <strong>Повторное сопоставление.</strong>
+                  <p>Один локальный тайтл выбран для нескольких записей экспорта. Выбери разные цели или оставь лишние записи отдельными.</p>
                 </div>
               )}
 
@@ -2725,6 +3519,7 @@ function App() {
                   onClick={() => void handleConfirmImport()}
                   disabled={
                     importing ||
+                    hasDuplicateManualImportTargets ||
                     (importIdentityDiagnostics?.provider === "shikimori" &&
                       importIdentityDiagnostics.matchedInLibrary === 0)
                   }
@@ -2742,7 +3537,7 @@ function App() {
                 <p>
                   {loading
                     ? "Загружаем данные..."
-                    : `Найдено: ${filteredLibrary.length} из ${library.length}`}
+                    : `Найдено: ${filteredLibrary.length} из ${library.filter((item) => item.inLibrary).length}`}
                 </p>
               </div>
             </div>
@@ -2818,7 +3613,7 @@ function App() {
                 </div>
                 <div className="filter-section">
                   <h3>Тип</h3><div className="filter-options">
-                    {([["TV","Сериал"],["MOVIE","Фильм"],["SPECIAL","Спешл"],["OVA","OVA"],["ONA","ONA"]] as const).map(([value,label]) => <label key={value}><input type="checkbox" checked={filters.formats.includes(value)} onChange={() => toggleArrayFilter("formats", value)} /> {label}</label>)}
+                    {([["TV","Сериал"],["TV_SHORT","Короткий сериал"],["TV_SPECIAL","ТВ-спецвыпуск"],["MOVIE","Фильм"],["SPECIAL","Спешл"],["OVA","OVA"],["ONA","ONA"],["CM","Реклама"],["PV","Промо"],["MUSIC","Музыкальное"]] as const).map(([value,label]) => <label key={value}><input type="checkbox" checked={filters.formats.includes(value)} onChange={() => toggleArrayFilter("formats", value)} /> {label}</label>)}
                   </div>
                 </div>
                 <div className="filter-section">
@@ -2829,7 +3624,7 @@ function App() {
                 </div>
                 <div className="filter-section">
                   <h3>Возрастной рейтинг <span title="G: без ограничений. PG: рекомендуется присутствие родителей. PG-13: не рекомендуется детям до 13 лет. R-17: до 17 лет только со взрослым. R+: просмотр до 17 лет запрещён.">ⓘ</span></h3>
-                  <div className="filter-options">{(["G","PG","PG13","R17","R+"] as const).map((value) => <label key={value}><input type="checkbox" checked={filters.ageRatings.includes(value)} onChange={() => toggleArrayFilter("ageRatings", value)} /> {value === "PG13" ? "PG-13" : value === "R17" ? "R-17" : value}</label>)}</div>
+                  <div className="filter-options">{(["G","PG","PG13","R17","R+","RX"] as const).map((value) => <label key={value}><input type="checkbox" checked={filters.ageRatings.includes(value)} onChange={() => toggleArrayFilter("ageRatings", value)} /> {value === "PG13" ? "PG-13" : value === "R17" ? "R-17" : value}</label>)}</div>
                 </div>
                 <div className="filter-section">
                   <h3>Количество эпизодов <span title="Короткие: до 13. Средние: 14–26. Длинные: 27–100. Очень длинные: более 100.">ⓘ</span></h3>
@@ -2845,19 +3640,17 @@ function App() {
               <div className="empty-state">
                 <div className="empty-icon">✦</div>
                 <h3>
-                  {library.length === 0
+                  {library.length === 0 || !library.some((item) => item.inLibrary)
                     ? "Твоя библиотека пока пуста"
                     : "Ничего не найдено"}
                 </h3>
                 <p>
-                  {library.length === 0
-                    ? "Добавь первое аниме или позже импортируй свою коллекцию."
+                  {library.length === 0 || !library.some((item) => item.inLibrary)
+                    ? "Найди тайтл в каталоге и добавь его в свою библиотеку."
                     : "Попробуй изменить запрос или фильтр."}
                 </p>
-                {library.length === 0 && (
-                  <button className="add-button" onClick={openAddModal}>
-                    ＋ Добавить первое аниме
-                  </button>
+                {(library.length === 0 || !library.some((item) => item.inLibrary)) && (
+                  <button className="add-button" onClick={() => setSearchPageOpen(true)}>Найти аниме</button>
                 )}
               </div>
             ) : (
@@ -2870,89 +3663,70 @@ function App() {
                     "Без названия";
 
                   const totalEpisodes = anime.episodes;
-                  const progress = entry?.progress ?? 0;
+                  const progressKnown = entry?.sourceMetadata?.progressKnown !== false;
+                  const progress = progressKnown ? entry?.progress ?? 0 : null;
 
                   const percent =
-                    typeof totalEpisodes === "number" && totalEpisodes > 0
-                      ? Math.min(
-                          100,
-                          Math.round((progress / totalEpisodes) * 100),
-                        )
+                    progress !== null && typeof totalEpisodes === "number" && totalEpisodes > 0
+                      ? Math.min(100, Math.round((progress / totalEpisodes) * 100))
                       : 0;
+                  const releaseStatusLabel = anime.releaseStatus === "ONGOING"
+                    ? "Выходит"
+                    : anime.releaseStatus === "ANNOUNCED"
+                      ? "Анонсировано"
+                      : anime.releaseStatus === "RELEASED"
+                        ? "Завершено"
+                        : null;
 
                   return (
                     <article className="anime-card" key={anime.id}>
-                      <AnimeCover url={anime.posterUrl ?? null} score={anime.averageScore ?? null} />
-
+                      <button type="button" className="anime-card-cover-button" onClick={() => openAnimeDetails(anime)} aria-label={`Открыть страницу ${title}`}>
+                        <AnimeCover url={anime.posterUrl ?? null} score={anime.averageScore ?? null} />
+                      </button>
                       <div className="anime-details">
-                        <h3>{title}</h3>
-                        <p className="anime-subtitle">{anime.titles.romaji ?? " "}</p>
-                        <div className="anime-catalog-meta">{anime.format ?? "Формат не указан"}{anime.year ? ` · ${anime.year}` : ""}{anime.genres?.length ? ` · ${anime.genres.join(", ")}` : ""}</div>
-
-                        {entry && (
-                          <>
-                            <div className="anime-meta">
-                              <span className="status-label">
-                                {statusLabels[entry.status]}
-                              </span>
-
-                              {entry.favorite && (
-                                <span className="favorite-label">★</span>
-                              )}
-
-                              {entry.score !== null && (
-                                <span className="score-label">
-                                  Оценка: {entry.score}/100
-                                </span>
-                              )}
+                        <button type="button" className="anime-title-button" onClick={() => openAnimeDetails(anime)}>{title}</button>
+                        <p className="anime-subtitle">{anime.titles.romaji ?? anime.titles.native ?? " "}</p>
+                        <div className="anime-catalog-meta">
+                          {[anime.format, anime.year, anime.episodes != null ? `${anime.episodes} эп.` : null, ...(anime.genres ?? []).slice(0, 4)].filter(Boolean).join(" · ") || "Дополнительная информация пока недоступна"}
+                        </div>
+                        <div className="card-quick-actions">
+                          <label className="quick-status-control">
+                            <span>Статус</span>
+                            <select value={entry?.status ?? "PLANNING"} onChange={(event) => {
+                              const value = event.target.value;
+                              if (value === "__REMOVE_FROM_LIBRARY__") void removeFromLibrary(anime.id);
+                              else void updatePersonalEntry(anime.id, { status: value as AnimeStatus });
+                            }}>
+                              {Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+                              <option value="__REMOVE_FROM_LIBRARY__">Удалить из списка</option>
+                            </select>
+                          </label>
+                          <label className="quick-progress-control">
+                            <span>Эпизоды</span>
+                            <select
+                              aria-label={`Просмотрено эпизодов: ${title}`}
+                              value={entry?.progress ?? 0}
+                              onChange={(event) => void updatePersonalEntry(anime.id, { progress: Number(event.target.value) })}
+                            >
+                              {getProgressOptions(anime.episodes, entry?.progress ?? 0).map((episode) => (
+                                <option value={episode} key={episode}>{episode}{anime.episodes ? ` / ${anime.episodes}` : " эп."}</option>
+                              ))}
+                            </select>
+                          </label>
+                          {progress !== null && totalEpisodes != null && totalEpisodes > 0 && (
+                            <div className="progress-track quick-progress-track">
+                              <div className="progress-fill purple" style={{ width: `${percent}%` }} />
                             </div>
-
-                            <div className="progress-info">
-                              <span>
-                                {typeof totalEpisodes === "number" &&
-                                totalEpisodes > 0
-                                  ? `Эпизод ${progress} из ${totalEpisodes}`
-                                  : `Просмотрено ${progress} эпизодов`}
-                              </span>
-
-                              <span>
-                                {typeof totalEpisodes === "number" &&
-                                totalEpisodes > 0
-                                  ? `${percent}%`
-                                  : ""}
-                              </span>
-                            </div>
-
-                            {typeof totalEpisodes === "number" &&
-                              totalEpisodes > 0 && (
-                                <div className="progress-track">
-                                  <div
-                                    className="progress-fill purple"
-                                    style={{ width: `${percent}%` }}
-                                  />
-                                </div>
-                              )}
-                          </>
-                        )}
-                      </div>
-
-                      <div className="card-actions">
-                        <button
-                          className="small-action"
-                          onClick={() =>
-                            entry ? openEditModal({ anime, entry }) : undefined
-                          }
-                          disabled={!entry}
-                        >
-                          Изменить
-                        </button>
-
-                        <button
-                          className="small-action delete-action"
-                          onClick={() => void handleDelete(anime.id)}
-                        >
-                          Удалить
-                        </button>
+                          )}
+                          <label className="quick-score-control">
+                            <span>Моя оценка</span>
+                            <select value={entry?.score ?? ""} onChange={(event) => void updatePersonalEntry(anime.id, { score: event.target.value === "" ? null : Number(event.target.value) })}>
+                              <option value="">Не оценено</option>
+                              {Array.from({ length: 11 }, (_, index) => index * 10).map((score) => <option value={score} key={score}>{score === 0 ? "0" : score + " / 100"}</option>)}
+                            </select>
+                          </label>
+                          <button type="button" className={entry?.favorite ? "quick-favorite active" : "quick-favorite"} aria-label={entry?.favorite ? "Убрать из избранного" : "Добавить в избранное"} onClick={() => void updatePersonalEntry(anime.id, { favorite: !entry?.favorite })}>{entry?.favorite ? "★" : "☆"}</button>
+                        </div>
                       </div>
                     </article>
                   );
@@ -2983,22 +3757,42 @@ function App() {
               </svg>
               <input autoFocus className="search-input" type="search" aria-label="Поиск по моей библиотеке" placeholder="Аниме" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
             </div>
-            <div className="search-results-heading"><h2>В моей библиотеке</h2><span>{searchResults.length}</span></div>
+            <div className="search-results-heading"><h2>Мои тайтлы</h2><span>{searchResults.length}</span></div>
             {searchQuery.trim().length < 2 ? (
-              <div className="catalog-hint">Введи хотя бы 2 символа, чтобы искать в своей библиотеке и общем каталоге AniList.</div>
+              <div className="catalog-hint">Введи хотя бы 2 символа, чтобы искать среди сохранённых тайтлов и в каталоге AniList.</div>
             ) : searchResults.length === 0 ? (
-              <div className="catalog-hint">В своей библиотеке ничего не найдено.</div>
+              <div className="catalog-hint">Сохранённых тайтлов с таким названием не найдено.</div>
             ) : (
               <div className="search-results-list">
-                {searchResults.map(({ anime, entry }) => <article className="search-result-card" key={anime.id}>
+                {searchResults.map(({ anime, entry, inLibrary }) => <article className="search-result-card" key={anime.id}>
                   <div className="search-result-poster">{anime.posterUrl ? <img src={anime.posterUrl} alt="" loading="lazy" /> : <span>✦</span>}{anime.averageScore != null && <b className={`poster-score ${anime.averageScore >= 8 ? "excellent" : anime.averageScore >= 7 ? "good" : anime.averageScore >= 5 ? "average" : "poor"}`}>{anime.averageScore.toFixed(1)}</b>}</div>
-                  <div className="search-result-details"><button className="detail-title-button" disabled={!anime.externalIds.anilist} title={!anime.externalIds.anilist ? "Подробная страница пока недоступна для этого источника" : "Открыть подробную страницу"} onClick={() => openAnimeDetails(anime)}>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? "Без названия"}</button><p>{anime.titles.romaji ?? anime.titles.native ?? ""}</p><div>{anime.format ?? "Формат не указан"}{anime.year ? ` · ${anime.year}` : ""}</div><small>{(anime.genres ?? []).join(" · ") || "Жанры пока не добавлены"}</small>{entry && <span className="status-label">{statusLabels[entry.status]}</span>}</div>
+                  <div className="search-result-details">
+                    <button className="detail-title-button" onClick={() => openAnimeDetails(anime)}>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? "Без названия"}</button>
+                    <p>{anime.titles.romaji ?? anime.titles.native ?? ""}</p>
+                    <div>{anime.format ?? "Формат не указан"}{anime.year ? ` · ${anime.year}` : ""}{anime.episodes ? ` · ${anime.episodes} эп.` : ""}</div>
+                    <small>{(anime.genres ?? []).join(" · ") || "Жанры пока не добавлены"}</small>
+                    {entry && <div className="search-personal-data"><span>{statusLabels[entry.status]}</span><span>{entry.progress} эп.</span>{entry.score !== null && <span>Оценка {entry.score}/100</span>}</div>}
+                    <label className="quick-membership-control">
+                      <span>Список</span>
+                      <select value={inLibrary ? (entry?.status ?? "PLANNING") : "__ADD_TO_LIBRARY__"} onChange={(event) => {
+                        const value = event.target.value;
+                        if (value === "__ADD_TO_LIBRARY__") void restoreToLibrary(anime.id, "PLANNING");
+                        else if (!inLibrary) void restoreToLibrary(anime.id, value as AnimeStatus);
+                        else if (value === "__REMOVE_FROM_LIBRARY__") void removeFromLibrary(anime.id);
+                        else void updatePersonalEntry(anime.id, { status: value as AnimeStatus });
+                      }}>
+                        {!inLibrary && <option value="__ADD_TO_LIBRARY__">Добавить в список</option>}
+                        {Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+                        {inLibrary && <option value="__REMOVE_FROM_LIBRARY__">Удалить из списка</option>}
+                      </select>
+                    </label>
+                  </div>
                 </article>)}
               </div>
             )}
 
             <div className="catalog-heading-row">
-              <div className="search-results-heading"><h2>В каталоге AniList</h2><span>{catalogResults.filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local }) => local.id === anime.id || (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) || (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist))).length}</span></div>
+              <div className="search-results-heading"><h2>В каталоге AniList</h2><span>{catalogResults.filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local, inLibrary }) => inLibrary && (local.id === anime.id || (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) || (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist)))).length}</span></div>
               <label className="catalog-hide-toggle"><input type="checkbox" checked={hideAnimeInMyLists} onChange={(event) => setHideAnimeInMyLists(event.target.checked)} /> Скрыть аниме из моих списков</label>
             </div>
             {catalogLoading && <p className="catalog-hint">Ищем аниме в AniList...</p>}
@@ -3008,10 +3802,10 @@ function App() {
             {catalogResults.length > 0 && (
               <div className="search-results-list">
                 {catalogResults
-                  .filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local }) =>
-                    local.id === anime.id ||
+                  .filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local, inLibrary }) =>
+                    inLibrary && (local.id === anime.id ||
                     (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) ||
-                    (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist)
+                    (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist))
                   ))
                   .map((anime) => {
                     const existing = library.find(({ anime: local }) =>
@@ -3027,19 +3821,19 @@ function App() {
                         <div>{anime.format ?? "Формат не указан"}{anime.year ? ` · ${anime.year}` : ""}{anime.episodes ? ` · ${anime.episodes} эп.` : ""}</div>
                         <small>{(anime.genres ?? []).join(" · ")}</small>
                         <button className="catalog-add-button" disabled={addingCatalogId !== null} onClick={() => void addCatalogAnime(anime)}>
-                          {addingCatalogId === anime.id ? "Сохраняем..." : pendingWatchEvent ? "＋ Добавить и выбрать для просмотра" : existing?.entry ? "Обновить данные" : existing ? "Добавить в список" : "＋ Добавить в библиотеку"}
+                          {addingCatalogId === anime.id ? "Сохраняем..." : pendingWatchEvent ? "＋ Добавить и выбрать для просмотра" : existing?.inLibrary ? "Уже в библиотеке" : existing ? "Добавить в список" : "＋ Добавить в библиотеку"}
                         </button>
                       </div>
                     </article>;
                   })}
               </div>
             )}
-            <StreamingCatalogPanel query={searchQuery} onImport={addCatalogAnime} onImportSnapshot={importYummyAnimeSnapshot} locale={appLocale} />
+            <StreamingCatalogPanel query={searchQuery} onImport={addCatalogAnime} onImportSnapshot={importYummyAnimeSnapshot} locale={appLocale} accountManager={activeStreamingRuntime?.accounts ?? null} />
           </div>
         </div>
       )}
 
-      {searchPageOpen && selectedAnime && (
+      {selectedAnime && (
         <div className="anime-detail-overlay">
           <section className="anime-detail-page" role="dialog" aria-modal="true" aria-labelledby="anime-detail-title">
             <header className="anime-detail-header">
@@ -3048,45 +3842,98 @@ function App() {
             </header>
             {detailsLoading && <p className="catalog-hint">Загружаем подробную информацию...</p>}
             {detailsError && <p className="catalog-error" role="alert">{detailsError}</p>}
-            {animeDetails && (
+            {selectedAnime && (
               <>
-                {animeDetails.bannerImage && <div className="anime-detail-banner" style={{ backgroundImage: `linear-gradient(90deg, #101016 0%, #10101655 100%), url("${animeDetails.bannerImage}")` }} />}
+                <div className="anime-detail-banner" style={{ backgroundImage: `linear-gradient(90deg, #101016dd 0%, #10101655 100%), url("${animeDetails?.bannerImage ?? selectedAnime.bannerUrl ?? selectedAnime.posterUrl ?? ""}")` }} />
                 <div className="anime-detail-main">
-                  <img className="anime-detail-poster" src={animeDetails.anime.posterUrl ?? selectedAnime.posterUrl ?? ""} alt="" />
+                  <img className="anime-detail-poster" src={animeDetails?.anime.posterUrl ?? selectedAnime.posterUrl ?? ""} alt="" />
                   <div className="anime-detail-heading">
-                    <h1 id="anime-detail-title">{animeDetails.anime.titles.english ?? animeDetails.anime.titles.romaji ?? animeDetails.anime.titles.native}</h1>
-                    <p>{animeDetails.anime.titles.romaji ?? ""}</p>
-                    {animeDetails.anime.titles.native && <p>{animeDetails.anime.titles.native}</p>}
+                    <h1 id="anime-detail-title">{animeDetails?.anime.titles.english ?? selectedAnime.titles.english ?? selectedAnime.titles.romaji ?? selectedAnime.titles.native ?? "Без названия"}</h1>
+                    <p>{animeDetails?.anime.titles.romaji ?? selectedAnime.titles.romaji ?? ""}</p>
+                    {(animeDetails?.anime.titles.native ?? selectedAnime.titles.native) && <p>{animeDetails?.anime.titles.native ?? selectedAnime.titles.native}</p>}
                     <div className="anime-detail-tags">
-                      <span>{animeDetails.anime.format ?? "Формат не указан"}</span>
-                      {animeDetails.anime.year && <span>{animeDetails.anime.year}</span>}
-                      {animeDetails.anime.episodes && <span>{animeDetails.anime.episodes} эп.</span>}
-                      {animeDetails.anime.averageScore != null && <strong>★ {animeDetails.anime.averageScore.toFixed(1)}</strong>}
+                      <span>{animeDetails?.anime.format ?? selectedAnime.format ?? "Формат не указан"}</span>
+                      {(animeDetails?.anime.year ?? selectedAnime.year) && <span>{animeDetails?.anime.year ?? selectedAnime.year}</span>}
+                      {(animeDetails?.anime.episodes ?? selectedAnime.episodes) && <span>{animeDetails?.anime.episodes ?? selectedAnime.episodes} эп.</span>}
+                      {(animeDetails?.anime.averageScore ?? selectedAnime.averageScore) != null && <strong>★ {(animeDetails?.anime.averageScore ?? selectedAnime.averageScore)!.toFixed(1)}</strong>}
                     </div>
-                    <div className="anime-detail-genres">{(animeDetails.anime.genres ?? []).map((genre) => <span key={genre}>{genre}</span>)}</div>
+                    <div className="anime-detail-genres">{(animeDetails?.anime.genres ?? selectedAnime.genres ?? []).map((genre) => <span key={genre}>{genre}</span>)}</div>
+                  </div>
+                </div>
+                <div className="anime-detail-personal">
+                  <div className="anime-detail-personal-heading">
+                    <div>
+                      <strong>Моя запись</strong>
+                      <span>{selectedLibraryItem?.inLibrary ? `В библиотеке · ${statusLabels[selectedLibraryItem.entry?.status ?? "PLANNING"]}` : selectedLibraryItem?.entry ? `Не в библиотеке · ${statusLabels[selectedLibraryItem.entry.status]}` : "Не в библиотеке"}</span>
+                    </div>
+                    <label className="quick-status-control">
+                      <span>Статус списка</span>
+                      <select value={selectedLibraryItem?.inLibrary ? (selectedLibraryItem.entry?.status ?? "PLANNING") : "__ADD_TO_LIBRARY__"} onChange={(event) => {
+                        const value = event.target.value;
+                        if (value === "__ADD_TO_LIBRARY__") {
+                          if (selectedLibraryItem) void restoreToLibrary(selectedLibraryItem.anime.id, "PLANNING");
+                          else void addCatalogAnime(selectedAnime, "PLANNING");
+                        } else if (!selectedLibraryItem?.inLibrary && value !== "__REMOVE_FROM_LIBRARY__") {
+                          if (selectedLibraryItem) void restoreToLibrary(selectedLibraryItem.anime.id, value as AnimeStatus);
+                          else void addCatalogAnime(selectedAnime, value as AnimeStatus);
+                        } else if (value === "__REMOVE_FROM_LIBRARY__" && selectedLibraryItem) {
+                          void removeFromLibrary(selectedLibraryItem.anime.id);
+                        } else {
+                          void updatePersonalEntry(selectedAnime.id, { status: value as AnimeStatus });
+                        }
+                      }}>
+                        {!selectedLibraryItem?.inLibrary && <option value="__ADD_TO_LIBRARY__">Добавить в список</option>}
+                        {Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+                        {selectedLibraryItem?.inLibrary && <option value="__REMOVE_FROM_LIBRARY__">Удалить из списка</option>}
+                      </select>
+                    </label>
+                  </div>
+                  {!selectedLibraryItem && <p className="catalog-hint">Добавь тайтл в библиотеку, чтобы сохранять личный статус, прогресс и оценку.</p>}
+                  <div className="anime-detail-personal-controls">
+                    <label className="quick-progress-control">
+                      <span>Просмотрено эпизодов</span>
+                      <select
+                        aria-label="Просмотрено эпизодов"
+                        disabled={!selectedLibraryItem}
+                        value={selectedLibraryItem?.entry?.progress ?? 0}
+                        onChange={(event) => void updatePersonalEntry(selectedAnime.id, { progress: Number(event.target.value) })}
+                      >
+                        {getProgressOptions(selectedAnime.episodes, selectedLibraryItem?.entry?.progress ?? 0).map((episode) => (
+                          <option value={episode} key={episode}>{episode}{selectedAnime.episodes ? ` / ${selectedAnime.episodes}` : " эп."}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      <span>Моя оценка</span>
+                      <select disabled={!selectedLibraryItem} value={selectedLibraryItem?.entry?.score ?? ""} onChange={(event) => void updatePersonalEntry(selectedAnime.id, { score: event.target.value === "" ? null : Number(event.target.value) })}>
+                        <option value="">Не оценено</option>
+                        {Array.from({ length: 11 }, (_, index) => index * 10).map((score) => <option value={score} key={score}>{score} / 100</option>)}
+                      </select>
+                    </label>
+                    <button type="button" disabled={!selectedLibraryItem} className={selectedLibraryItem?.entry?.favorite ? "quick-favorite active" : "quick-favorite"} onClick={() => void updatePersonalEntry(selectedAnime.id, { favorite: !selectedLibraryItem?.entry?.favorite })}>{selectedLibraryItem?.entry?.favorite ? "★ В избранном" : "☆ В избранное"}</button>
                   </div>
                 </div>
                 <div className="anime-detail-body">
                   <section>
                     <h2>Описание</h2>
-                    <p className="anime-detail-description">{animeDetails.description || "Описание пока отсутствует в AniList."}</p>
+                    <p className="anime-detail-description">{animeDetails?.description || selectedAnime.synopsis || "Описание пока отсутствует в подключённых каталогах."}</p>
                   </section>
                   <section className="anime-detail-facts">
                     <h2>Информация</h2>
                     <dl>
-                      <div><dt>Статус выхода</dt><dd>{animeDetails.anime.releaseStatus === "ONGOING" ? "Выходит" : animeDetails.anime.releaseStatus === "ANNOUNCED" ? "Анонсировано" : animeDetails.anime.releaseStatus === "RELEASED" ? "Вышло" : "Не указан"}</dd></div>
-                      <div><dt>Премьера</dt><dd>{animeDetails.anime.startDate ?? "Не указана"}</dd></div>
-                      <div><dt>Сезон</dt><dd>{animeDetails.season ? `${animeDetails.season} ${animeDetails.seasonYear ?? ""}`.trim() : "Не указан"}</dd></div>
-                      <div><dt>Длительность эпизода</dt><dd>{animeDetails.duration ? `${animeDetails.duration} мин.` : "Не указана"}</dd></div>
-                      <div><dt>Первоисточник</dt><dd>{animeDetails.source ?? "Не указан"}</dd></div>
-                      <div><dt>Студия</dt><dd>{animeDetails.studios.join(", ") || "Не указана"}</dd></div>
+                      <div><dt>Статус выхода</dt><dd>{(animeDetails?.anime.releaseStatus ?? selectedAnime.releaseStatus) === "ONGOING" ? "Выходит" : (animeDetails?.anime.releaseStatus ?? selectedAnime.releaseStatus) === "ANNOUNCED" ? "Анонсировано" : (animeDetails?.anime.releaseStatus ?? selectedAnime.releaseStatus) === "RELEASED" ? "Вышло" : "Не указан"}</dd></div>
+                      <div><dt>Премьера</dt><dd>{animeDetails?.anime.startDate ?? selectedAnime.startDate ?? "Не указана"}</dd></div>
+                      <div><dt>Сезон</dt><dd>{animeDetails?.season ? `${animeDetails.season} ${animeDetails.seasonYear ?? ""}`.trim() : selectedAnime.season ? `${selectedAnime.season} ${selectedAnime.seasonYear ?? ""}`.trim() : "Не указан"}</dd></div>
+                      <div><dt>Длительность эпизода</dt><dd>{animeDetails?.duration ? `${animeDetails.duration} мин.` : selectedAnime.durationMinutes ? `${selectedAnime.durationMinutes} мин.` : "Не указана"}</dd></div>
+                      <div><dt>Первоисточник</dt><dd>{animeDetails?.source ?? selectedAnime.sourceMaterial ?? "Не указан"}</dd></div>
+                      <div><dt>Студия</dt><dd>{animeDetails?.studios.join(", ") || selectedAnime.studios?.map((studio) => studio.name).join(", ") || "Не указана"}</dd></div>
                     </dl>
                   </section>
-                  {animeDetails.relations.length > 0 && (
+                  {(animeDetails?.relations?.length ?? 0) > 0 && (
                     <section>
                       <h2>Связанные произведения</h2>
                       <div className="anime-relations-grid">
-                        {animeDetails.relations.map(({ relationType, anime }) => (
+                        {(animeDetails?.relations ?? []).map(({ relationType, anime }) => (
                           <button type="button" className="anime-relation-card" key={`${relationType}-${anime.id}`} onClick={() => openAnimeDetails(anime)}>
                             {anime.posterUrl ? <img src={anime.posterUrl} alt="" loading="lazy" /> : <span className="anime-relation-placeholder">✦</span>}
                             <span><small>{relationType.replaceAll("_", " ")}</small><strong>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? "Без названия"}</strong><small>{anime.format ?? "Аниме"}{anime.year ? ` · ${anime.year}` : ""}</small></span>
@@ -3102,227 +3949,7 @@ function App() {
         </div>
       )}
 
-      {syncConflictDialog && (
-        <div className="modal-overlay" role="presentation">
-          <section className="anime-modal sync-conflict-modal" role="dialog" aria-modal="true" aria-labelledby="sync-conflict-title">
-            <div className="modal-heading">
-              <div>
-                <h2 id="sync-conflict-title">Конфликт синхронизации</h2>
-                <p>{syncConflictDialog.title}</p>
-              </div>
-            </div>
-            <pre className="sync-conflict-fields">{syncConflictDialog.fields}</pre>
-            <p className="sync-conflict-help">Выбери, какую версию сохранить. Если пропустить, этот тайтл не будет изменён.</p>
-            <div className="modal-actions sync-conflict-actions">
-              <button type="button" className="cancel-button" onClick={() => {
-                const resolve = syncConflictDialog.resolve;
-                setSyncConflictDialog(null);
-                resolve("s");
-              }}>Пропустить</button>
-              <button type="button" className="cancel-button" onClick={() => {
-                const resolve = syncConflictDialog.resolve;
-                setSyncConflictDialog(null);
-                resolve("r");
-              }}>Принять версию сервиса</button>
-              <button type="button" className="add-button" onClick={() => {
-                const resolve = syncConflictDialog.resolve;
-                setSyncConflictDialog(null);
-                resolve("l");
-              }}>Оставить локальную</button>
-            </div>
-          </section>
-        </div>
-      )}
 
-      {modalOpen && (
-        <div
-          className="modal-overlay"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !saving) {
-              setModalOpen(false);
-            }
-          }}
-        >
-          <form className="anime-modal" onSubmit={handleSubmit}>
-            <div className="modal-heading">
-              <div>
-                <h2>{editingId ? "Редактировать аниме" : "Новое аниме"}</h2>
-                <p>Заполни информацию о тайтле</p>
-              </div>
-
-              <button
-                type="button"
-                className="modal-close"
-                onClick={() => setModalOpen(false)}
-                disabled={saving}
-              >
-                ×
-              </button>
-            </div>
-
-            <label>
-              Название *
-              <input
-                required
-                value={form.title}
-                onChange={(event) =>
-                  setForm({ ...form, title: event.target.value })
-                }
-                placeholder="Например, Frieren"
-              />
-            </label>
-
-            <label>
-              Альтернативное название
-              <input
-                value={form.subtitle}
-                onChange={(event) =>
-                  setForm({ ...form, subtitle: event.target.value })
-                }
-                placeholder="Например, Sousou no Frieren"
-              />
-            </label>
-
-            <div className="form-grid">
-              <label>
-                Год выхода
-                <input type="number" min="1900" max="2100" value={form.year} onChange={(event) => setForm({ ...form, year: event.target.value })} placeholder="2026" />
-              </label>
-              <label>
-                Тип аниме
-                <select value={form.format} onChange={(event) => setForm({ ...form, format: event.target.value as AnimeFormat | "" })}>
-                  <option value="">Не указан</option>
-                  <option value="TV">Сериал</option><option value="MOVIE">Фильм</option><option value="SPECIAL">Спешл</option><option value="OVA">OVA</option><option value="ONA">ONA</option><option value="MUSIC">Музыкальное</option>
-                </select>
-              </label>
-            </div>
-
-            <label>
-              Жанры (через запятую)
-              <input value={form.genres} onChange={(event) => setForm({ ...form, genres: event.target.value })} placeholder="Фэнтези, Приключения, Драма" />
-            </label>
-
-            <div className="form-grid">
-              <label>
-                Возрастной рейтинг
-                <select value={form.ageRating} onChange={(event) => setForm({ ...form, ageRating: event.target.value as AnimeAgeRating | "" })}>
-                  <option value="">Не указан</option><option value="G">G</option><option value="PG">PG</option><option value="PG13">PG-13</option><option value="R17">R-17</option><option value="R+">R+</option>
-                </select>
-              </label>
-              <label>
-                Рейтинг (0–10)
-                <input type="number" min="0" max="10" step="0.1" value={form.averageScore} onChange={(event) => setForm({ ...form, averageScore: event.target.value })} placeholder="8.5" />
-              </label>
-            </div>
-
-            <label>
-              Ссылка на постер
-              <input type="url" value={form.posterUrl} onChange={(event) => setForm({ ...form, posterUrl: event.target.value })} placeholder="https://..." />
-            </label>
-
-            <div className="form-grid">
-              <label>
-                Дата премьеры
-                <input type="date" value={form.startDate} onChange={(event) => setForm({ ...form, startDate: event.target.value })} />
-              </label>
-              <label>
-                Статус выхода
-                <select value={form.releaseStatus} onChange={(event) => setForm({ ...form, releaseStatus: event.target.value as AnimeReleaseStatus | "" })}>
-                  <option value="">Не указан</option><option value="ONGOING">Онгоинг</option><option value="ANNOUNCED">Анонс</option><option value="RELEASED">Вышел</option>
-                </select>
-              </label>
-            </div>
-
-            <div className="form-grid">
-              <label>
-                Всего эпизодов
-                <input
-                  type="number"
-                  min="0"
-                  value={form.episodes}
-                  onChange={(event) =>
-                    setForm({ ...form, episodes: event.target.value })
-                  }
-                  placeholder="28"
-                />
-              </label>
-
-              <label>
-                Просмотрено
-                <input
-                  type="number"
-                  min="0"
-                  value={form.progress}
-                  onChange={(event) =>
-                    setForm({ ...form, progress: event.target.value })
-                  }
-                />
-              </label>
-            </div>
-
-            <div className="form-grid">
-              <label>
-                Статус
-                <select
-                  value={form.status}
-                  onChange={(event) =>
-                    setForm({
-                      ...form,
-                      status: event.target.value as AnimeStatus,
-                    })
-                  }
-                >
-                  {Object.entries(statusLabels).map(([value, label]) => (
-                    <option value={value} key={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label>
-                Оценка (0–100)
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  value={form.score}
-                  onChange={(event) =>
-                    setForm({ ...form, score: event.target.value })
-                  }
-                  placeholder="Не оценено"
-                />
-              </label>
-            </div>
-
-            <label className="favorite-checkbox">
-              <input
-                type="checkbox"
-                checked={form.favorite}
-                onChange={(event) =>
-                  setForm({ ...form, favorite: event.target.checked })
-                }
-              />
-              Добавить в избранное ★
-            </label>
-
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="cancel-button"
-                onClick={() => setModalOpen(false)}
-                disabled={saving}
-              >
-                Отмена
-              </button>
-
-              <button type="submit" className="add-button" disabled={saving}>
-                {saving ? "Сохранение..." : "Сохранить"}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
     </div>
   );
 }

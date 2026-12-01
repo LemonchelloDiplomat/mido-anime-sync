@@ -26,15 +26,19 @@ export const STREAMING_PROVIDER_CAPABILITIES: Record<StreamingProviderId, Stream
   yummyanime: {
     catalogSearch: true, titleDetails: true, seasonsAndEpisodes: true, voiceTracks: true,
     accountConnection: true, listImport: true, listWrite: true,
-    watchProgressRead: true, watchProgressWrite: true,
+    watchProgressRead: false, watchProgressWrite: false,
+    limitations: [
+      "API заявлен владельцем как personal use only; для коммерческого распространения нужно отдельное разрешение.",
+      "Списки и избранное синхронизируются отдельно; прогресс эпизодов и оценка аккаунта не подтверждены.",
+    ],
   },
   animego: {
     catalogSearch: true, titleDetails: true, seasonsAndEpisodes: true, voiceTracks: true,
-    accountConnection: false, listImport: false, listWrite: false,
+    accountConnection: true, listImport: true, listWrite: false,
     watchProgressRead: true, watchProgressWrite: false,
     limitations: [
-      "Личный API аккаунта и списков не подтверждён.",
-      "Состояние просмотра доступно только через браузерное расширение.",
+      "Чтение личного списка выполняется из авторизованных страниц сайта через защищённую нативную сессию; это не официальный публичный API.",
+      "Обратная запись статусов, прогресса и оценок на AnimeGO пока не поддерживается.",
     ],
   },
   anixart: {
@@ -42,9 +46,9 @@ export const STREAMING_PROVIDER_CAPABILITIES: Record<StreamingProviderId, Stream
     accountConnection: false, listImport: false, listWrite: false,
     watchProgressRead: true, watchProgressWrite: false,
     limitations: [
-      "Интеграция относится к публичному сайту AnixART, а не к мобильному приложению.",
-      "Синхронизация мобильного аккаунта не поддерживается.",
-      "Состояние просмотра доступно через браузерное расширение.",
+      "Официальный API аккаунта для сторонних приложений не опубликован. Неофициальная API-документация предупреждает, что стороннее использование не разрешено.",
+      "Импорт списков и обратная запись статусов, прогресса и оценок отключены до появления разрешённого API.",
+      "События просмотра с публичного сайта через расширение не являются синхронизацией мобильного аккаунта.",
     ],
   },
 };

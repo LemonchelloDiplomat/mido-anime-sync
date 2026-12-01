@@ -929,6 +929,35 @@ button:disabled {
   font-size: 11px;
 }
 
+.import-title-suggestions {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #45405a;
+  border-radius: 10px;
+  background: #1b1926;
+}
+.import-title-suggestions > p {
+  margin: 0;
+  color: #a6a4b4;
+  font-size: 12px;
+}
+.import-title-suggestions label {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(240px, 1.2fr);
+  align-items: center;
+  gap: 12px;
+  color: #dedbea;
+  font-size: 12px;
+}
+.import-title-suggestions select {
+  min-width: 0;
+  width: 100%;
+}
+@media (max-width: 900px) {
+  .import-title-suggestions label { grid-template-columns: 1fr; }
+}
+
 .import-results {
   display: grid;
   gap: 8px;
@@ -2053,3 +2082,649 @@ button:disabled {
 .streaming-player-dialog video { display: block; width: 100%; max-height: 72vh; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; background: #000; }
 .streaming-player-dialog p { margin: 10px 0 0; color: var(--muted, #888); font-size: 0.85rem; }
 @media (max-width: 640px) { .streaming-player-backdrop { padding: 8px; } .streaming-player-dialog { padding: 10px; } }
+
+
+.streaming-tracker-provider {
+  display: grid;
+  gap: 14px;
+  margin-top: 18px;
+  padding: 18px;
+  border: 1px solid var(--border-color, rgba(128, 128, 128, .25));
+  border-radius: 14px;
+}
+.streaming-tracker-account-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+.integration-provider-mark--yummyanime {
+  background: #563f8f;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -.06em;
+}
+.streaming-tracker-account-header .integration-provider-info {
+  flex: 1;
+}
+.streaming-tracker-actions button {
+  white-space: nowrap;
+}
+.streaming-tracker-actions,
+.streaming-tracker-login {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.streaming-tracker-login input {
+  min-width: 180px;
+  flex: 1 1 220px;
+}
+.streaming-tracker-mapping {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+.streaming-tracker-mapping label {
+  display: grid;
+  gap: 6px;
+  color: var(--text-secondary, inherit);
+  font-size: .9rem;
+}
+.streaming-tracker-mapping select {
+  width: 100%;
+  min-width: 0;
+}
+.streaming-tracker-provider p {
+  margin: 0;
+}
+
+.streaming-tracker-import-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color, rgba(128, 128, 128, .3));
+  border-radius: 9px;
+  color: var(--text-primary, inherit);
+  cursor: pointer;
+}
+.streaming-tracker-import-file:hover {
+  border-color: var(--accent, #a98ad9);
+}
+.streaming-tracker-import-file input {
+  max-width: 100%;
+  min-width: 0;
+  color: var(--text-secondary, inherit);
+  font-size: .82rem;
+}
+
+.streaming-tracker-provider-limitations {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color, rgba(128, 128, 128, .2));
+}
+.streaming-tracker-provider-limitations h4,
+.streaming-tracker-provider-limitations p {
+  margin: 0;
+}
+
+
+/* Unified account rows for streaming providers */
+.streaming-provider-list {
+  display: grid;
+  gap: 0;
+  margin-top: 2px;
+}
+.streaming-provider-row {
+  min-width: 0;
+}
+.streaming-provider-row .integration-provider-info {
+  min-width: 160px;
+}
+.integration-provider-mark--yummyanime {
+  background: #5b3bb7;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+.integration-provider-mark--animego {
+  background: #253b5d;
+  color: #dce8ff;
+  font-size: 13px;
+  font-weight: 800;
+}
+.integration-provider-mark--anixart {
+  background: #334b86;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+}
+.streaming-provider-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.streaming-provider-actions button {
+  white-space: nowrap;
+}
+.streaming-provider-actions button:disabled {
+  opacity: .38;
+  cursor: not-allowed;
+}
+.streaming-provider-expanded {
+  margin: -2px 0 12px 64px;
+  padding: 0 0 14px;
+  border-bottom: 1px solid #302d3a;
+}
+.streaming-provider-expanded > p {
+  margin: 0 0 12px;
+  color: #a6a5b5;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.streaming-provider-login {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 0 14px 64px;
+}
+.streaming-provider-login input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.streaming-provider-feedback {
+  margin: 12px 0 0;
+  color: #c9bddf;
+  font-size: 12px;
+  line-height: 1.5;
+}
+@media (max-width: 1100px) {
+  .streaming-provider-row {
+    flex-wrap: wrap;
+  }
+  .streaming-provider-row .integration-provider-info {
+    flex: 1 1 calc(100% - 76px);
+  }
+  .streaming-provider-actions {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    padding-left: 64px;
+  }
+  .streaming-provider-expanded {
+    margin-left: 0;
+  }
+  .streaming-provider-login {
+    padding-left: 0;
+  }
+}
+@media (max-width: 620px) {
+  .streaming-provider-actions {
+    flex-wrap: wrap;
+    padding-left: 0;
+  }
+  .streaming-provider-actions button {
+    flex: 1 1 100%;
+  }
+  .streaming-provider-row .integration-state {
+    margin-left: 64px;
+  }
+}
+
+
+/* ===== Native streaming account manager ===== */
+.native-account-manager {
+  margin: 20px 0;
+  padding: 18px;
+  border: 1px solid #302d3a;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #1b1927, #171720);
+}
+.native-account-manager .section-heading {
+  margin-bottom: 14px;
+}
+.native-account-manager .section-heading h2 {
+  margin: 6px 0;
+}
+.native-account-manager .section-heading p {
+  margin: 0;
+  color: #a6a5b5;
+  font-size: 13px;
+}
+.native-account-runtime-note {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: #211f2c;
+  color: #aaa8ba;
+  font-size: 12px;
+}
+.native-account-runtime-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #d6b66b;
+}
+.native-account-runtime-dot.is-ready {
+  background: #70d6a0;
+  box-shadow: 0 0 0 3px rgb(112 214 160 / 12%);
+}
+.native-account-list {
+  display: grid;
+  gap: 8px;
+}
+.native-account-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0;
+  border-top: 1px solid #302d3a;
+}
+.native-account-logo {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 12px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .3px;
+}
+.native-account-logo--animego {
+  background: linear-gradient(145deg, #7457c8, #49318d);
+}
+.native-account-logo--anixart {
+  background: linear-gradient(145deg, #d75b83, #853b65);
+}
+.native-account-info {
+  flex: 1;
+  min-width: 0;
+}
+.native-account-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.native-account-title-row h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.native-account-info p {
+  margin: 0 0 4px;
+  color: #c7c3d2;
+  font-size: 12px;
+}
+.native-account-info small {
+  display: block;
+  color: #8f8c9e;
+  font-size: 11px;
+  line-height: 1.5;
+}
+@media (max-width: 700px) {
+  .native-account-card {
+    flex-wrap: wrap;
+  }
+  .native-account-info {
+    flex-basis: calc(100% - 60px);
+  }
+  .native-account-card > button {
+    width: 100%;
+  }
+}
+
+.native-account-connect-form {
+  display: grid;
+  gap: 10px;
+  max-width: 460px;
+  margin-top: 14px;
+}
+.native-account-connect-form > label:not(.native-account-remember) {
+  display: grid;
+  gap: 5px;
+  color: #c7c3d2;
+  font-size: 12px;
+}
+.native-account-connect-form input:not([type="checkbox"]) {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid #403b50;
+  border-radius: 8px;
+  background: #12111a;
+  color: #f4f1fb;
+  font: inherit;
+}
+.native-account-connect-form input:focus {
+  outline: 2px solid #8c73d8;
+  outline-offset: 1px;
+}
+.native-account-connect-form .native-account-remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #aaa8ba;
+  font-size: 12px;
+}
+.native-account-connect-form .native-account-remember input {
+  accent-color: #8c73d8;
+}
+.native-account-connect-form > small {
+  color: #8f8c9e;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.native-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.native-account-list-preview {
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid #373245;
+  border-radius: 12px;
+  background: #191722;
+}
+.native-account-list-preview h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.native-account-list-preview p {
+  margin: 0 0 10px;
+  color: #c7c3d2;
+  font-size: 12px;
+}
+.native-account-list-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+.native-account-list-counts span {
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: #262332;
+  color: #c7c3d2;
+  font-size: 11px;
+}
+.native-account-list-preview ul {
+  display: grid;
+  gap: 7px;
+  margin: 0 0 12px;
+  padding-left: 18px;
+}
+.native-account-list-preview li {
+  color: #e5e1ef;
+  font-size: 12px;
+}
+.native-account-list-preview li small {
+  display: block;
+  color: #8f8c9e;
+  font-size: 10px;
+}
+.native-account-list-preview > small {
+  display: block;
+  margin-bottom: 10px;
+  color: #8f8c9e;
+  font-size: 11px;
+}
+@media (max-width: 700px) {
+  .native-account-actions {
+    width: 100%;
+  }
+  .native-account-actions button {
+    flex: 1;
+  }
+}
+
+
+
+/* ===== User-facing library and title pages ===== */
+.anime-card {
+  align-items: flex-start;
+  gap: 16px;
+  padding: 16px;
+}
+.anime-card-cover-button {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.anime-card .anime-cover {
+  width: 104px;
+  height: 142px;
+  border-radius: 9px;
+}
+.anime-details { align-self: stretch; }
+.anime-title-button {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #f3f2fa;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 750;
+  text-align: left;
+  cursor: pointer;
+}
+.anime-title-button:hover { color: #c3aaff; }
+.card-quick-actions {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+.quick-status-control, .quick-score-control, .anime-detail-personal-controls > label {
+  display: grid;
+  gap: 5px;
+  color: #9291a1;
+  font-size: 10px;
+}
+.quick-status-control select, .quick-score-control select, .anime-detail-personal-controls select {
+  min-width: 130px;
+  max-width: 180px;
+  padding: 8px 10px;
+  border: 1px solid #393747;
+  border-radius: 7px;
+  color: #eeeaf8;
+  background: #111119;
+  font: inherit;
+  font-size: 11px;
+}
+.quick-progress-control {
+  display: grid;
+  gap: 5px;
+  color: #9291a1;
+  font-size: 10px;
+}
+.quick-progress-control > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  padding: 3px 7px;
+  border: 1px solid #393747;
+  border-radius: 7px;
+  background: #111119;
+}
+.quick-progress-control select {
+  width: 100%;
+  min-width: 78px;
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 1px solid #393747;
+  border-radius: 7px;
+  color: #eeeaf8;
+  background: #111119;
+  font: inherit;
+  font-size: 11px;
+}
+.quick-progress-control button {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 5px;
+  color: #d9caff;
+  background: #302743;
+  cursor: pointer;
+}
+.quick-progress-control strong { color: #eeeaf8; font-size: 11px; white-space: nowrap; }
+.quick-favorite {
+  min-width: 34px;
+  height: 34px;
+  border: 1px solid #51402f;
+  border-radius: 7px;
+  color: #c7b6a0;
+  background: #241f1b;
+  cursor: pointer;
+}
+.quick-favorite.active { color: #ffc078; background: #3a2b1e; }
+.card-quick-actions .delete-action { align-self: center; }
+.search-personal-data {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  color: #c9b7ff;
+  font-size: 10px;
+}
+.search-personal-data span {
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: #302743;
+}
+.anime-detail-personal {
+  margin: 24px 32px 0;
+  padding: 18px;
+  border: 1px solid #393747;
+  border-radius: 12px;
+  background: #191923;
+}
+.anime-detail-personal-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.anime-detail-personal-heading > div { display: grid; gap: 4px; }
+.anime-detail-personal-heading strong { color: #f3f2fa; font-size: 14px; }
+.anime-detail-personal-heading span { color: #9291a1; font-size: 10px; }
+.anime-detail-personal-controls {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 16px;
+}
+.anime-detail-personal-controls .quick-progress-control > div { min-height: 36px; }
+.anime-detail-personal-controls .quick-favorite { padding: 0 12px; width: auto; }
+.anime-detail-banner { min-height: 210px; }
+.anime-detail-page { padding-bottom: 12px; }
+.anime-detail-heading { flex: 1; }
+@media (max-width: 700px) {
+  .anime-card { align-items: flex-start; gap: 12px; padding: 12px; }
+  .anime-card .anime-cover { width: 78px; height: 112px; }
+  .anime-title-button { font-size: 14px; }
+  .card-quick-actions { gap: 8px; }
+  .quick-status-control select, .quick-score-control select { min-width: 112px; }
+  .card-quick-actions .delete-action { width: 100%; }
+  .anime-detail-personal { margin: 20px 16px 0; padding: 14px; }
+  .anime-detail-personal-heading { align-items: flex-start; flex-direction: column; }
+}
+
+.quick-membership-control {
+  display: grid;
+  gap: 5px;
+  color: #9291a1;
+  font-size: 10px;
+}
+.quick-membership-control select {
+  min-width: 150px;
+  padding: 8px 10px;
+  border: 1px solid #393747;
+  border-radius: 7px;
+  color: #eeeaf8;
+  background: #111119;
+  font: inherit;
+  font-size: 11px;
+}
+
+
+.dns-settings-heading { margin-top: 4px; margin-bottom: 2px; }
+.dns-settings-provider {
+  align-items: center;
+  border-top: 1px solid #302d3a;
+  border-bottom: 1px solid #302d3a;
+}
+.dns-settings-select {
+  min-width: 250px;
+  max-width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #49435d;
+  border-radius: 9px;
+  color: #eeeaf8;
+  background: #111119;
+  font: inherit;
+  font-size: 12px;
+}
+.dns-settings-status { margin: 10px 0 0; color: #b9b5c8; font-size: 12px; }
+.dns-settings-status.success { color: #70d6a0; }
+.dns-settings-status.error { color: #ff9ca8; }
+.dns-settings-note { margin: 7px 0 18px; color: #9290a2; font-size: 11px; line-height: 1.5; }
+@media (max-width: 700px) {
+  .dns-settings-provider { align-items: stretch; flex-direction: column; }
+  .dns-settings-select { width: 100%; min-width: 0; }
+}
+
+
+/* Native network diagnostics */
+.network-diagnostics-log {
+  display: grid;
+  gap: 6px;
+  max-height: 360px;
+  overflow: auto;
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid #302d3a;
+  border-radius: 10px;
+  background: #111019;
+}
+.network-diagnostics-entry {
+  display: grid;
+  grid-template-columns: 82px 58px minmax(0, 1fr);
+  gap: 9px;
+  align-items: start;
+  padding: 7px 4px;
+  border-bottom: 1px solid rgba(255,255,255,.06);
+  color: #c7c3d2;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.network-diagnostics-entry:last-child { border-bottom: 0; }
+.network-diagnostics-entry time { color: #858194; font-variant-numeric: tabular-nums; }
+.network-diagnostics-entry strong { color: #b9a4ed; font-size: 10px; }
+.network-diagnostics-entry span { overflow-wrap: anywhere; }
+.network-diagnostics-entry.is-error strong { color: #ff929e; }
+.network-diagnostics-entry.is-warn strong { color: #e8c17a; }
+@media (max-width: 620px) {
+  .network-diagnostics-entry { grid-template-columns: 68px 48px minmax(0, 1fr); gap: 6px; font-size: 10px; }
+}
