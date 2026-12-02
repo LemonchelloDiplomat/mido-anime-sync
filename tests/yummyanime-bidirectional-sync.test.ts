@@ -86,7 +86,7 @@ describe("YummyAnime bidirectional library sync", () => {
     expect(preview.plan.localUpdates[0]?.entry.progress).toBe(2);
     expect(preview.remoteByAnimeId.get(anime.id)?.sourceMetadata).toEqual(expect.objectContaining({
       progressKnown: true,
-      watchHistory: expect.objectContaining({ videoIds: ["702"], lastPositionSeconds: 840, lastDurationSeconds: 1440 }),
+      watchHistory: expect.objectContaining({ videoIds: ["701", "702"], lastPositionSeconds: 840, lastDurationSeconds: 1440 }),
     }));
     expect(fetcher).toHaveBeenNthCalledWith(2, expect.stringContaining("/api/yummyanime/history"), expect.any(Object));
   });
