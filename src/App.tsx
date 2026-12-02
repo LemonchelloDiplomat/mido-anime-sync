@@ -49,7 +49,7 @@ import { reconcileInterruptedSyncSessions } from "./core/sync-session-recovery.j
 import { summarizeSyncOperations } from "./core/sync-journal.js";
 import { applyYummyAnimeLibrarySync, prepareYummyAnimeLibrarySync } from "./services/yummyanime-bidirectional-sync.js";
 import { getYummyAnimeStatus } from "./services/yummyanime-api.js";
-import { findExactIdentityDuplicatePairs } from "./core/identity-reconciliation.js";
+import { findAnixartTitleDuplicatePairs, findExactIdentityDuplicatePairs } from "./core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "./core/anime-metadata.js";
 import { getProviderLabel, getProviderServiceId } from "./core/provider-capabilities.js";
 import { createWatchSourceEntry, findExactAnimeTitleMatches, validateWatchEvent, type WatchEvent } from "./core/watch-events.js";
@@ -1341,14 +1341,15 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       return;
     }
 
-    const pairs = findExactIdentityDuplicatePairs(library.map((item) => item.anime));
+    const identities = library.map((item) => item.anime);
+    const pairs = [...findExactIdentityDuplicatePairs(identities), ...findAnixartTitleDuplicatePairs(identities)];
     if (pairs.length === 0) {
-      window.alert("Точных дублей по внешним ID не найдено.");
+      window.alert("Безопасных дублей по внешним ID или данным Anixart не найдено.");
       return;
     }
 
     const confirmed = window.confirm(
-      `Найдено ${pairs.length} пар с совпадающими внешними ID. Приложение объединит только однозначные пары, для которых нет двух записей одного сервиса. Исходные записи MAL/AniList и их метаданные будут сохранены отдельно. Перед изменениями скачается резервная копия. Продолжить?`,
+      `Найдено ${pairs.length} пар с совпадающими внешними ID или подтверждёнными названиями Anixart. Приложение объединит только однозначные пары без конфликтующих записей одного сервиса. Перед изменениями скачается резервная копия. Продолжить?`,
     );
     if (!confirmed) return;
 
