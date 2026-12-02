@@ -100,6 +100,8 @@ export interface StreamingVoice {
   externalId: string;
   name: string;
   episodeIds?: string[];
+  /** Duration of this concrete provider video, in seconds. */
+  durationSeconds?: number | null;
   /** Temporary provider player URL; kept in memory and never persisted to the local library. */
   playerUrl?: string | null;
   playerName?: string | null;
