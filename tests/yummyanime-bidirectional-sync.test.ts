@@ -127,7 +127,7 @@ describe("YummyAnime bidirectional library sync", () => {
       id: "local:unlinked", titles: { english: "Example Anime", synonyms: [] },
       externalIds: {}, year: 2020, format: "TV",
     };
-    const alreadyLinked: AnimeIdentity = { ...anime, id: "local:already-linked" };
+    const otherLocal: AnimeIdentity = { ...anime, id: "local:other", externalIds: {}, titles: { english: "Other Anime", synonyms: [] } };
     const suggestions = suggestYummyAnimeLibraryMatches(remote, [local, alreadyLinked]);
     expect(suggestions.map((item) => item.anime.id)).toEqual(["local:unlinked"]);
 
@@ -135,7 +135,7 @@ describe("YummyAnime bidirectional library sync", () => {
     const repository = {
       getAll: vi.fn(async () => [
         { anime: local, entry: localEntry, inLibrary: true },
-        { anime: alreadyLinked, entry: baseline, inLibrary: true },
+        { anime: otherLocal, entry: baseline, inLibrary: true },
       ]),
       updateAnimeMetadata,
     } as unknown as BrowserAnimeRepository;
