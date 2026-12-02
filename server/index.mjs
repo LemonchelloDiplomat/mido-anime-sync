@@ -12,9 +12,12 @@ import { fetchAniListAnimeList } from "./anilist-list.mjs";
 import { fetchShikimoriAnimeRates, getShikimoriIdentityCoverage } from "./shikimori-enrichment.mjs";
 
 const ROOT = process.cwd();
-const DATA_DIR = path.join(ROOT, ".local-data");
+const DATA_DIR = process.env.MIDO_DATA_DIR || path.join(ROOT, ".local-data");
+const PUBLIC_DIR = process.env.MIDO_PUBLIC_DIR || path.join(ROOT, "public");
+const FRONTEND_DIR = process.env.MIDO_FRONTEND_DIR || path.join(ROOT, "dist");
 const TOKEN_FILE = path.join(DATA_DIR, "tokens.enc.json");
 const KEY_FILE = path.join(DATA_DIR, "local.key");
+const REQUIRED_ENCRYPTION_KEY = process.env.MIDO_TOKEN_ENCRYPTION_KEY || "";
 const PORT = Number(process.env.PORT || 3001);
 const HOST = process.env.HOST || "127.0.0.1";
 const MAL_API = "https://api.myanimelist.net/v2";
@@ -55,7 +58,8 @@ const sessions = new Map();
 
 async function loadLocalEnv() {
   try {
-    const content = await fs.readFile(path.join(ROOT, ".env.local"), "utf8");
+    const configRoot = process.env.MIDO_CONFIG_DIR || ROOT;
+    const content = await fs.readFile(path.join(configRoot, ".env.local"), "utf8");
     for (const line of content.split(/\r?\n/)) {
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith("#")) continue;
@@ -72,6 +76,14 @@ async function loadLocalEnv() {
 
 async function getEncryptionKey() {
   await fs.mkdir(DATA_DIR, { recursive: true });
+  if (REQUIRED_ENCRYPTION_KEY) {
+    const key = Buffer.from(REQUIRED_ENCRYPTION_KEY, "base64");
+    if (key.length !== 32) throw new Error("Windows Credential Manager returned an invalid API encryption key.");
+    return key;
+  }
+  if (process.env.MIDO_REQUIRE_SECURE_TOKEN_KEY === "1") {
+    throw new Error("The secure API encryption key is unavailable. Account services are disabled.");
+  }
   try {
     const key = await fs.readFile(KEY_FILE);
     if (key.length !== 32) throw new Error("Локальный ключ шифрования повреждён. Удали .local-data/local.key и подключи аккаунты заново.");
@@ -432,7 +444,7 @@ async function handleRequest(request, response) {
   }
 
   if (method === "GET" && url.pathname === "/api/auth/anilist/callback") {
-    const html = await fs.readFile(path.join(ROOT, "public", "anilist-oauth-callback.html"), "utf8");
+    const html = await fs.readFile(path.join(PUBLIC_DIR, "anilist-oauth-callback.html"), "utf8");
     return sendHtml(response, 200, html);
   }
 
@@ -878,7 +890,7 @@ async function handleRequest(request, response) {
   }
 
   if (method === "GET" && !url.pathname.startsWith("/api/")) {
-    const dist = path.join(ROOT, "dist");
+    const dist = FRONTEND_DIR;
     const requested = decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname);
     const target = path.resolve(dist, "." + requested);
     if (target !== dist && !target.startsWith(dist + path.sep)) return sendJson(response, 400, { error: "Недопустимый путь." });
