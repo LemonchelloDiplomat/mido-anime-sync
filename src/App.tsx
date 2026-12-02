@@ -28,6 +28,7 @@ import { parseMyAnimeListApiList } from "./services/myanimelist-account.js";
 import { parseAniListAccountList, type AniListScoreFormat } from "./services/anilist-account.js";
 import { parseShikimoriAccountList } from "./services/shikimori-account.js";
 import { StreamingCatalogPanel } from "./components/StreamingCatalogPanel.js";
+import { MetadataEnrichmentPanel } from "./components/MetadataEnrichmentPanel.js";
 import { StreamingTrackerPanel } from "./components/StreamingTrackerPanel.js";
 import { StreamingAccountManagerPanel } from "./components/StreamingAccountManagerPanel.js";
 import type { StreamingRuntime } from "./services/platform/streaming-runtime.js";
@@ -3445,6 +3446,15 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               </button>
               <span className="filter-result-count">{filteredLibrary.length} результатов</span>
             </div>
+
+            <MetadataEnrichmentPanel
+              library={library.map((item) => item.anime)}
+              onApply={async (target, candidate) => {
+                if (!repository) throw new Error("Локальная библиотека ещё не готова.");
+                await repository.updateAnimeMetadata(target.id, candidate.anime);
+                await refreshLibrary();
+              }}
+            />
 
             {library.some((item) => item.anime.externalIds.myanimelist) && (
               <button
