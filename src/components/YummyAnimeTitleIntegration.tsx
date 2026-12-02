@@ -3,7 +3,7 @@ import type { AnimeIdentity, AnimeStatus } from "../core/types.js";
 import type { BrowserAnimeRepository } from "../storage/browser-repository.js";
 import { applyYummyAnimeLibrarySync, getYummyAnimeSyncFieldLabel, linkYummyAnimeTitle, prepareYummyAnimeLibrarySync, resolveYummyAnimeLibraryConflict, suggestYummyAnimeLibraryMatches, type YummyAnimeLibrarySyncPreview } from "../services/yummyanime-bidirectional-sync.js";
 import { normalizeYummyLists, yummyTrackerApi, type YummyRawLists } from "../services/streaming-tracker-api.js";
-import { getYummyAnimeTitle, updateYummyAnimeProgress, updateYummyAnimeRating } from "../services/yummyanime-api.js";
+import { getYummyAnimeTitle, syncYummyAnimeProgress, updateYummyAnimeRating } from "../services/yummyanime-api.js";
 import type { StreamingTitleDetails } from "../services/streaming-provider.js";
 
 function getRowListId(row: Record<string, unknown>, expectedAnimeId: string): string {
@@ -47,8 +47,7 @@ export function YummyAnimeTitleIntegration({ anime, repository }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [selectedVideoId, setSelectedVideoId] = useState("");
-  const [progressPercent, setProgressPercent] = useState(100);
+  const [targetProgress, setTargetProgress] = useState(0);
   const [syncPreview, setSyncPreview] = useState<YummyAnimeLibrarySyncPreview | null>(null);
   const [mappingSelections, setMappingSelections] = useState<Record<string, string>>({});
 
@@ -75,10 +74,7 @@ export function YummyAnimeTitleIntegration({ anime, repository }: Props) {
     })).filter((option) => /^\d+$/.test(option.videoId) && option.durationSeconds > 0)),
   ) ?? [], [details]);
 
-  const selectedProgress = useMemo(
-    () => progressOptions.find((option) => option.videoId === selectedVideoId),
-    [progressOptions, selectedVideoId],
-  );
+
 
   async function refresh() {
     setError("");
@@ -127,17 +123,8 @@ export function YummyAnimeTitleIntegration({ anime, repository }: Props) {
   }, [externalId]);
 
   useEffect(() => {
-    if (!progressOptions.length) {
-      setSelectedVideoId("");
-      return;
-    }
-    if (progressOptions.some((option) => option.videoId === selectedVideoId)) return;
-    const targetEpisode = Math.max(1, remoteEntry?.progress ?? 1);
-    const preferred = progressOptions
-      .filter((option) => option.episodeNumber <= targetEpisode)
-      .sort((a, b) => b.episodeNumber - a.episodeNumber)[0] ?? progressOptions[0];
-    setSelectedVideoId(preferred?.videoId ?? "");
-  }, [progressOptions, remoteEntry?.progress, selectedVideoId]);
+    setTargetProgress(Math.max(0, remoteEntry?.progress ?? 0));
+  }, [externalId, remoteEntry?.progress]);
 
   async function updateList(listId: number) {
     if (!externalId) return;
@@ -245,19 +232,18 @@ export function YummyAnimeTitleIntegration({ anime, repository }: Props) {
   }
 
   async function updateProgress() {
-    if (!selectedProgress) return;
-    const duration = selectedProgress.durationSeconds;
-    const time = Math.min(duration, Math.max(0, Math.round(duration * progressPercent / 100)));
+    if (!externalId || !Number.isSafeInteger(targetProgress) || targetProgress < 0) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      await updateYummyAnimeProgress(selectedProgress.videoId, time, duration);
+      const result = await syncYummyAnimeProgress(externalId, targetProgress);
       await refresh();
       setNotice(
-        "Прогресс серии " + selectedProgress.episodeNumber + " отправлен в YummyAnime (" +
-        Math.round(time / 60) + " из " + Math.round(duration / 60) + " мин).",
+        "Прогресс YummyAnime синхронизирован: " + result.previousProgress + " → " +
+        result.progress + " серий. Выполнено операций: " + result.actions.length +
+        ". Результат проверен по истории просмотра.",
       );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Не удалось отправить прогресс YummyAnime.");
+      setError(cause instanceof Error ? cause.message : "Не удалось синхронизировать прогресс YummyAnime.");
     } finally { setBusy(false); }
   }
 
@@ -306,29 +292,25 @@ export function YummyAnimeTitleIntegration({ anime, repository }: Props) {
               </div>
               <div className="yummy-title-progress">
                 <label>
-                  <span>Эпизод и озвучка</span>
-                  <select disabled={busy || !progressOptions.length} value={selectedVideoId} onChange={(event) => setSelectedVideoId(event.target.value)}>
-                    {!progressOptions.length && <option value="">Эпизоды недоступны</option>}
-                    {progressOptions.map((option) => (
-                      <option value={option.videoId} key={option.videoId}>
-                        {option.seasonNumber > 1 ? "С" + option.seasonNumber + " · " : ""}{option.episodeNumber} серия · {option.voiceName}
-                      </option>
-                    ))}
-                  </select>
+                  <span>Целевой прогресс (серий)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max={details?.episodeCount ?? undefined}
+                    step="1"
+                    value={targetProgress}
+                    disabled={busy || !progressOptions.length}
+                    onChange={(event) => setTargetProgress(Math.max(0, Math.floor(Number(event.target.value) || 0)))}
+                  />
                 </label>
-                {selectedProgress ? (
-                  <>
-                    <label className="yummy-progress-range">
-                      <span>Позиция эпизода <strong>{progressPercent}%</strong></span>
-                      <input type="range" min="0" max="100" step="1" value={progressPercent} disabled={busy} onChange={(event) => setProgressPercent(Number(event.target.value))} />
-                    </label>
-                    <button type="button" className="yummy-title-refresh" disabled={busy} onClick={() => void updateProgress()}>
-                      {busy ? "Сохраняем..." : "Синхронизировать прогресс"}
-                    </button>
-                  </>
-                ) : (
-                  <p className="yummy-title-muted">YummyAnime не вернул длительность и ID видео для записи прогресса. Запись не будет отправлена с выдуманными данными.</p>
-                )}
+                <p className="yummy-title-muted">
+                  Доступно {new Set(progressOptions.map((option) => option.episodeNumber)).size} серий и {progressOptions.length} вариантов озвучки.
+                  При увеличении будет выбрана уже используемая озвучка, если она доступна, иначе первая доступная.
+                  При уменьшении отметки просмотра удаляются у всех вариантов серий выше целевого значения.
+                </p>
+                <button type="button" className="yummy-title-refresh" disabled={busy || !progressOptions.length || targetProgress > (details?.episodeCount ?? Number.MAX_SAFE_INTEGER)} onClick={() => void updateProgress()}>
+                  {busy ? "Синхронизируем..." : "Синхронизировать прогресс"}
+                </button>
               </div>
             </>
           )}
@@ -436,7 +418,7 @@ export function YummyAnimeTitleIntegration({ anime, repository }: Props) {
       {connected && !externalId && <button type="button" className="yummy-title-refresh" disabled={busy} onClick={() => void refresh()}>Обновить данные аккаунта</button>}
       {notice && <p className="yummy-title-notice" role="status">{notice}</p>}
       {error && <p className="yummy-title-error" role="alert">{error}</p>}
-      {connected && externalId && <p className="yummy-title-footnote">Оценка записывается по шкале 1–10. Прогресс отправляется для конкретного эпизода и выбранной озвучки, используя реальный video ID и длительность из YummyAnime.</p>}
+      {connected && externalId && <p className="yummy-title-footnote">Оценка записывается по шкале 1–10. Прогресс синхронизируется по реальным video ID и номерам серий; перед завершением приложение повторно читает историю YummyAnime.</p>}
     </section>
   );
 }
