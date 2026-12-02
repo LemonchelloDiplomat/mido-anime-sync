@@ -11,6 +11,7 @@ import {
 import { StreamingRequestQueue } from "../streaming-request-queue.js";
 import { WebApiStreamingAccountManager } from "./web-streaming-account-manager.js";
 import { AnimeGoWindowsWebViewAdapter } from "./animego-windows-webview-adapter.js";
+import { AnixartMobileAccountAdapter } from "../anixart-mobile-api.js";
 import {
   CapacitorAndroidSecureSecretStore,
   CapacitorAndroidStreamingHttpTransport,
@@ -39,13 +40,18 @@ export function createWindowsStreamingRuntime(
   invoke: NativeInvoke,
   accountAdapters: readonly StreamingAccountAdapter[] = [],
 ): StreamingRuntime {
-  const adapters = accountAdapters.some((adapter) => adapter.provider === "animego")
-    ? accountAdapters
-    : [...accountAdapters, new AnimeGoWindowsWebViewAdapter(invoke)];
+  const transport = new TauriWindowsStreamingHttpTransport(invoke);
+  const adapters = [...accountAdapters];
+  if (!adapters.some((adapter) => adapter.provider === "animego")) {
+    adapters.push(new AnimeGoWindowsWebViewAdapter(invoke));
+  }
+  if (!adapters.some((adapter) => adapter.provider === "anixart")) {
+    adapters.push(new AnixartMobileAccountAdapter(new StreamingHttpClient(transport)));
+  }
   return createNativeStreamingRuntime(
     "windows-native",
     new TauriWindowsSecureSecretStore(invoke),
-    new TauriWindowsStreamingHttpTransport(invoke),
+    transport,
     adapters,
   );
 }
@@ -63,11 +69,16 @@ export function createAndroidStreamingRuntime(
   dependencies: AndroidStreamingRuntimeDependencies,
   accountAdapters: readonly StreamingAccountAdapter[] = [],
 ): StreamingRuntime {
+  const transport = new CapacitorAndroidStreamingHttpTransport(dependencies.http);
+  const adapters = [...accountAdapters];
+  if (!adapters.some((adapter) => adapter.provider === "anixart")) {
+    adapters.push(new AnixartMobileAccountAdapter(new StreamingHttpClient(transport)));
+  }
   return createNativeStreamingRuntime(
     "capacitor-android",
     new CapacitorAndroidSecureSecretStore(dependencies.secureStorage),
-    new CapacitorAndroidStreamingHttpTransport(dependencies.http),
-    accountAdapters,
+    transport,
+    adapters,
   );
 }
 
