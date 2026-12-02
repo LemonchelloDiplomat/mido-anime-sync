@@ -351,6 +351,18 @@ function hasValidLocalApiToken(request) {
 async function handleRequest(request, response) {
   const url = new URL(request.url || "/", "http://" + (request.headers.host || "127.0.0.1"));
   const method = request.method || "GET";
+  const origin = request.headers.origin;
+  const allowedOrigins = new Set(["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"]);
+  if (origin && allowedOrigins.has(origin)) {
+    response.setHeader("Access-Control-Allow-Origin", origin);
+    response.setHeader("Vary", "Origin");
+    response.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Mido-Local-Api-Token");
+    response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  }
+  if (method === "OPTIONS") {
+    response.writeHead(204, { "Cache-Control": "no-store" });
+    return response.end();
+  }
   if (LOCAL_API_TOKEN && !isPublicOAuthCallback(method, url.pathname) && !hasValidLocalApiToken(request)) {
     return sendJson(response, 401, { error: "Локальный API доступен только запущенному приложению." });
   }
