@@ -27,6 +27,7 @@ import { parseAniListAccountList, type AniListScoreFormat } from "./services/ani
 import { parseShikimoriAccountList } from "./services/shikimori-account.js";
 import { StreamingCatalogPanel } from "./components/StreamingCatalogPanel.js";
 import { StreamingTrackerPanel } from "./components/StreamingTrackerPanel.js";
+import { YummyAnimeTitleIntegration } from "./components/YummyAnimeTitleIntegration.js";
 import { StreamingAccountManagerPanel } from "./components/StreamingAccountManagerPanel.js";
 import type { StreamingRuntime } from "./services/platform/streaming-runtime.js";
 import { getTauriNativeInvoke } from "./services/platform/native-platform-adapters.js";
@@ -3913,6 +3914,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     <button type="button" disabled={!selectedLibraryItem} className={selectedLibraryItem?.entry?.favorite ? "quick-favorite active" : "quick-favorite"} onClick={() => void updatePersonalEntry(selectedAnime.id, { favorite: !selectedLibraryItem?.entry?.favorite })}>{selectedLibraryItem?.entry?.favorite ? "★ В избранном" : "☆ В избранное"}</button>
                   </div>
                 </div>
+                <YummyAnimeTitleIntegration anime={selectedLibraryItem?.anime ?? selectedAnime} />
                 <div className="anime-detail-body">
                   <section>
                     <h2>Описание</h2>
