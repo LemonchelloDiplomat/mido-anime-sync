@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
 import { createServer } from "node:net";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import os from "node:os";
@@ -10,7 +11,11 @@ describe("packaged local API security boundary", () => {
   let dataDir: string | undefined;
 
   afterEach(async () => {
-    child?.kill();
+    if (child && child.exitCode === null) {
+      const exited = once(child, "exit");
+      child.kill();
+      await exited;
+    }
     child = undefined;
     if (dataDir) await rm(dataDir, { recursive: true, force: true });
     dataDir = undefined;
