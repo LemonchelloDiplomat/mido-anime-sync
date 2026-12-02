@@ -2728,3 +2728,39 @@ button:disabled {
 @media (max-width: 620px) {
   .network-diagnostics-entry { grid-template-columns: 68px 48px minmax(0, 1fr); gap: 6px; font-size: 10px; }
 }
+
+
+/* ===== YummyAnime controls inside the unified anime library ===== */
+.yummy-title-integration {
+  display: grid;
+  gap: 14px;
+  margin: 0 32px 8px;
+  padding: 18px;
+  border: 1px solid #343044;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #201d2b, #171720 72%);
+}
+.yummy-title-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.yummy-title-heading h2 { display: flex; align-items: center; gap: 9px; margin: 5px 0 0; font-size: 15px; }
+.yummy-title-eyebrow { color: #918ba5; font-size: 9px; letter-spacing: .12em; }
+.yummy-title-mark { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: #553b82; color: #f4eaff; font-size: 10px; }
+.yummy-title-state { padding: 5px 9px; border: 1px solid #514b60; border-radius: 20px; color: #b9b4c6; font-size: 10px; white-space: nowrap; }
+.yummy-title-state.is-connected { border-color: #386c52; color: #a5e0b8; background: #193326; }
+.yummy-title-muted, .yummy-title-footnote { margin: 0; color: #aaa6b8; font-size: 11px; line-height: 1.65; }
+.yummy-title-footnote { color: #858194; font-size: 10px; }
+.yummy-title-controls { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
+.yummy-title-controls > label { display: grid; gap: 6px; color: #aaa6b8; font-size: 10px; }
+.yummy-title-controls select { min-width: 180px; padding: 9px 11px; border: 1px solid #464052; border-radius: 8px; background: #111119; color: #f1edf8; font: inherit; font-size: 11px; }
+.yummy-title-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding-bottom: 2px; }
+.yummy-title-facts span { padding: 6px 9px; border-radius: 18px; background: #2c2938; color: #d3cede; font-size: 10px; }
+.yummy-favorite, .yummy-title-refresh { padding: 8px 12px; border: 1px solid #514766; border-radius: 8px; background: #292337; color: #ddd0f6; font: inherit; font-size: 11px; cursor: pointer; }
+.yummy-favorite.active { border-color: #8b6a35; color: #f4d48c; background: #352b1d; }
+.yummy-favorite:disabled, .yummy-title-refresh:disabled { opacity: .55; cursor: wait; }
+.yummy-title-notice, .yummy-title-error { margin: 0; font-size: 11px; }
+.yummy-title-notice { color: #a5e0b8; }
+.yummy-title-error { color: #ff9b9b; }
+@media (max-width: 650px) {
+  .yummy-title-integration { margin: 0 16px 8px; padding: 14px; }
+  .yummy-title-controls { align-items: stretch; }
+  .yummy-title-controls > label, .yummy-title-controls select { width: 100%; max-width: none; }
+}
