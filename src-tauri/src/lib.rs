@@ -112,6 +112,9 @@ fn start_local_api(app: &tauri::App) -> Result<(), String> {
     }
     std::fs::create_dir_all(&data_dir)
         .map_err(|_| "Could not create the application data folder.".to_string())?;
+    let config_dir = data_dir.join("config");
+    std::fs::create_dir_all(&config_dir)
+        .map_err(|_| "Could not create the local API configuration folder.".to_string())?;
 
     let encryption_key = get_or_create_api_encryption_key()?;
     let api_token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
@@ -128,6 +131,7 @@ fn start_local_api(app: &tauri::App) -> Result<(), String> {
         .current_dir(&server_dir)
         .env("MIDO_DATA_DIR", &data_dir)
         .env("MIDO_PUBLIC_DIR", &public_dir)
+        .env("MIDO_CONFIG_DIR", &config_dir)
         .env("MIDO_REQUIRE_SECURE_TOKEN_KEY", "1")
         .env("MIDO_TOKEN_ENCRYPTION_KEY", encryption_key)
         .env("MIDO_LOCAL_API_TOKEN", &api_token)
