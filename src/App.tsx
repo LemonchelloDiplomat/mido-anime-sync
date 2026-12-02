@@ -3062,6 +3062,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <StreamingTrackerPanel
                 items={library}
                 onImportAnixart={prepareAnixartExportImport}
+                onConnected={() => scheduleYummyAnimeAutoSync(0)}
                 onImport={async (rows) => {
                   const snapshot: AnimeSnapshotV4 = {
                     schemaVersion: 4,
