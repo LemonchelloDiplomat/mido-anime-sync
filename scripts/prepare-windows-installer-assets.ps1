@@ -15,7 +15,7 @@ $bitmap = $null
 $graphics = $null
 
 try {
-    $bitmap = New-Object System.Drawing.Bitmap(
+    $bitmap = [System.Drawing.Bitmap]::new(
         164,
         314,
         [System.Drawing.Imaging.PixelFormat]::Format24bppRgb
