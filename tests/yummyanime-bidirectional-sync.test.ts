@@ -128,7 +128,7 @@ describe("YummyAnime bidirectional library sync", () => {
       externalIds: {}, year: 2020, format: "TV",
     };
     const otherLocal: AnimeIdentity = { ...anime, id: "local:other", externalIds: {}, titles: { english: "Other Anime", synonyms: [] } };
-    const suggestions = suggestYummyAnimeLibraryMatches(remote, [local, alreadyLinked]);
+    const suggestions = suggestYummyAnimeLibraryMatches(remote, [local, otherLocal]);
     expect(suggestions.map((item) => item.anime.id)).toEqual(["local:unlinked"]);
 
     const updateAnimeMetadata = vi.fn(async () => undefined);
