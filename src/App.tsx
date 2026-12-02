@@ -49,6 +49,7 @@ import { mergeSharedMetadataIntoProviderMetadata } from "./core/shared-entry-met
 import { reconcileInterruptedSyncSessions } from "./core/sync-session-recovery.js";
 import { findExactIdentityDuplicatePairs } from "./core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "./core/anime-metadata.js";
+import { createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "./services/anime-metadata-enrichment.js";
 import { getProviderLabel, getProviderServiceId } from "./core/provider-capabilities.js";
 import { createWatchSourceEntry, findExactAnimeTitleMatches, validateWatchEvent, type WatchEvent } from "./core/watch-events.js";
 
@@ -288,6 +289,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     null,
   );
   const [importSuggestions, setImportSuggestions] = useState<Record<string, TrackerMatchSuggestion[]>>({});
+  const [catalogueMatchingId, setCatalogueMatchingId] = useState<string | null>(null);
+  const [catalogueMatchError, setCatalogueMatchError] = useState("");
   const [importManualMappings, setImportManualMappings] = useState<Record<string, string>>({});
 
   const [importFormat, setImportFormat] = useState("");
@@ -990,6 +993,40 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   async function refreshLibrary() {
     if (!repository) return;
     setLibrary(await repository.getAll());
+  }
+
+  async function runCatalogueMatchForImport(imported: AnimeIdentity) {
+    if (catalogueMatchingId) return;
+    const localAnime = library.map((item) => item.anime);
+    setCatalogueMatchingId(imported.id);
+    setCatalogueMatchError("");
+    try {
+      const matches = await discoverSharedCatalogueMatches(
+        imported,
+        localAnime,
+        createDefaultMetadataLookupProviders(),
+        { limit: 5, candidateLimit: 5 },
+      );
+      if (matches.length === 0) {
+        setCatalogueMatchError("Общие связи в AniList, MAL или Shikimori не найдены. Запись не изменена.");
+        return;
+      }
+      setImportSuggestions((previous) => {
+        const existing = previous[imported.id] ?? [];
+        const merged = new Map(existing.map((item) => [item.anime.id, item]));
+        for (const match of matches) {
+          const current = merged.get(match.anime.id);
+          if (!current || current.score < match.score / 100) {
+            merged.set(match.anime.id, { anime: match.anime, score: match.score / 100 });
+          }
+        }
+        return { ...previous, [imported.id]: [...merged.values()].sort((x, y) => y.score - x.score) };
+      });
+    } catch (error) {
+      setCatalogueMatchError(error instanceof Error ? error.message : "Не удалось проверить каталожные связи.");
+    } finally {
+      setCatalogueMatchingId(null);
+    }
   }
 
   async function runMetadataEnrichment() {
@@ -3377,6 +3414,27 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       </label>
                     );
                   })}
+                </div>
+              )}
+
+              {importAnalysis.items.some((item) => item.status === "new") && (
+                <div className="import-title-suggestions">
+                  <strong>Поиск совпадений в общих каталогах</strong>
+                  <p>Проверяем, ведут ли разные названия к одному ID в AniList, MyAnimeList или Shikimori. Поиск только предлагает связь и ничего не объединяет автоматически.</p>
+                  {importAnalysis.items.filter((item) => item.status === "new").map((item) => (
+                    <div className="import-catalogue-match-row" key={item.imported.id}>
+                      <span>{item.imported.titles.english ?? item.imported.titles.romaji ?? item.imported.id}</span>
+                      <button
+                        type="button"
+                        className="small-action"
+                        disabled={Boolean(catalogueMatchingId) || importing}
+                        onClick={() => void runCatalogueMatchForImport(item.imported)}
+                      >
+                        {catalogueMatchingId === item.imported.id ? "Ищем в каталогах..." : "Проверить каталожные связи"}
+                      </button>
+                    </div>
+                  ))}
+                  {catalogueMatchError && <p className="metadata-progress-error" role="status">{catalogueMatchError}</p>}
                 </div>
               )}
 
