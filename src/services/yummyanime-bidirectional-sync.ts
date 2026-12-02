@@ -16,6 +16,7 @@ export interface YummyAnimeLibrarySyncPreview {
   localOnlyCount: number;
   baselineByAnimeId: Map<string, AnimeListEntry>;
   remoteByAnimeId: Map<string, AnimeListEntry>;
+  animeById: Map<string, AnimeIdentity>;
 }
 
 export interface YummyAnimeLibrarySyncResult {
@@ -87,6 +88,7 @@ export async function prepareYummyAnimeLibrarySync(
     localOnlyCount: plan.unmatchedLocal.length,
     baselineByAnimeId,
     remoteByAnimeId,
+    animeById: new Map(localRecords.map((item) => [item.anime.id, item.anime])),
   };
 }
 
