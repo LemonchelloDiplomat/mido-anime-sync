@@ -370,7 +370,7 @@ export async function applyYummyAnimeLibrarySync(
     sessionId, succeeded, failed, blockedProgress,
     conflicts: preview.plan.conflicts.length,
     unchanged: preview.plan.unchanged,
-    unmatchedLocal: preview.plan.unmatchedLocal.length + preview.unlinkedLocalCount,
+    unmatchedLocal: preview.plan.unmatchedLocal.length + (preview.unlinkedLocalCount ?? 0),
     unmatchedRemote: preview.plan.unmatchedRemote.length,
   };
 }
