@@ -66,12 +66,14 @@ describe("YummyAnime adapter", () => {
         {
           video_id: 50001,
           number: "1",
+          duration: 1440,
           iframe_url: "https://player.example/embed?token=temporary",
           data: { dubbing: "Studio Example", player: "Kodik" },
         },
         {
           video_id: 50002,
           number: "1",
+          duration: 1400,
           data: { translation: "Subtitles Team", player: "Sibnet" },
         },
         {
@@ -83,8 +85,8 @@ describe("YummyAnime adapter", () => {
     });
     expect(details.seasons[0]?.episodes.map((episode) => episode.number)).toEqual([1, 2]);
     expect(details.seasons[0]?.episodes[0]?.voiceTracks).toEqual([
-      { externalId: "50001", name: "Studio Example", playerUrl: "https://player.example/embed?token=temporary", playerName: "Kodik" },
-      { externalId: "50002", name: "Subtitles Team", playerUrl: null, playerName: "Sibnet" },
+      { externalId: "50001", name: "Studio Example", durationSeconds: 1440, playerUrl: "https://player.example/embed?token=temporary", playerName: "Kodik" },
+      { externalId: "50002", name: "Subtitles Team", durationSeconds: 1400, playerUrl: null, playerName: "Sibnet" },
     ]);
     expect(details.seasons[0]?.episodes[1]?.voiceTracks).toEqual([
       { externalId: "50003", name: "Subtitles Team", playerUrl: null, playerName: "Sibnet" },
