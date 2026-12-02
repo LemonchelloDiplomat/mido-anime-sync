@@ -1,0 +1,118 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AnimeIdentity, AnimeListEntry } from "../src/core/types.js";
+import type { BrowserAnimeRepository } from "../src/storage/browser-repository.js";
+import { applyYummyAnimeLibrarySync, prepareYummyAnimeLibrarySync } from "../src/services/yummyanime-bidirectional-sync.js";
+
+const anime: AnimeIdentity = {
+  id: "local:1",
+  titles: { english: "Example Anime", synonyms: [] },
+  externalIds: { yummyanime: "77" },
+  year: 2020,
+  format: "TV",
+};
+const localEntry: AnimeListEntry = {
+  animeId: anime.id, status: "WATCHING", progress: 1, score: 80, favorite: false,
+  updatedAt: "2026-01-01T00:00:00.000Z", source: "local",
+};
+const baseline: AnimeListEntry = { ...localEntry, source: "yummyanime" };
+
+function mockRepository() {
+  return {
+    getAll: vi.fn(async () => [{ anime, entry: localEntry, inLibrary: true }]),
+    getSourceEntries: vi.fn(async () => [localEntry, baseline]),
+    saveSourceEntry: vi.fn(async () => undefined),
+    saveSyncJournal: vi.fn(async () => undefined),
+    updateSyncOperation: vi.fn(async () => undefined),
+    updateSyncSession: vi.fn(async () => undefined),
+  } as unknown as BrowserAnimeRepository & ReturnType<typeof makeRepositoryMocks>;
+}
+function makeRepositoryMocks() {
+  return {
+    getAll: vi.fn(), getSourceEntries: vi.fn(), saveSourceEntry: vi.fn(),
+    saveSyncJournal: vi.fn(), updateSyncOperation: vi.fn(), updateSyncSession: vi.fn(),
+  };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("YummyAnime bidirectional library sync", () => {
+  it("previews remote changes against the last saved YummyAnime baseline", async () => {
+    const repository = mockRepository();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+      profile: {}, lists: [{ id: 0, name: "Watching" }],
+      entries: [{
+        anime_id: 77, title: "Example Anime", list_id: 0, progress: 3,
+        score: 8, favorite: false, updated_at: "2026-01-02T00:00:00.000Z",
+      }],
+      count: 1,
+    }), { status: 200 })));
+
+    const preview = await prepareYummyAnimeLibrarySync(repository);
+    expect(preview.matchedCount).toBe(1);
+    expect(preview.plan.localUpdates).toHaveLength(1);
+    expect(preview.plan.localUpdates[0]?.fields).toEqual(["progress"]);
+    expect(preview.plan.localUpdates[0]?.entry.progress).toBe(3);
+    expect(preview.plan.conflicts).toHaveLength(0);
+  });
+
+  it("applies remote-to-local changes to the provider source entry and journals the operation", async () => {
+    const repository = mockRepository();
+    const remoteEntry: AnimeListEntry = {
+      ...baseline, progress: 3, updatedAt: "2026-01-02T00:00:00.000Z",
+    };
+    const preview = {
+      plan: {
+        provider: "yummyanime" as const,
+        remoteUpdates: [],
+        localUpdates: [{
+          animeId: anime.id, externalId: "77", fields: ["progress"] as const,
+          entry: remoteEntry,
+        }],
+        conflicts: [], unmatchedRemote: [], unmatchedLocal: [], unchanged: 0, deletions: [],
+      },
+      matchedCount: 1, remoteOnlyCount: 0, localOnlyCount: 0,
+      baselineByAnimeId: new Map([[anime.id, baseline]]),
+      remoteByAnimeId: new Map([[anime.id, remoteEntry]]),
+    };
+
+    const result = await applyYummyAnimeLibrarySync(repository, preview);
+    expect(result.succeeded).toBe(1);
+    expect(result.failed).toBe(0);
+    expect(repository.saveSourceEntry).toHaveBeenCalledWith(expect.objectContaining({
+      animeId: anime.id, source: "yummyanime", progress: 3,
+    }));
+    expect(repository.saveSyncJournal).toHaveBeenCalledOnce();
+    expect(repository.updateSyncOperation).toHaveBeenCalledWith(
+      expect.any(String), { status: "succeeded", attempts: 1 },
+    );
+    expect(repository.updateSyncSession).toHaveBeenCalledWith(
+      result.sessionId, expect.objectContaining({ status: "succeeded", succeededCount: 1 }),
+    );
+  });
+
+  it("does not delete unmatched local titles and never guesses progress video IDs", async () => {
+    const repository = mockRepository();
+    const preview = {
+      plan: {
+        provider: "yummyanime" as const,
+        remoteUpdates: [{
+          animeId: anime.id, externalId: "77", fields: ["progress"] as const,
+          entry: { ...baseline, progress: 5 },
+        }],
+        localUpdates: [], conflicts: [], unmatchedRemote: [], unmatchedLocal: [anime],
+        unchanged: 0, deletions: [],
+      },
+      matchedCount: 1, remoteOnlyCount: 0, localOnlyCount: 1,
+      baselineByAnimeId: new Map([[anime.id, baseline]]),
+      remoteByAnimeId: new Map([[anime.id, baseline]]),
+    };
+
+    const result = await applyYummyAnimeLibrarySync(repository, preview);
+    expect(result.blockedProgress).toBe(1);
+    expect(result.failed).toBe(1);
+    expect(repository.saveSourceEntry).not.toHaveBeenCalled();
+    expect(repository.updateSyncOperation).toHaveBeenCalledWith(
+      expect.any(String), expect.objectContaining({ status: "failed", error: expect.stringContaining("progress") }),
+    );
+  });
+});
