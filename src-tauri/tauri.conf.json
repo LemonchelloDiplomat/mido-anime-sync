@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://127.0.0.1:5173",
-    "beforeBuildCommand": "npm run build && npm run prepare:windows-sidecar",
+    "beforeBuildCommand": "npm run build && npm run prepare:windows-sidecar && npm run prepare:windows-installer",
     "frontendDist": "../dist"
   },
   "app": {
@@ -39,6 +39,15 @@
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English", "Russian"],
+        "displayLanguageSelector": true,
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "sidebarImage": "installer/sidebar.bmp",
+        "startMenuFolder": "Mido Anime Sync"
       }
     }
   }

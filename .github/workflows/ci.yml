@@ -51,6 +51,8 @@ jobs:
           node-version: 22
       - name: Prepare packaged Node.js API resources
         run: npm run prepare:windows-sidecar
+      - name: Prepare NSIS installer artwork
+        run: npm run prepare:windows-installer
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
       - name: Cache Rust dependencies

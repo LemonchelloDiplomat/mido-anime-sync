@@ -70,7 +70,6 @@ The existing application still has a Node.js local API server (`server/index.mjs
 
 The native adapters are composed by `src/services/platform/streaming-runtime.ts` into one shared runtime: `StreamingAccountManager`, `StreamingHttpClient`, and `StreamingRequestQueue`. Windows uses Tauri invoke + Credential Manager + native reqwest; Android uses the injected Capacitor secure-storage plugin + Capacitor native HTTP. Verified provider adapters can be registered at construction or afterward. This factory does not register any unverified AnimeGO or Anixart authentication flow. Native builds and device-level storage/network behavior must still be verified on Windows and Android before enabling account providers.
 
-
 ## Windows production Node.js sidecar and account data
 
 The Windows production bundle prepares a pinned Node.js 22.23.5 x64 runtime and
@@ -95,3 +94,19 @@ directory. Developer `.env.local` files are not bundled.
 This sidecar does not migrate browser IndexedDB library data. The local anime
 library remains in its existing WebView storage and must be handled by the
 separate non-destructive WebView data migration before users switch profiles.
+
+## Branded Windows installer
+
+The Windows bundle is a single NSIS `.exe` installer. It uses a custom anime-
+inspired Japanese night-scene sidebar illustration, the application's Windows
+icon, and the native NSIS installation progress page. The image is committed as
+PNG source artwork; a Windows PowerShell preparation step converts it to the
+164 × 314 BMP required by the NSIS welcome and finish pages.
+
+The installer offers English and Russian language selection, installs for the
+current Windows user without requiring administrator privileges by default,
+provides the install-directory and Start Menu folder pages, offers the desktop
+shortcut option on the finish page, and includes the standard launch-after-
+installation checkbox. The application and its Node.js sidecar remain in the
+same single installer package. User data remains outside the installation
+directory under the per-user application data location.
