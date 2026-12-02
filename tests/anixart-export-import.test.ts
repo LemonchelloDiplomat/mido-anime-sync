@@ -88,7 +88,7 @@ describe("Anixart official bookmark export import", () => {
 
   it("extracts an exact Anixart release ID from a release URL column", () => {
     const result = parseAnixartBookmarkExport(
-      "Название;Статус просмотра;Ссылка на релиз\nТайтл;Смотрю;https://anixart.site/7004-title.html",
+      "Название;Статус просмотра;Ссылка на релиз\nТайтл;Смотрю;https://anixart.example/7004-title.html",
       "anixart.csv",
     );
     expect(result.snapshot.anime[0]).toMatchObject({
