@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findExactIdentityDuplicatePairs } from "../src/core/identity-reconciliation.js";
+import { findAnixartTitleDuplicatePairs, findExactIdentityDuplicatePairs } from "../src/core/identity-reconciliation.js";
 import type { AnimeIdentity } from "../src/core/types.js";
 
 function anime(
@@ -43,5 +43,46 @@ describe("exact identity reconciliation", () => {
     const third = anime("three", { myanimelist: "123" });
 
     expect(findExactIdentityDuplicatePairs([first, second, third])).toHaveLength(3);
+  });
+});
+
+describe("Anixart title duplicate reconciliation", () => {
+  it("finds a safe Anixart-only duplicate by exact title, year and episode count", () => {
+    const anixart = anime("anixart:10", { anixart: "10" });
+    anixart.titles = { english: "Naruto", synonyms: ["Наруто"] };
+    anixart.year = 2002;
+    anixart.episodes = 220;
+    const mal = anime("mal:20", { myanimelist: "20" });
+    mal.titles = { english: "Naruto", synonyms: ["Наруто"] };
+    mal.year = 2002;
+    mal.episodes = 220;
+
+    expect(findAnixartTitleDuplicatePairs([anixart, mal])).toEqual([
+      { first: anixart, second: mal, sharedServices: ["anixart-title"] },
+    ]);
+  });
+
+  it("does not merge conflicting years, episode counts, or ambiguous provider identities", () => {
+    const anixart = anime("anixart:10", { anixart: "10" });
+    anixart.titles = { english: "Naruto", synonyms: [] };
+    anixart.year = 2002;
+    anixart.episodes = 220;
+    const wrongYear = anime("mal:20", { myanimelist: "20" });
+    wrongYear.titles = { english: "Naruto", synonyms: [] };
+    wrongYear.year = 2010;
+    wrongYear.episodes = 220;
+    const wrongEpisodes = anime("mal:21", { myanimelist: "21" });
+    wrongEpisodes.titles = { english: "Naruto", synonyms: [] };
+    wrongEpisodes.year = 2002;
+    wrongEpisodes.episodes = 12;
+
+    expect(findAnixartTitleDuplicatePairs([anixart, wrongYear, wrongEpisodes])).toEqual([]);
+  });
+
+  it("does not treat two Anixart records or two non-Anixart records as title duplicates", () => {
+    const first = anime("anixart:10", { anixart: "10" });
+    const second = anime("anixart:11", { anixart: "11" });
+    const mal = anime("mal:20", { myanimelist: "20" });
+    expect(findAnixartTitleDuplicatePairs([first, second, mal])).toEqual([]);
   });
 });
