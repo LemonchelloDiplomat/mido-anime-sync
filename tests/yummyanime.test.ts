@@ -144,6 +144,32 @@ describe("YummyAnime adapter", () => {
     expect(snapshot.entries[0]?.sourceMetadata?.videoIds).toEqual(["50002", "50005"]);
   });
 
+  it("reads YummyAnime watch-history episode numbers from ep_title and deduplicates replays", () => {
+    const snapshot = parseYummyWatchHistory({
+      response: [
+        { anime_id: 4873, title: "Санка Рэа", ep_title: "2", date: 1796204161, end_time: "0", duration: "1421" },
+        { anime_id: 4873, title: "Санка Рэа", ep_title: "1", date: 1796204161, end_time: "0", duration: "1504" },
+        { anime_id: 8955, title: "Из якудза в идолы", ep_title: "2", date: 1795382323, end_time: "0", duration: "1440" },
+        { anime_id: 8955, title: "Из якудза в идолы", ep_title: "1", date: 1795382323, end_time: "0", duration: "1440" },
+        { anime_id: 8955, title: "Из якудза в идолы", ep_title: "5", date: 1795382317, end_time: "0", duration: "1440" },
+        { anime_id: 8955, title: "Из якудза в идолы", ep_title: "3", date: 1795382317, end_time: "0", duration: "1440" },
+        { anime_id: 8955, title: "Из якудза в идолы", ep_title: "4", date: 1795382317, end_time: "0", duration: "1440" },
+        { anime_id: 8955, title: "Из якудза в идолы", ep_title: "8", date: 1795382312, end_time: "0", duration: "1440" },
+        { anime_id: 8955, title: "Из якудза в идолы", ep_title: "6", date: 1795382312, end_time: "0", duration: "1440" },
+        { anime_id: 8955, title: "Из якудза в идолы", ep_title: "7", date: 1795382312, end_time: "0", duration: "1440" },
+        { anime_id: 8955, title: "Из якудза в идолы", ep_title: "9", date: 1795382307, end_time: "0", duration: "1440" },
+        { anime_id: 8955, title: "Из якудза в идолы", ep_title: "10", date: 1795382303, end_time: "0", duration: "1425" },
+        { anime_id: 4873, title: "Санка Рэа", ep_title: "2", date: 1687087099, end_time: "0", duration: "1451" },
+        { anime_id: 4873, title: "Санка Рэа", ep_title: "1", date: 1687086968, end_time: "0", duration: "1452" },
+      ],
+    });
+
+    const progressByAnime = new Map(snapshot.entries.map((entry) => [entry.animeId, entry.progress]));
+    expect(progressByAnime.get("yummyanime:4873")).toBe(2);
+    expect(progressByAnime.get("yummyanime:8955")).toBe(10);
+    expect(snapshot.entries).toHaveLength(2);
+  });
+
   it("rejects malformed and duplicate account records instead of silently dropping them", () => {
     expect(() => parseYummyAccountSnapshot({ response: [{ title: "Missing ID" }] }))
       .toThrow("без корректного ID");
