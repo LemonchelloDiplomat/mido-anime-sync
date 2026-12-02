@@ -20,6 +20,7 @@ export interface YummyAnimeLibrarySyncPreview {
   animeById: Map<string, AnimeIdentity>;
   historyWarning?: string;
   autoLinkedCount?: number;
+  unlinkedLocalCount: number;
 }
 
 export interface YummyAnimeLibrarySyncResult {
@@ -29,6 +30,8 @@ export interface YummyAnimeLibrarySyncResult {
   blockedProgress: number;
   conflicts: number;
   unchanged: number;
+  unmatchedLocal: number;
+  unmatchedRemote: number;
 }
 
 const STATUS_TO_LIST_ID: Partial<Record<AnimeListEntry["status"], number>> = {
@@ -205,6 +208,7 @@ export async function prepareYummyAnimeLibrarySync(
     animeById: new Map(localRecords.map((item) => [item.anime.id, item.anime])),
     ...(historyWarning ? { historyWarning } : {}),
     autoLinkedCount,
+    unlinkedLocalCount: localRecords.filter((item) => Boolean(item.entry) && !item.anime.externalIds.yummyanime).length,
   };
 }
 
@@ -299,6 +303,8 @@ export async function applyYummyAnimeLibrarySync(
     operationCount: operations.length, succeededCount: 0, failedCount: 0,
     pendingCount: operations.length, unchangedCount: preview.plan.unchanged,
     conflictCount: preview.plan.conflicts.length, recoveredCount: 0,
+    unmatchedLocalCount: preview.plan.unmatchedLocal.length + preview.unlinkedLocalCount,
+    unmatchedRemoteCount: preview.plan.unmatchedRemote.length,
   };
   await repository.saveSyncJournal(session, operations);
 
@@ -362,6 +368,8 @@ export async function applyYummyAnimeLibrarySync(
     sessionId, succeeded, failed, blockedProgress,
     conflicts: preview.plan.conflicts.length,
     unchanged: preview.plan.unchanged,
+    unmatchedLocal: preview.plan.unmatchedLocal.length + preview.unlinkedLocalCount,
+    unmatchedRemote: preview.plan.unmatchedRemote.length,
   };
 }
 
