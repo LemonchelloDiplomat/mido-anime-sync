@@ -330,9 +330,12 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
   if (method === "GET" && pathname === "/api/yummyanime/progress/diagnostics") {
     try {
       const authApi = await authorizedApi();
-      const [rawHistory, profile] = await Promise.all([
+      const animeIdParam = url.searchParams.get("animeId");
+      const animeId = animeIdParam ? requireId(animeIdParam, "аниме") : null;
+      const [rawHistory, profile, rawVideos] = await Promise.all([
         authApi("/video/watch-history"),
         authApi("/profile"),
+        animeId ? authApi("/anime/" + animeId + "/videos").catch((error) => ({ __diagnosticError: error.message })) : Promise.resolve(null),
       ]);
       const history = unwrap(rawHistory);
       const rows = Array.isArray(history) ? history : extractListRows(history);
@@ -388,10 +391,49 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
         }
         return { index, rowKeys: objectKeys(row), videoKeys: objectKeys(video), animeKeys: objectKeys(anime), candidateValues: safeValues };
       });
+      const videoPayload = rawVideos === null ? null : unwrap(rawVideos);
+      const catalogVideos = videoPayload === null ? null : (Array.isArray(videoPayload) ? videoPayload : extractListRows(videoPayload));
+      const catalogVideoRows = Array.isArray(catalogVideos) ? catalogVideos : [];
+      const catalogVideoIds = new Set(catalogVideoRows.map((row) => String(row?.video_id ?? row?.videoId ?? row?.id ?? "")).filter((id) => /^\\d+$/.test(id)));
+      const watchedVideoIds = new Set(rows.map((row) => {
+        const video = row && typeof row === "object" ? row.video || {} : {};
+        return String(row?.video_id ?? row?.videoId ?? video.video_id ?? video.id ?? "");
+      }).filter((id) => /^\\d+$/.test(id)));
+      const matchedVideoIds = [...catalogVideoIds].filter((id) => watchedVideoIds.has(id));
+      const catalogEpisodeKeys = new Set(catalogVideoRows.map((row) => {
+        const season = Number(row?.season) || 1;
+        const episode = row?.number ?? row?.index ?? row?.episode;
+        return episode == null ? "" : season + ":" + String(episode);
+      }).filter(Boolean));
+      const matchedEpisodeKeys = new Set(catalogVideoRows.filter((row) => {
+        const id = String(row?.video_id ?? row?.videoId ?? row?.id ?? "");
+        return watchedVideoIds.has(id);
+      }).map((row) => (Number(row?.season) || 1) + ":" + String(row?.number ?? row?.index ?? row?.episode ?? "")));
+      const catalogDiagnostics = animeId ? {
+        animeId,
+        fetchError: videoPayload?.__diagnosticError || null,
+        totalVideoRows: catalogVideoRows.length,
+        uniqueVideoIds: catalogVideoIds.size,
+        uniqueEpisodeKeys: catalogEpisodeKeys.size,
+        videoRowsWithId: catalogVideoRows.filter((row) => /^\\d+$/.test(String(row?.video_id ?? row?.videoId ?? row?.id ?? ""))).length,
+        videoRowsWithEpisode: catalogVideoRows.filter((row) => row?.number != null || row?.index != null || row?.episode != null).length,
+        videoRowsWithSeason: catalogVideoRows.filter((row) => row?.season != null).length,
+        topLevelKeys: objectKeys(catalogVideoRows[0]),
+        nestedDataKeys: objectKeys(catalogVideoRows[0]?.data),
+        sampleRows: catalogVideoRows.slice(0, 8).map((row, index) => ({
+          index, keys: objectKeys(row), dataKeys: objectKeys(row?.data),
+          videoId: row?.video_id ?? row?.videoId ?? row?.id ?? null,
+          episode: row?.number ?? row?.index ?? row?.episode ?? null,
+          season: row?.season ?? null,
+        })),
+        historyVideoIdsMatched: matchedVideoIds.length,
+        historyEpisodesMatched: matchedEpisodeKeys.size,
+      } : null;
       const report = {
         ok: true,
         generatedAt: new Date().toISOString(),
         account: { userId: Number(unwrap(profile)?.id || unwrap(profile)?.user_id) || null },
+        catalog: catalogDiagnostics,
         history: {
           payloadType: Array.isArray(history) ? "array" : typeof history,
           payloadKeys: objectKeys(history),
