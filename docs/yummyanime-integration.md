@@ -2,6 +2,17 @@
 
 This branch adds a local-server adapter for the official YummyAnime API.
 
+
+## Bidirectional library sync
+
+- The library sync preview matches titles only by a unique exact YummyAnime external ID. Title similarity suggestions are not applied automatically.
+- It compares the local source entry, the last stored YummyAnime source entry (baseline), and the freshly fetched account list.
+- Remote changes are written to the YummyAnime source entry and the library aggregate; local changes are sent to YummyAnime only after the user confirms the preview.
+- Status, rating (1–10) and favorite can be written automatically. Progress received from YummyAnime can be applied locally when the provider reports it as known.
+- A local progress change is not sent as an episode number: it requires a real video ID, duration and playback position. Such fields remain blocked in bulk sync and must be sent from the title's episode/voice selector.
+- Conflicts are shown and excluded from automatic writes. Missing remote rows never cause local deletion; unmatched remote rows are not auto-imported.
+- Each applied sync writes a provider journal session and per-title operations. Failed/blocked operations remain visible in the sync journal.
+
 ## Setup
 
 1. Create a personal-use developer application at https://yummyani.me/dev/applications.
