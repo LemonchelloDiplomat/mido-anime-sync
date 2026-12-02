@@ -12,7 +12,7 @@ function createHttp(responses: Array<unknown>) {
   const requests: StreamingHttpRequest[] = [];
   const transport: StreamingHttpTransport = {
     platform: "windows-native",
-    request: vi.fn(async <T>(request: StreamingHttpRequest): Promise<StreamingHttpResponse<T>> => {
+    request: vi.fn<StreamingHttpTransport["request"]>(async <T = unknown>(request: StreamingHttpRequest): Promise<StreamingHttpResponse<T>> => {
       requests.push(request);
       const data = responses.shift();
       if (data instanceof Error) throw data;
