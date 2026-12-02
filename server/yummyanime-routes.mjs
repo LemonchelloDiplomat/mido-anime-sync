@@ -358,7 +358,7 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
       let rowsWithEpisodeCandidate = 0;
       let rowsWithNestedVideo = 0;
       let rowsWithNestedAnime = 0;
-      const sampleRows = rows.slice(0, 8).map((value, index) => {
+      const sampleRows = rows.map((value, index) => {
         const row = value && typeof value === "object" && !Array.isArray(value) ? value : {};
         const video = row.video && typeof row.video === "object" ? row.video : {};
         const anime = row.anime && typeof row.anime === "object" ? row.anime : {};
@@ -401,7 +401,7 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
           topLevelKeyCounts: keyCounts,
           nestedKeyCounts: nestedKeys,
           candidateFieldCounts: candidateSamples,
-          samples: sampleRows,
+          samples: sampleRows.slice(0, 8),
         },
         parserExpectations: {
           animeId: ["anime_id", "animeId", "anime.anime_id", "anime.id"],
