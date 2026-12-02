@@ -97,16 +97,16 @@ separate non-destructive WebView data migration before users switch profiles.
 
 ## Branded Windows installer
 
-The Windows bundle is a single NSIS `.exe` installer. It uses a custom anime-
-inspired Japanese night-scene sidebar illustration, the application's Windows
-icon, and the native NSIS installation progress page. The image is committed as
-PNG source artwork; a Windows PowerShell preparation step converts it to the
-164 × 314 BMP required by the NSIS welcome and finish pages.
+The Windows bundle is a single NSIS `.exe` installer. It uses an original
+anime-inspired Japanese night-scene sidebar illustration, the existing Windows
+application icon, and the native NSIS installation progress page. The source
+artwork is committed as PNG; a Windows PowerShell preparation step converts it
+to the 164 × 314 BMP required by the NSIS welcome and finish pages.
 
-The installer offers English and Russian language selection, installs for the
-current Windows user without requiring administrator privileges by default,
-provides the install-directory and Start Menu folder pages, offers the desktop
-shortcut option on the finish page, and includes the standard launch-after-
-installation checkbox. The application and its Node.js sidecar remain in the
-same single installer package. User data remains outside the installation
-directory under the per-user application data location.
+The installer offers English and Russian language selection and installs for
+the current Windows user by default, without requiring administrator privileges.
+The standard Tauri NSIS wizard provides the installation-directory page and
+Start Menu folder page. Its finish page includes the desktop-shortcut checkbox
+and the launch-after-install checkbox. The app and Node.js sidecar are packaged
+together in the same EXE. User data remains outside the installation directory
+under the per-user application data location.
