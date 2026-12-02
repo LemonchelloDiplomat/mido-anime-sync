@@ -305,4 +305,41 @@ describe("YummyAnime local API routes", () => {
     expect(res.status).toBe(401);
     expect(res.json().error).toContain("не подключён");
   });
+
+  it("writes and removes a personal rating through the documented API", async () => {
+    process.env.YUMMY_APPLICATION_TOKEN = "public-app-token";
+    const fetcher = vi.fn(async (_url: string, _options?: RequestInit) => ({
+      ok: true, status: 200, async text() { return JSON.stringify({ response: true }); },
+    }));
+    vi.stubGlobal("fetch", fetcher);
+    const deps = dependencies({ yummyanime: { accessToken: "private-user-token", refreshedAt: Date.now() } });
+
+    const save = responseCapture();
+    await handleYummyAnimeRequest({ method: "POST", body: { animeId: "42", rating: 8 } }, save,
+      new URL("http://127.0.0.1/api/yummyanime/rating"), deps);
+    expect(save.status).toBe(200);
+    expect(fetcher.mock.calls[0]?.[0]).toContain("/anime/42/rate");
+    expect(fetcher.mock.calls[0]?.[1]?.method).toBe("PUT");
+    expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual({ rate: 8 });
+
+    const remove = responseCapture();
+    await handleYummyAnimeRequest({ method: "POST", body: { animeId: "42", rating: null } }, remove,
+      new URL("http://127.0.0.1/api/yummyanime/rating"), deps);
+    expect(remove.status).toBe(200);
+    expect(fetcher.mock.calls[1]?.[1]?.method).toBe("DELETE");
+  });
+
+  it("rejects invalid personal ratings before calling YummyAnime", async () => {
+    process.env.YUMMY_APPLICATION_TOKEN = "public-app-token";
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    const res = responseCapture();
+    await handleYummyAnimeRequest({ method: "POST", body: { animeId: "42", rating: 11 } }, res,
+      new URL("http://127.0.0.1/api/yummyanime/rating"),
+      dependencies({ yummyanime: { accessToken: "private-user-token", refreshedAt: Date.now() } }));
+    expect(res.status).toBe(400);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+
 });
