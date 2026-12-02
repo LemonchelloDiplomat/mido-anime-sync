@@ -103,7 +103,7 @@ export function StreamingTrackerPanel({ items, onImport, onConnected }: {
       <input value={captcha} onChange={event=>setCaptcha(event.target.value)} placeholder="Ответ hCaptcha, если запрошен" autoComplete="off"/>
     </div>}
     <UnavailableProviderRow id="animego" mark="AG" name="AnimeGO" detail="Каталог и просмотр доступны. Авторизация и управление списком через API пока не подтверждены."/>
-    <UnavailableProviderRow id="anixart" mark="AX" name="Anixart" detail="Каталог доступен. Официальный API для сторонней синхронизации не опубликован; CSV/TXT импорт отключён по твоему требованию."/>
+    <UnavailableProviderRow id="anixart" mark="AX" name="Anixart" detail="Мобильный аккаунт пока не подключён. Ручной импорт официального CSV/TXT-экспорта сохранён в разделе импорта."/>
     {message&&<p className="streaming-provider-feedback" role="status">{message}</p>}
     {error&&<p className="error-message" role="alert">{error}</p>}
   </div>;
