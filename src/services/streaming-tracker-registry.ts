@@ -1,6 +1,7 @@
 import type { AnimeIdentity, AnimeListEntry } from "../core/types.js";
 import type { StreamingProviderId } from "./streaming-provider.js";
 import { normalizeYummyLists, yummyTrackerApi } from "./streaming-tracker-api.js";
+import { updateYummyAnimeProgress, updateYummyAnimeRating } from "./yummyanime-api.js";
 
 export interface StreamingTrackerCapabilities {
   accountConnection: boolean; listImport: boolean; listStatusWrite: boolean;
@@ -13,11 +14,13 @@ export interface StreamingTrackerAccountAdapter {
   importList(): Promise<Array<{ anime: AnimeIdentity; entry: AnimeListEntry }>>;
   setStatusList?(externalId: string, listId: number): Promise<void>;
   setFavorite?(externalId: string, favorite: boolean): Promise<void>;
+  setRating?(externalId: string, rating: number | null): Promise<void>;
+  setProgress?(videoId: string, time: number, duration: number): Promise<void>;
 }
 const CAPABILITIES: Record<StreamingProviderId, StreamingTrackerCapabilities> = {
   yummyanime: {
-    accountConnection:true,listImport:true,listStatusWrite:true,progressWrite:false,scoreWrite:false,favoriteWrite:true,
-    reason:"Импорт списка, статус через выбранный список и избранное. Прогресс и оценка пока не обновляются этим адаптером.",
+    accountConnection:true,listImport:true,listStatusWrite:true,progressWrite:true,scoreWrite:true,favoriteWrite:true,
+    reason:"Статус, оценка и избранное доступны для записи. Прогресс требует реального video ID, длительности и позиции воспроизведения.",
   },
   animego: {
     accountConnection:false,listImport:false,listStatusWrite:false,progressWrite:false,scoreWrite:false,favoriteWrite:false,
@@ -38,6 +41,8 @@ export const streamingTrackerRegistry:Record<StreamingProviderId,StreamingTracke
   async importList(){return normalizeYummyLists(await yummyTrackerApi.lists());},
   async setStatusList(externalId,listId){await yummyTrackerApi.setList(externalId,listId);},
   async setFavorite(externalId,favorite){await yummyTrackerApi.setFavorite(externalId,favorite);},
+  async setRating(externalId,rating){await updateYummyAnimeRating(externalId,rating);},
+  async setProgress(videoId,time,duration){await updateYummyAnimeProgress(videoId,time,duration);},
  },
  animego:{
   id:"animego",capabilities:CAPABILITIES.animego,
