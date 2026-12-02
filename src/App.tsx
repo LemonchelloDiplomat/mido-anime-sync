@@ -166,16 +166,16 @@ function createImportTitleSuggestions(
       .filter((item) => item.matchedAnime)
       .map((item) => item.matchedAnime!.id),
   );
-  return Object.fromEntries(
-    analysis.items
-      .filter((item) => item.status === "new")
-      .map((item) => [
-        item.imported.id,
-        suggestTrackerMatches(item.imported, localAnime, 5)
-          .filter((suggestion) => !alreadyMatched.has(suggestion.anime.id)),
-      ])
-      .filter(([, matches]) => (matches as TrackerMatchSuggestion[]).length > 0),
-  );
+  const suggestions: Record<string, TrackerMatchSuggestion[]> = {};
+
+  for (const item of analysis.items) {
+    if (item.status !== "new") continue;
+    const matches = suggestTrackerMatches(item.imported, localAnime, 5)
+      .filter((suggestion) => !alreadyMatched.has(suggestion.anime.id));
+    if (matches.length > 0) suggestions[item.imported.id] = matches;
+  }
+
+  return suggestions;
 }
 
 function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }) {
