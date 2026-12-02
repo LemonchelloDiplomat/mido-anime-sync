@@ -187,7 +187,9 @@ export function getTauriNativeInvoke(): NativeInvoke {
 function assertNativeProviderUrl(provider: string, rawUrl: string): void {
   const url = new URL(rawUrl);
   const host = url.hostname.toLowerCase();
-  const allowed = url.protocol === "https:" &&
-    provider === "animego" && (host === "animego.me" || host.endsWith(".animego.me"));
+  const allowed = url.protocol === "https:" && (
+    (provider === "animego" && (host === "animego.me" || host.endsWith(".animego.me"))) ||
+    (provider === "anixart" && host === "api-s.anixsekai.com")
+  );
   if (!allowed) throw new Error("Native HTTP request is outside the provider allowlist.");
 }
