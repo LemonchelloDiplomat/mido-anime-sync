@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnimeIdentity, AnimeListEntry } from "../src/core/types.js";
 import type { BrowserAnimeRepository } from "../src/storage/browser-repository.js";
 import { mergeYummyAccountEntries } from "../src/services/yummyanime.js";
-import { applyYummyAnimeLibrarySync, linkYummyAnimeTitle, prepareYummyAnimeLibrarySync, resolveYummyAnimeLibraryConflict, suggestYummyAnimeLibraryMatches, type YummyAnimeLibrarySyncPreview } from "../src/services/yummyanime-bidirectional-sync.js";
+import { applyYummyAnimeLibrarySync, prepareYummyAnimeLibrarySync, resolveYummyAnimeLibraryConflict, type YummyAnimeLibrarySyncPreview } from "../src/services/yummyanime-bidirectional-sync.js";
 
 const anime: AnimeIdentity = {
   id: "local:1",
@@ -55,6 +55,49 @@ describe("YummyAnime bidirectional library sync", () => {
     expect(preview.plan.localUpdates[0]?.fields).toEqual(["progress"]);
     expect(preview.plan.localUpdates[0]?.entry.progress).toBe(3);
     expect(preview.plan.conflicts).toHaveLength(0);
+  });
+
+  it("automatically links YummyAnime IDs through a unique shared MAL ID", async () => {
+    const localAnime: AnimeIdentity = {
+      id: "local:crosswalk",
+      titles: { english: "Sanka Re", synonyms: [] },
+      externalIds: { myanimelist: "12345", anilist: "67890" },
+      year: 2024,
+      format: "TV",
+    };
+    const local: AnimeListEntry = { ...localEntry, animeId: localAnime.id };
+    const updateAnimeMetadata = vi.fn(async () => undefined);
+    const repository = {
+      getAll: vi.fn(async () => [{ anime: localAnime, entry: local, inLibrary: true }]),
+      getSourceEntries: vi.fn(async () => [local]),
+      updateAnimeMetadata,
+      saveEntry: vi.fn(async () => undefined),
+      saveSourceEntry: vi.fn(async () => undefined),
+      saveSyncJournal: vi.fn(async () => undefined),
+      updateSyncOperation: vi.fn(async () => undefined),
+      updateSyncSession: vi.fn(async () => undefined),
+    } as unknown as BrowserAnimeRepository;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/api/yummyanime/history")) {
+        return new Response(JSON.stringify({ entries: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({
+        profile: {}, lists: [{ id: 0, name: "Watching" }],
+        entries: [{
+          anime_id: 77, title: "Sanka Re", list_id: 0, progress: 1,
+          score: 8, favorite: false, updated_at: "2026-01-02T00:00:00.000Z",
+          anime: { id: 77, title: "Sanka Re", remote_ids: { myanimelist_id: 12345, shikimori_id: 54321 } },
+        }],
+        count: 1,
+      }), { status: 200 });
+    }));
+
+    const preview = await prepareYummyAnimeLibrarySync(repository);
+    expect(preview.matchedCount).toBe(1);
+    expect(preview.autoLinkedCount).toBe(1);
+    expect(updateAnimeMetadata).toHaveBeenCalledWith("local:crosswalk", expect.objectContaining({
+      externalIds: { myanimelist: "12345", anilist: "67890", shikimori: "54321", yummyanime: "77" },
+    }));
   });
 
   it("reads watched episode progress from YummyAnime player history", async () => {
@@ -160,36 +203,6 @@ describe("YummyAnime bidirectional library sync", () => {
       method: "POST",
     }));
   });
-
-  it("suggests candidates but only links a title after explicit selection", async () => {
-    const remote: AnimeIdentity = {
-      id: "remote:77", titles: { english: "Example Anime", synonyms: [] },
-      externalIds: { yummyanime: "77" }, year: 2020, format: "TV",
-    };
-    const local: AnimeIdentity = {
-      id: "local:unlinked", titles: { english: "Example Anime", synonyms: [] },
-      externalIds: {}, year: 2020, format: "TV",
-    };
-    const otherLocal: AnimeIdentity = { ...anime, id: "local:other", externalIds: {}, titles: { english: "Other Anime", synonyms: [] } };
-    const suggestions = suggestYummyAnimeLibraryMatches(remote, [local, otherLocal]);
-    expect(suggestions.map((item) => item.anime.id)).toEqual(["local:unlinked"]);
-
-    const updateAnimeMetadata = vi.fn(async () => undefined);
-    const repository = {
-      getAll: vi.fn(async () => [
-        { anime: local, entry: localEntry, inLibrary: true },
-        { anime: otherLocal, entry: baseline, inLibrary: true },
-      ]),
-      updateAnimeMetadata,
-    } as unknown as BrowserAnimeRepository;
-
-    await linkYummyAnimeTitle(repository, remote, local.id);
-    expect(updateAnimeMetadata).toHaveBeenCalledWith(
-      local.id, expect.objectContaining({ externalIds: { yummyanime: "77" } }),
-    );
-  });
-
-
 
   it("keeps the local choice, writes it remotely and advances the provider baseline", async () => {
     const oldBaseline = { ...baseline, score: 70 };
@@ -319,28 +332,6 @@ describe("YummyAnime bidirectional library sync", () => {
     await expect(resolveYummyAnimeLibraryConflict(repository, preview, conflict, "local")).resolves.toMatchObject({ choice: "local", field: "progress" });
     expect(fetcher).toHaveBeenCalledWith("/api/yummyanime/progress/sync", expect.objectContaining({ method: "POST" }));
     expect(repository.saveSyncJournal).toHaveBeenCalledOnce();
-  });
-
-  it("rejects a manual mapping when the YummyAnime ID is already linked elsewhere", async () => {
-    const remote: AnimeIdentity = {
-      id: "remote:77", titles: { english: "Different Title", synonyms: [] },
-      externalIds: { yummyanime: "77" }, year: 2020, format: "TV",
-    };
-    const unlinked: AnimeIdentity = {
-      id: "local:unlinked", titles: { english: "Example Anime", synonyms: [] },
-      externalIds: {}, year: 2020, format: "TV",
-    };
-    const updateAnimeMetadata = vi.fn(async () => undefined);
-    const repository = {
-      getAll: vi.fn(async () => [
-        { anime: unlinked, entry: localEntry, inLibrary: true },
-        { anime, entry: baseline, inLibrary: true },
-      ]),
-      updateAnimeMetadata,
-    } as unknown as BrowserAnimeRepository;
-
-    await expect(linkYummyAnimeTitle(repository, remote, unlinked.id)).rejects.toThrow("уже связан");
-    expect(updateAnimeMetadata).not.toHaveBeenCalled();
   });
 
   it("shares the same list-plus-history merge used by account import", async () => {
