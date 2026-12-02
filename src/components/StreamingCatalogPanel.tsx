@@ -32,13 +32,13 @@ const anixArt = new AnixArtCatalogProvider();
 const providerLabels: Record<StreamingProviderId, string> = {
   yummyanime: "YummyAnime",
   animego: "AnimeGO",
-  anixart: "AnixART",
+  anixart: "Anixart account",
 };
 
 const providerNotes: Record<StreamingProviderId, string> = {
   yummyanime: "Каталог, карточки, серии, озвучки и API аккаунта. Для входа нужен личный X-Application token.",
   animego: "Каталог, карточки, серии и озвучки AnimeGO. При подключённом аккаунте можно записывать личную оценку.",
-  anixart: "Каталог и озвучки загружаются сервером AnixART; видео воспроизводится во встроенном плеере через локальный потоковый прокси.",
+  anixart: "Каталог Anixart отключён. Подключение мобильного аккаунта разрабатывается отдельно.",
 };
 
 async function searchProvider(provider: StreamingProviderId, query: string, signal: AbortSignal): Promise<StreamingSearchResult> {
