@@ -3,7 +3,7 @@ import type { BrowserAnimeRepository } from "../storage/browser-repository.js";
 import { normalizeYummyLists, yummyTrackerApi } from "./streaming-tracker-api.js";
 import type { TrackerChange, TrackerConflict, TrackerField, TrackerSyncPlan } from "./streaming-tracker-sync.js";
 import { createStreamingTrackerSyncPlan, suggestTrackerMatches, type TrackerMatchSuggestion } from "./streaming-tracker-sync.js";
-import { fetchYummyAnimeHistory, fetchYummyAnimeLists, updateYummyAnimeRating } from "./yummyanime-api.js";
+import { fetchYummyAnimeHistory, updateYummyAnimeRating } from "./yummyanime-api.js";
 import { mergeYummyAccountEntries, parseYummyAccountSnapshot } from "./yummyanime.js";
 
 type Repository = Pick<BrowserAnimeRepository,
@@ -83,17 +83,6 @@ export async function prepareYummyAnimeLibrarySync(
   }
   if (duplicateIds.size) {
     throw new Error("В библиотеке найдены повторяющиеся YummyAnime ID: " + [...duplicateIds].join(", ") + ". Сначала устрани дубликаты сопоставления.");
-  }
-
-  const historyByExternalId = new Map<string, AnimeListEntry>();
-  for (const historyEntry of historySnapshot.entries) {
-    const historyAnime = historySnapshot.anime.find((item) => item.id === historyEntry.animeId);
-    const externalId = historyAnime?.externalIds.yummyanime;
-    if (!externalId) continue;
-    const existing = historyByExternalId.get(externalId);
-    if (!existing || historyEntry.progress > existing.progress) {
-      historyByExternalId.set(externalId, historyEntry);
-    }
   }
 
   const normalized = normalizeYummyLists(payload);
