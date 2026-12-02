@@ -342,4 +342,34 @@ describe("YummyAnime local API routes", () => {
   });
 
 
+
+  it("writes episode progress using the exact video ID and supplied duration", async () => {
+    process.env.YUMMY_APPLICATION_TOKEN = "public-app-token";
+    const fetcher = vi.fn(async (_url: string, _options?: RequestInit) => ({
+      ok: true, status: 200, async text() { return JSON.stringify({ response: true }); },
+    }));
+    vi.stubGlobal("fetch", fetcher);
+    const deps = dependencies({ yummyanime: { accessToken: "private-user-token", refreshedAt: Date.now() } });
+    const res = responseCapture();
+    await handleYummyAnimeRequest({ method: "POST", body: { videoId: "50002", time: 720, duration: 1440 } }, res,
+      new URL("http://127.0.0.1/api/yummyanime/progress"), deps);
+    expect(res.status).toBe(200);
+    expect(fetcher.mock.calls[0]?.[0]).toContain("/video/50002");
+    expect(fetcher.mock.calls[0]?.[1]?.method).toBe("PUT");
+    expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual({ time: 720, duration: 1440, times: [] });
+  });
+
+  it("rejects progress without a real video ID or valid duration", async () => {
+    process.env.YUMMY_APPLICATION_TOKEN = "public-app-token";
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    const res = responseCapture();
+    await handleYummyAnimeRequest({ method: "POST", body: { videoId: "not-a-video", time: 10, duration: 0 } }, res,
+      new URL("http://127.0.0.1/api/yummyanime/progress"),
+      dependencies({ yummyanime: { accessToken: "private-user-token", refreshedAt: Date.now() } }));
+    expect(res.status).toBe(400);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+
 });
