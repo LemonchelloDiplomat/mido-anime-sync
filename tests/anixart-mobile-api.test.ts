@@ -156,6 +156,23 @@ describe("Anixart mobile account adapter", () => {
     expect(report).not.toContain("profileId");
   });
 
+  it("keeps late catalog fields visible in the bounded diagnostic sample", async () => {
+    const { createAnixartApiDiagnosticReport } = await import("../src/services/anixart-mobile-api.js");
+    const item = Object.fromEntries(Array.from({ length: 40 }, (_, index) => ["field_" + index, index]));
+    item.title = "A title after the first thirty fields";
+    item.token = "must-not-appear";
+    const report = createAnixartApiDiagnosticReport({
+      provider: "anixart",
+      profileId: 42,
+      accountLabel: "mido",
+      fetchedAt: "2026-12-03T00:00:00.000Z",
+      total: 1,
+      lists: [{ status: 1, pages: 1, items: [item] }],
+    });
+    expect(report).toContain('"title": "A title after the first thirty fields"');
+    expect(report).not.toContain("must-not-appear");
+  });
+
   it("rejects non-zero API result codes even when HTTP succeeds", async () => {
     const { http } = createHttp([
       { code: 401, message: "Invalid token" },
