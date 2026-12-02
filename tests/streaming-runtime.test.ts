@@ -119,13 +119,25 @@ describe("platform streaming runtime composition", () => {
     expect(runtime.requests).toBeDefined();
   });
 
-  it("allows verified account adapters to be registered after initialization", async () => {
-    const invoke = vi.fn(async () => null) as NativeInvoke;
+  it("registers the built-in Anixart mobile account adapter in the Windows runtime", async () => {
+    const invoke = vi.fn(async (command: string, args?: Record<string, unknown>) => {
+      if (command === "streaming_http_request") {
+        const request = args?.request as { url: string };
+        const url = new URL(request.url);
+        const data = url.pathname.endsWith("/profile/info")
+          ? { code: 0, profile: { id: 42, login: "mido" } }
+          : { code: 0, profile: { id: 42, login: "mido" }, profileToken: { token: "session-token" } };
+        return { status: 200, headers: {}, data, url: request.url };
+      }
+      if (command === "streaming_secret_set") return undefined;
+      return null;
+    }) as NativeInvoke;
     const runtime = createWindowsStreamingRuntime(invoke);
-    runtime.registerAccountAdapter(accountAdapter("anixart"));
 
-    const status = await runtime.accounts.connect("anixart", {});
-    expect(status.state).toBe("connected");
+    expect(runtime.accounts.hasAdapter("anixart")).toBe(true);
+    const status = await runtime.accounts.connect("anixart", { login: "mido", password: "password" });
+    expect(status).toMatchObject({ connected: true, state: "connected", accountLabel: "mido" });
+    expect(JSON.stringify(status)).not.toContain("session-token");
   });
 
   it("keeps provider host isolation when using the composed HTTP client", async () => {
