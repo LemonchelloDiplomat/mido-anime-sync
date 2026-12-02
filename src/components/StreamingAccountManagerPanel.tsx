@@ -23,7 +23,7 @@ const PROVIDERS: ProviderCard[] = [
     id: "anixart",
     name: "Anixart",
     description: "Аккаунт и закладки",
-    limitation: "Подключение через мобильный API Anixart. Пока доступны вход, проверка сессии и чтение личных списков; запись и импорт в библиотеку будут следующим этапом.",
+    limitation: "Подключение через мобильный API Anixart. Доступны вход, чтение и импорт личных списков; запись изменений обратно в Anixart пока не реализована.",
   },
 ];
 
@@ -625,7 +625,7 @@ export function StreamingAccountManagerPanel({
                     <h4>Личные списки Anixart получены</h4>
                     <p>Аккаунт: <strong>{anixartListPreview.accountLabel}</strong>. Всего записей: <strong>{anixartListPreview.total}</strong>.</p>
                     <div className="native-account-list-counts">
-                      {anixartListPreview.lists.map((list) => <span key={list.status}>Статус {list.status}: {list.items.length}</span>)}
+                      {anixartListPreview.lists.map((list) => <span key={list.status}>{({ 1: "Смотрю", 2: "В планах", 3: "Просмотрено", 4: "Отложено", 5: "Брошено" } as Record<number, string>)[list.status]}: {list.items.length}</span>)}
                     </div>
                     <small>Списки готовы к безопасному импорту. Прогресс и личные оценки не будут подменяться общими показателями каталога.</small>
                     {onImportAnixartList && (
