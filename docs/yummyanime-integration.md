@@ -11,7 +11,7 @@ This branch adds a local-server adapter for the official YummyAnime API.
 - Remote changes are written to the YummyAnime source entry and the library aggregate; local changes are sent to YummyAnime only after the user confirms the preview.
 - Status, rating (1–10) and favorite can be written automatically. Progress received from YummyAnime can be applied locally when the provider reports it as known.
 - A local progress change is not sent as an episode number: it requires a real video ID, duration and playback position. Such fields remain blocked in bulk sync and must be sent from the title's episode/voice selector.
-- Conflicts are shown and excluded from automatic writes. Missing remote rows never cause local deletion; unmatched remote rows are not auto-imported.
+- Conflicts are shown and excluded from automatic writes. Each field can be resolved explicitly by keeping the local value or accepting YummyAnime's value; stale previews are rejected, and each resolution is written to the sync journal. Local progress cannot be bulk-pushed without selecting a concrete episode and voice track. Missing remote rows never cause local deletion; unmatched remote rows are not auto-imported.
 - Each applied sync writes a provider journal session and per-title operations. Failed/blocked operations remain visible in the sync journal.
 
 ## Setup
