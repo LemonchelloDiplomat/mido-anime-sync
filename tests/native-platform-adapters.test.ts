@@ -63,10 +63,12 @@ describe("native platform adapters", () => {
     }));
   });
 
-  it("rejects provider-host mismatches before either native transport is called", async () => {
-    const invoke = vi.fn() as NativeInvoke;
+  it("allows only the verified Anixart mobile API host and rejects legacy or unrelated hosts", async () => {
+    const invoke = vi.fn(async () => ({
+      status: 200, headers: {}, data: { code: 0 }, url: "https://api-s.anixsekai.com/profile/info",
+    })) as NativeInvoke;
     const windows = new TauriWindowsStreamingHttpTransport(invoke);
-    const androidHttp = { request: vi.fn() };
+    const androidHttp = { request: vi.fn().mockResolvedValue({ status: 200, headers: {}, data: { code: 0 }, url: "https://api-s.anixsekai.com/profile/info" }) };
     const android = new CapacitorAndroidStreamingHttpTransport(androidHttp);
 
     await expect(windows.request({
@@ -76,8 +78,10 @@ describe("native platform adapters", () => {
       provider: "anixart", url: "https://animego.me/account",
     })).rejects.toThrow("provider allowlist");
 
-    expect(invoke).not.toHaveBeenCalled();
-    expect(androidHttp.request).not.toHaveBeenCalled();
+    await windows.request({ provider: "anixart", url: "https://api-s.anixsekai.com/profile/info" });
+    await android.request({ provider: "anixart", url: "https://api-s.anixsekai.com/profile/info" });
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(androidHttp.request).toHaveBeenCalledTimes(1);
   });
 
   it("maps Windows native HTTP response and sends the request object", async () => {
