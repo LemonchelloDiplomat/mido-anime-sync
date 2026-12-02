@@ -80,7 +80,7 @@ describe("provider-native metadata import", () => {
         source: "ORIGINAL",
         bannerImage: "https://example.com/banner.jpg",
         isAdult: false,
-        tags: [{ name: "Space", rank: 90, isGeneralSpoiler: false, isAdultSpoiler: false, category: "Setting" }],
+        tags: [{ name: "Space", rank: 90, isGeneralSpoiler: false, isAdult: false, category: "Setting" }],
         studios: { nodes: [{ id: 14, name: "Sunrise", isAnimationStudio: true }] },
         staff: { edges: [{ role: "Director", node: { id: 5, name: { full: "Shinichiro Watanabe" } } }] },
         genres: ["Action", "Sci-Fi"],
@@ -96,6 +96,8 @@ describe("provider-native metadata import", () => {
     expect(anime.studios?.[0]?.name).toBe("Sunrise");
     expect(anime.staff?.[0]?.role).toBe("Director");
     expect(anime.tags?.[0]?.name).toBe("Space");
+    expect(anime.tags?.[0]?.isAdult).toBe(false);
+    expect(anime.tags?.[0]?.isSpoiler).toBe(false);
     expect(anime.endDate).toBe("1999-04-24");
     expect(anime.countryOfOrigin).toBe("JP");
   });
