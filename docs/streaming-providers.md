@@ -5,7 +5,7 @@ Catalog providers (MAL, AniList, Shikimori) and streaming websites (YummyAnime, 
 ## App architecture
 
 - `src/services/streaming-provider.ts` defines provider-neutral catalog/account contracts.
-- `src/services/yummyanime.ts`, `animego.ts`, and `anixart.ts` implement catalog clients.
+- `src/services/yummyanime.ts` and `animego.ts` implement streaming catalog clients. Anixart is reserved for a separate mobile-account adapter.
 - Local-server routes proxy website requests and keep account tokens away from browser UI.
 - The Streaming catalogs panel is integrated into the app search screen.
 - Streaming progress is mapped to the existing source-entry model using the provider's `ServiceId`. It does not overwrite MAL, AniList, Shikimori, or local entries.
@@ -18,7 +18,7 @@ Catalog providers (MAL, AniList, Shikimori) and streaming websites (YummyAnime, 
 | --- | --- | --- | --- | --- | --- |
 | YummyAnime | Yes | Yes | Import supported via API | Status-list mapping and favorite add | Account progress not currently confirmed |
 | AnimeGO | Public website pages | Public episode metadata and dubbing labels | No verified account API | Not available | Browser extension events only |
-| AnixART desktop site | Public website pages | Full seasons, episodes, voice variants, and CVH MP4 playback through local proxy | No supported mobile-account API | Not available | Browser extension events only |
+| Anixart mobile app | Disabled pending mobile API contract | Not applicable | Official CSV/TXT file import only | Not available yet | Not supported by browser extension |
 
 ## YummyAnime
 
@@ -30,7 +30,7 @@ No authoritative public account API has been verified. The adapter reads public 
 
 ## AnixART
 
-This integration targets the public desktop website at https://anixart.site/ for catalog and playback only. The official app FAQ documents bookmark export as CSV or TXT, but that is not a direct API. An unofficial API client explicitly warns that Anixart does not publish an official API and does not permit third-party API use. Therefore the account connection, list import, and remote write controls remain unavailable until Anixart provides a supported API or written permission. The browser extension's watch events are separate from mobile-account synchronization.
+The legacy website scraper and CVH playback integration have been removed. The official CSV/TXT bookmark importer remains available for manual import. A separate mobile-account adapter is being prepared for direct HTTPS requests through the native Windows/Android transports. The API host, authentication, and request contracts must be verified before any account request or remote write is enabled. The browser extension no longer handles Anixart playback or watch events.
 
 ## Safety and data-integrity requirements
 
