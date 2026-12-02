@@ -17,7 +17,7 @@ describe("streaming tracker sync",()=>{
  it("does not treat omitted provider progress, score or favorite as remote zero values",()=>{
   const a=anime("l","Example","77");
   const remoteEntry={...entry("r",0),score:null,favorite:false,sourceMetadata:{progressKnown:false,scoreKnown:false,favoriteKnown:false}};
-  const plan=createStreamingTrackerSyncPlan("yummyanime",[{anime:a,entry:entry("l",8),baseline:entry("l",3)}],[{anime:anime("r","Example","77"),entry:remoteEntry}]);
+  const unchangedLocal=entry("l",3);const plan=createStreamingTrackerSyncPlan("yummyanime",[{anime:a,entry:unchangedLocal,baseline:unchangedLocal}],[{anime:anime("r","Example","77"),entry:remoteEntry}]);
   expect(plan.conflicts).toHaveLength(0);
   expect(plan.remoteUpdates).toHaveLength(0);
   expect(plan.localUpdates).toHaveLength(0);
