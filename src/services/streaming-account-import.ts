@@ -51,6 +51,7 @@ function extractSeasonNumber(value: string): number | null {
   if (/\bzoku\b/.test(title)) return 2;
   if (/\b(?:oregairu|yahari)\b/.test(title) && /\bkan\b/.test(title)) return 3;
   if (/\bhigh school dxd\b/.test(title) && /\bhero\b/.test(title)) return 4;
+  if (/\bkono subarashii\b/.test(title) && /\b2\b/.test(title)) return 2;
   const trailing = title.match(/\b(\d{1,2})\s*$/);
   return trailing?.[1] ? Number(trailing[1]) : null;
 }
@@ -67,6 +68,7 @@ function inferFormat(anime: AnimeIdentity, title: string): string | null {
   if (/\bmovie\b|\bfilm\b/.test(normalized) || /фильм|movie|film/.test(category)) return "MOVIE";
   if (/\bona\b/.test(normalized) || /\bona\b/.test(category)) return "ONA";
   if (/\bspecial\b/.test(normalized) || /спец|special/.test(category)) return "SPECIAL";
+  if (/сериал|series/.test(category)) return "SERIES";
   return null;
 }
 
@@ -111,10 +113,10 @@ function comparableTitle(value: string): string {
 }
 
 function titleSimilarity(first: string, second: string): number {
-  if (first === second) return 100;
+  if (first === second) return 110;
   const a = comparableTitle(first);
   const b = comparableTitle(second);
-  if (a && b && a === b) return 98;
+  if (a && b && a === b) return 105;
 
   const tokensA = new Set(a.split(" ").filter((token) => token.length > 1));
   const tokensB = new Set(b.split(" ").filter((token) => token.length > 1));
@@ -153,7 +155,10 @@ function getAnixartMatchScore(incoming: AnimeIdentity, local: AnimeIdentity): nu
 
       const incomingFormat = incomingTitle.format;
       const localFormat = localTitle.format;
-      if (incomingFormat && localFormat && incomingFormat !== localFormat) continue;
+      if (incomingFormat && localFormat && incomingFormat !== localFormat) {
+        const otherFormat = incomingFormat === "SERIES" ? localFormat : localFormat === "SERIES" ? incomingFormat : null;
+        if (!otherFormat || ["OVA", "MOVIE", "SPECIAL"].includes(otherFormat)) continue;
+      }
 
       const similarity = titleSimilarity(incomingTitle.value, localTitle.value);
       if (similarity === 0) continue;
