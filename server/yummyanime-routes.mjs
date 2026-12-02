@@ -429,16 +429,16 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
       const initialHistory = await readHistory();
       const watchedIds = new Set(initialHistory.map((row) => String(row?.video_id ?? row?.videoId ?? row?.video?.video_id ?? row?.video?.id ?? "")).filter((id) => /^\\d+$/.test(id)));
       const watchedEpisodes = new Set(videos.filter((video) => watchedIds.has(video.id)).map((video) => video.episode));
-      const currentProgress = watchedEpisodes.size ? Math.max(...watchedEpisodes) : 0;
+      const currentProgress = watchedEpisodes.size;
       const actions = [];
 
       if (targetProgress > currentProgress) {
         const existingVoice = videos.find((video) => watchedIds.has(video.id))?.voice;
-        const candidates = videos.filter((video) => video.episode > currentProgress && video.episode <= targetProgress)
-          .sort((a, b) => a.episode - b.episode || Number(Boolean(existingVoice && b.voice === existingVoice)) - Number(Boolean(existingVoice && a.voice === existingVoice)) || a.voice.localeCompare(b.voice));
+        const candidates = videos.filter((video) => video.episode <= targetProgress && !watchedEpisodes.has(video.episode))
+          .sort((a, b) => a.episode - b.episode || Number(Boolean(existingVoice && a.voice === existingVoice)) - Number(Boolean(existingVoice && b.voice === existingVoice)) || a.voice.localeCompare(b.voice));
         const selected = new Map();
         for (const video of candidates) if (!selected.has(video.episode)) selected.set(video.episode, video);
-        for (let episode = currentProgress + 1; episode <= targetProgress; episode++) {
+        for (let episode = 1; episode <= targetProgress; episode++) {
           const video = selected.get(episode);
           if (!video) throw new Error("Не найдено видео для серии " + episode + ". Прогресс не был полностью записан.");
           if (!watchedIds.has(video.id)) {
@@ -459,7 +459,7 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
       const verifiedHistory = await readHistory();
       const verifiedIds = new Set(verifiedHistory.map((row) => String(row?.video_id ?? row?.videoId ?? row?.video?.video_id ?? row?.video?.id ?? "")).filter((id) => /^\\d+$/.test(id)));
       const verifiedEpisodes = new Set(videos.filter((video) => verifiedIds.has(video.id)).map((video) => video.episode));
-      const verifiedProgress = verifiedEpisodes.size ? Math.max(...verifiedEpisodes) : 0;
+      const verifiedProgress = verifiedEpisodes.size;
       if (verifiedProgress !== targetProgress) {
         throw new Error("YummyAnime принял запрос, но проверка истории показала прогресс " + verifiedProgress + " вместо " + targetProgress + ". Проверь аккаунт перед повторной синхронизацией.");
       }
