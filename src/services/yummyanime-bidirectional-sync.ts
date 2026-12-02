@@ -114,7 +114,7 @@ export async function linkYummyAnimeTitle(
   localAnimeId: string,
 ): Promise<void> {
   const externalId = remoteAnime.externalIds.yummyanime;
-  if (!externalId || !/^\\d+$/.test(externalId)) {
+  if (!externalId || !/^\d+$/.test(externalId)) {
     throw new Error("У удалённого тайтла отсутствует корректный YummyAnime ID.");
   }
   const items = await repository.getAll();
