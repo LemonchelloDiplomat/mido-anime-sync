@@ -28,7 +28,7 @@ const CAPABILITIES: Record<StreamingProviderId, StreamingTrackerCapabilities> = 
   },
   anixart: {
     accountConnection:false,listImport:false,listStatusWrite:false,progressWrite:false,scoreWrite:false,favoriteWrite:false,
-    reason:"Старый веб-каталог удалён. Мобильный account adapter подготовлен, но HTTP-контракт и авторизация ещё не реализованы.",
+    reason:"Нативный StreamingAccountManager уже поддерживает мобильный API-вход и диагностическое чтение списков. Этот отдельный legacy tracker registry пока не подключён к Anixart; запись и импорт в библиотеку отключены.",
   },
 };
 export function getStreamingTrackerCapabilities(provider:StreamingProviderId):StreamingTrackerCapabilities{return{...CAPABILITIES[provider]};}
