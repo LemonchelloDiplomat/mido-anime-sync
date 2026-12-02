@@ -94,7 +94,7 @@ export async function discoverExternalIdEnrichment(
       continue;
     }
 
-    const titles = [...titleSet(anime)].slice(0, 4);
+    const titles = [...titleSet(anime)].slice(0, 2);
     const found = new Map<string, AnimeIdentity>();
     for (const title of titles) {
       try {
@@ -179,7 +179,8 @@ function mapLookupRow(service: "myanimelist" | "shikimori", row: Record<string, 
   const aired = row.aired && typeof row.aired === "object" ? (row.aired as Record<string, unknown>).from : row.aired_on;
   const airedText = typeof aired === "string" ? aired : "";
   const year = typeof row.year === "number" ? row.year : airedText.length >= 4 ? Number(airedText.slice(0, 4)) || null : null;
-  const synonyms = Array.isArray(row.synonyms) ? row.synonyms.filter((value): value is string => typeof value === "string") : [];
+  const synonymValues = [...(Array.isArray(row.synonyms) ? row.synonyms : []), ...(Array.isArray(row.title_synonyms) ? row.title_synonyms : []), ...(typeof row.russian === "string" ? [row.russian] : [])];
+  const synonyms = synonymValues.filter((value): value is string => typeof value === "string");
   const malId = typeof row.mal_id === "number" || typeof row.mal_id === "string" ? String(row.mal_id) : undefined;
   return {
     id: "metadata:" + service + ":" + id,
