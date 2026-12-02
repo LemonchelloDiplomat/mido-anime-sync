@@ -84,7 +84,7 @@ async function enrichAnimeRows(authApi, rows) {
 
 function requireId(value, label) {
   const id = String(value || "");
-  if (!/^\d+$/.test(id)) throw new Error("Некорректный " + label + " ID.");
+  if (!/^\d+$/.test(id)) throw Object.assign(new Error("Некорректный " + label + " ID."), { status: 400 });
   return id;
 }
 
