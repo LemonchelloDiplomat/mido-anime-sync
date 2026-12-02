@@ -185,7 +185,15 @@ function getAnixartMatchScore(incoming: AnimeIdentity, local: AnimeIdentity): nu
   let score = bestTitleScore + bestFormatScore + seasonScore;
   if (incoming.year != null && local.year != null) score += 12;
   if (incoming.episodes != null && local.episodes != null) {
-    score += incoming.episodes === local.episodes ? 8 : -4;
+    if (incoming.episodes === local.episodes) {
+      score += 8;
+    } else {
+      const hasShortVsStandardRuntime = incoming.durationMinutes != null &&
+        local.durationMinutes != null &&
+        ((incoming.durationMinutes <= 10 && local.durationMinutes >= 15) ||
+          (local.durationMinutes <= 10 && incoming.durationMinutes >= 15));
+      score += hasShortVsStandardRuntime ? 2 : -4;
+    }
   }
   return score;
 }
