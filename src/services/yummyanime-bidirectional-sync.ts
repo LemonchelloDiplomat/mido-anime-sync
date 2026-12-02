@@ -267,7 +267,9 @@ async function writeRemoteFields(change: TrackerChange): Promise<{ applied: Trac
       await yummyTrackerApi.setList(change.externalId, listId);
       applied.push(field);
     } else if (field === "score") {
-      const score = change.entry.score === null ? null : Math.max(1, Math.min(10, Math.round(change.entry.score / 10)));
+      const score = change.entry.score === null || change.entry.score === 0
+        ? null
+        : Math.max(1, Math.min(10, Math.round(change.entry.score / 10)));
       await updateYummyAnimeRating(change.externalId, score);
       applied.push(field);
     } else if (field === "favorite") {
