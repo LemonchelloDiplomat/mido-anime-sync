@@ -100,6 +100,41 @@ describe("YummyAnime bidirectional library sync", () => {
     }));
   });
 
+  it("does not auto-link split YummyAnime titles that share one MAL ID", async () => {
+    const localAnime: AnimeIdentity = {
+      id: "local:shared-mal",
+      titles: { english: "Franchise Entry", synonyms: [] },
+      externalIds: { myanimelist: "12345" },
+      year: 2024,
+      format: "TV",
+    };
+    const local: AnimeListEntry = { ...localEntry, animeId: localAnime.id };
+    const repository = {
+      getAll: vi.fn(async () => [{ anime: localAnime, entry: local, inLibrary: true }]),
+      getSourceEntries: vi.fn(async () => [local]),
+      updateAnimeMetadata: vi.fn(async () => undefined),
+    } as unknown as BrowserAnimeRepository;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/api/yummyanime/history")) {
+        return new Response(JSON.stringify({ entries: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({
+        profile: {}, lists: [{ id: 0, name: "Watching" }],
+        entries: [77, 78].map((id) => ({
+          anime_id: id, title: "Franchise Entry " + id, list_id: 0, progress: 1,
+          score: 8, favorite: false, updated_at: "2026-01-02T00:00:00.000Z",
+          anime: { id, title: "Franchise Entry " + id, remote_ids: { myanimelist_id: 12345 } },
+        })),
+        count: 2,
+      }), { status: 200 });
+    }));
+
+    const preview = await prepareYummyAnimeLibrarySync(repository);
+    expect(preview.matchedCount).toBe(0);
+    expect(preview.autoLinkedCount).toBe(0);
+    expect(repository.updateAnimeMetadata).not.toHaveBeenCalled();
+  });
+
   it("reads watched episode progress from YummyAnime player history", async () => {
     const repository = mockRepository();
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
