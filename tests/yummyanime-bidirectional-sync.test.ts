@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnimeIdentity, AnimeListEntry } from "../src/core/types.js";
 import type { BrowserAnimeRepository } from "../src/storage/browser-repository.js";
-import { applyYummyAnimeLibrarySync, prepareYummyAnimeLibrarySync, type YummyAnimeLibrarySyncPreview } from "../src/services/yummyanime-bidirectional-sync.js";
+import { applyYummyAnimeLibrarySync, linkYummyAnimeTitle, prepareYummyAnimeLibrarySync, suggestYummyAnimeLibraryMatches, type YummyAnimeLibrarySyncPreview } from "../src/services/yummyanime-bidirectional-sync.js";
 
 const anime: AnimeIdentity = {
   id: "local:1",
@@ -116,5 +116,55 @@ describe("YummyAnime bidirectional library sync", () => {
     expect(repository.updateSyncOperation).toHaveBeenCalledWith(
       expect.any(String), expect.objectContaining({ status: "failed", error: expect.stringContaining("progress") }),
     );
+  });
+
+  it("suggests candidates but only links a title after explicit selection", async () => {
+    const remote: AnimeIdentity = {
+      id: "remote:77", titles: { english: "Example Anime", synonyms: [] },
+      externalIds: { yummyanime: "77" }, year: 2020, format: "TV",
+    };
+    const local: AnimeIdentity = {
+      id: "local:unlinked", titles: { english: "Example Anime", synonyms: [] },
+      externalIds: {}, year: 2020, format: "TV",
+    };
+    const alreadyLinked: AnimeIdentity = { ...anime, id: "local:already-linked" };
+    const suggestions = suggestYummyAnimeLibraryMatches(remote, [local, alreadyLinked]);
+    expect(suggestions.map((item) => item.anime.id)).toEqual(["local:unlinked"]);
+
+    const updateAnimeMetadata = vi.fn(async () => undefined);
+    const repository = {
+      getAll: vi.fn(async () => [
+        { anime: local, entry: localEntry, inLibrary: true },
+        { anime: alreadyLinked, entry: baseline, inLibrary: true },
+      ]),
+      updateAnimeMetadata,
+    } as unknown as BrowserAnimeRepository;
+
+    await linkYummyAnimeTitle(repository, remote, local.id);
+    expect(updateAnimeMetadata).toHaveBeenCalledWith(
+      local.id, expect.objectContaining({ externalIds: { yummyanime: "77" } }),
+    );
+  });
+
+  it("rejects a manual mapping when the YummyAnime ID is already linked elsewhere", async () => {
+    const remote: AnimeIdentity = {
+      id: "remote:77", titles: { english: "Different Title", synonyms: [] },
+      externalIds: { yummyanime: "77" }, year: 2020, format: "TV",
+    };
+    const unlinked: AnimeIdentity = {
+      id: "local:unlinked", titles: { english: "Example Anime", synonyms: [] },
+      externalIds: {}, year: 2020, format: "TV",
+    };
+    const updateAnimeMetadata = vi.fn(async () => undefined);
+    const repository = {
+      getAll: vi.fn(async () => [
+        { anime: unlinked, entry: localEntry, inLibrary: true },
+        { anime, entry: baseline, inLibrary: true },
+      ]),
+      updateAnimeMetadata,
+    } as unknown as BrowserAnimeRepository;
+
+    await expect(linkYummyAnimeTitle(repository, remote, unlinked.id)).rejects.toThrow("уже связан");
+    expect(updateAnimeMetadata).not.toHaveBeenCalled();
   });
 });
