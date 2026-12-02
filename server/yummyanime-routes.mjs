@@ -394,11 +394,11 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
       const videoPayload = rawVideos === null ? null : unwrap(rawVideos);
       const catalogVideos = videoPayload === null ? null : (Array.isArray(videoPayload) ? videoPayload : extractListRows(videoPayload));
       const catalogVideoRows = Array.isArray(catalogVideos) ? catalogVideos : [];
-      const catalogVideoIds = new Set(catalogVideoRows.map((row) => String(row?.video_id ?? row?.videoId ?? row?.id ?? "")).filter((id) => /^\\d+$/.test(id)));
+      const catalogVideoIds = new Set(catalogVideoRows.map((row) => String(row?.video_id ?? row?.videoId ?? row?.id ?? "")).filter((id) => /^\d+$/.test(id)));
       const watchedVideoIds = new Set(rows.map((row) => {
         const video = row && typeof row === "object" ? row.video || {} : {};
         return String(row?.video_id ?? row?.videoId ?? video.video_id ?? video.id ?? "");
-      }).filter((id) => /^\\d+$/.test(id)));
+      }).filter((id) => /^\d+$/.test(id)));
       const matchedVideoIds = [...catalogVideoIds].filter((id) => watchedVideoIds.has(id));
       const catalogEpisodeKeys = new Set(catalogVideoRows.map((row) => {
         const season = Number(row?.season) || 1;
@@ -415,7 +415,7 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
         totalVideoRows: catalogVideoRows.length,
         uniqueVideoIds: catalogVideoIds.size,
         uniqueEpisodeKeys: catalogEpisodeKeys.size,
-        videoRowsWithId: catalogVideoRows.filter((row) => /^\\d+$/.test(String(row?.video_id ?? row?.videoId ?? row?.id ?? ""))).length,
+        videoRowsWithId: catalogVideoRows.filter((row) => /^\d+$/.test(String(row?.video_id ?? row?.videoId ?? row?.id ?? ""))).length,
         videoRowsWithEpisode: catalogVideoRows.filter((row) => row?.number != null || row?.index != null || row?.episode != null).length,
         videoRowsWithSeason: catalogVideoRows.filter((row) => row?.season != null).length,
         topLevelKeys: objectKeys(catalogVideoRows[0]),
