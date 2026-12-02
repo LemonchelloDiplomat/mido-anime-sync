@@ -1,0 +1,145 @@
+import { mergeAnimeMetadata } from "../core/anime-metadata.js";
+import { attachResolvedExternalIds } from "../core/external-id-resolver.js";
+import { normalizeAnimeTitle } from "../core/matching.js";
+import type { AnimeIdentity, ServiceId } from "../core/types.js";
+
+export interface AnimeMetadataLookupProvider {
+  service: ServiceId;
+  /** Search a catalog by title. Implementations must return normalized identities. */
+  searchByTitle(title: string): Promise<AnimeIdentity[]>;
+}
+
+export interface MetadataEnrichmentCandidate {
+  provider: ServiceId;
+  externalId: string;
+  anime: AnimeIdentity;
+  score: number;
+  reasons: string[];
+  status: "suggested" | "review";
+}
+
+export interface MetadataEnrichmentReport {
+  animeId: string;
+  candidates: MetadataEnrichmentCandidate[];
+  skippedProviders: ServiceId[];
+  errors: Array<{ provider: ServiceId; message: string }>;
+}
+
+function titleSet(anime: AnimeIdentity): Set<string> {
+  return new Set([
+    anime.titles.english,
+    anime.titles.romaji,
+    anime.titles.native,
+    ...anime.titles.synonyms,
+  ].filter((value): value is string => Boolean(value?.trim()))
+    .map(normalizeAnimeTitle).filter(Boolean));
+}
+
+function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
+  const sourceTitles = titleSet(source);
+  const candidateTitles = titleSet(candidate);
+  const exactTitle = [...sourceTitles].some((title) => candidateTitles.has(title));
+  const reasons: string[] = [];
+  let score = 0;
+
+  if (exactTitle) {
+    score += 60;
+    reasons.push("Совпадает нормализованное название или синоним");
+  } else {
+    return null;
+  }
+
+  if (source.year != null && candidate.year != null) {
+    if (source.year !== candidate.year) return null;
+    score += 25;
+    reasons.push("Совпадает год выхода");
+  } else {
+    reasons.push("Год выхода отсутствует у одной из записей");
+  }
+
+  if (source.format && source.format !== "UNKNOWN" && candidate.format && candidate.format !== "UNKNOWN") {
+    if (source.format !== candidate.format) return null;
+    score += 15;
+    reasons.push("Совпадает формат");
+  } else {
+    reasons.push("Формат не удалось проверить");
+  }
+
+  // Episode totals intentionally do not participate: providers may count
+  // split shorts, recap episodes or alternate cuts differently.
+  return { score, reasons };
+}
+
+/**
+ * Read-only discovery stage. It proposes missing provider IDs but never writes
+ * them to the library. The caller must explicitly approve a candidate.
+ */
+export async function discoverExternalIdEnrichment(
+  anime: AnimeIdentity,
+  providers: AnimeMetadataLookupProvider[],
+): Promise<MetadataEnrichmentReport> {
+  const candidates: MetadataEnrichmentCandidate[] = [];
+  const skippedProviders: ServiceId[] = [];
+  const errors: Array<{ provider: ServiceId; message: string }> = [];
+
+  for (const provider of providers) {
+    if (anime.externalIds[provider.service]?.trim()) {
+      skippedProviders.push(provider.service);
+      continue;
+    }
+
+    const titles = [...titleSet(anime)];
+    const found = new Map<string, AnimeIdentity>();
+    for (const title of titles) {
+      try {
+        const rows = await provider.searchByTitle(title);
+        for (const row of rows) {
+          const externalId = row.externalIds[provider.service]?.trim();
+          if (externalId) found.set(externalId, row);
+        }
+      } catch (error) {
+        errors.push({
+          provider: provider.service,
+          message: error instanceof Error ? error.message : "Неизвестная ошибка поиска",
+        });
+        break;
+      }
+    }
+
+    for (const [externalId, row] of found) {
+      const evaluation = evaluateCandidate(anime, row);
+      if (!evaluation) continue;
+      candidates.push({
+        provider: provider.service,
+        externalId,
+        anime: row,
+        score: evaluation.score,
+        reasons: evaluation.reasons,
+        status: evaluation.score === 100 ? "suggested" : "review",
+      });
+    }
+  }
+
+  candidates.sort((a, b) => b.score - a.score);
+  return { animeId: anime.id, candidates, skippedProviders, errors };
+}
+
+/** Apply one user-approved suggestion, preserving every already-known ID. */
+export function applyApprovedMetadataEnrichment(
+  target: AnimeIdentity,
+  candidate: MetadataEnrichmentCandidate,
+  approved: boolean,
+): AnimeIdentity {
+  if (!approved) throw new Error("Обогащение внешнего ID требует явного подтверждения.");
+  const candidateId = candidate.anime.externalIds[candidate.provider]?.trim();
+  if (!candidateId || candidateId !== candidate.externalId) {
+    throw new Error("Кандидат не содержит ожидаемый внешний ID провайдера.");
+  }
+  if (target.externalIds[candidate.provider]?.trim() &&
+      target.externalIds[candidate.provider]?.trim() !== candidateId) {
+    throw new Error(`Уже существует другой ${candidate.provider} ID. Автоматическая замена запрещена.`);
+  }
+
+  const merged = mergeAnimeMetadata(target, candidate.anime, { preferIncoming: false });
+  return attachResolvedExternalIds(merged, candidate.anime);
+}
