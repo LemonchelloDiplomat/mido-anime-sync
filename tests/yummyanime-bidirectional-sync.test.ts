@@ -86,7 +86,7 @@ describe("YummyAnime bidirectional library sync", () => {
       progressKnown: true,
       watchHistory: expect.objectContaining({ videoIds: ["702"], lastPositionSeconds: 840, lastDurationSeconds: 1440 }),
     }));
-    expect(fetcher).toHaveBeenCalledWith(expect.stringContaining("/api/yummyanime/history"));
+    expect(fetcher).toHaveBeenNthCalledWith(2, expect.stringContaining("/api/yummyanime/history"), expect.any(Object));
   });
 
   it("applies remote-to-local changes to the provider source entry and journals the operation", async () => {
