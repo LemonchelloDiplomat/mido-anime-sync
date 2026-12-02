@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnimeIdentity, AnimeListEntry } from "../src/core/types.js";
 import type { BrowserAnimeRepository } from "../src/storage/browser-repository.js";
 import { applyYummyAnimeLibrarySync, prepareYummyAnimeLibrarySync, type YummyAnimeLibrarySyncPreview } from "../src/services/yummyanime-bidirectional-sync.js";
-import type { TrackerSyncPlan } from "../src/services/streaming-tracker-sync.js";
 
 const anime: AnimeIdentity = {
   id: "local:1",
