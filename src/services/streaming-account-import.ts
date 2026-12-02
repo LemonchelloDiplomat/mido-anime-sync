@@ -65,10 +65,16 @@ function inferFormat(anime: AnimeIdentity, title: string): string | null {
   }
   const category = String(anime.providerMetadata?.anixart?.category ?? "").toLocaleLowerCase();
   const normalized = normalizeTitle(title);
+  const allTitles = [
+    anime.titles.english, anime.titles.romaji, anime.titles.native, ...anime.titles.synonyms,
+  ].filter((value): value is string => typeof value === "string").map(normalizeTitle);
+  const hasSpecialTitle = allTitles.some((value) =>
+    /\bspecials?\b/.test(value) || /спешл|спец/.test(value),
+  );
   if (/\bova\b/.test(normalized) || /\bova\b/.test(category)) return "OVA";
   if (/\bmovie\b|\bfilm\b/.test(normalized) || /фильм|movie|film/.test(category)) return "MOVIE";
   if (/\bona\b/.test(normalized) || /\bona\b/.test(category)) return "ONA";
-  if (/\bspecials?\b/.test(normalized) || /спец|спешл|special/.test(category) || /спешл|спец/.test(normalized)) return "SPECIAL";
+  if (hasSpecialTitle || /спешл|спец|special/.test(category)) return "SPECIAL";
   if (/сериал|series/.test(category)) return "SERIES";
   return null;
 }
