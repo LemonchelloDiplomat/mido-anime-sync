@@ -84,6 +84,7 @@ export interface AnimeStaffMember {
 }
 
 export interface AnimeIdentity {
+  /** Canonical Mido Anime Sync identity. Provider-native IDs belong in externalIds. */
   id: string;
   year?: number | null;
   format?: AnimeFormat;
@@ -93,6 +94,7 @@ export interface AnimeIdentity {
     native?: string;
     synonyms: string[];
   };
+  /** Provider-native IDs; the keys cover MAL, AniList, Shikimori, AnimeGO, YummyAnime and Anixart. */
   externalIds: Partial<Record<ServiceId, string>>;
   episodes?: number | null;
   episodesAired?: number | null;
@@ -196,6 +198,8 @@ export interface SyncSession {
   unchangedCount: number;
   conflictCount: number;
   recoveredCount: number;
+  unmatchedLocalCount?: number;
+  unmatchedRemoteCount?: number;
   error?: string;
 }
 

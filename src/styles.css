@@ -2728,3 +2728,175 @@ button:disabled {
 @media (max-width: 620px) {
   .network-diagnostics-entry { grid-template-columns: 68px 48px minmax(0, 1fr); gap: 6px; font-size: 10px; }
 }
+
+
+/* ===== YummyAnime controls inside the unified anime library ===== */
+.yummy-title-integration {
+  display: grid;
+  gap: 14px;
+  margin: 0 32px 8px;
+  padding: 18px;
+  border: 1px solid #343044;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #201d2b, #171720 72%);
+}
+.yummy-title-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.yummy-title-heading h2 { display: flex; align-items: center; gap: 9px; margin: 5px 0 0; font-size: 15px; }
+.yummy-title-eyebrow { color: #918ba5; font-size: 9px; letter-spacing: .12em; }
+.yummy-title-mark { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: #553b82; color: #f4eaff; font-size: 10px; }
+.yummy-title-state { padding: 5px 9px; border: 1px solid #514b60; border-radius: 20px; color: #b9b4c6; font-size: 10px; white-space: nowrap; }
+.yummy-title-state.is-connected { border-color: #386c52; color: #a5e0b8; background: #193326; }
+.yummy-title-muted, .yummy-title-footnote { margin: 0; color: #aaa6b8; font-size: 11px; line-height: 1.65; }
+.yummy-title-footnote { color: #858194; font-size: 10px; }
+.yummy-title-controls { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
+.yummy-title-controls > label { display: grid; gap: 6px; color: #aaa6b8; font-size: 10px; }
+.yummy-title-controls select { min-width: 180px; padding: 9px 11px; border: 1px solid #464052; border-radius: 8px; background: #111119; color: #f1edf8; font: inherit; font-size: 11px; }
+.yummy-title-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding-bottom: 2px; }
+.yummy-title-facts span { padding: 6px 9px; border-radius: 18px; background: #2c2938; color: #d3cede; font-size: 10px; }
+.yummy-favorite, .yummy-title-refresh { padding: 8px 12px; border: 1px solid #514766; border-radius: 8px; background: #292337; color: #ddd0f6; font: inherit; font-size: 11px; cursor: pointer; }
+.yummy-favorite.active { border-color: #8b6a35; color: #f4d48c; background: #352b1d; }
+.yummy-favorite:disabled, .yummy-title-refresh:disabled { opacity: .55; cursor: wait; }
+.yummy-title-notice, .yummy-title-error { margin: 0; font-size: 11px; }
+.yummy-title-notice { color: #a5e0b8; }
+.yummy-title-error { color: #ff9b9b; }
+@media (max-width: 650px) {
+  .yummy-title-integration { margin: 0 16px 8px; padding: 14px; }
+  .yummy-title-controls { align-items: stretch; }
+  .yummy-title-controls > label, .yummy-title-controls select { width: 100%; max-width: none; }
+}
+
+.yummy-title-progress {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.2fr) minmax(180px, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  padding-top: 13px;
+  border-top: 1px solid #343044;
+}
+.yummy-title-progress > label { display: grid; gap: 7px; color: #aaa6b8; font-size: 10px; }
+.yummy-title-progress select { width: 100%; min-width: 0; padding: 9px 11px; border: 1px solid #464052; border-radius: 8px; background: #111119; color: #f1edf8; font: inherit; font-size: 11px; }
+.yummy-progress-range strong { color: #e3d5fa; font-weight: 600; }
+.yummy-progress-range input[type="range"] { width: 100%; accent-color: #a77be7; cursor: pointer; }
+.yummy-title-progress .yummy-title-muted { grid-column: 1 / -1; }
+@media (max-width: 760px) {
+  .yummy-title-progress { grid-template-columns: 1fr; align-items: stretch; }
+  .yummy-title-progress .yummy-title-refresh { width: 100%; }
+}
+
+.yummy-library-sync {
+  display: grid;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid #343044;
+}
+.yummy-library-sync-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.yummy-library-sync-heading strong { color: #f0ebf8; font-size: 12px; }
+.yummy-library-sync-heading p {
+  margin: 5px 0 0;
+  color: #aaa6b8;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.yummy-library-preview {
+  display: grid;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid #454052;
+  border-radius: 10px;
+  background: #111119;
+}
+.yummy-library-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  color: #aaa6b8;
+  font-size: 10px;
+}
+.yummy-library-stats strong { color: #e6dcf5; font-size: 13px; }
+.yummy-library-change {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 7px;
+  border-top: 1px solid #292633;
+  color: #c9c2d4;
+  font-size: 10px;
+}
+.yummy-library-change span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #f0ebf8;
+}
+.yummy-library-warning {
+  margin: 0;
+  color: #e6bd78;
+  font-size: 10px;
+  line-height: 1.5;
+}
+@media (max-width: 680px) {
+  .yummy-library-sync-heading { align-items: stretch; flex-direction: column; }
+  .yummy-library-sync-heading .yummy-title-refresh { width: 100%; }
+  .yummy-library-change { flex-direction: column; gap: 3px; }
+}
+
+.yummy-unmatched-matches {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid #343044;
+}
+.yummy-unmatched-matches > strong { color: #f0ebf8; font-size: 11px; }
+.yummy-unmatched-matches > p {
+  margin: -5px 0 0;
+  color: #aaa6b8;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.yummy-unmatched-row {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #393447;
+  border-radius: 9px;
+  background: #17151f;
+}
+.yummy-unmatched-source { display: grid; gap: 4px; min-width: 0; }
+.yummy-unmatched-source strong { color: #e9e2f2; font-size: 11px; }
+.yummy-unmatched-source span { color: #9690a3; font-size: 10px; }
+.yummy-unmatched-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.yummy-unmatched-action select {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #464052;
+  border-radius: 8px;
+  background: #111119;
+  color: #f1edf8;
+  font: inherit;
+  font-size: 10px;
+}
+@media (max-width: 680px) {
+  .yummy-unmatched-action { grid-template-columns: 1fr; }
+  .yummy-unmatched-action .yummy-title-refresh { width: 100%; }
+}
+
+
+/* YummyAnime field-level conflict resolution */
+.yummy-conflict-list { display: grid; gap: 12px; margin-top: 14px; }
+.yummy-conflict-list > p { margin: -6px 0 2px; color: var(--text-muted, #9b9ba8); font-size: .88rem; }
+.yummy-conflict-card { display: grid; gap: 12px; padding: 13px; border: 1px solid var(--border-color, rgba(255,255,255,.12)); border-radius: 12px; background: rgba(255,255,255,.025); }
+.yummy-conflict-title, .yummy-conflict-values, .yummy-conflict-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.yummy-conflict-title > span, .yummy-conflict-values > div > span { color: var(--text-muted, #9b9ba8); font-size: .82rem; }
+.yummy-conflict-values { align-items: stretch; }
+.yummy-conflict-values > div { display: grid; gap: 5px; flex: 1 1 160px; padding: 10px; border-radius: 8px; background: rgba(255,255,255,.035); }
+.yummy-conflict-actions > button { flex: 1 1 220px; }
+@media (max-width: 640px) { .yummy-conflict-actions > button { width: 100%; } }

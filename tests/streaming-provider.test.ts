@@ -21,8 +21,8 @@ describe("streaming provider contracts", () => {
 
   it("declares account and progress capabilities only where implemented", () => {
     expect(STREAMING_PROVIDER_CAPABILITIES.yummyanime).toMatchObject({
-      accountConnection: true, listImport: true, listWrite: true,
-      watchProgressRead: false, watchProgressWrite: false,
+      accountConnection: true, listImport: true, listWrite: true, ratingWrite: true,
+      watchProgressRead: true, watchProgressWrite: true,
     });
     expect(getStreamingProviderCapabilities("animego")).toMatchObject({
       catalogSearch: true, titleDetails: true,
@@ -54,6 +54,7 @@ describe("streaming provider contracts", () => {
       accountConnection: false,
       listImport: false,
       listWrite: false,
+      ratingWrite: false,
       watchProgressRead: false,
       watchProgressWrite: false,
       limitations: ["Личный список недоступен через подтверждённый интерфейс."],

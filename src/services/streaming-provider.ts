@@ -11,6 +11,7 @@ export interface StreamingProviderCapabilities {
   accountConnection: boolean;
   listImport: boolean;
   listWrite: boolean;
+  ratingWrite: boolean;
   watchProgressRead: boolean;
   watchProgressWrite: boolean;
   /** Explains unsupported or intentionally unavailable operations to the UI. */
@@ -25,16 +26,16 @@ export interface StreamingProviderCapabilities {
 export const STREAMING_PROVIDER_CAPABILITIES: Record<StreamingProviderId, StreamingProviderCapabilities> = {
   yummyanime: {
     catalogSearch: true, titleDetails: true, seasonsAndEpisodes: true, voiceTracks: true,
-    accountConnection: true, listImport: true, listWrite: true,
-    watchProgressRead: false, watchProgressWrite: false,
+    accountConnection: true, listImport: true, listWrite: true, ratingWrite: true,
+    watchProgressRead: true, watchProgressWrite: true,
     limitations: [
       "API заявлен владельцем как personal use only; для коммерческого распространения нужно отдельное разрешение.",
-      "Списки и избранное синхронизируются отдельно; прогресс эпизодов и оценка аккаунта не подтверждены.",
+      "Прогресс хранится на уровне конкретного видео и варианта озвучки; для записи нужны video ID и длительность из каталога.",
     ],
   },
   animego: {
     catalogSearch: true, titleDetails: true, seasonsAndEpisodes: true, voiceTracks: true,
-    accountConnection: true, listImport: true, listWrite: false,
+    accountConnection: true, listImport: true, listWrite: false, ratingWrite: false,
     watchProgressRead: true, watchProgressWrite: false,
     limitations: [
       "Чтение личного списка выполняется из авторизованных страниц сайта через защищённую нативную сессию; это не официальный публичный API.",
@@ -43,7 +44,7 @@ export const STREAMING_PROVIDER_CAPABILITIES: Record<StreamingProviderId, Stream
   },
   anixart: {
     catalogSearch: true, titleDetails: true, seasonsAndEpisodes: true, voiceTracks: true,
-    accountConnection: false, listImport: false, listWrite: false,
+    accountConnection: false, listImport: false, listWrite: false, ratingWrite: false,
     watchProgressRead: true, watchProgressWrite: false,
     limitations: [
       "Официальный API аккаунта для сторонних приложений не опубликован. Неофициальная API-документация предупреждает, что стороннее использование не разрешено.",
@@ -100,6 +101,8 @@ export interface StreamingVoice {
   externalId: string;
   name: string;
   episodeIds?: string[];
+  /** Duration of this concrete provider video, in seconds. */
+  durationSeconds?: number | null;
   /** Temporary provider player URL; kept in memory and never persisted to the local library. */
   playerUrl?: string | null;
   playerName?: string | null;

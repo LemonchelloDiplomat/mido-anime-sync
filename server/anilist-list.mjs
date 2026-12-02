@@ -25,7 +25,7 @@ export async function fetchAniListAnimeList({ request, userId, accessToken }) {
             averageScore meanScore popularity favourites
             description endDate { year month day }
             season duration countryOfOrigin source bannerImage isAdult
-            tags { name rank isGeneralSpoiler isAdultSpoiler category }
+            tags { name rank isGeneralSpoiler isAdult category }
             studios { nodes { id name isAnimationStudio } }
             staff { edges { role node { id name { full } } } }
             genres

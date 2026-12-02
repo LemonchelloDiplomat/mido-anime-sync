@@ -66,12 +66,14 @@ describe("YummyAnime adapter", () => {
         {
           video_id: 50001,
           number: "1",
+          duration: 1440,
           iframe_url: "https://player.example/embed?token=temporary",
           data: { dubbing: "Studio Example", player: "Kodik" },
         },
         {
           video_id: 50002,
           number: "1",
+          duration: 1400,
           data: { translation: "Subtitles Team", player: "Sibnet" },
         },
         {
@@ -83,11 +85,11 @@ describe("YummyAnime adapter", () => {
     });
     expect(details.seasons[0]?.episodes.map((episode) => episode.number)).toEqual([1, 2]);
     expect(details.seasons[0]?.episodes[0]?.voiceTracks).toEqual([
-      { externalId: "50001", name: "Studio Example", playerUrl: "https://player.example/embed?token=temporary", playerName: "Kodik" },
-      { externalId: "50002", name: "Subtitles Team", playerUrl: null, playerName: "Sibnet" },
+      { externalId: "50001", name: "Studio Example", durationSeconds: 1440, playerUrl: "https://player.example/embed?token=temporary", playerName: "Kodik" },
+      { externalId: "50002", name: "Subtitles Team", durationSeconds: 1400, playerUrl: null, playerName: "Sibnet" },
     ]);
     expect(details.seasons[0]?.episodes[1]?.voiceTracks).toEqual([
-      { externalId: "50003", name: "Subtitles Team", playerUrl: null, playerName: "Sibnet" },
+      { externalId: "50003", name: "Subtitles Team", durationSeconds: null, playerUrl: null, playerName: "Sibnet" },
     ]);
     expect(details.voices.map((voice) => voice.name)).toEqual(["Studio Example", "Subtitles Team"]);
     expect(details.seasons[0]?.episodes[1]?.voiceTracks?.[0]?.playerUrl).toBeNull();
@@ -125,7 +127,7 @@ describe("YummyAnime adapter", () => {
     expect(snapshot.sourceEntries).toEqual(snapshot.entries);
   });
 
-  it("groups remote watch history by title and keeps the furthest episode", () => {
+  it("groups remote watch history by title and counts unique watched episodes", () => {
     const snapshot = parseYummyWatchHistory({
       response: [
         { anime_id: 10001, anime_title: "Sample Chronicle", episode: 2, video_id: 50002, date: 1786000000, time: 300, duration: 1440 },
@@ -137,9 +139,35 @@ describe("YummyAnime adapter", () => {
       animeId: "yummyanime:10001",
       source: "yummyanime",
       status: "WATCHING",
-      progress: 5,
+      progress: 2,
     });
     expect(snapshot.entries[0]?.sourceMetadata?.videoIds).toEqual(["50002", "50005"]);
+  });
+
+  it("reads YummyAnime watch-history episode numbers from ep_title and deduplicates replays", () => {
+    const snapshot = parseYummyWatchHistory({
+      response: [
+        { anime_id: 4873, title: "Санка Рэа", ep_title: "2", date: 1796204161, end_time: "0", duration: "1421" },
+        { anime_id: 4873, title: "Санка Рэа", ep_title: "1", date: 1796204161, end_time: "0", duration: "1504" },
+        { anime_id: 8955, title: "Из якудза в идолы", ep_title: "2", date: 1795382323, end_time: "0", duration: "1440" },
+        { anime_id: 8955, title: "Из якудза в идолы", ep_title: "1", date: 1795382323, end_time: "0", duration: "1440" },
+        { anime_id: 8955, title: "Из якудза в идолы", ep_title: "5", date: 1795382317, end_time: "0", duration: "1440" },
+        { anime_id: 8955, title: "Из якудза в идолы", ep_title: "3", date: 1795382317, end_time: "0", duration: "1440" },
+        { anime_id: 8955, title: "Из якудза в идолы", ep_title: "4", date: 1795382317, end_time: "0", duration: "1440" },
+        { anime_id: 8955, title: "Из якудза в идолы", ep_title: "8", date: 1795382312, end_time: "0", duration: "1440" },
+        { anime_id: 8955, title: "Из якудза в идолы", ep_title: "6", date: 1795382312, end_time: "0", duration: "1440" },
+        { anime_id: 8955, title: "Из якудза в идолы", ep_title: "7", date: 1795382312, end_time: "0", duration: "1440" },
+        { anime_id: 8955, title: "Из якудза в идолы", ep_title: "9", date: 1795382307, end_time: "0", duration: "1440" },
+        { anime_id: 8955, title: "Из якудза в идолы", ep_title: "10", date: 1795382303, end_time: "0", duration: "1425" },
+        { anime_id: 4873, title: "Санка Рэа", ep_title: "2", date: 1687087099, end_time: "0", duration: "1451" },
+        { anime_id: 4873, title: "Санка Рэа", ep_title: "1", date: 1687086968, end_time: "0", duration: "1452" },
+      ],
+    });
+
+    const progressByAnime = new Map(snapshot.entries.map((entry) => [entry.animeId, entry.progress]));
+    expect(progressByAnime.get("yummyanime:4873")).toBe(2);
+    expect(progressByAnime.get("yummyanime:8955")).toBe(10);
+    expect(snapshot.entries).toHaveLength(2);
   });
 
   it("rejects malformed and duplicate account records instead of silently dropping them", () => {

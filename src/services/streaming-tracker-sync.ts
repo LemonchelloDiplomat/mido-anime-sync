@@ -52,18 +52,55 @@ export function createStreamingTrackerSyncPlan(
     if (!other) { plan.unmatchedLocal.push(item.anime); continue; }
     const desired={...item.entry}; const toLocal:TrackerField[]=[]; const toRemote:TrackerField[]=[]; let touched=0;
     for (const field of FIELDS) {
-      const lv=item.entry[field]; const rv=other.entry[field]; if(Object.is(lv,rv)) continue; touched++;
+      const remoteFieldKnown =
+        (field === "status" && other.entry.sourceMetadata?.statusKnown === false) ||
+        (field === "progress" && other.entry.sourceMetadata?.progressKnown === false) ||
+        (field === "score" && other.entry.sourceMetadata?.scoreKnown === false) ||
+        (field === "favorite" && other.entry.sourceMetadata?.favoriteKnown === false);
+      const lv=item.entry[field]; const rv=other.entry[field];
+      if (remoteFieldKnown) {
+        // An omitted field in the provider response is not a remote value of
+        // zero/null/false. But it must not suppress a known local edit either:
+        // compare the local value with the last provider baseline and push only
+        // when the canonical local library has actually changed.
+        const localChanged = item.baseline
+          ? !Object.is(lv, item.baseline[field])
+          : true;
+        if (localChanged) {
+          touched++;
+          toRemote.push(field);
+        }
+        continue;
+      }
+      if(Object.is(lv,rv)) continue; touched++;
       if(item.baseline) {
         const bv=item.baseline[field]; const lc=!Object.is(lv,bv); const rc=!Object.is(rv,bv);
-        if(lc&&rc) { plan.conflicts.push({animeId:item.anime.id,field,localValue:lv,remoteValue:rv,baselineValue:bv}); continue; }
+        if(lc&&rc) {
+          const localTime=Date.parse(item.entry.updatedAt);
+          const remoteTime=Date.parse(other.entry.updatedAt);
+          if(!Number.isFinite(localTime)||!Number.isFinite(remoteTime)||Math.abs(localTime-remoteTime)<=1000) {
+            plan.conflicts.push({animeId:item.anime.id,field,localValue:lv,remoteValue:rv,baselineValue:bv});
+          } else if(remoteTime>localTime) {
+            (desired as unknown as Record<string,unknown>)[field]=rv;
+            toLocal.push(field);
+          } else {
+            toRemote.push(field);
+          }
+          continue;
+        }
         if(rc) { (desired as unknown as Record<string,unknown>)[field]=rv; toLocal.push(field); } else if(lc) toRemote.push(field);
       } else {
         const lt=Date.parse(item.entry.updatedAt); const rt=Date.parse(other.entry.updatedAt);
-        if(!Number.isFinite(lt)||!Number.isFinite(rt)||Math.abs(lt-rt)<=1000) plan.conflicts.push({animeId:item.anime.id,field,localValue:lv,remoteValue:rv,baselineValue:undefined});
-        else if(rt>lt) { (desired as unknown as Record<string,unknown>)[field]=rv; toLocal.push(field); } else toRemote.push(field);
+        // On first sync there is no baseline. The newest timestamp wins;
+        // missing/equal timestamps fall back to the canonical local library.
+        if(Number.isFinite(lt)&&Number.isFinite(rt)&&rt>lt+1000) {
+          (desired as unknown as Record<string,unknown>)[field]=rv;
+          toLocal.push(field);
+        } else {
+          toRemote.push(field);
+        }
       }
     }
-    if(plan.conflicts.some(conflict=>conflict.animeId===item.anime.id)) continue;
     if(!touched) { plan.unchanged++; continue; }
     if(toLocal.length) plan.localUpdates.push({animeId:item.anime.id,externalId,fields:toLocal,entry:{...desired,animeId:item.anime.id,source:provider}});
     if(toRemote.length) plan.remoteUpdates.push({animeId:item.anime.id,externalId,fields:toRemote,entry:{...desired,animeId:item.anime.id,source:provider}});
@@ -72,3 +109,10 @@ export function createStreamingTrackerSyncPlan(
   return plan;
 }
 export const STREAMING_TRACKER_STATUS_VALUES: readonly AnimeStatus[] = ["PLANNING","WATCHING","COMPLETED","ON_HOLD","DROPPED","REWATCHING"];
+
+
+/** Counts field-level writes, not merely the number of affected anime titles. */
+export function countTrackerSyncOperations(plan: TrackerSyncPlan): number {
+  return [...plan.localUpdates, ...plan.remoteUpdates]
+    .reduce((total, change) => total + change.fields.length, 0);
+}

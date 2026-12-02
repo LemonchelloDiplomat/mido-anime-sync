@@ -195,6 +195,7 @@ function parseVideos(payload: unknown, titleUrl: string): { episodes: StreamingE
         title: text(raw.title) || null,
         url: titleUrl,
         seasonNumber,
+        durationSeconds: number(raw.duration),
         voiceTracks: [],
       };
       episodeMap.set(episodeKey, episode);
@@ -205,7 +206,7 @@ function parseVideos(payload: unknown, titleUrl: string): { episodes: StreamingE
     // Each API video row represents a concrete voice/player variant for this episode.
     // Keep its ID, but never expose iframe URLs that may contain temporary tokens.
     if (!episode.voiceTracks?.some((track) => track.externalId === videoId)) {
-      episode.voiceTracks?.push({ externalId: videoId, name: voiceName, playerUrl, playerName });
+      episode.voiceTracks?.push({ externalId: videoId, name: voiceName, durationSeconds: number(raw.duration), playerUrl, playerName });
     }
 
     const voiceKey = voiceName.toLocaleLowerCase();
@@ -326,17 +327,21 @@ export function parseYummyWatchHistory(
   payload: unknown,
   exportedAt = new Date().toISOString(),
 ): AnimeSnapshotV4 {
-  const grouped = new Map<string, { anime: AnimeIdentity; progress: number; updatedAt: string; videoIds: string[]; time: number; duration: number }>();
+  const grouped = new Map<string, { anime: AnimeIdentity; progress: number; episodeKeys: Set<string>; updatedAt: string; videoIds: string[]; time: number; duration: number }>();
   for (const row of parseRows(payload)) {
     const raw = record(row);
     if (!raw) continue;
-    const id = number(raw.anime_id ?? raw.animeId);
-    const title = text(raw.title ?? raw.anime_title);
-    const episode = episodeNumber(raw.episode ?? raw.number);
-    if (!id || !title || !episode) continue;
+    const video = record(raw.video) || {};
+    const animeRow = record(raw.anime) || {};
+    const id = number(raw.anime_id ?? raw.animeId ?? animeRow.anime_id ?? animeRow.id);
+    const title = text(raw.title ?? raw.anime_title ?? animeRow.title) || (id ? "YummyAnime #" + id : "");
+    const episode = episodeNumber(raw.episode ?? raw.ep_title ?? raw.number ?? video.number ?? video.episode);
+    if (!id || !episode) continue;
+    const season = Math.max(1, number(raw.season ?? video.season) || 1);
+    const episodeKey = season + ":" + episode;
     const key = String(id);
-    const poster = posterUrl(raw.poster);
-    const timestamp = number(raw.date ?? raw.updated_at);
+    const poster = posterUrl(raw.poster ?? animeRow.poster);
+    const timestamp = number(raw.date ?? raw.updated_at ?? video.date);
     const updatedAt = timestamp ? new Date(timestamp * 1000).toISOString() : exportedAt;
     const anime: AnimeIdentity = {
       id: "yummyanime:" + key,
@@ -346,13 +351,14 @@ export function parseYummyWatchHistory(
       episodes: null,
     };
     const existing = grouped.get(key);
-    const videoId = String(number(raw.video_id ?? raw.videoId) || "");
-    const time = Math.max(0, number(raw.end_time ?? raw.time) || 0);
-    const duration = Math.max(0, number(raw.duration) || 0);
+    const videoId = String(number(raw.video_id ?? raw.videoId ?? video.video_id ?? video.id) || "");
+    const time = Math.max(0, number(raw.end_time ?? raw.time ?? video.end_time ?? video.time) || 0);
+    const duration = Math.max(0, number(raw.duration ?? video.duration) || 0);
     if (!existing) {
-      grouped.set(key, { anime, progress: episode, updatedAt, videoIds: videoId ? [videoId] : [], time, duration });
+      grouped.set(key, { anime, progress: 1, episodeKeys: new Set([episodeKey]), updatedAt, videoIds: videoId ? [videoId] : [], time, duration });
     } else {
-      existing.progress = Math.max(existing.progress, episode);
+      existing.episodeKeys.add(episodeKey);
+      existing.progress = existing.episodeKeys.size;
       if (Date.parse(updatedAt) > Date.parse(existing.updatedAt)) {
         existing.updatedAt = updatedAt;
         existing.time = time;
@@ -382,6 +388,49 @@ export function parseYummyWatchHistory(
     conflictResolutions: [],
     animeRelations: [],
   };
+}
+
+
+/**
+ * Merge the account list and player watch history using the canonical
+ * YummyAnime anime identity. History is authoritative for watched episodes,
+ * while list data remains authoritative for status, score and favorite.
+ */
+export function mergeYummyAccountEntries(
+  listEntries: readonly AnimeListEntry[],
+  historySnapshot: AnimeSnapshotV4,
+): AnimeListEntry[] {
+  const historyByAnimeId = new Map(historySnapshot.entries.map((entry) => [entry.animeId, entry]));
+  const merged = new Map<string, AnimeListEntry>();
+
+  for (const entry of listEntries) {
+    const history = historyByAnimeId.get(entry.animeId);
+    merged.set(entry.animeId, history ? {
+      ...entry,
+      progress: Math.max(entry.progress, history.progress),
+      updatedAt: Date.parse(history.updatedAt) > Date.parse(entry.updatedAt) ? history.updatedAt : entry.updatedAt,
+      sourceMetadata: {
+        ...entry.sourceMetadata,
+        progressKnown: true,
+        watchHistory: history.sourceMetadata,
+      },
+    } : entry);
+  }
+
+  for (const history of historySnapshot.entries) {
+    if (!merged.has(history.animeId)) {
+      merged.set(history.animeId, {
+        ...history,
+        sourceMetadata: {
+          ...history.sourceMetadata,
+          progressKnown: true,
+          watchHistory: history.sourceMetadata,
+        },
+      });
+    }
+  }
+
+  return [...merged.values()];
 }
 
 export class YummyAnimeCatalogProvider implements StreamingCatalogProvider {

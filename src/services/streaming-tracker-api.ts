@@ -38,8 +38,13 @@ function statusFor(list:Record<string,unknown>,row:Record<string,unknown>,userLi
   objectValue(userList.list).name,
  );
  for(const [pattern,status] of STATUS_ALIASES) if(pattern.test(label)) return status;
- // Numeric IDs alone are not sufficient: custom lists can use the same IDs.
- return null;
+ // A named but unfamiliar list is a custom list. Do not infer its meaning
+ // from a numeric ID that may collide with a built-in list.
+ if(label) return null;
+ const builtInStatuses: Record<string, AnimeStatus> = {
+  "0":"WATCHING", "1":"PLANNING", "2":"COMPLETED", "3":"DROPPED", "5":"ON_HOLD",
+ };
+ return builtInStatuses[listId] ?? null;
 }
 function mapFormat(value:unknown):AnimeFormat|undefined{
  const normalized=String(value??"").trim().toLowerCase().replace(/[ _-]+/g,"");
@@ -105,8 +110,11 @@ export function normalizeYummyLists(payload:YummyRawLists):Array<{anime:AnimeIde
   const id=String(row.anime_id??row.animeId??nested.anime_id??nested.id??row.id??"").trim();
   const title=textValue(nested.title,nested.name,nested.anime_title,row.title,row.name,row.anime_title);
   const listId=String(row.list_id??row.listId??listValue.id??nested.list_id??nestedList.id??"");
-  const status=statusFor(definitions.get(listId)||{},row,userList,listId);
-  if(!/^\d+$/.test(id)||!title||!status)continue;
+  const parsedStatus=statusFor(definitions.get(listId)||{},row,userList,listId);
+  // Keep rows on unfamiliar custom lists. Other fields remain synchronizable,
+  // while statusKnown=false prevents the placeholder from being treated as real.
+  const status=parsedStatus ?? "PLANNING";
+  if(!/^\d+$/.test(id)||!title)continue;
   const episodeInfo=objectValue(nested.episodes);
   const year=numberValue(nested.year,row.year);
   const episodes=numberValue(episodeInfo.count,nested.episode_count,nested.episodes,row.episode_count,row.episodes);
@@ -154,7 +162,7 @@ export function normalizeYummyLists(payload:YummyRawLists):Array<{anime:AnimeIde
    ...(startDate?{startDate}:{}),
    ...(releaseStatus?{releaseStatus}:{}),
   };
-  const entry:AnimeListEntry={animeId:anime.id,status,progress,score,favorite:Boolean(favoriteValue),updatedAt:textValue(row.updated_at,row.updatedAt,row.date)||new Date(0).toISOString(),source:"yummyanime",sourceMetadata:{progressKnown:rawProgress!==null,scoreKnown:rawScore!==null&&rawScore>0,favoriteKnown}};
+  const entry:AnimeListEntry={animeId:anime.id,status,progress,score,favorite:Boolean(favoriteValue),updatedAt:textValue(row.updated_at,row.updatedAt,row.date)||new Date(0).toISOString(),source:"yummyanime",sourceMetadata:{statusKnown:parsedStatus!==null,progressKnown:rawProgress!==null,scoreKnown:rawScore!==null&&rawScore>0,favoriteKnown}};
   result.push({anime,entry});
  }
  return result;
