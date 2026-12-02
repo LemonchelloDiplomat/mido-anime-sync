@@ -331,13 +331,15 @@ export function parseYummyWatchHistory(
   for (const row of parseRows(payload)) {
     const raw = record(row);
     if (!raw) continue;
-    const id = number(raw.anime_id ?? raw.animeId);
-    const title = text(raw.title ?? raw.anime_title);
-    const episode = episodeNumber(raw.episode ?? raw.number);
+    const video = record(raw.video) || {};
+    const animeRow = record(raw.anime) || {};
+    const id = number(raw.anime_id ?? raw.animeId ?? animeRow.anime_id ?? animeRow.id);
+    const title = text(raw.title ?? raw.anime_title ?? animeRow.title);
+    const episode = episodeNumber(raw.episode ?? raw.number ?? video.number ?? video.episode);
     if (!id || !title || !episode) continue;
     const key = String(id);
-    const poster = posterUrl(raw.poster);
-    const timestamp = number(raw.date ?? raw.updated_at);
+    const poster = posterUrl(raw.poster ?? animeRow.poster);
+    const timestamp = number(raw.date ?? raw.updated_at ?? video.date);
     const updatedAt = timestamp ? new Date(timestamp * 1000).toISOString() : exportedAt;
     const anime: AnimeIdentity = {
       id: "yummyanime:" + key,
@@ -347,9 +349,9 @@ export function parseYummyWatchHistory(
       episodes: null,
     };
     const existing = grouped.get(key);
-    const videoId = String(number(raw.video_id ?? raw.videoId) || "");
-    const time = Math.max(0, number(raw.end_time ?? raw.time) || 0);
-    const duration = Math.max(0, number(raw.duration) || 0);
+    const videoId = String(number(raw.video_id ?? raw.videoId ?? video.video_id ?? video.id) || "");
+    const time = Math.max(0, number(raw.end_time ?? raw.time ?? video.end_time ?? video.time) || 0);
+    const duration = Math.max(0, number(raw.duration ?? video.duration) || 0);
     if (!existing) {
       grouped.set(key, { anime, progress: episode, updatedAt, videoIds: videoId ? [videoId] : [], time, duration });
     } else {
