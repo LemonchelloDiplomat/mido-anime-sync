@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { StreamingHttpClient, type StreamingHttpRequest, type StreamingHttpResponse, type StreamingHttpTransport } from "../src/services/streaming-http-client.js";
 import {
   ANIXART_API_BASE_URL,
@@ -12,12 +12,12 @@ function createHttp(responses: Array<unknown>) {
   const requests: StreamingHttpRequest[] = [];
   const transport: StreamingHttpTransport = {
     platform: "windows-native",
-    request: vi.fn<StreamingHttpTransport["request"]>(async <T = unknown>(request: StreamingHttpRequest): Promise<StreamingHttpResponse<T>> => {
+    request: async <T = unknown>(request: StreamingHttpRequest): Promise<StreamingHttpResponse<T>> => {
       requests.push(request);
       const data = responses.shift();
       if (data instanceof Error) throw data;
       return { status: 200, headers: { "content-type": "application/json" }, data: data as T, url: request.url };
-    }),
+    },
   };
   return { http: new StreamingHttpClient(transport), requests };
 }
