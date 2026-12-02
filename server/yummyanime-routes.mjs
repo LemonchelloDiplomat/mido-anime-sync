@@ -444,7 +444,7 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
       const keptVoice = videos.find((video) => watchedIds.has(video.id))?.voice;
       const remainingWatchedEpisodes = new Set(videos.filter((video) => watchedIds.has(video.id)).map((video) => video.episode));
       const candidates = videos.filter((video) => video.episode <= targetProgress && !remainingWatchedEpisodes.has(video.episode))
-        .sort((a, b) => a.episode - b.episode || Number(Boolean(keptVoice && a.voice === keptVoice)) - Number(Boolean(keptVoice && b.voice === keptVoice)) || a.voice.localeCompare(b.voice));
+        .sort((a, b) => a.episode - b.episode || Number(Boolean(keptVoice && b.voice === keptVoice)) - Number(Boolean(keptVoice && a.voice === keptVoice)) || a.voice.localeCompare(b.voice));
       const selected = new Map();
       for (const video of candidates) if (!selected.has(video.episode)) selected.set(video.episode, video);
       for (let episode = 1; episode <= targetProgress; episode++) {
