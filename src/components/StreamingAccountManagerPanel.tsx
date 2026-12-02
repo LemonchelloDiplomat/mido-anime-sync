@@ -3,7 +3,7 @@ import type { StreamingProviderId } from "../services/streaming-provider.js";
 import type { AnimeGoNetworkInspection, AnimeGoProgressSnapshot, AnimeGoWriteInspection, StreamingAccountStatus } from "../services/streaming-account-manager.js";
 import type { StreamingRuntime } from "../services/platform/streaming-runtime.js";
 import type { AnimeGoAccountListResponse } from "../services/platform/web-streaming-account-manager.js";
-import type { AnixartAccountListSnapshot } from "../services/anixart-mobile-api.js";
+import { createAnixartApiDiagnosticReport, type AnixartAccountListSnapshot } from "../services/anixart-mobile-api.js";
 
 interface ProviderCard {
   id: StreamingProviderId;
