@@ -372,4 +372,39 @@ describe("YummyAnime local API routes", () => {
   });
 
 
+  it("loads watch history using the documented endpoint without undocumented query parameters", async () => {
+    process.env.YUMMY_APPLICATION_TOKEN = "public-app-token";
+    const history = [
+      { anime_id: 7, title: "First", episode: 2, video_id: 702 },
+      { anime_id: 8, title: "Second", episode: 1, video_id: 801 },
+      { anime_id: 9, title: "Third", episode: 3, video_id: 903 },
+    ];
+    const fetcher = vi.fn(async (url: string) => ({
+      ok: true, status: 200,
+      async text() { return JSON.stringify({ response: history }); },
+      url,
+    }));
+    vi.stubGlobal("fetch", fetcher);
+    const deps = dependencies({ yummyanime: {
+      accessToken: "private-user-token", refreshedAt: Date.now(),
+    } });
+    const res = responseCapture();
+    await handleYummyAnimeRequest(
+      { method: "GET" }, res,
+      new URL("http://127.0.0.1/api/yummyanime/history?limit=2&offset=1"),
+      deps,
+    );
+
+    expect(res.status).toBe(200);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0]?.[0]).toBe("https://api.yani.tv/video/watch-history");
+    expect(res.json()).toMatchObject({
+      entries: history.slice(1, 3),
+      count: 3,
+      limit: 2,
+      offset: 1,
+    });
+  });
+
+
 });
