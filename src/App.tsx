@@ -157,6 +157,27 @@ function AnimeCover({ url, score }: { url?: string | null; score?: number | null
   );
 }
 
+function createImportTitleSuggestions(
+  analysis: ImportPreview,
+  localAnime: AnimeIdentity[],
+): Record<string, TrackerMatchSuggestion[]> {
+  const alreadyMatched = new Set(
+    analysis.items
+      .filter((item) => item.matchedAnime)
+      .map((item) => item.matchedAnime!.id),
+  );
+  return Object.fromEntries(
+    analysis.items
+      .filter((item) => item.status === "new")
+      .map((item) => [
+        item.imported.id,
+        suggestTrackerMatches(item.imported, localAnime, 5)
+          .filter((suggestion) => !alreadyMatched.has(suggestion.anime.id)),
+      ])
+      .filter(([, matches]) => (matches as TrackerMatchSuggestion[]).length > 0),
+  );
+}
+
 function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }) {
   const [activeStreamingRuntime, setActiveStreamingRuntime] = useState(streamingRuntime);
   const [runtimeRefreshing, setRuntimeRefreshing] = useState(false);
@@ -955,10 +976,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     const result = parseAnixartBookmarkExport(await file.text(), file.name);
     const localAnime = library.map((item) => item.anime);
     const analysis = createImportPreview(result.snapshot.anime, localAnime);
-    const suggestions = Object.fromEntries(analysis.items
-      .filter((item) => item.status === "new")
-      .map((item) => [item.imported.id, suggestTrackerMatches(item.imported, localAnime, 5)])
-      .filter(([, matches]) => (matches as TrackerMatchSuggestion[]).length > 0));
+    const suggestions = createImportTitleSuggestions(analysis, localAnime);
     setImportSnapshot(result.snapshot);
     setImportIdentityDiagnostics(null);
     setImportFormat("Anixart export");
@@ -1140,6 +1158,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       setImportIdentityDiagnostics(null);
       setImportFormat(isMyAnimeListXml ? "MyAnimeList XML" : `JSON v${validated.schemaVersion}`);
       setImportAnalysis(analysis);
+      setImportSuggestions(createImportTitleSuggestions(
+        analysis,
+        library.map((item) => item.anime),
+      ));
       setError("");
     } catch (err) {
       setImportSnapshot(null);
@@ -1380,6 +1402,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       setImportSnapshot(snapshot);
       setImportFormat(getProviderLabel(provider) + " account");
       setImportAnalysis(analysis);
+      setImportSuggestions(createImportTitleSuggestions(
+        analysis,
+        currentLibrary.map((item) => item.anime),
+      ));
 
       if (provider === "shikimori") {
         const importedWithMalId = snapshot.anime.filter((anime) => Boolean(anime.externalIds.myanimelist?.trim()));
@@ -3302,12 +3328,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
                 <div className="import-summary-card new">
                   <span>Новые</span>
-                  <strong>{Math.max(0, importAnalysis.summary.new - (importFormat === "Anixart export" ? manualImportMappingCount : 0))}</strong>
+                  <strong>{Math.max(0, importAnalysis.summary.new - (manualImportMappingCount))}</strong>
                 </div>
 
                 <div className="import-summary-card matched">
                   <span>Совпадения</span>
-                  <strong>{importAnalysis.summary.matched + (importFormat === "Anixart export" ? manualImportMappingCount : 0)}</strong>
+                  <strong>{importAnalysis.summary.matched + (manualImportMappingCount)}</strong>
                 </div>
 
               </div>
@@ -3318,10 +3344,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 {importSnapshot.schemaVersion === 4 && <span>Записей источника: {importSnapshot.sourceEntries.length}</span>}
               </div>
 
-              {importFormat === "Anixart export" && Object.keys(importSuggestions).length > 0 && (
+              {Object.keys(importSuggestions).length > 0 && (
                 <div className="import-title-suggestions">
-                  <strong>Ручное сопоставление похожих названий</strong>
-                  <p>Предлагаемые совпадения не применяются автоматически. Выбери правильный тайтл или оставь запись отдельной.</p>
+                  <strong>Возможные совпадения по названиям</strong>
+                  <p>Это только подсказки. Они не применяются автоматически: выбери правильный тайтл или оставь запись отдельной.</p>
                   {Object.entries(importSuggestions).map(([importedId, suggestions]) => {
                     const imported = importSnapshot.anime.find((anime) => anime.id === importedId);
                     if (!imported) return null;
