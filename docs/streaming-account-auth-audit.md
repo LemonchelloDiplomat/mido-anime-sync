@@ -1,5 +1,13 @@
 # Streaming Account Authentication Audit
 
+## Update: Anixart APK inspection and native adapter foundation (2026-12-03)
+
+The conclusions below describe the state of the earlier 2026-11-23 audit. Since then, the user supplied an Anixart Android APK and requested a personal, non-commercial integration experiment. Inspection of its DEX strings confirmed the mobile client contains the API host `https://api-s.anixsekai.com/`, the build constant `version_code = 50160248`, and routes such as `auth/signIn`, `profile/info`, `profile/list/all/{status}/{page}`, episode watch/unwatch, favorites, and release voting.
+
+This is evidence of routes used by the installed mobile client, **not** evidence of a public, supported, or permitted third-party API. The new `feature/anixart-account-integration` branch therefore adds a narrowly scoped native adapter for account sign-in, token validation, and diagnostic list preview only. It does not enable status, rating, favorite, or progress writes, and it does not import raw API objects into the local library. The APK-derived host is the only Anixart host in the native allowlist; suggested alternate hosts remain blocked. The version code comes from the APK. The candidate User-Agent came from external research and is still unverified.
+
+The adapter does not persist the password. It stores the returned token/profile ID through the existing platform secure vault. A temporary network error does not erase a saved token. Before distributing or enabling automated synchronization, verify the service's current terms and obtain confirmation that this third-party use is permitted. Treat live API behavior as experimental until it has been tested against a user-controlled account.
+
 Date: 2026-11-23
 
 Branch: `feature/streaming-account-auth-audit`
