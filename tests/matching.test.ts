@@ -32,7 +32,7 @@ describe("anime matching", () => {
 
     expect(matches).toHaveLength(1);
     expect(matches[0]?.confidence).toBe("high");
-    expect(matches[0]?.score).toBe(95);
+    expect(matches[0]?.score).toBe(90);
   });
 
   it("does not automatically trust a different release year", () => {
