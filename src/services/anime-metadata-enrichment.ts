@@ -255,13 +255,17 @@ export async function discoverSharedCatalogueMatches(
 ): Promise<CatalogueIdentityMatch[]> {
   const sourceTitles = catalogueTitles(source);
   if (sourceTitles.length === 0 || providers.length === 0) return [];
-  const possible = localCandidates.filter(candidate => {
-    if (candidate.id === source.id) return false;
-    if (source.year != null && candidate.year != null && Math.abs(source.year - candidate.year) > 1) return false;
-    if (source.format && candidate.format && source.format !== "UNKNOWN" && candidate.format !== "UNKNOWN" && source.format !== candidate.format) return false;
+  const possible = localCandidates.map(candidate => {
+    if (candidate.id === source.id) return { candidate, similarity: 0 };
+    if (source.year != null && candidate.year != null && Math.abs(source.year - candidate.year) > 1) return { candidate, similarity: 0 };
+    if (source.format && candidate.format && source.format !== "UNKNOWN" && candidate.format !== "UNKNOWN" && source.format !== candidate.format) return { candidate, similarity: 0 };
     const titles = catalogueTitles(candidate);
-    return Math.max(0, ...sourceTitles.flatMap(a => titles.map(b => titleSimilarity(a, b)))) >= 0.2;
-  }).slice(0, options.candidateLimit ?? 5);
+    const similarity = Math.max(0, ...sourceTitles.flatMap(a => titles.map(b => titleSimilarity(a, b))));
+    return { candidate, similarity };
+  }).filter(item => item.similarity >= 0.2)
+    .sort((a, b) => b.similarity - a.similarity)
+    .slice(0, options.candidateLimit ?? 5)
+    .map(item => item.candidate);
 
   const results: CatalogueIdentityMatch[] = [];
   for (const provider of providers) {
