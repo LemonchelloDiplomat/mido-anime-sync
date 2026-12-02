@@ -12,6 +12,7 @@ const EXACT_EXTERNAL_KEYS: Array<keyof AnimeIdentity["externalIds"]> = [
 
 const ABBREVIATION_ALIASES: Record<string, string> = {
   noucome: "ore no nounai sentakushi ga gakuen love comedy wo zenryoku de jama shiteiru",
+  sainan: "psi nan",
 };
 
 type TitleVariant = { value: string; season: number | null; format: string | null };
@@ -135,6 +136,9 @@ function getAnixartMatchScore(incoming: AnimeIdentity, local: AnimeIdentity): nu
   const localSeasons = new Set(localTitles.map((title) => title.season).filter((value): value is number => value != null));
   if (incomingSeasons.size > 0 && localSeasons.size > 0 &&
       ![...incomingSeasons].some((season) => localSeasons.has(season))) return null;
+  const seasonScore = incomingSeasons.size > 0 && localSeasons.size > 0
+    ? 12
+    : incomingSeasons.size > 0 || localSeasons.size > 0 ? -15 : 0;
 
   let bestTitleScore = 0;
   let bestFormatScore = 0;
@@ -163,7 +167,7 @@ function getAnixartMatchScore(incoming: AnimeIdentity, local: AnimeIdentity): nu
   // Episode totals are provider-dependent (e.g. 120 short episodes vs 24
   // standard episodes). They contribute confidence but never veto a strong
   // title/year/format match by themselves.
-  let score = bestTitleScore + bestFormatScore;
+  let score = bestTitleScore + bestFormatScore + seasonScore;
   if (incoming.year != null && local.year != null) score += 12;
   if (incoming.episodes != null && local.episodes != null) {
     score += incoming.episodes === local.episodes ? 8 : -4;
