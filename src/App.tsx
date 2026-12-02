@@ -38,7 +38,7 @@ import { AnimeGoCatalogProvider } from "./services/animego.js";
 import { animeGoProviderWriteQueue, ProviderWriteQueueRunner } from "./services/durable-provider-write-queue.js";
 import { parseAnixartBookmarkExport } from "./services/anixart-export-import.js";
 import { canAdvanceSyncBaseline, createBidirectionalSyncPlan, verifyProviderEntry } from "./core/bidirectional-sync.js";
-import { suggestTrackerMatches, type TrackerMatchSuggestion } from "./services/streaming-tracker-sync.js";
+import { countTrackerSyncOperations, suggestTrackerMatches, type TrackerMatchSuggestion } from "./services/streaming-tracker-sync.js";
 import { detectRemoteDeletions } from "./core/safe-deletions.js";
 import { executeRemoteDeletions, resolvePendingRemoteDeletionIntents } from "./core/remote-deletion.js";
 import { reconcileUnfinishedSyncOperations } from "./core/sync-recovery.js";
@@ -46,7 +46,6 @@ import { mergeSharedMetadataIntoProviderMetadata } from "./core/shared-entry-met
 import { reconcileInterruptedSyncSessions } from "./core/sync-session-recovery.js";
 import { summarizeSyncOperations } from "./core/sync-journal.js";
 import { applyYummyAnimeLibrarySync, prepareYummyAnimeLibrarySync } from "./services/yummyanime-bidirectional-sync.js";
-import { countTrackerSyncOperations } from "./services/streaming-tracker-sync.js";
 import { getYummyAnimeStatus } from "./services/yummyanime-api.js";
 import { findExactIdentityDuplicatePairs } from "./core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "./core/anime-metadata.js";
