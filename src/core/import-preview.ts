@@ -41,6 +41,9 @@ export function createImportPreview(
     }
 
     const sameInternalId = existingAnime.filter((existing) => existing.id === imported.id);
+    if (sameInternalId.length > 1) {
+      throw new Error(`В библиотеке найдено несколько записей с внутренним ID ${imported.id}. Сначала исправь дубли в библиотеке.`);
+    }
     const resolution = sameInternalId.length === 1
       ? resolveExternalId(imported, sameInternalId, { confirmedTargetId: imported.id })
       : resolveExternalId(imported, existingAnime);
