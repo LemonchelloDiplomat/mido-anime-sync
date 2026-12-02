@@ -2698,7 +2698,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }
       yummyLargeBatchStartedAtRef.current = null;
       const result = await applyYummyAnimeLibrarySync(repository, preview);
-      if (result.succeeded > 0 || result.failed > 0 || result.conflicts > 0) {
+      if (preview.autoLinkedCount || result.succeeded > 0 || result.failed > 0 || result.conflicts > 0) {
         await refreshLibrary();
       }
       if (preview.historyWarning) {
