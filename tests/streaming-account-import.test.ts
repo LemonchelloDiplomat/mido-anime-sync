@@ -137,6 +137,7 @@ describe("streaming account import reconciliation", () => {
     local.titles = { romaji: "Ох уж этот экстрасенс Сайки Кусуо!", synonyms: ["The Disastrous Life of Saiki K.", "Saiki Kusuo no Ψ-nan"] };
     local.year = 2016;
     local.episodes = 120;
+    local.durationMinutes = 5;
 
     const result = reconcileStreamingAccountSnapshot(snapshot(incoming), [local], "anixart");
 
