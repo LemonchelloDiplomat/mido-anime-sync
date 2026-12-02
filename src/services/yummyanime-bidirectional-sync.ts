@@ -3,7 +3,7 @@ import type { BrowserAnimeRepository } from "../storage/browser-repository.js";
 import { normalizeYummyLists, yummyTrackerApi } from "./streaming-tracker-api.js";
 import type { TrackerChange, TrackerConflict, TrackerField, TrackerSyncPlan } from "./streaming-tracker-sync.js";
 import { createStreamingTrackerSyncPlan, suggestTrackerMatches, type TrackerMatchSuggestion } from "./streaming-tracker-sync.js";
-import { fetchYummyAnimeHistory, updateYummyAnimeRating } from "./yummyanime-api.js";
+import { fetchYummyAnimeHistory, syncYummyAnimeProgress, updateYummyAnimeRating } from "./yummyanime-api.js";
 import { mergeYummyAccountEntries } from "./yummyanime.js";
 
 type Repository = Pick<BrowserAnimeRepository,
@@ -233,9 +233,11 @@ async function writeRemoteFields(change: TrackerChange): Promise<{ applied: Trac
       await yummyTrackerApi.setFavorite(change.externalId, change.entry.favorite);
       applied.push(field);
     } else if (field === "progress") {
-      // A list progress number is not a YummyAnime video ID or playback position.
-      // Keep it pending for the explicit episode/voice selector in the title panel.
-      blocked.push(field);
+      // Progress is a count of watched episodes, not a video ID or playback
+      // position. The server resolves the target count to real video IDs and
+      // verifies the result against /video/watch-history.
+      await syncYummyAnimeProgress(change.externalId, change.entry.progress);
+      applied.push(field);
     }
   }
   return { applied, blocked };
