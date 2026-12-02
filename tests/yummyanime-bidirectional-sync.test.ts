@@ -212,7 +212,7 @@ describe("YummyAnime bidirectional library sync", () => {
       if (url.includes("/api/yummyanime/lists")) {
         return new Response(JSON.stringify({
           profile: {}, lists: [{ id: 0, name: "Watching" }],
-          entries: [{ anime_id: 77, title: "Example Anime", list_id: 0, progress: 1, score: 8, favorite: false, updated_at: "2026-01-03T00:00:00.000Z" }],
+          entries: [{ anime_id: 77, title: "Example Anime", list_id: 0, progress: 1, score: 8, favorite: false, updated_at: "2026-01-02T00:00:00.000Z" }],
           count: 1,
         }), { status: 200 });
       }
@@ -243,7 +243,7 @@ describe("YummyAnime bidirectional library sync", () => {
   });
 
   it("resolves a remote choice by updating both local source and YummyAnime baseline", async () => {
-    const remoteEntry = { ...baseline, progress: 4, updatedAt: "2026-01-03T00:00:00.000Z" };
+    const remoteEntry = { ...baseline, progress: 4, updatedAt: "2026-01-02T00:00:00.000Z" };
     const changedLocal = { ...localEntry, progress: 2, updatedAt: "2026-01-02T00:00:00.000Z" };
     const repository = {
       getAll: vi.fn(async () => [{ anime, entry: changedLocal, inLibrary: true }]),
