@@ -67,17 +67,6 @@
     },
     {
       "matches": [
-        "https://anixart.site/*",
-        "https://*.anixart.site/*"
-      ],
-      "js": [
-        "anixart-page.js"
-      ],
-      "run_at": "document_idle",
-      "world": "MAIN"
-    },
-    {
-      "matches": [
         "*://*.anime-go.org/profile/*",
         "*://*.anime-go.org/user/*",
         "*://*.animego.online/profile/*",
