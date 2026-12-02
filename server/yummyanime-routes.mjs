@@ -349,6 +349,22 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
     } catch (error) { return sendJson(response, error.status || 502, { error: error.message }); }
   }
 
+  if (method === "POST" && pathname === "/api/yummyanime/rating") {
+    try {
+      const authApi = await authorizedApi();
+      const body = await readJson(request);
+      const animeId = requireId(body.animeId, "аниме");
+      const rating = body.rating;
+      if (rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 10)) {
+        return sendJson(response, 400, { error: "Оценка YummyAnime должна быть целым числом от 1 до 10 или null для удаления." });
+      }
+      const result = unwrap(await authApi("/anime/" + animeId + "/rate", rating === null
+        ? { method: "DELETE" }
+        : { method: "PUT", body: { rate: rating } }));
+      return sendJson(response, 200, { ok: true, result });
+    } catch (error) { return sendJson(response, error.status || 502, { error: error.message }); }
+  }
+
   if (method === "POST" && pathname === "/api/yummyanime/progress") {
     try {
       const authApi = await authorizedApi();
