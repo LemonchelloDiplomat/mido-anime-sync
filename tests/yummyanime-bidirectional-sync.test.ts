@@ -57,6 +57,37 @@ describe("YummyAnime bidirectional library sync", () => {
     expect(preview.plan.conflicts).toHaveLength(0);
   });
 
+  it("keeps custom-list rows and plans local status, progress and rating writes when YummyAnime omits those fields", async () => {
+    const localAnime: AnimeIdentity = { ...anime, externalIds: { yummyanime: "77" } };
+    const oldBaseline: AnimeListEntry = { ...baseline, status: "WATCHING", progress: 1, score: 60, favorite: false };
+    const changedLocal: AnimeListEntry = {
+      ...localEntry, status: "COMPLETED", progress: 3, score: 90,
+      updatedAt: "2026-01-03T00:00:00.000Z",
+    };
+    const repository = {
+      getAll: vi.fn(async () => [{ anime: localAnime, entry: changedLocal, inLibrary: true }]),
+      getSourceEntries: vi.fn(async () => [changedLocal, oldBaseline]),
+      updateAnimeMetadata: vi.fn(async () => undefined),
+    } as unknown as BrowserAnimeRepository;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/api/yummyanime/history")) return new Response(JSON.stringify({ entries: [] }), { status: 200 });
+      return new Response(JSON.stringify({
+        profile: {}, lists: [{ id: 99, name: "Моя пользовательская полка" }],
+        entries: [{
+          anime_id: 77, title: "Example Anime", list_id: 99,
+          updated_at: "2026-01-02T00:00:00.000Z",
+          anime: { id: 77, title: "Example Anime", remote_ids: { myanimelist_id: 12345 } },
+        }],
+        count: 1,
+      }), { status: 200 });
+    }));
+
+    const preview = await prepareYummyAnimeLibrarySync(repository);
+    expect(preview.matchedCount).toBe(1);
+    expect(preview.plan.remoteUpdates).toHaveLength(1);
+    expect(preview.plan.remoteUpdates[0]?.fields).toEqual(["status", "progress", "score"]);
+  });
+
   it("automatically links YummyAnime IDs through a unique shared MAL ID", async () => {
     const localAnime: AnimeIdentity = {
       id: "local:crosswalk",
