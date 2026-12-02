@@ -51,6 +51,7 @@ interface Props {
   runtimeRefreshing?: boolean;
   runtimeRefreshError?: string;
   onImportAnimeGoList?: (result: AnimeGoAccountListResponse) => Promise<void>;
+  onImportAnixartList?: (result: AnixartAccountListSnapshot) => Promise<void>;
 }
 
 export function StreamingAccountManagerPanel({
@@ -59,6 +60,7 @@ export function StreamingAccountManagerPanel({
   runtimeRefreshing = false,
   runtimeRefreshError = "",
   onImportAnimeGoList,
+  onImportAnixartList,
 }: Props) {
   const [statuses, setStatuses] = useState<Partial<Record<StreamingProviderId, StreamingAccountStatus>>>({});
   const [loading, setLoading] = useState(false);
@@ -84,6 +86,8 @@ export function StreamingAccountManagerPanel({
   const [anixartLogin, setAnixartLogin] = useState("");
   const [anixartPassword, setAnixartPassword] = useState("");
   const [anixartListPreview, setAnixartListPreview] = useState<AnixartAccountListSnapshot | null>(null);
+  const [anixartImporting, setAnixartImporting] = useState(false);
+  const [anixartImportMessage, setAnixartImportMessage] = useState("");
 
   const [writeInspection, setWriteInspection] = useState<AnimeGoWriteInspection | null>(null);
   const [inspectionLoading, setInspectionLoading] = useState(false);
@@ -180,6 +184,21 @@ export function StreamingAccountManagerPanel({
       setError(describeOperationError(cause, "Не удалось получить личные списки Anixart."));
     } finally {
       setListLoading(false);
+    }
+  }
+
+  async function importAnixartList() {
+    if (!anixartListPreview || !onImportAnixartList) return;
+    setAnixartImporting(true);
+    setError("");
+    setAnixartImportMessage("");
+    try {
+      await onImportAnixartList(anixartListPreview);
+      setAnixartImportMessage("Импорт Anixart завершён. Проверь локальную библиотеку.");
+    } catch (cause) {
+      setError(describeOperationError(cause, "Не удалось импортировать список Anixart."));
+    } finally {
+      setAnixartImporting(false);
     }
   }
 
@@ -608,7 +627,13 @@ export function StreamingAccountManagerPanel({
                     <div className="native-account-list-counts">
                       {anixartListPreview.lists.map((list) => <span key={list.status}>Статус {list.status}: {list.items.length}</span>)}
                     </div>
-                    <small>Пока это диагностический просмотр данных API. Запись в локальную библиотеку не выполняется.</small>
+                    <small>Списки готовы к безопасному импорту. Прогресс и личные оценки не будут подменяться общими показателями каталога.</small>
+                    {onImportAnixartList && (
+                      <button className="secondary-button" type="button" onClick={() => void importAnixartList()} disabled={anixartImporting || listLoading}>
+                        {anixartImporting ? "Импортируем..." : "Импортировать в локальную библиотеку"}
+                      </button>
+                    )}
+                    {anixartImportMessage && <p role="status">{anixartImportMessage}</p>}
                     <details className="native-account-write-inspection">
                       <summary>Показать структуру ответа API для следующего этапа импорта</summary>
                       <p>Показаны первые две записи каждого списка. Поля с токенами, паролями, cookies и сессиями автоматически исключаются.</p>
