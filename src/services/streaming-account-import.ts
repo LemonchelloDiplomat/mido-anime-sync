@@ -113,7 +113,7 @@ function getTitleVariants(anime: AnimeIdentity): TitleVariant[] {
 
 function comparableTitle(value: string): string {
   return value
-    .replace(/\b(?:tv|season|1st|2nd|3rd|4th|5th|first|second|third|fourth|fifth)\b/g, " ")
+    .replace(/\b(?:tv|season|1st|2nd|3rd|4th|5th|first|second|third|fourth|fifth|ova|movie|film|ona|special|specials)\b/g, " ")
     .replace(/\b(\d{1,2})\s*$/g, " ")
     .replace(/\s+/g, " ")
     .trim();
