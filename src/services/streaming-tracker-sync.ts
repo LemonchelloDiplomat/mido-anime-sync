@@ -76,8 +76,14 @@ export function createStreamingTrackerSyncPlan(
         if(rc) { (desired as unknown as Record<string,unknown>)[field]=rv; toLocal.push(field); } else if(lc) toRemote.push(field);
       } else {
         const lt=Date.parse(item.entry.updatedAt); const rt=Date.parse(other.entry.updatedAt);
-        if(!Number.isFinite(lt)||!Number.isFinite(rt)||Math.abs(lt-rt)<=1000) plan.conflicts.push({animeId:item.anime.id,field,localValue:lv,remoteValue:rv,baselineValue:undefined});
-        else if(rt>lt) { (desired as unknown as Record<string,unknown>)[field]=rv; toLocal.push(field); } else toRemote.push(field);
+        // On first sync there is no baseline. The newest timestamp wins;
+        // missing/equal timestamps fall back to the canonical local library.
+        if(Number.isFinite(lt)&&Number.isFinite(rt)&&rt>lt+1000) {
+          (desired as unknown as Record<string,unknown>)[field]=rv;
+          toLocal.push(field);
+        } else {
+          toRemote.push(field);
+        }
       }
     }
     if(!touched) { plan.unchanged++; continue; }
