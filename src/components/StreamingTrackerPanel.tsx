@@ -26,7 +26,7 @@ function UnavailableProviderRow({ id, mark, name, detail }: {
   </article>;
 }
 
-export function StreamingTrackerPanel({ items, onImport }: {
+export function StreamingTrackerPanel({ items, onImport, onConnected }: {
   items: LibraryRow[];
   onImport: (rows: NormalizedRow[]) => Promise<void>;
   /** Kept temporarily for compatibility with the previous Anixart file-import caller. */
