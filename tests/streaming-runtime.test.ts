@@ -46,11 +46,11 @@ describe("platform streaming runtime composition", () => {
     expect(JSON.stringify(status)).not.toContain("opaque-anixart");
 
     const response = await runtime.http.request<{ ok: boolean }>({
-      provider: "anixart", url: "https://anixart.site/api/profile",
+      provider: "animego", url: "https://animego.me/api/profile",
     });
     expect(response.data).toEqual({ ok: true });
     expect(invoke).toHaveBeenCalledWith("streaming_http_request", expect.objectContaining({
-      request: expect.objectContaining({ provider: "anixart", url: "https://anixart.site/api/profile" }),
+      request: expect.objectContaining({ provider: "animego", url: "https://animego.me/api/profile" }),
     }));
     expect(runtime.requests).toBeDefined();
   });
@@ -138,7 +138,7 @@ describe("platform streaming runtime composition", () => {
     const runtime = createAndroidStreamingRuntime({ secureStorage, http });
 
     await expect(runtime.http.request({
-      provider: "animego", url: "https://anixart.site/profile",
+      provider: "anixart", url: "https://anixart.site/profile",
     })).rejects.toThrow("provider allowlist");
     expect(http.request).not.toHaveBeenCalled();
   });
