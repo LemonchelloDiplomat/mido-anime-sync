@@ -31,6 +31,7 @@ export function StreamingTrackerPanel({ items, onImport }: {
   onImport: (rows: NormalizedRow[]) => Promise<void>;
   /** Kept temporarily for compatibility with the previous Anixart file-import caller. */
   onImportAnixart: (file: File) => Promise<{ imported: number; skipped: number }>;
+  onConnected?: () => void;
 }) {
   const [status,setStatus]=useState<YummyAccountStatus|null>(null);
   const [login,setLogin]=useState("");
@@ -47,7 +48,7 @@ export function StreamingTrackerPanel({ items, onImport }: {
   useEffect(()=>{void refresh().catch(e=>setError(e instanceof Error?e.message:"Не удалось проверить YummyAnime."));},[]);
   async function connect(){
     setBusy(true);setError("");setMessage("");
-    try{await yummyTrackerApi.login(login,password,captcha.trim()||undefined);setPassword("");setCaptcha("");await refresh();setMessage("Аккаунт YummyAnime подключён.");}
+    try{await yummyTrackerApi.login(login,password,captcha.trim()||undefined);setPassword("");setCaptcha("");await refresh();onConnected?.();setMessage("Аккаунт YummyAnime подключён.");}
     catch(e){setError(e instanceof Error?e.message:"Не удалось подключить аккаунт.");}
     finally{setBusy(false);}
   }
