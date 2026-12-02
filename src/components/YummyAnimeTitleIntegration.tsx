@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { AnimeIdentity, AnimeStatus } from "../core/types.js";
 import type { BrowserAnimeRepository } from "../storage/browser-repository.js";
-import { applyYummyAnimeLibrarySync, getYummyAnimeSyncFieldLabel, prepareYummyAnimeLibrarySync, type YummyAnimeLibrarySyncPreview } from "../services/yummyanime-bidirectional-sync.js";
+import { applyYummyAnimeLibrarySync, getYummyAnimeSyncFieldLabel, linkYummyAnimeTitle, prepareYummyAnimeLibrarySync, suggestYummyAnimeLibraryMatches, type YummyAnimeLibrarySyncPreview } from "../services/yummyanime-bidirectional-sync.js";
 import { normalizeYummyLists, yummyTrackerApi, type YummyRawLists } from "../services/streaming-tracker-api.js";
 import { getYummyAnimeTitle, updateYummyAnimeProgress, updateYummyAnimeRating } from "../services/yummyanime-api.js";
 import type { StreamingTitleDetails } from "../services/streaming-provider.js";
@@ -42,6 +42,7 @@ export function YummyAnimeTitleIntegration({ anime, repository }: Props) {
   const [selectedVideoId, setSelectedVideoId] = useState("");
   const [progressPercent, setProgressPercent] = useState(100);
   const [syncPreview, setSyncPreview] = useState<YummyAnimeLibrarySyncPreview | null>(null);
+  const [mappingSelections, setMappingSelections] = useState<Record<string, string>>({});
 
   const remoteEntry = useMemo(() => {
     if (!snapshot || !externalId) return undefined;
@@ -180,6 +181,26 @@ export function YummyAnimeTitleIntegration({ anime, repository }: Props) {
     } finally { setBusy(false); }
   }
 
+  async function linkUnmatchedTitle(remoteAnime: AnimeIdentity) {
+    if (!repository || !syncPreview) return;
+    const localAnimeId = mappingSelections[remoteAnime.id];
+    if (!localAnimeId) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await linkYummyAnimeTitle(repository, remoteAnime, localAnimeId);
+      const nextPreview = await prepareYummyAnimeLibrarySync(repository);
+      setSyncPreview(nextPreview);
+      setMappingSelections((current) => {
+        const next = { ...current };
+        delete next[remoteAnime.id];
+        return next;
+      });
+      setNotice("Связь с YummyAnime сохранена. Предпросмотр обновлён.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Не удалось связать тайтлы.");
+    } finally { setBusy(false); }
+  }
+
   async function applyLibrarySync() {
     if (!repository || !syncPreview) return;
     setBusy(true); setError(""); setNotice("");
@@ -310,6 +331,41 @@ export function YummyAnimeTitleIntegration({ anime, repository }: Props) {
                     <span>{change.direction}: {change.fields.map(getYummyAnimeSyncFieldLabel).join(", ")}</span>
                   </div>
                 ))}
+                {syncPreview.plan.unmatchedRemote.length > 0 && (
+                  <div className="yummy-unmatched-matches">
+                    <strong>Сопоставить несвязанные тайтлы</strong>
+                    <p>Предложения основаны на названиях, годе и формате. Они ничего не меняют, пока ты не выберешь локальный тайтл и не подтвердишь связь.</p>
+                    {syncPreview.plan.unmatchedRemote.map((remoteAnime) => {
+                      const suggestions = suggestYummyAnimeLibraryMatches(remoteAnime, [...syncPreview.animeById.values()]);
+                      const selectedId = mappingSelections[remoteAnime.id] ?? "";
+                      return (
+                        <div className="yummy-unmatched-row" key={remoteAnime.id}>
+                          <div className="yummy-unmatched-source">
+                            <strong>{remoteAnime.titles.english || remoteAnime.titles.romaji || remoteAnime.titles.native || "Без названия"}</strong>
+                            <span>YummyAnime ID: {remoteAnime.externalIds.yummyanime ?? "неизвестен"}{remoteAnime.year ? " · " + remoteAnime.year : ""}</span>
+                          </div>
+                          {suggestions.length ? (
+                            <div className="yummy-unmatched-action">
+                              <select disabled={busy} value={selectedId} onChange={(event) => setMappingSelections((current) => ({ ...current, [remoteAnime.id]: event.target.value }))}>
+                                <option value="">Выбрать тайтл в библиотеке...</option>
+                                {suggestions.map(({ anime: candidate, score }) => (
+                                  <option value={candidate.id} key={candidate.id}>
+                                    {(candidate.titles.english || candidate.titles.romaji || candidate.titles.native || candidate.id) + " · " + Math.round(score * 100) + "%"}
+                                  </option>
+                                ))}
+                              </select>
+                              <button type="button" className="yummy-title-refresh" disabled={busy || !selectedId} onClick={() => void linkUnmatchedTitle(remoteAnime)}>
+                                Связать
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="yummy-title-muted">Подходящих кандидатов нет. Автоматическое связывание не выполнялось.</span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
                 {syncPreview.plan.conflicts.length > 0 && (
                   <p className="yummy-library-warning">Конфликты не будут перезаписаны автоматически. Разреши их отдельно: {syncPreview.plan.conflicts.slice(0, 4).map((item) => getYummyAnimeSyncFieldLabel(item.field)).join(", ")}.</p>
                 )}
