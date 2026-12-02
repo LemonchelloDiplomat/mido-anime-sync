@@ -7,6 +7,7 @@ This branch adds a local-server adapter for the official YummyAnime API.
 - Unmatched remote titles can be manually linked to a local title after reviewing title/year/format suggestions. Suggestions never create a mapping automatically; duplicate YummyAnime IDs are rejected.
 
 - The library sync preview matches titles only by a unique exact YummyAnime external ID. Title similarity suggestions are not applied automatically.
+- Episode progress is read from the authenticated `/video/watch-history` endpoint and merged into the matching list row by exact YummyAnime anime ID. This reflects the site's player-driven episode history (including concrete video IDs) rather than assuming the list endpoint exposes a MAL-style watched-episode counter.
 - It compares the local source entry, the last stored YummyAnime source entry (baseline), and the freshly fetched account list.
 - Remote changes are written to the YummyAnime source entry and the library aggregate; local changes are sent to YummyAnime only after the user confirms the preview.
 - Status, rating (1–10) and favorite can be written automatically. Progress received from YummyAnime can be applied locally when the provider reports it as known.
