@@ -28,7 +28,7 @@ const CAPABILITIES: Record<StreamingProviderId, StreamingTrackerCapabilities> = 
   },
   anixart: {
     accountConnection:false,listImport:false,listStatusWrite:false,progressWrite:false,scoreWrite:false,favoriteWrite:false,
-    reason:"Официальный API аккаунта для сторонних приложений не опубликован. Импорт и обратная запись отключены до появления разрешённого API.",
+    reason:"Старый веб-каталог удалён. Мобильный account adapter подготовлен, но HTTP-контракт и авторизация ещё не реализованы.",
   },
 };
 export function getStreamingTrackerCapabilities(provider:StreamingProviderId):StreamingTrackerCapabilities{return{...CAPABILITIES[provider]};}
