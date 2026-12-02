@@ -39,10 +39,9 @@ export function MetadataEnrichmentPanel({ library, onApply }: Props) {
   const [message, setMessage] = useState("");
 
   const targets = useMemo(() => library
-    .filter(({ anime }) => providers.some((provider) => !anime.externalIds[provider]))
-    .sort((a, b) => titleOf(a).localeCompare(titleOf(b)))
-    .map(({ anime }) => anime), [library]);
-  const target = library.find(({ anime }) => anime.id === targetId)?.anime ?? null;
+    .filter((anime) => providers.some((provider) => !anime.externalIds[provider]))
+    .sort((a, b) => titleOf(a).localeCompare(titleOf(b))), [library]);
+  const target = library.find((anime) => anime.id === targetId) ?? null;
   const candidate = report?.candidates.find((item) => item.provider + ":" + item.externalId === selectedCandidate) ?? null;
 
   async function search() {
@@ -119,7 +118,7 @@ export function MetadataEnrichmentPanel({ library, onApply }: Props) {
                 <div className="metadata-candidate-list">
                   <strong>Найденные кандидаты ({report.candidates.length})</strong>
                   {report.candidates.map((item) => (
-                    <label className={selectedCandidate === item.externalId ? "metadata-candidate selected" : "metadata-candidate"} key={item.provider + ":" + item.externalId}>
+                    <label className={selectedCandidate === item.provider + ":" + item.externalId ? "metadata-candidate selected" : "metadata-candidate"} key={item.provider + ":" + item.externalId}>
                       <input type="radio" name="metadata-candidate" checked={selectedCandidate === item.provider + ":" + item.externalId} onChange={() => setSelectedCandidate(item.provider + ":" + item.externalId)} />
                       <span><b>{titleOf(item.anime)}</b><small>{providerLabels[item.provider as keyof typeof providerLabels] ?? item.provider} ID: {item.externalId} · совпадение {item.score}% · {item.status === "suggested" ? "сильное" : "требует проверки"}</small></span>
                     </label>
