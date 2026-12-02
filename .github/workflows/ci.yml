@@ -45,6 +45,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepare packaged Node.js API resources
+        run: npm run prepare:windows-sidecar
+      - name: Prepare NSIS installer artwork
+        run: npm run prepare:windows-installer
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
       - name: Cache Rust dependencies
@@ -53,3 +61,31 @@ jobs:
           workspaces: src-tauri -> target
       - name: Check Windows Tauri native shell
         run: cargo check --manifest-path src-tauri/Cargo.toml
+
+  build-tauri-windows-sidecar:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - name: Install JavaScript dependencies
+        run: npm ci
+      - name: Build packaged Windows Tauri application
+        run: npm run tauri:build
+      - name: Upload NSIS installer for manual smoke testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: mido-anime-sync-windows-sidecar
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 7

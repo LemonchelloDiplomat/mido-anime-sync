@@ -69,3 +69,44 @@ Tauri WebView2 and Android WebView have separate application storage origins/pro
 The existing application still has a Node.js local API server (`server/index.mjs`) used by several existing integrations. Tauri's development command starts it through `npm run dev`, but a production Tauri bundle does not yet package or supervise that Node process. Android also cannot run the Node server as-is. Do not treat the native shells as feature-complete until the local API responsibilities have been moved into native commands or a properly packaged sidecar and the existing integrations have regression coverage.
 
 The native adapters are composed by `src/services/platform/streaming-runtime.ts` into one shared runtime: `StreamingAccountManager`, `StreamingHttpClient`, and `StreamingRequestQueue`. Windows uses Tauri invoke + Credential Manager + native reqwest; Android uses the injected Capacitor secure-storage plugin + Capacitor native HTTP. Verified provider adapters can be registered at construction or afterward. This factory does not register any unverified AnimeGO or Anixart authentication flow. Native builds and device-level storage/network behavior must still be verified on Windows and Android before enabling account providers.
+
+## Windows production Node.js sidecar and account data
+
+The Windows production bundle prepares a pinned Node.js 22.23.5 x64 runtime and
+copies the local API modules plus the AniList OAuth callback page into Tauri
+resources. The preparation script verifies the runtime against the SHA-256
+checksum published in the official Node.js release manifest.
+
+In a packaged Windows build, Tauri starts the API process itself. It binds only
+to `127.0.0.1:3001`, waits for an authenticated `/api/health` response, writes
+stdout/stderr to the per-user application data folder, and terminates the child
+process when the application exits. If startup fails, the local library remains
+available; account API features are unavailable until the server starts.
+
+Server token files and logs live under Tauri's per-user local application data
+directory, not under Program Files or the bundled resources. The AES-256-GCM
+data-encryption key is held in Windows Credential Manager and passed to the
+Node.js child process only through its environment. The packaged server refuses
+to create a plaintext-file fallback key. Optional user-managed OAuth settings
+may be placed in the `config/.env.local` file under that same application data
+directory. Developer `.env.local` files are not bundled.
+
+This sidecar does not migrate browser IndexedDB library data. The local anime
+library remains in its existing WebView storage and must be handled by the
+separate non-destructive WebView data migration before users switch profiles.
+
+## Branded Windows installer
+
+The Windows bundle is a single NSIS `.exe` installer. It uses an original
+anime-inspired Japanese night-scene sidebar illustration, the existing Windows
+application icon, and the native NSIS installation progress page. The source
+artwork is committed as PNG; a Windows PowerShell preparation step converts it
+to the 164 × 314 BMP required by the NSIS welcome and finish pages.
+
+The installer offers English and Russian language selection and installs for
+the current Windows user by default, without requiring administrator privileges.
+The standard Tauri NSIS wizard provides the installation-directory page and
+Start Menu folder page. Its finish page includes the desktop-shortcut checkbox
+and the launch-after-install checkbox. The app and Node.js sidecar are packaged
+together in the same EXE. User data remains outside the installation directory
+under the per-user application data location.

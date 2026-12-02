@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://127.0.0.1:5173",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run build && npm run prepare:windows-sidecar && npm run prepare:windows-installer",
     "frontendDist": "../dist"
   },
   "app": {
@@ -31,9 +31,23 @@
     "category": "Utility",
     "shortDescription": "Local-first anime library and synchronization",
     "icon": ["icons/icon.ico"],
+    "resources": {
+      "resources/node.exe": "node.exe",
+      "resources/server": "server",
+      "resources/public": "public"
+    },
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English", "Russian"],
+        "displayLanguageSelector": true,
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "sidebarImage": "installer/sidebar.bmp",
+        "startMenuFolder": "Mido Anime Sync"
       }
     }
   }
