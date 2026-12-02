@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { normalizeCatalogQuery, t, type AppLocale } from "../i18n.js";
 import type { FormEvent } from "react";
 import type { AnimeIdentity, AnimeSnapshotV4 } from "../core/types.js";
-import { parseYummyAccountSnapshot } from "../services/yummyanime.js";
+import { mergeYummyAccountEntries, parseYummyAccountSnapshot } from "../services/yummyanime.js";
 import { fetchYummyAnimeHistory, fetchYummyAnimeLists, getYummyAnimeStatus, loginYummyAnime, logoutYummyAnime, type YummyAnimeConnectionStatus } from "../services/yummyanime-api.js";
 import { AnimeGoCatalogProvider } from "../services/animego.js";
 import { AnixArtCatalogProvider } from "../services/anixart.js";
@@ -203,18 +203,7 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
       const historySnapshot = await fetchYummyAnimeHistory(500, 0);
       const animeById = new Map(listSnapshot.anime.map((anime) => [anime.id, anime]));
       historySnapshot.anime.forEach((anime) => { if (!animeById.has(anime.id)) animeById.set(anime.id, anime); });
-      const entriesById = new Map(listSnapshot.entries.map((entry) => [entry.animeId, entry]));
-      historySnapshot.entries.forEach((entry) => {
-        const previous = entriesById.get(entry.animeId);
-        if (!previous) entriesById.set(entry.animeId, entry);
-        else entriesById.set(entry.animeId, {
-          ...previous,
-          progress: Math.max(previous.progress, entry.progress),
-          updatedAt: Date.parse(entry.updatedAt) > Date.parse(previous.updatedAt) ? entry.updatedAt : previous.updatedAt,
-          sourceMetadata: { ...previous.sourceMetadata, ...entry.sourceMetadata },
-        });
-      });
-      const entries = [...entriesById.values()];
+      const entries = mergeYummyAccountEntries(listSnapshot.entries, historySnapshot);
       const snapshot: AnimeSnapshotV4 = {
         ...listSnapshot,
         exportedAt: new Date().toISOString(),
