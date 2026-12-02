@@ -290,6 +290,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   );
   const [importSuggestions, setImportSuggestions] = useState<Record<string, TrackerMatchSuggestion[]>>({});
   const [catalogueMatchingId, setCatalogueMatchingId] = useState<string | null>(null);
+  const [catalogueMatchTargetId, setCatalogueMatchTargetId] = useState("");
   const [catalogueMatchError, setCatalogueMatchError] = useState("");
   const [importManualMappings, setImportManualMappings] = useState<Record<string, string>>({});
 
@@ -3420,20 +3421,32 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               {importAnalysis.items.some((item) => item.status === "new") && (
                 <div className="import-title-suggestions">
                   <strong>Поиск совпадений в общих каталогах</strong>
-                  <p>Проверяем, ведут ли разные названия к одному ID в AniList, MyAnimeList или Shikimori. Поиск только предлагает связь и ничего не объединяет автоматически.</p>
-                  {importAnalysis.items.filter((item) => item.status === "new").map((item) => (
-                    <div className="import-catalogue-match-row" key={item.imported.id}>
-                      <span>{item.imported.titles.english ?? item.imported.titles.romaji ?? item.imported.id}</span>
-                      <button
-                        type="button"
-                        className="small-action"
-                        disabled={Boolean(catalogueMatchingId) || importing}
-                        onClick={() => void runCatalogueMatchForImport(item.imported)}
-                      >
-                        {catalogueMatchingId === item.imported.id ? "Ищем в каталогах..." : "Проверить каталожные связи"}
-                      </button>
-                    </div>
-                  ))}
+                  <p>Выбери запись, чтобы проверить альтернативные названия через AniList, MyAnimeList и Shikimori. Результат будет только подсказкой, без автоматического объединения.</p>
+                  <div className="import-catalogue-match-row">
+                    <select
+                      value={catalogueMatchTargetId}
+                      onChange={(event) => setCatalogueMatchTargetId(event.target.value)}
+                      disabled={Boolean(catalogueMatchingId) || importing}
+                    >
+                      <option value="">Выбрать новый тайтл для поиска...</option>
+                      {importAnalysis.items.filter((item) => item.status === "new").map((item) => (
+                        <option key={item.imported.id} value={item.imported.id}>
+                          {item.imported.titles.english ?? item.imported.titles.romaji ?? item.imported.id}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="small-action"
+                      disabled={!catalogueMatchTargetId || Boolean(catalogueMatchingId) || importing}
+                      onClick={() => {
+                        const imported = importSnapshot.anime.find((anime) => anime.id === catalogueMatchTargetId);
+                        if (imported) void runCatalogueMatchForImport(imported);
+                      }}
+                    >
+                      {catalogueMatchingId ? "Ищем в каталогах..." : "Проверить каталожные связи"}
+                    </button>
+                  </div>
                   {catalogueMatchError && <p className="metadata-progress-error" role="status">{catalogueMatchError}</p>}
                 </div>
               )}
