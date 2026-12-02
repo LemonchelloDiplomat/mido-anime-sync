@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnimeIdentity, AnimeListEntry } from "../src/core/types.js";
 import type { BrowserAnimeRepository } from "../src/storage/browser-repository.js";
+import { mergeYummyAccountEntries } from "../src/services/yummyanime.js";
 import { applyYummyAnimeLibrarySync, linkYummyAnimeTitle, prepareYummyAnimeLibrarySync, resolveYummyAnimeLibraryConflict, suggestYummyAnimeLibraryMatches, type YummyAnimeLibrarySyncPreview } from "../src/services/yummyanime-bidirectional-sync.js";
 
 const anime: AnimeIdentity = {
@@ -326,4 +327,48 @@ describe("YummyAnime bidirectional library sync", () => {
     await expect(linkYummyAnimeTitle(repository, remote, unlinked.id)).rejects.toThrow("уже связан");
     expect(updateAnimeMetadata).not.toHaveBeenCalled();
   });
+
+  it("shares the same list-plus-history merge used by account import", async () => {
+    const listEntry = { ...baseline, progress: 0, sourceMetadata: { yummyanimeListId: 0 } };
+    const historyEntry = {
+      ...baseline, progress: 2, updatedAt: "2026-01-02T00:00:00.000Z",
+      sourceMetadata: { videoIds: ["702"], lastPositionSeconds: 840, lastDurationSeconds: 1440 },
+    };
+    const merged = mergeYummyAccountEntries([listEntry], {
+      schemaVersion: 4, exportedAt: "2026-01-02T00:00:00.000Z",
+      anime: [], entries: [historyEntry], sourceEntries: [historyEntry],
+      conflictResolutions: [], animeRelations: [],
+    });
+    expect(merged).toHaveLength(1);
+    expect(merged[0]).toMatchObject({
+      animeId: anime.id, progress: 2,
+      sourceMetadata: {
+        yummyanimeListId: 0, progressKnown: true,
+        watchHistory: { videoIds: ["702"], lastPositionSeconds: 840, lastDurationSeconds: 1440 },
+      },
+    });
+  });
+
+  it("keeps list synchronization available when player history endpoint fails", async () => {
+    const repository = mockRepository();
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/api/yummyanime/history")) {
+        return new Response(JSON.stringify({ error: "Ошибка" }), { status: 502 });
+      }
+      return new Response(JSON.stringify({
+        profile: {}, lists: [{ id: 0, name: "Watching" }],
+        entries: [{
+          anime_id: 77, title: "Example Anime", list_id: 0, progress: 0,
+          score: 8, favorite: false, updated_at: "2026-01-02T00:00:00.000Z",
+        }],
+        count: 1,
+      }), { status: 200 });
+    }));
+    const preview = await prepareYummyAnimeLibrarySync(repository);
+    expect(preview.matchedCount).toBe(1);
+    expect(preview.historyWarning).toContain("История просмотра YummyAnime недоступна");
+    expect(preview.remoteByAnimeId.get(anime.id)?.progress).toBe(0);
+    expect(preview.remoteByAnimeId.get(anime.id)?.sourceMetadata?.progressKnown).not.toBe(true);
+  });
+
 });
