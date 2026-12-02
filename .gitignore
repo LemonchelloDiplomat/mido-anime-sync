@@ -14,3 +14,6 @@ android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
+
+# Generated Windows Node.js sidecar resources (downloaded and verified during build)
+src-tauri/resources/
