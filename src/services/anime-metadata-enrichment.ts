@@ -137,6 +137,9 @@ export function applyApprovedMetadataEnrichment(
   approved: boolean,
 ): AnimeIdentity {
   if (!approved) throw new Error("Обогащение внешнего ID требует явного подтверждения.");
+  if (!evaluateCandidate(target, candidate.anime)) {
+    throw new Error("Кандидат больше не проходит проверку идентичности. Обнови результаты обогащения.");
+  }
   const candidateId = candidate.anime.externalIds[candidate.provider]?.trim();
   if (!candidateId || candidateId !== candidate.externalId) {
     throw new Error("Кандидат не содержит ожидаемый внешний ID провайдера.");
