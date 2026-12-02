@@ -127,7 +127,7 @@ describe("YummyAnime adapter", () => {
     expect(snapshot.sourceEntries).toEqual(snapshot.entries);
   });
 
-  it("groups remote watch history by title and keeps the furthest episode", () => {
+  it("groups remote watch history by title and counts unique watched episodes", () => {
     const snapshot = parseYummyWatchHistory({
       response: [
         { anime_id: 10001, anime_title: "Sample Chronicle", episode: 2, video_id: 50002, date: 1786000000, time: 300, duration: 1440 },
@@ -139,7 +139,7 @@ describe("YummyAnime adapter", () => {
       animeId: "yummyanime:10001",
       source: "yummyanime",
       status: "WATCHING",
-      progress: 5,
+      progress: 2,
     });
     expect(snapshot.entries[0]?.sourceMetadata?.videoIds).toEqual(["50002", "50005"]);
   });
