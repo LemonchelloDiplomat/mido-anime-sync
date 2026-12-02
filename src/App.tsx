@@ -716,6 +716,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     const reconciled = reconcileStreamingAccountSnapshot(
       snapshot,
       currentItems.map((item) => item.anime),
+      provider,
     );
     // Account-list endpoints often omit progress, score or favorite. Preserve
     // the last known provider value instead of interpreting omission as zero/null/false.
