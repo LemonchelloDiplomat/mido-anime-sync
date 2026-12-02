@@ -1,7 +1,7 @@
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 import { attachResolvedExternalIds } from "../core/external-id-resolver.js";
 import { normalizeAnimeTitle } from "../core/matching.js";
-import type { AnimeIdentity, ServiceId } from "../core/types.js";
+import type { AnimeFormat, AnimeIdentity, ServiceId } from "../core/types.js";
 import { searchAniListAnime } from "./anilist.js";
 
 export interface AnimeMetadataLookupProvider {
@@ -94,7 +94,7 @@ export async function discoverExternalIdEnrichment(
       continue;
     }
 
-    const titles = [...titleSet(anime)];
+    const titles = [...titleSet(anime)].slice(0, 4);
     const found = new Map<string, AnimeIdentity>();
     for (const title of titles) {
       try {
@@ -160,9 +160,62 @@ export const aniListTitleLookupProvider: AnimeMetadataLookupProvider = {
   searchByTitle: (title) => searchAniListAnime(title),
 };
 
-/** Default discovery currently uses AniList title search plus any injected providers. */
-export function createDefaultMetadataLookupProviders(
-  additional: AnimeMetadataLookupProvider[] = [],
-): AnimeMetadataLookupProvider[] {
-  return [aniListTitleLookupProvider, ...additional.filter((provider) => provider.service !== "anilist")];
+function lookupFormat(value: unknown): AnimeFormat {
+  const kind = typeof value === "string" ? value.toUpperCase() : "";
+  const formats: AnimeFormat[] = ["TV", "TV_SHORT", "TV_SPECIAL", "MOVIE", "OVA", "ONA", "SPECIAL", "MUSIC", "CM", "PV"];
+  return formats.includes(kind as AnimeFormat) ? kind as AnimeFormat : "UNKNOWN";
+}
+
+function mapLookupRow(service: "myanimelist" | "shikimori", row: Record<string, unknown>): AnimeIdentity | null {
+  const rawId = row[service === "myanimelist" ? "mal_id" : "id"];
+  const id = typeof rawId === "number" || typeof rawId === "string" ? String(rawId) : "";
+  if (!id || !Number.isInteger(Number(id)) || Number(id) <= 0) return null;
+  const titleValue = row.title ?? row.name;
+  const romaji = typeof titleValue === "string" ? titleValue : undefined;
+  const english = typeof row.english === "string" ? row.english : undefined;
+  const nativeValue = row.title_japanese ?? row.japanese;
+  const native = typeof nativeValue === "string" ? nativeValue : undefined;
+  if (!romaji && !english && !native) return null;
+  const aired = row.aired && typeof row.aired === "object" ? (row.aired as Record<string, unknown>).from : row.aired_on;
+  const airedText = typeof aired === "string" ? aired : "";
+  const year = typeof row.year === "number" ? row.year : airedText.length >= 4 ? Number(airedText.slice(0, 4)) || null : null;
+  const synonyms = Array.isArray(row.synonyms) ? row.synonyms.filter((value): value is string => typeof value === "string") : [];
+  const malId = typeof row.mal_id === "number" || typeof row.mal_id === "string" ? String(row.mal_id) : undefined;
+  return {
+    id: "metadata:" + service + ":" + id,
+    titles: { ...(romaji ? { romaji } : {}), ...(english ? { english } : {}), ...(native ? { native } : {}), synonyms },
+    externalIds: { [service]: id, ...(service === "shikimori" && malId ? { myanimelist: malId } : {}) },
+    year,
+    format: lookupFormat(row.type ?? row.kind),
+    episodes: typeof row.episodes === "number" ? row.episodes : null,
+    averageScore: typeof row.score === "number" ? row.score : null,
+  };
+}
+
+async function publicCatalogueSearch(url: string): Promise<unknown> {
+  const response = await fetch(url, { headers: { Accept: "application/json" } });
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  return response.json();
+}
+
+export const myAnimeListTitleLookupProvider: AnimeMetadataLookupProvider = {
+  service: "myanimelist",
+  async searchByTitle(title) {
+    const payload = await publicCatalogueSearch("https://api.jikan.moe/v4/anime?q=" + encodeURIComponent(title) + "&limit=10") as { data?: Record<string, unknown>[] };
+    return (payload.data ?? []).map((row) => mapLookupRow("myanimelist", row)).filter((row): row is AnimeIdentity => row !== null);
+  },
+};
+
+export const shikimoriTitleLookupProvider: AnimeMetadataLookupProvider = {
+  service: "shikimori",
+  async searchByTitle(title) {
+    const payload = await publicCatalogueSearch("https://shikimori.one/api/animes?search=" + encodeURIComponent(title) + "&limit=10") as Record<string, unknown>[];
+    return (Array.isArray(payload) ? payload : []).map((row) => mapLookupRow("shikimori", row)).filter((row): row is AnimeIdentity => row !== null);
+  },
+};
+
+/** Search MAL, AniList and Shikimori catalogues; injected providers override defaults. */
+export function createDefaultMetadataLookupProviders(additional: AnimeMetadataLookupProvider[] = []): AnimeMetadataLookupProvider[] {
+  const defaults = [aniListTitleLookupProvider, myAnimeListTitleLookupProvider, shikimoriTitleLookupProvider];
+  return [...defaults.filter((provider) => !additional.some((item) => item.service === provider.service)), ...additional];
 }
