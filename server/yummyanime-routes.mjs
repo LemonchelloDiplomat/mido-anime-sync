@@ -432,28 +432,28 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
       const currentProgress = watchedEpisodes.size;
       const actions = [];
 
-      if (targetProgress > currentProgress) {
-        const existingVoice = videos.find((video) => watchedIds.has(video.id))?.voice;
-        const candidates = videos.filter((video) => video.episode <= targetProgress && !watchedEpisodes.has(video.episode))
-          .sort((a, b) => a.episode - b.episode || Number(Boolean(existingVoice && a.voice === existingVoice)) - Number(Boolean(existingVoice && b.voice === existingVoice)) || a.voice.localeCompare(b.voice));
-        const selected = new Map();
-        for (const video of candidates) if (!selected.has(video.episode)) selected.set(video.episode, video);
-        for (let episode = 1; episode <= targetProgress; episode++) {
-          const video = selected.get(episode);
-          if (!video) throw new Error("Не найдено видео для серии " + episode + ". Прогресс не был полностью записан.");
-          if (!watchedIds.has(video.id)) {
-            await authApi("/video/" + video.id, { method: "PUT" });
-            actions.push({ action: "watched", episode, videoId: video.id });
-          }
-        }
-      } else if (targetProgress < currentProgress) {
-        // Remove every voice/player variant above the target so another
-        // watched dub cannot keep that episode marked as watched.
-        const removals = videos.filter((video) => video.episode > targetProgress && watchedIds.has(video.id));
-        for (const video of removals) {
-          await authApi("/video/" + video.id, { method: "DELETE" });
-          actions.push({ action: "unwatched", episode: video.episode, videoId: video.id });
-        }
+      // First remove every watched voice/player variant above the target.
+      // Then fill any gaps below the target, even when the old history was sparse.
+      const removals = videos.filter((video) => video.episode > targetProgress && watchedIds.has(video.id));
+      for (const video of removals) {
+        await authApi("/video/" + video.id, { method: "DELETE" });
+        watchedIds.delete(video.id);
+        actions.push({ action: "unwatched", episode: video.episode, videoId: video.id });
+      }
+
+      const keptVoice = videos.find((video) => watchedIds.has(video.id))?.voice;
+      const remainingWatchedEpisodes = new Set(videos.filter((video) => watchedIds.has(video.id)).map((video) => video.episode));
+      const candidates = videos.filter((video) => video.episode <= targetProgress && !remainingWatchedEpisodes.has(video.episode))
+        .sort((a, b) => a.episode - b.episode || Number(Boolean(keptVoice && a.voice === keptVoice)) - Number(Boolean(keptVoice && b.voice === keptVoice)) || a.voice.localeCompare(b.voice));
+      const selected = new Map();
+      for (const video of candidates) if (!selected.has(video.episode)) selected.set(video.episode, video);
+      for (let episode = 1; episode <= targetProgress; episode++) {
+        if (remainingWatchedEpisodes.has(episode)) continue;
+        const video = selected.get(episode);
+        if (!video) throw new Error("Не найдено видео для серии " + episode + ". Прогресс не был полностью записан.");
+        await authApi("/video/" + video.id, { method: "PUT" });
+        actions.push({ action: "watched", episode, videoId: video.id });
+        remainingWatchedEpisodes.add(episode);
       }
 
       const verifiedHistory = await readHistory();
