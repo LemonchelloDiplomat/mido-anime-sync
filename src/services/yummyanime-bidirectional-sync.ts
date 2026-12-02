@@ -20,7 +20,7 @@ export interface YummyAnimeLibrarySyncPreview {
   animeById: Map<string, AnimeIdentity>;
   historyWarning?: string;
   autoLinkedCount?: number;
-  unlinkedLocalCount: number;
+  unlinkedLocalCount?: number;
 }
 
 export interface YummyAnimeLibrarySyncResult {
@@ -303,7 +303,7 @@ export async function applyYummyAnimeLibrarySync(
     operationCount: operations.length, succeededCount: 0, failedCount: 0,
     pendingCount: operations.length, unchangedCount: preview.plan.unchanged,
     conflictCount: preview.plan.conflicts.length, recoveredCount: 0,
-    unmatchedLocalCount: preview.plan.unmatchedLocal.length + preview.unlinkedLocalCount,
+    unmatchedLocalCount: preview.plan.unmatchedLocal.length + (preview.unlinkedLocalCount ?? 0),
     unmatchedRemoteCount: preview.plan.unmatchedRemote.length,
   };
   await repository.saveSyncJournal(session, operations);
