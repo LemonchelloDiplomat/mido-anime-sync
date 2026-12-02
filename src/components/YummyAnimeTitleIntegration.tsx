@@ -393,10 +393,10 @@ export function YummyAnimeTitleIntegration({ anime, repository }: Props) {
                             <div><span>YummyAnime</span><strong>{formatYummyConflictValue(conflict.field, conflict.remoteValue)}</strong></div>
                           </div>
                           <div className="yummy-conflict-actions">
-                            <button type="button" className="yummy-title-refresh" disabled={busy || conflict.field === "progress"} title={conflict.field === "progress" ? "Для отправки прогресса требуется выбрать конкретную серию и озвучку в карточке тайтла." : undefined} onClick={() => void resolveConflict(conflict, "local")}>Оставить значение библиотеки</button>
+                            <button type="button" className="yummy-title-refresh" disabled={busy} title={conflict.field === "progress" ? "Прогресс будет записан автоматически по video ID и номерам серий с проверкой истории просмотра." : undefined} onClick={() => void resolveConflict(conflict, "local")}>Оставить значение библиотеки</button>
                             <button type="button" className="yummy-title-refresh" disabled={busy} onClick={() => void resolveConflict(conflict, "remote")}>Принять значение YummyAnime</button>
                           </div>
-                          {conflict.field === "progress" && <span className="yummy-title-muted">Локальный прогресс нельзя отправить без выбора конкретной серии и озвучки. Принять удалённый прогресс можно безопасно.</span>}
+                          {conflict.field === "progress" && <span className="yummy-title-muted">При выборе библиотеки приложение автоматически подберёт video ID для недостающих серий, сохранит предпочтительную озвучку и проверит результат по истории YummyAnime. При выборе YummyAnime локальный прогресс будет заменён удалённым значением.</span>}
                         </div>
                       );
                     })}
