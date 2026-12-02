@@ -3914,7 +3914,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     <button type="button" disabled={!selectedLibraryItem} className={selectedLibraryItem?.entry?.favorite ? "quick-favorite active" : "quick-favorite"} onClick={() => void updatePersonalEntry(selectedAnime.id, { favorite: !selectedLibraryItem?.entry?.favorite })}>{selectedLibraryItem?.entry?.favorite ? "★ В избранном" : "☆ В избранное"}</button>
                   </div>
                 </div>
-                <YummyAnimeTitleIntegration anime={selectedLibraryItem?.anime ?? selectedAnime} repository={repository} />
+                <YummyAnimeTitleIntegration anime={selectedLibraryItem?.anime ?? selectedAnime} repository={repository} onLibraryChanged={refreshLibrary} />
                 <div className="anime-detail-body">
                   <section>
                     <h2>Описание</h2>
