@@ -198,6 +198,8 @@ export interface SyncSession {
   unchangedCount: number;
   conflictCount: number;
   recoveredCount: number;
+  unmatchedLocalCount?: number;
+  unmatchedRemoteCount?: number;
   error?: string;
 }
 
