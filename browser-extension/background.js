@@ -31,9 +31,6 @@ function allowedSourceUrl(service, rawUrl) {
     return host === "yummyani.me" || host.endsWith(".yummyani.me") ||
       host === "yummy-ani.me" || host.endsWith(".yummy-ani.me");
   }
-  if (service === "anixart") {
-    return host === "anixart.site" || host.endsWith(".anixart.site");
-  }
   return false;
 }
 
