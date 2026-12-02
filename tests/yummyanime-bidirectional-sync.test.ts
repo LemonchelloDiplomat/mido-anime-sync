@@ -147,6 +147,45 @@ describe("YummyAnime bidirectional library sync", () => {
   });
 
 
+
+  it("keeps the local choice, writes it remotely and advances the provider baseline", async () => {
+    const oldBaseline = { ...baseline, score: 70 };
+    const changedLocal = { ...localEntry, score: 90, updatedAt: "2026-01-02T00:00:00.000Z" };
+    const fetcher = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/yummyanime/lists")) {
+        return new Response(JSON.stringify({
+          profile: {}, lists: [{ id: 0, name: "Watching" }],
+          entries: [{ anime_id: 77, title: "Example Anime", list_id: 0, progress: 1, score: 8, favorite: false, updated_at: "2026-01-03T00:00:00.000Z" }],
+          count: 1,
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const repository = {
+      getAll: vi.fn(async () => [{ anime, entry: changedLocal, inLibrary: true }]),
+      getSourceEntries: vi.fn(async () => [changedLocal, oldBaseline]),
+      saveSourceEntry: vi.fn(async () => undefined),
+      saveSyncJournal: vi.fn(async () => undefined),
+      updateSyncOperation: vi.fn(async () => undefined),
+      updateSyncSession: vi.fn(async () => undefined),
+    } as unknown as BrowserAnimeRepository;
+    const conflict = { animeId: anime.id, field: "score" as const, localValue: 90, remoteValue: 80, baselineValue: 70 };
+    const preview: YummyAnimeLibrarySyncPreview = {
+      plan: { provider: "yummyanime" as const, remoteUpdates: [], localUpdates: [], conflicts: [conflict], unmatchedRemote: [], unmatchedLocal: [], unchanged: 0, deletions: [] },
+      matchedCount: 1, remoteOnlyCount: 0, localOnlyCount: 0,
+      baselineByAnimeId: new Map([[anime.id, oldBaseline]]),
+      remoteByAnimeId: new Map([[anime.id, { ...baseline, score: 80 }]]),
+      animeById: new Map([[anime.id, anime]]),
+    };
+    const result = await resolveYummyAnimeLibraryConflict(repository, preview, conflict, "local");
+    expect(result.choice).toBe("local");
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes("/api/yummyanime/rating"))).toBe(true);
+    expect(repository.saveSourceEntry).toHaveBeenCalledWith(expect.objectContaining({ source: "yummyanime", score: 90 }));
+    expect(repository.updateSyncOperation).toHaveBeenCalledWith(expect.any(String), { status: "succeeded", attempts: 1 });
+  });
+
   it("resolves a remote choice by updating both local source and YummyAnime baseline", async () => {
     const remoteEntry = { ...baseline, progress: 4, updatedAt: "2026-01-03T00:00:00.000Z" };
     const changedLocal = { ...localEntry, progress: 2, updatedAt: "2026-01-02T00:00:00.000Z" };
