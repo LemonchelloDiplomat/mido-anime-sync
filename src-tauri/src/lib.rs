@@ -12,12 +12,12 @@ use std::{
     io::{Read, Write},
     net::{SocketAddr, TcpStream},
     process::{Child, Command, Stdio},
-    sync::Mutex,
     time::{Duration, Instant},
 };
 #[cfg(all(windows, not(debug_assertions)))]
 use tauri::Manager;
 use serde::Serialize;
+use std::sync::Mutex;
 #[cfg(all(windows, not(debug_assertions)))]
 use uuid::Uuid;
 
