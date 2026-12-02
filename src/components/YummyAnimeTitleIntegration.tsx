@@ -2,7 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import type { AnimeIdentity, AnimeStatus } from "../core/types.js";
 import { normalizeYummyLists, yummyTrackerApi, type YummyRawLists } from "../services/streaming-tracker-api.js";
 
-function getRowListId(row: Record<string, unknown>, expectedAnimeId: string): string {\n  const nested = row.anime && typeof row.anime === "object" ? row.anime as Record<string, unknown> : {};\n  const rowAnimeId = String(row.anime_id ?? row.animeId ?? nested.anime_id ?? nested.id ?? row.id ?? "");\n  return rowAnimeId === expectedAnimeId ? String(row.list_id ?? row.listId ?? "") : "";\n}\n\nconst STATUS_LABELS: Record<AnimeStatus, string> = {
+function getRowListId(row: Record<string, unknown>, expectedAnimeId: string): string {
+  const nested = row.anime && typeof row.anime === "object" ? row.anime as Record<string, unknown> : {};
+  const rowAnimeId = String(row.anime_id ?? row.animeId ?? nested.anime_id ?? nested.id ?? row.id ?? "");
+  return rowAnimeId === expectedAnimeId ? String(row.list_id ?? row.listId ?? "") : "";
+}
+
+const STATUS_LABELS: Record<AnimeStatus, string> = {
   PLANNING: "В планах",
   WATCHING: "Смотрю",
   COMPLETED: "Просмотрено",
