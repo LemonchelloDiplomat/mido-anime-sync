@@ -21,6 +21,7 @@ function mockRepository() {
   return {
     getAll: vi.fn(async () => [{ anime, entry: localEntry, inLibrary: true }]),
     getSourceEntries: vi.fn(async () => [localEntry, baseline]),
+    saveEntry: vi.fn(async () => undefined),
     saveSourceEntry: vi.fn(async () => undefined),
     saveSyncJournal: vi.fn(async () => undefined),
     updateSyncOperation: vi.fn(async () => undefined),
@@ -29,7 +30,7 @@ function mockRepository() {
 }
 function makeRepositoryMocks() {
   return {
-    getAll: vi.fn(), getSourceEntries: vi.fn(), saveSourceEntry: vi.fn(),
+    getAll: vi.fn(), getSourceEntries: vi.fn(), saveEntry: vi.fn(), saveSourceEntry: vi.fn(),
     saveSyncJournal: vi.fn(), updateSyncOperation: vi.fn(), updateSyncSession: vi.fn(),
   };
 }
@@ -114,6 +115,9 @@ describe("YummyAnime bidirectional library sync", () => {
     const result = await applyYummyAnimeLibrarySync(repository, preview);
     expect(result.succeeded).toBe(1);
     expect(result.failed).toBe(0);
+    expect(repository.saveEntry).toHaveBeenCalledWith(expect.objectContaining({
+      animeId: anime.id, source: "local", progress: 3,
+    }));
     expect(repository.saveSourceEntry).toHaveBeenCalledWith(expect.objectContaining({
       animeId: anime.id, source: "yummyanime", progress: 3,
     }));
@@ -126,8 +130,12 @@ describe("YummyAnime bidirectional library sync", () => {
     );
   });
 
-  it("does not delete unmatched local titles and never guesses progress video IDs", async () => {
+  it("pushes local progress through the verified YummyAnime video-ID endpoint", async () => {
     const repository = mockRepository();
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({
+      ok: true, animeId: "77", previousProgress: 1, progress: 5, actions: [],
+    }), { status: 200 }));
+    vi.stubGlobal("fetch", fetcher);
     const preview: YummyAnimeLibrarySyncPreview = {
       plan: {
         provider: "yummyanime" as const,
@@ -135,22 +143,22 @@ describe("YummyAnime bidirectional library sync", () => {
           animeId: anime.id, externalId: "77", fields: ["progress"],
           entry: { ...baseline, progress: 5 },
         }],
-        localUpdates: [], conflicts: [], unmatchedRemote: [], unmatchedLocal: [anime],
+        localUpdates: [], conflicts: [], unmatchedRemote: [], unmatchedLocal: [],
         unchanged: 0, deletions: [],
       },
-      matchedCount: 1, remoteOnlyCount: 0, localOnlyCount: 1,
+      matchedCount: 1, remoteOnlyCount: 0, localOnlyCount: 0,
       baselineByAnimeId: new Map([[anime.id, baseline]]),
       remoteByAnimeId: new Map([[anime.id, baseline]]),
       animeById: new Map([[anime.id, anime]]),
     };
 
     const result = await applyYummyAnimeLibrarySync(repository, preview);
-    expect(result.blockedProgress).toBe(1);
-    expect(result.failed).toBe(1);
-    expect(repository.saveSourceEntry).not.toHaveBeenCalled();
-    expect(repository.updateSyncOperation).toHaveBeenCalledWith(
-      expect.any(String), expect.objectContaining({ status: "failed", error: expect.stringContaining("progress") }),
-    );
+    expect(result.succeeded).toBe(1);
+    expect(result.failed).toBe(0);
+    expect(result.blockedProgress).toBe(0);
+    expect(fetcher).toHaveBeenCalledWith("/api/yummyanime/progress/sync", expect.objectContaining({
+      method: "POST",
+    }));
   });
 
   it("suggests candidates but only links a title after explicit selection", async () => {
@@ -279,7 +287,7 @@ describe("YummyAnime bidirectional library sync", () => {
     expect(repository.saveSourceEntry).not.toHaveBeenCalled();
   });
 
-  it("does not bulk-push local progress during conflict resolution without an episode selection", async () => {
+  it("pushes a local progress conflict through the verified progress endpoint", async () => {
     const remoteEntry = { ...baseline, progress: 4, updatedAt: "2026-01-03T00:00:00.000Z" };
     const changedLocal = { ...localEntry, progress: 2, updatedAt: "2026-01-02T00:00:00.000Z" };
     const repository = {
@@ -302,8 +310,15 @@ describe("YummyAnime bidirectional library sync", () => {
       baselineByAnimeId: new Map([[anime.id, baseline]]), remoteByAnimeId: new Map([[anime.id, remoteEntry]]),
       animeById: new Map([[anime.id, anime]]),
     };
-    await expect(resolveYummyAnimeLibraryConflict(repository, preview, conflict, "local")).rejects.toThrow("выбери конкретную серию");
-    expect(repository.saveSyncJournal).not.toHaveBeenCalled();
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({
+      profile: {}, lists: [{ id: 0, name: "Watching" }],
+      entries: [{ anime_id: 77, title: "Example Anime", list_id: 0, progress: 4, score: 8, favorite: false, updated_at: remoteEntry.updatedAt }],
+      count: 1,
+    }), { status: 200 }));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(resolveYummyAnimeLibraryConflict(repository, preview, conflict, "local")).resolves.toMatchObject({ choice: "local", field: "progress" });
+    expect(fetcher).toHaveBeenCalledWith("/api/yummyanime/progress/sync", expect.objectContaining({ method: "POST" }));
+    expect(repository.saveSyncJournal).toHaveBeenCalledOnce();
   });
 
   it("rejects a manual mapping when the YummyAnime ID is already linked elsewhere", async () => {
