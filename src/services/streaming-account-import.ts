@@ -48,6 +48,8 @@ function extractSeasonNumber(value: string): number | null {
     title.match(/\b(\d{1,2})(?:st|nd|rd|th)\s+season\b/);
   if (contextual?.[1]) return Number(contextual[1]);
   if (/\bzoku\b/.test(title)) return 2;
+  if (/\b(?:oregairu|yahari)\b/.test(title) && /\bkan\b/.test(title)) return 3;
+  if (/\bhigh school dxd\b/.test(title) && /\bhero\b/.test(title)) return 4;
   const trailing = title.match(/\b(\d{1,2})\s*$/);
   return trailing?.[1] ? Number(trailing[1]) : null;
 }
@@ -137,8 +139,8 @@ function getAnixartMatchScore(incoming: AnimeIdentity, local: AnimeIdentity): nu
   if (incomingSeasons.size > 0 && localSeasons.size > 0 &&
       ![...incomingSeasons].some((season) => localSeasons.has(season))) return null;
   const seasonScore = incomingSeasons.size > 0 && localSeasons.size > 0
-    ? 12
-    : incomingSeasons.size > 0 || localSeasons.size > 0 ? -15 : 0;
+    ? 20
+    : incomingSeasons.size > 0 || localSeasons.size > 0 ? -25 : 0;
 
   let bestTitleScore = 0;
   let bestFormatScore = 0;
