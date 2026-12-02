@@ -68,7 +68,7 @@ describe("streaming provider contracts", () => {
     const details: StreamingTitleDetails = {
       provider: "anixart",
       externalId: "7004",
-      url: "https://anixart.site/7004-title.html",
+      url: "https://anixart.example/7004-title.html",
       title: "Example",
       alternativeTitles: [],
       seasons: [{
@@ -76,7 +76,7 @@ describe("streaming provider contracts", () => {
         episodes: [{
           externalId: "episode-1",
           number: 1,
-          url: "https://anixart.site/7004-title.html",
+          url: "https://anixart.example/7004-title.html",
         }],
       }],
       voices: [],
