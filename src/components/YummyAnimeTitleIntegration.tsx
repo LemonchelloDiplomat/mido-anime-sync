@@ -303,7 +303,7 @@ export function YummyAnimeTitleIntegration({ anime, repository, onLibraryChanged
             <div className="yummy-library-sync-heading">
               <div>
                 <strong>Двусторонняя синхронизация библиотеки</strong>
-                <p>Сверяет все сопоставленные тайтлы по точному YummyAnime ID. Отсутствие записи не считается удалением.</p>
+                <p>Сверяет записи, автоматически связанные по общим внешним ID. При конфликте времени изменения более позднее значение побеждает; отсутствие записи не считается удалением.</p>
               </div>
               <button type="button" className="yummy-title-refresh" disabled={busy || !repository} onClick={() => void prepareLibrarySync()}>
                 {busy ? "Подождите..." : "Сравнить библиотеку"}
