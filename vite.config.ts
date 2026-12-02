@@ -31,6 +31,59 @@ export default defineConfig({
   ],
   build: {
     target: "es2022",
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const normalizedId = id.replaceAll("\\", "/");
+
+          if (normalizedId.includes("/node_modules/")) {
+            if (
+              normalizedId.includes("/node_modules/react/") ||
+              normalizedId.includes("/node_modules/react-dom/") ||
+              normalizedId.includes("/node_modules/scheduler/")
+            ) {
+              return "react-vendor";
+            }
+
+            if (normalizedId.includes("/node_modules/@capacitor/")) {
+              return "capacitor-runtime";
+            }
+
+            if (normalizedId.includes("/node_modules/idb/")) {
+              return "indexeddb";
+            }
+
+            return "vendor";
+          }
+
+          if (normalizedId.includes("/src/services/platform/")) {
+            return "platform-runtime";
+          }
+
+          if (normalizedId.includes("/src/services/")) {
+            return "app-services";
+          }
+
+          if (normalizedId.includes("/src/components/")) {
+            return "ui-components";
+          }
+
+          if (normalizedId.includes("/src/core/")) {
+            return "domain-core";
+          }
+
+          if (normalizedId.includes("/src/storage/")) {
+            return "persistence";
+          }
+
+          if (normalizedId.includes("/src/i18n")) {
+            return "localization";
+          }
+
+          return undefined;
+        },
+      },
+    },
   },
   server: {
     proxy: {
