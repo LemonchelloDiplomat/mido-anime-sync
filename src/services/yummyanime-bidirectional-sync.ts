@@ -2,11 +2,11 @@ import type { AnimeIdentity, AnimeListEntry, SyncOperation, SyncSession } from "
 import type { BrowserAnimeRepository } from "../storage/browser-repository.js";
 import { normalizeYummyLists, yummyTrackerApi } from "./streaming-tracker-api.js";
 import type { TrackerChange, TrackerField, TrackerSyncPlan } from "./streaming-tracker-sync.js";
-import { createStreamingTrackerSyncPlan } from "./streaming-tracker-sync.js";
+import { createStreamingTrackerSyncPlan, suggestTrackerMatches, type TrackerMatchSuggestion } from "./streaming-tracker-sync.js";
 import { updateYummyAnimeRating } from "./yummyanime-api.js";
 
 type Repository = Pick<BrowserAnimeRepository,
-  "getAll" | "getSourceEntries" | "saveSourceEntry" | "saveSyncJournal" | "updateSyncOperation" | "updateSyncSession"
+  "getAll" | "getSourceEntries" | "saveSourceEntry" | "saveSyncJournal" | "updateSyncOperation" | "updateSyncSession" | "updateAnimeMetadata"
 >;
 
 export interface YummyAnimeLibrarySyncPreview {
@@ -88,6 +88,48 @@ export async function prepareYummyAnimeLibrarySync(
     remoteByAnimeId,
     animeById: new Map(localRecords.map((item) => [item.anime.id, item.anime])),
   };
+}
+
+
+/**
+ * Suggest local candidates for an unmatched YummyAnime title. Suggestions are
+ * informational only; no identity is changed until the user explicitly selects one.
+ */
+export function suggestYummyAnimeLibraryMatches(
+  remoteAnime: AnimeIdentity,
+  localAnime: readonly AnimeIdentity[],
+  limit = 5,
+): TrackerMatchSuggestion[] {
+  return suggestTrackerMatches(
+    remoteAnime,
+    localAnime.filter((anime) => !anime.externalIds.yummyanime),
+    limit,
+  );
+}
+
+/** Persist an explicit user-approved YummyAnime ID mapping on a local title. */
+export async function linkYummyAnimeTitle(
+  repository: Pick<BrowserAnimeRepository, "getAll" | "updateAnimeMetadata">,
+  remoteAnime: AnimeIdentity,
+  localAnimeId: string,
+): Promise<void> {
+  const externalId = remoteAnime.externalIds.yummyanime;
+  if (!externalId || !/^\\d+$/.test(externalId)) {
+    throw new Error("У удалённого тайтла отсутствует корректный YummyAnime ID.");
+  }
+  const items = await repository.getAll();
+  const target = items.find((item) => item.anime.id === localAnimeId)?.anime;
+  if (!target) throw new Error("Выбранный локальный тайтл больше не существует.");
+  const duplicate = items.find((item) =>
+    item.anime.id !== localAnimeId && item.anime.externalIds.yummyanime === externalId
+  );
+  if (duplicate) {
+    throw new Error("Этот YummyAnime ID уже связан с другим тайтлом: " + (duplicate.anime.titles.english ?? duplicate.anime.id));
+  }
+  await repository.updateAnimeMetadata(
+    target.id,
+    withProviderIdentity(target, externalId),
+  );
 }
 
 function mergeBaseline(
