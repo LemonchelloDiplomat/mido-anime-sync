@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
+import { randomBytes, createCipheriv, createDecipheriv, timingSafeEqual } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { toMyAnimeListScore } from "./mal-score.mjs";
@@ -18,6 +18,7 @@ const FRONTEND_DIR = process.env.MIDO_FRONTEND_DIR || path.join(ROOT, "dist");
 const TOKEN_FILE = path.join(DATA_DIR, "tokens.enc.json");
 const KEY_FILE = path.join(DATA_DIR, "local.key");
 const REQUIRED_ENCRYPTION_KEY = process.env.MIDO_TOKEN_ENCRYPTION_KEY || "";
+const LOCAL_API_TOKEN = process.env.MIDO_LOCAL_API_TOKEN || "";
 const PORT = Number(process.env.PORT || 3001);
 const HOST = process.env.HOST || "127.0.0.1";
 const MAL_API = "https://api.myanimelist.net/v2";
@@ -330,9 +331,29 @@ async function anilistRequest(query, variables, token) {
   return payload.data;
 }
 
+function isPublicOAuthCallback(method, pathname) {
+  return (method === "GET" && [
+    "/api/auth/mal/callback",
+    "/api/auth/anilist/callback",
+    "/api/auth/shikimori/callback",
+  ].includes(pathname)) || (method === "POST" && pathname === "/api/auth/anilist/token");
+}
+
+function hasValidLocalApiToken(request) {
+  if (!LOCAL_API_TOKEN) return true;
+  const supplied = request.headers["x-mido-local-api-token"];
+  if (typeof supplied !== "string") return false;
+  const expectedBytes = Buffer.from(LOCAL_API_TOKEN, "utf8");
+  const suppliedBytes = Buffer.from(supplied, "utf8");
+  return expectedBytes.length === suppliedBytes.length && timingSafeEqual(expectedBytes, suppliedBytes);
+}
+
 async function handleRequest(request, response) {
   const url = new URL(request.url || "/", "http://" + (request.headers.host || "127.0.0.1"));
   const method = request.method || "GET";
+  if (LOCAL_API_TOKEN && !isPublicOAuthCallback(method, url.pathname) && !hasValidLocalApiToken(request)) {
+    return sendJson(response, 401, { error: "Локальный API доступен только запущенному приложению." });
+  }
 
   if (url.pathname.startsWith("/api/streaming/accounts/")) {
     const handled = await handleStreamingAccountRequest(request, response, url, { sendJson, readJson, readTokens, writeTokens });
