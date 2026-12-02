@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AnimeIdentity, ServiceId } from "../core/types.js";
+import type { AnimeIdentity, ServiceId } from "../src/core/types.js";
 import {
   applyApprovedMetadataEnrichment,
   discoverExternalIdEnrichment,
   type AnimeMetadataLookupProvider,
-} from "./anime-metadata-enrichment.js";
+} from "../src/services/anime-metadata-enrichment.js";
 
 function anime(id: string, service: ServiceId, externalId: string, overrides: Partial<AnimeIdentity> = {}): AnimeIdentity {
   return {
