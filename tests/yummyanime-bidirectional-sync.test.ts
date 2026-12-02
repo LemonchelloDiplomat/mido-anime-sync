@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnimeIdentity, AnimeListEntry } from "../src/core/types.js";
 import type { BrowserAnimeRepository } from "../src/storage/browser-repository.js";
-import { applyYummyAnimeLibrarySync, prepareYummyAnimeLibrarySync } from "../src/services/yummyanime-bidirectional-sync.js";
+import { applyYummyAnimeLibrarySync, prepareYummyAnimeLibrarySync, type YummyAnimeLibrarySyncPreview } from "../src/services/yummyanime-bidirectional-sync.js";
+import type { TrackerSyncPlan } from "../src/services/streaming-tracker-sync.js";
 
 const anime: AnimeIdentity = {
   id: "local:1",
@@ -60,12 +61,12 @@ describe("YummyAnime bidirectional library sync", () => {
     const remoteEntry: AnimeListEntry = {
       ...baseline, progress: 3, updatedAt: "2026-01-02T00:00:00.000Z",
     };
-    const preview = {
+    const preview: YummyAnimeLibrarySyncPreview = {
       plan: {
         provider: "yummyanime" as const,
         remoteUpdates: [],
         localUpdates: [{
-          animeId: anime.id, externalId: "77", fields: ["progress"] as const,
+          animeId: anime.id, externalId: "77", fields: ["progress"],
           entry: remoteEntry,
         }],
         conflicts: [], unmatchedRemote: [], unmatchedLocal: [], unchanged: 0, deletions: [],
