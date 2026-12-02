@@ -190,7 +190,7 @@ function isSupportedWatchUrl(rawUrl) {
     const host = url.hostname.toLowerCase();
     return [
       "anime-go.org", "animego.online", "animego.me",
-      "yummyani.me", "yummy-ani.me", "anixart.site",
+      "yummyani.me", "yummy-ani.me",
     ].some((domain) => host === domain || host.endsWith(`.${domain}`));
   } catch {
     return false;
@@ -375,7 +375,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const duration = Number(event.durationSeconds);
     const currentTime = Number(event.currentTimeSeconds);
     if (
-      !["animego", "yummyanime", "anixart"].includes(event.service) ||
+      !["animego", "yummyanime"].includes(event.service) ||
       typeof event.title !== "string" ||
       event.title.trim().length < 2 ||
       !Number.isSafeInteger(event.episode) ||
