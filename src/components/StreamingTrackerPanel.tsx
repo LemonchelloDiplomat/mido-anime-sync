@@ -29,7 +29,7 @@ function UnavailableProviderRow({ id, mark, name, detail }: {
 export function StreamingTrackerPanel({ items, onImport, onImportAnixart, onConnected }: {
   items: LibraryRow[];
   onImport: (rows: NormalizedRow[]) => Promise<void>;
-  /** Kept temporarily for compatibility with the previous Anixart file-import caller. */
+  /** Imports the user's official Anixart CSV/TXT bookmark export. */
   onImportAnixart: (file: File) => Promise<{ imported: number; skipped: number }>;
   onConnected?: () => void;
 }) {
