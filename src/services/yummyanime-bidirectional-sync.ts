@@ -50,7 +50,7 @@ export async function prepareYummyAnimeLibrarySync(
     yummyTrackerApi.lists(),
     // History is an additional progress source. Its failure must not block
     // status, score and favorite synchronization from the account lists.
-    fetchYummyAnimeHistory(500, 0).then(
+    fetchYummyAnimeHistory(100000, 0).then(
       (snapshot) => ({ status: "fulfilled" as const, value: snapshot }),
       (reason: unknown) => ({ status: "rejected" as const, reason }),
     ),
