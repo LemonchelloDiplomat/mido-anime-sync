@@ -2,6 +2,7 @@ import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 import { attachResolvedExternalIds } from "../core/external-id-resolver.js";
 import { normalizeAnimeTitle } from "../core/matching.js";
 import type { AnimeIdentity, ServiceId } from "../core/types.js";
+import { searchAniListAnime } from "./anilist.js";
 
 export interface AnimeMetadataLookupProvider {
   service: ServiceId;
@@ -40,6 +41,11 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
   const candidateTitles = titleSet(candidate);
   const exactTitle = [...sourceTitles].some((title) => candidateTitles.has(title));
   const reasons: string[] = [];
+  for (const service of Object.keys(source.externalIds) as ServiceId[]) {
+    const sourceId = source.externalIds[service]?.trim();
+    const candidateId = candidate.externalIds[service]?.trim();
+    if (sourceId && candidateId && sourceId !== candidateId) return null;
+  }
   let score = 0;
 
   if (exactTitle) {
@@ -142,4 +148,18 @@ export function applyApprovedMetadataEnrichment(
 
   const merged = mergeAnimeMetadata(target, candidate.anime, { preferIncoming: false });
   return attachResolvedExternalIds(merged, candidate.anime);
+}
+
+
+/** Built-in title-search adapter. Additional providers can implement the same contract. */
+export const aniListTitleLookupProvider: AnimeMetadataLookupProvider = {
+  service: "anilist",
+  searchByTitle: (title) => searchAniListAnime(title),
+};
+
+/** Default discovery currently uses AniList title search plus any injected providers. */
+export function createDefaultMetadataLookupProviders(
+  additional: AnimeMetadataLookupProvider[] = [],
+): AnimeMetadataLookupProvider[] {
+  return [aniListTitleLookupProvider, ...additional.filter((provider) => provider.service !== "anilist")];
 }
