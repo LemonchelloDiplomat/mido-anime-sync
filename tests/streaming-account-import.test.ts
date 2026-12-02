@@ -214,6 +214,70 @@ describe("streaming account import reconciliation", () => {
     expect(result.anime[0]?.id).toBe("animego:chunibyo");
   });
 
+  it("chooses the matching KonoSuba OVA, not its sequel OVA or movie", () => {
+    const incoming = identity("anixart:kono-ova", { anixart: "kono-ova" });
+    incoming.titles = { romaji: "Kono Subarashii Sekai ni Shukufuku wo! OVA", synonyms: ["KonoSubarashii Sekai ni Shukufuku o!"] };
+    incoming.year = 2016;
+    incoming.episodes = 1;
+    incoming.providerMetadata = { anixart: { category: "OVA" } };
+
+    const matchingOva = identity("animego:kono-ova", { animego: "kono-ova" });
+    matchingOva.titles = { romaji: "Этот замечательный мир! OVA", synonyms: ["Kono Subarashii Sekai ni Shukufuku wo! OVA"] };
+    matchingOva.episodes = 1;
+
+    const sequelOva = identity("animego:kono-ova-2", { animego: "kono-ova-2" });
+    sequelOva.titles = { romaji: "Этот замечательный мир! 2 OVA", synonyms: ["Kono Subarashii Sekai ni Shukufuku wo! 2: Kono Subarashii Geijutsu ni Shukufuku wo!"] };
+    sequelOva.episodes = 1;
+
+    const movie = identity("animego:kono-movie", { animego: "kono-movie" });
+    movie.titles = { romaji: "Этот замечательный мир! Багровая легенда", synonyms: ["Kono Subarashii Sekai ni Shukufuku wo! Movie: Kurenai Densetsu"] };
+    movie.year = 2016;
+    movie.episodes = 1;
+
+    const result = reconcileStreamingAccountSnapshot(snapshot(incoming), [matchingOva, sequelOva, movie], "anixart");
+
+    expect(result.anime).toHaveLength(1);
+    expect(result.anime[0]?.id).toBe("animego:kono-ova");
+  });
+
+  it("does not confuse a regular series with an OVA, but accepts ONA as a generic series category", () => {
+    const incoming = identity("anixart:series", { anixart: "series" });
+    incoming.titles = { romaji: "Shinmai Maou no Testament", synonyms: ["Shinmai Maou no Testament"] };
+    incoming.year = 2015;
+    incoming.episodes = 13;
+    incoming.providerMetadata = { anixart: { category: "Сериал" } };
+
+    const ova = identity("animego:ova", { animego: "ova" });
+    ova.titles = { romaji: "Shinmai Maou no Testament OVA", synonyms: ["Shinmai Maou no Testament OVA"] };
+    ova.year = 2015;
+    ova.episodes = 1;
+    ova.providerMetadata = { anixart: { category: "OVA" } };
+
+    const series = identity("animego:series", { animego: "series" });
+    series.titles = { romaji: "Shinmai Maou no Testament", synonyms: ["Shinmai Maou no Testament"] };
+    series.year = 2015;
+    series.episodes = 12;
+
+    const result = reconcileStreamingAccountSnapshot(snapshot(incoming), [ova, series], "anixart");
+    expect(result.anime).toHaveLength(1);
+    expect(result.anime[0]?.id).toBe("animego:series");
+
+    const baki = identity("anixart:baki", { anixart: "baki" });
+    baki.titles = { romaji: "Baki", synonyms: ["Baki"] };
+    baki.year = 2018;
+    baki.episodes = 26;
+    baki.providerMetadata = { anixart: { category: "Сериал" } };
+    const bakiOna = identity("animego:baki", { animego: "baki" });
+    bakiOna.titles = { romaji: "Баки", synonyms: ["Baki"] };
+    bakiOna.year = 2018;
+    bakiOna.episodes = 26;
+    bakiOna.format = "ONA";
+
+    const bakiResult = reconcileStreamingAccountSnapshot(snapshot(baki), [bakiOna], "anixart");
+    expect(bakiResult.anime).toHaveLength(1);
+    expect(bakiResult.anime[0]?.id).toBe("animego:baki");
+  });
+
   it("leaves Anixart title matches separate when the exact title is ambiguous", () => {
     const incoming = identity("anixart:7360", { anixart: "7360" });
     const first = identity("mal:20", { myanimelist: "20" });
