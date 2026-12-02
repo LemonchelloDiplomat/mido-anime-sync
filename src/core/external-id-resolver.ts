@@ -80,7 +80,7 @@ export function resolveExternalId(
     }
     return {
       status: "matched", matchedAnime: target, sharedIds: sharedIds(incoming, target),
-      conflicts: [], candidateIds: [target.id], reason: "Использована связь, подтверждённая пользователем.",
+      conflicts: [], candidateIds: [target.id], reason: "Использована явно заданная связь.",
     };
   }
 
