@@ -102,6 +102,17 @@ export async function prepareYummyAnimeLibrarySync(
     }
   }
   const remoteIdsSeen = new Set<string>();
+  const remoteSharedIdCounts = new Map<string, number>();
+  for (const remoteItem of normalized) {
+    for (const [provider, value] of Object.entries(remoteItem.anime.externalIds)) {
+      if (provider === "yummyanime" || !value) continue;
+      const key = provider + ":" + value;
+      remoteSharedIdCounts.set(key, (remoteSharedIdCounts.get(key) ?? 0) + 1);
+    }
+  }
+  const claimedLocalIds = new Set(
+    localRecords.filter((item) => Boolean(item.anime.externalIds.yummyanime)).map((item) => item.anime.id),
+  );
   let autoLinkedCount = 0;
   for (const remoteItem of normalized) {
     const externalId = remoteItem.anime.externalIds.yummyanime;
@@ -118,10 +129,11 @@ export async function prepareYummyAnimeLibrarySync(
       let foundSharedId = false;
       for (const [provider, value] of Object.entries(remoteItem.anime.externalIds)) {
         if (provider === "yummyanime" || !value) continue;
-        const matches = localBySharedId.get(provider + ":" + value);
+        const key = provider + ":" + value;
+        const matches = localBySharedId.get(key);
         if (!matches?.size) continue;
         foundSharedId = true;
-        if (matches.size !== 1) ambiguous = true;
+        if (matches.size !== 1 || remoteSharedIdCounts.get(key) !== 1) ambiguous = true;
         for (const id of matches) candidates.add(id);
       }
       if (foundSharedId && !ambiguous && candidates.size === 1) {
@@ -132,7 +144,7 @@ export async function prepareYummyAnimeLibrarySync(
           const localValue = candidate.anime.externalIds[provider as keyof typeof candidate.anime.externalIds];
           return Boolean(localValue && localValue !== value);
         });
-        if (candidate && !hasContradictoryId) target = candidate;
+        if (candidate && !hasContradictoryId && !claimedLocalIds.has(candidateId)) target = candidate;
       }
     }
 
@@ -151,6 +163,7 @@ export async function prepareYummyAnimeLibrarySync(
         autoLinkedCount++;
       }
       localByExternalId.set(externalId, target.anime);
+      claimedLocalIds.add(target.anime.id);
     }
   }
 
