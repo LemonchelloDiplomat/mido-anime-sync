@@ -45,12 +45,13 @@ export function YummyAnimeTitleIntegration({ anime }: Props) {
     return normalizeYummyLists(snapshot).find((row) => row.anime.externalIds.yummyanime === externalId)?.entry;
   }, [snapshot, externalId]);
 
-  const availableLists = useMemo(() => snapshot?.lists
-    .map((list) => ({
-      id: Number(list.id ?? list.list_id ?? list.listId),
-      name: String(list.name ?? list.title ?? list.label ?? "Список"),
-    }))
-    .filter((list) => Number.isSafeInteger(list.id) && [0, 1, 2, 3, 5].includes(list.id)) ?? [], [snapshot]);
+  const availableLists = [
+    { id: 0, name: "Смотрю" },
+    { id: 1, name: "В планах" },
+    { id: 2, name: "Просмотрено" },
+    { id: 3, name: "Брошено" },
+    { id: 5, name: "Отложено" },
+  ];
 
   const progressOptions = useMemo<ProgressOption[]>(() => details?.seasons.flatMap((season) =>
     season.episodes.flatMap((episode) => (episode.voiceTracks ?? []).map((track) => ({
