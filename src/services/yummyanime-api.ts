@@ -79,6 +79,17 @@ export function updateYummyAnimeList(animeId: string, listId: 0 | 1 | 2 | 3 | 5)
   });
 }
 
+export function updateYummyAnimeRating(animeId: string, rating: number | null): Promise<{ ok: boolean }> {
+  if (!/^\\d+$/.test(animeId)) throw new Error("Некорректный YummyAnime ID.");
+  if (rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 10)) {
+    throw new Error("Оценка YummyAnime должна быть от 1 до 10.");
+  }
+  return request("/api/yummyanime/rating", {
+    method: "POST",
+    body: JSON.stringify({ animeId, rating }),
+  });
+}
+
 export function updateYummyAnimeProgress(videoId: string, time: number, duration: number): Promise<{ ok: boolean }> {
   return request("/api/yummyanime/progress", {
     method: "POST",
