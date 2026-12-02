@@ -412,7 +412,7 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
       const videos = videoRows.flatMap((row) => {
         const nested = row?.video && typeof row.video === "object" ? row.video : row;
         const id = String(nested?.video_id ?? nested?.id ?? "");
-        const episode = Number(String(nested?.number ?? nested?.episode ?? "").match(/\\d+(?:\\.\\d+)?/)?.[0]);
+        const episode = Number(String(nested?.number ?? nested?.episode ?? "").match(/\d+(?:\\.\\d+)?/)?.[0]);
         if (!/^\\d+$/.test(id) || !Number.isFinite(episode) || episode <= 0) return [];
         const data = nested?.data && typeof nested.data === "object" ? nested.data : {};
         const voice = String(data.dubbing ?? data.translation ?? data.voice ?? data.title ?? "").trim();
