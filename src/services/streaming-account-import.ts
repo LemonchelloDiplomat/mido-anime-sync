@@ -29,7 +29,7 @@ function isUsablePosterUrl(value: string | null | undefined): value is string {
 function normalizeTitle(value: string): string {
   return value.normalize("NFKC")
     .toLocaleLowerCase()
-    .replace(/ё/g, "е")
+    .replace(/[ёë]/g, "е")
     .replace(/ψ/g, "psi")
     .replace(/∞/g, "8")
     .replace(/['’‘]s\b/g, " ")
@@ -121,7 +121,7 @@ function titleSimilarity(first: string, second: string): number {
   const containment = intersection / smaller;
   const jaccard = intersection / (tokensA.size + tokensB.size - intersection);
 
-  if (containment >= 0.86 && smaller >= 3) return 90 + Math.round(containment * 5);
+  if (containment >= 0.9 && smaller >= 2) return 90 + Math.round(containment * 5);
   if (jaccard >= 0.72 && intersection >= 4) return 82 + Math.round(jaccard * 10);
   return 0;
 }
