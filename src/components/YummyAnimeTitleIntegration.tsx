@@ -37,7 +37,11 @@ type ProgressOption = {
   durationSeconds: number;
 };
 
-type Props = { anime: AnimeIdentity; repository: BrowserAnimeRepository | null };
+type Props = {
+  anime: AnimeIdentity;
+  repository: BrowserAnimeRepository | null;
+  onLibraryChanged?: () => void | Promise<void>;
+};
 
 export function YummyAnimeTitleIntegration({ anime, repository }: Props) {
   const externalId = anime.externalIds.yummyanime;
@@ -183,6 +187,7 @@ export function YummyAnimeTitleIntegration({ anime, repository }: Props) {
     setBusy(true); setError(""); setNotice("");
     try {
       await linkYummyAnimeTitle(repository, remoteAnime, localAnimeId);
+      await onLibraryChanged?.();
       const nextPreview = await prepareYummyAnimeLibrarySync(repository);
       setSyncPreview(nextPreview);
       setMappingSelections((current) => {
@@ -201,6 +206,7 @@ export function YummyAnimeTitleIntegration({ anime, repository }: Props) {
     setBusy(true); setError(""); setNotice("");
     try {
       const result = await applyYummyAnimeLibrarySync(repository, syncPreview);
+      await onLibraryChanged?.();
       await refresh();
       setSyncPreview(null);
       setNotice(
@@ -219,6 +225,7 @@ export function YummyAnimeTitleIntegration({ anime, repository }: Props) {
     setBusy(true); setError(""); setNotice("");
     try {
       await resolveYummyAnimeLibraryConflict(repository, syncPreview, conflict, choice);
+      await onLibraryChanged?.();
       const nextPreview = await prepareYummyAnimeLibrarySync(repository);
       setSyncPreview(nextPreview);
       setNotice(
