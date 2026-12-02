@@ -35,8 +35,9 @@ function normalizeTitle(value: string): string {
     .replace(/∞/g, "8")
     .replace(/['’‘]s\b/g, " ")
     .replace(/goku\s+dolls?/g, "gokudols")
-    .replace(/\bbasuke\b/g, "basketball")
+    .replace(/\b(?:basuke|basket)\b/g, "basketball")
     .replace(/\bsk\s*8\b/g, "sk8")
+    .replace(/\bsainan\b/g, "psi nan")
     .replace(/[’‘'"“”.,!?()[\]{}:;_+\\/-]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
