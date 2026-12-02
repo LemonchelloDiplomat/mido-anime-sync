@@ -43,11 +43,6 @@ interface AnixartSession {
   login: string;
 }
 
-interface AnixartConnectInput {
-  login: string;
-  password: string;
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
@@ -174,8 +169,10 @@ export class AnixartMobileAccountAdapter implements StreamingAccountAdapter {
     for (const status of ANIXART_LIST_STATUSES) {
       const items: unknown[] = [];
       let page = 0;
-      let totalPages = 1;
-      while (page < totalPages && page < 200) {
+      // Anixart's total_page_count is the zero-based LAST page index, not a
+      // page count. For example, 584 records report 23 and use pages 0..23.
+      let lastPageIndex = 0;
+      while (page <= lastPageIndex && page < 200) {
         const path = `profile/list/all/${status}/${page}`;
         const response = await this.http.request<unknown>({
           provider: "anixart",
@@ -190,11 +187,16 @@ export class AnixartMobileAccountAdapter implements StreamingAccountAdapter {
           throw new Error(`Anixart list response for status ${status} did not contain a content array.`);
         }
         items.push(...payload.content);
-        const reportedPages = payload.total_page_count;
-        if (typeof reportedPages === "number" && Number.isFinite(reportedPages)) {
-          totalPages = Math.max(0, Math.min(200, Math.floor(reportedPages)));
+
+        const reportedLastPage = payload.total_page_count;
+        if (typeof reportedLastPage === "number" && Number.isFinite(reportedLastPage)) {
+          lastPageIndex = Math.max(0, Math.min(199, Math.floor(reportedLastPage)));
+        } else if (payload.content.length === 0) {
+          break;
         } else {
-          totalPages = payload.content.length === 0 ? page : page + 2;
+          // If the API omits pagination metadata, probe the next page and stop
+          // when it returns an empty content array.
+          lastPageIndex = page + 1;
         }
         if (payload.content.length === 0) break;
         page += 1;
