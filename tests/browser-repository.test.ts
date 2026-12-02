@@ -2374,15 +2374,19 @@ describe("BrowserAnimeRepository migration regression", () => {
       ["appMetadata", "importHistory", "libraryMembership"],
       "readonly",
     );
+    const metadataStore = inspection.objectStore("appMetadata");
+    const importHistoryStore = inspection.objectStore("importHistory");
+    const membershipStore = inspection.objectStore("libraryMembership");
+    expect(importHistoryStore.indexNames.contains("by-started-at")).toBe(true);
+    expect(importHistoryStore.indexNames.contains("by-provider")).toBe(true);
+    expect(membershipStore.keyPath).toBe("animeId");
+
     const schemaVersion = await new Promise<unknown>((resolve, reject) => {
-      const getRequest = inspection.objectStore("appMetadata").get("schemaVersion");
+      const getRequest = metadataStore.get("schemaVersion");
       getRequest.onsuccess = () => resolve(getRequest.result);
       getRequest.onerror = () => reject(getRequest.error);
     });
     expect(schemaVersion).toMatchObject({ key: "schemaVersion", value: 10 });
-    expect(inspection.objectStore("importHistory").indexNames.contains("by-started-at")).toBe(true);
-    expect(inspection.objectStore("importHistory").indexNames.contains("by-provider")).toBe(true);
-    expect(inspection.objectStore("libraryMembership").keyPath).toBe("animeId");
 
     migratedDatabase.close();
   });
