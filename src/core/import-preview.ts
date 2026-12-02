@@ -48,13 +48,13 @@ export function createImportPreview(
     if (resolution.status === "review") {
       if (resolution.candidateIds.length > 1) {
         throw new Error(
-          `В библиотеке найдено несколько записей с общим внешним ID для аниме ${imported.titles.english ?? imported.titles.romaji ?? imported.id}. Сначала исправь дубли в библиотеке.`,
+          `В библиотеке найдено несколько записей с одним и тем же внешним ID для аниме ${imported.titles.english ?? imported.titles.romaji ?? imported.id}. Сначала исправь дубли в библиотеке.`,
         );
       }
       const conflict = resolution.conflicts[0];
       if (conflict) {
         throw new Error(
-          `Нельзя объединить записи ${imported.id} и ${resolution.matchedAnime?.id ?? "unknown"}: различаются внешние ID сервиса ${conflict.service}.`,
+          `Нельзя объединить записи ${imported.id} и ${resolution.matchedAnime?.id ?? "unknown"}: различаются внешние ID сервисов ${conflict.service}.`,
         );
       }
       throw new Error(
