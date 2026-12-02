@@ -10,7 +10,7 @@ import {
 } from "../src/services/streaming-provider.js";
 
 describe("streaming provider contracts", () => {
-  it("registers the three intended streaming websites without changing catalog sync providers", () => {
+  it("keeps Anixart as an account provider ID without exposing its retired website catalog", () => {
     expect(STREAMING_PROVIDER_IDS).toEqual(["animego", "yummyanime", "anixart"]);
     expect(isStreamingProviderId("animego")).toBe(true);
     expect(isStreamingProviderId("yummyanime")).toBe(true);
@@ -30,9 +30,9 @@ describe("streaming provider contracts", () => {
       watchProgressRead: true, watchProgressWrite: false,
     });
     expect(getStreamingProviderCapabilities("anixart")).toMatchObject({
-      catalogSearch: true, titleDetails: true,
+      catalogSearch: false, titleDetails: false,
       accountConnection: false, listImport: false, listWrite: false,
-      watchProgressRead: true, watchProgressWrite: false,
+      watchProgressRead: false, watchProgressWrite: false,
     });
     const copy = getStreamingProviderCapabilities("animego");
     copy.limitations?.push("mutated");
