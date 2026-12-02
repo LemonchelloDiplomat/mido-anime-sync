@@ -27,7 +27,6 @@ import { parseAniListAccountList, type AniListScoreFormat } from "./services/ani
 import { parseShikimoriAccountList } from "./services/shikimori-account.js";
 import { StreamingCatalogPanel } from "./components/StreamingCatalogPanel.js";
 import { StreamingTrackerPanel } from "./components/StreamingTrackerPanel.js";
-import { YummyAnimeTitleIntegration } from "./components/YummyAnimeTitleIntegration.js";
 import { StreamingAccountManagerPanel } from "./components/StreamingAccountManagerPanel.js";
 import type { StreamingRuntime } from "./services/platform/streaming-runtime.js";
 import { getTauriNativeInvoke } from "./services/platform/native-platform-adapters.js";
@@ -46,6 +45,8 @@ import { reconcileUnfinishedSyncOperations } from "./core/sync-recovery.js";
 import { mergeSharedMetadataIntoProviderMetadata } from "./core/shared-entry-metadata.js";
 import { reconcileInterruptedSyncSessions } from "./core/sync-session-recovery.js";
 import { summarizeSyncOperations } from "./core/sync-journal.js";
+import { applyYummyAnimeLibrarySync, prepareYummyAnimeLibrarySync } from "./services/yummyanime-bidirectional-sync.js";
+import { getYummyAnimeStatus } from "./services/yummyanime-api.js";
 import { findExactIdentityDuplicatePairs } from "./core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "./core/anime-metadata.js";
 import { getProviderLabel, getProviderServiceId } from "./core/provider-capabilities.js";
@@ -140,6 +141,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [runtimeRefreshing, setRuntimeRefreshing] = useState(false);
   const [runtimeRefreshError, setRuntimeRefreshError] = useState("");
   const animeGoQueueRunnerRef = useRef<ProviderWriteQueueRunner | null>(null);
+  const yummyAutoSyncInProgressRef = useRef(false);
+  const yummyAutoSyncRequestedRef = useRef(false);
+  const yummyAutoSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const accounts = activeStreamingRuntime?.accounts;
@@ -849,6 +853,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
   async function importYummyAnimeSnapshot(snapshot: AnimeSnapshotV4) {
     await importStreamingAccountSnapshot(snapshot, "yummyanime");
+    scheduleYummyAnimeAutoSync(500);
   }
 
   async function importAnimeGoAccountList(payload: AnimeGoAccountListPayload) {
@@ -2478,6 +2483,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             (queueError instanceof Error ? queueError.message : "неизвестная ошибка"));
         }
       }
+      if (anime.externalIds.yummyanime) scheduleYummyAnimeAutoSync();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не удалось сохранить личные данные тайтла.");
     }
@@ -2660,6 +2666,79 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       .catch((err: unknown) => setHistoryError(err instanceof Error ? err.message : "Не удалось обновить историю."))
       .finally(() => setHistoryLoading(false));
   }
+
+  async function runYummyAnimeAutoSync() {
+    if (!repository || loading || restoring || importing || !navigator.onLine) return;
+    if (yummyAutoSyncInProgressRef.current) {
+      yummyAutoSyncRequestedRef.current = true;
+      return;
+    }
+    yummyAutoSyncInProgressRef.current = true;
+    try {
+      const connection = await getYummyAnimeStatus();
+      if (!connection.connected) return;
+      // Reuse the existing three-way comparison. Conflicts are never overwritten.
+      const preview = await prepareYummyAnimeLibrarySync(repository);
+      const result = await applyYummyAnimeLibrarySync(repository, preview);
+      if (result.succeeded > 0 || result.failed > 0 || result.conflicts > 0) {
+        await refreshLibrary();
+      }
+      if (preview.historyWarning) {
+        setError(preview.historyWarning);
+      } else if (result.failed > 0) {
+        setError(
+          "Автосинхронизация YummyAnime: " + result.failed +
+          " операций не подтверждены. Подробности доступны в истории синхронизации.",
+        );
+      } else if (result.conflicts > 0) {
+        setError(
+          "YummyAnime: обнаружено " + result.conflicts +
+          " конфликтов. Они оставлены без изменений; проверь историю синхронизации.",
+        );
+      }
+    } catch (syncError) {
+      setError(
+        "Автосинхронизация YummyAnime не выполнена: " +
+        (syncError instanceof Error ? syncError.message : "неизвестная ошибка"),
+      );
+    } finally {
+      yummyAutoSyncInProgressRef.current = false;
+      if (yummyAutoSyncRequestedRef.current) {
+        yummyAutoSyncRequestedRef.current = false;
+        scheduleYummyAnimeAutoSync(1200);
+      }
+    }
+  }
+
+  function scheduleYummyAnimeAutoSync(delay = 900) {
+    if (yummyAutoSyncTimerRef.current) clearTimeout(yummyAutoSyncTimerRef.current);
+    yummyAutoSyncTimerRef.current = setTimeout(() => {
+      yummyAutoSyncTimerRef.current = null;
+      void runYummyAnimeAutoSync();
+    }, delay);
+  }
+
+  useEffect(() => {
+    if (!repository || loading) return;
+    const syncWhenVisible = () => {
+      if (document.visibilityState === "visible") scheduleYummyAnimeAutoSync(0);
+    };
+    scheduleYummyAnimeAutoSync(1200);
+    const interval = window.setInterval(() => scheduleYummyAnimeAutoSync(0), 5 * 60 * 1000);
+    window.addEventListener("online", syncWhenVisible);
+    window.addEventListener("focus", syncWhenVisible);
+    document.addEventListener("visibilitychange", syncWhenVisible);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("online", syncWhenVisible);
+      window.removeEventListener("focus", syncWhenVisible);
+      document.removeEventListener("visibilitychange", syncWhenVisible);
+      if (yummyAutoSyncTimerRef.current) {
+        clearTimeout(yummyAutoSyncTimerRef.current);
+        yummyAutoSyncTimerRef.current = null;
+      }
+    };
+  }, [repository, loading]);
 
   return (
     <div className="app">
@@ -3914,7 +3993,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     <button type="button" disabled={!selectedLibraryItem} className={selectedLibraryItem?.entry?.favorite ? "quick-favorite active" : "quick-favorite"} onClick={() => void updatePersonalEntry(selectedAnime.id, { favorite: !selectedLibraryItem?.entry?.favorite })}>{selectedLibraryItem?.entry?.favorite ? "★ В избранном" : "☆ В избранное"}</button>
                   </div>
                 </div>
-                <YummyAnimeTitleIntegration anime={selectedLibraryItem?.anime ?? selectedAnime} repository={repository} onLibraryChanged={refreshLibrary} />
                 <div className="anime-detail-body">
                   <section>
                     <h2>Описание</h2>
