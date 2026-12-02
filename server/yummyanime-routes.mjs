@@ -378,14 +378,92 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
     try {
       const authApi = await authorizedApi();
       const body = await readJson(request);
-      const videoId = requireId(body.videoId, "эпизода");
-      const time = Number(body.time);
-      const duration = Number(body.duration);
-      if (!Number.isFinite(time) || time < 0 || !Number.isFinite(duration) || duration <= 0 || time > duration) {
-        return sendJson(response, 400, { error: "Некорректное время просмотра." });
+      const videoId = requireId(body.videoId, "видео");
+      // Swagger defines PUT /video/{id} as a watched mark. It does not accept
+      // playback-position payloads; the video ID is the complete operation.
+      const result = unwrap(await authApi("/video/" + videoId, { method: "PUT" }));
+      return sendJson(response, 200, { ok: true, videoId, result });
+    } catch (error) { return sendJson(response, error.status || 502, { error: error.message }); }
+  }
+
+  if (method === "POST" && pathname === "/api/yummyanime/progress/remove") {
+    try {
+      const authApi = await authorizedApi();
+      const body = await readJson(request);
+      const videoId = requireId(body.videoId, "видео");
+      const result = unwrap(await authApi("/video/" + videoId, { method: "DELETE" }));
+      return sendJson(response, 200, { ok: true, videoId, result });
+    } catch (error) { return sendJson(response, error.status || 502, { error: error.message }); }
+  }
+
+  if (method === "POST" && pathname === "/api/yummyanime/progress/sync") {
+    try {
+      const authApi = await authorizedApi();
+      const body = await readJson(request);
+      const animeId = requireId(body.animeId, "аниме");
+      const targetProgress = Number(body.targetProgress);
+      if (!Number.isSafeInteger(targetProgress) || targetProgress < 0) {
+        return sendJson(response, 400, { error: "Целевой прогресс должен быть целым неотрицательным числом." });
       }
-      const result = unwrap(await authApi("/video/" + videoId, { method: "PUT", body: { time, duration, times: [] } }));
-      return sendJson(response, 200, { ok: true, result });
+
+      const videoPayload = unwrap(await authApi("/anime/" + animeId + "/videos"));
+      const videoRows = Array.isArray(videoPayload) ? videoPayload : extractListRows(videoPayload);
+      if (!videoRows) throw new Error("YummyAnime вернул список видео в неожиданном формате.");
+      const videos = videoRows.flatMap((row) => {
+        const nested = row?.video && typeof row.video === "object" ? row.video : row;
+        const id = String(nested?.video_id ?? nested?.id ?? "");
+        const episode = Number(String(nested?.number ?? nested?.episode ?? "").match(/\\d+(?:\\.\\d+)?/)?.[0]);
+        if (!/^\\d+$/.test(id) || !Number.isFinite(episode) || episode <= 0) return [];
+        const data = nested?.data && typeof nested.data === "object" ? nested.data : {};
+        const voice = String(data.dubbing ?? data.translation ?? data.voice ?? data.title ?? "").trim();
+        return [{ id, episode, voice }];
+      });
+      if (!videos.length) throw new Error("Для этого тайтла не найдены видео с корректными ID и номерами серий.");
+
+      const readHistory = async () => {
+        const raw = unwrap(await authApi("/video/watch-history"));
+        const rows = Array.isArray(raw) ? raw : extractListRows(raw);
+        if (!rows) throw new Error("Не удалось проверить историю просмотра YummyAnime.");
+        return rows;
+      };
+      const initialHistory = await readHistory();
+      const watchedIds = new Set(initialHistory.map((row) => String(row?.video_id ?? row?.videoId ?? row?.video?.video_id ?? row?.video?.id ?? "")).filter((id) => /^\\d+$/.test(id)));
+      const watchedEpisodes = new Set(videos.filter((video) => watchedIds.has(video.id)).map((video) => video.episode));
+      const currentProgress = watchedEpisodes.size ? Math.max(...watchedEpisodes) : 0;
+      const actions = [];
+
+      if (targetProgress > currentProgress) {
+        const existingVoice = videos.find((video) => watchedIds.has(video.id))?.voice;
+        const candidates = videos.filter((video) => video.episode > currentProgress && video.episode <= targetProgress)
+          .sort((a, b) => a.episode - b.episode || Number(Boolean(existingVoice && b.voice === existingVoice)) - Number(Boolean(existingVoice && a.voice === existingVoice)) || a.voice.localeCompare(b.voice));
+        const selected = new Map();
+        for (const video of candidates) if (!selected.has(video.episode)) selected.set(video.episode, video);
+        for (let episode = currentProgress + 1; episode <= targetProgress; episode++) {
+          const video = selected.get(episode);
+          if (!video) throw new Error("Не найдено видео для серии " + episode + ". Прогресс не был полностью записан.");
+          if (!watchedIds.has(video.id)) {
+            await authApi("/video/" + video.id, { method: "PUT" });
+            actions.push({ action: "watched", episode, videoId: video.id });
+          }
+        }
+      } else if (targetProgress < currentProgress) {
+        // Remove every voice/player variant above the target so another
+        // watched dub cannot keep that episode marked as watched.
+        const removals = videos.filter((video) => video.episode > targetProgress && watchedIds.has(video.id));
+        for (const video of removals) {
+          await authApi("/video/" + video.id, { method: "DELETE" });
+          actions.push({ action: "unwatched", episode: video.episode, videoId: video.id });
+        }
+      }
+
+      const verifiedHistory = await readHistory();
+      const verifiedIds = new Set(verifiedHistory.map((row) => String(row?.video_id ?? row?.videoId ?? row?.video?.video_id ?? row?.video?.id ?? "")).filter((id) => /^\\d+$/.test(id)));
+      const verifiedEpisodes = new Set(videos.filter((video) => verifiedIds.has(video.id)).map((video) => video.episode));
+      const verifiedProgress = verifiedEpisodes.size ? Math.max(...verifiedEpisodes) : 0;
+      if (verifiedProgress !== targetProgress) {
+        throw new Error("YummyAnime принял запрос, но проверка истории показала прогресс " + verifiedProgress + " вместо " + targetProgress + ". Проверь аккаунт перед повторной синхронизацией.");
+      }
+      return sendJson(response, 200, { ok: true, animeId, previousProgress: currentProgress, progress: verifiedProgress, actions });
     } catch (error) { return sendJson(response, error.status || 502, { error: error.message }); }
   }
 
