@@ -172,6 +172,7 @@ export function YummyAnimeTitleIntegration({ anime, repository, onLibraryChanged
     setBusy(true); setError(""); setNotice(""); setSyncPreview(null);
     try {
       const preview = await prepareYummyAnimeLibrarySync(repository);
+      if (preview.autoLinkedCount) await onLibraryChanged?.();
       setSyncPreview(preview);
       setNotice("Предпросмотр синхронизации готов. Ничего ещё не изменено.");
     } catch (cause) {
