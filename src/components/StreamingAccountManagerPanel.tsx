@@ -3,6 +3,7 @@ import type { StreamingProviderId } from "../services/streaming-provider.js";
 import type { AnimeGoNetworkInspection, AnimeGoProgressSnapshot, AnimeGoWriteInspection, StreamingAccountStatus } from "../services/streaming-account-manager.js";
 import type { StreamingRuntime } from "../services/platform/streaming-runtime.js";
 import type { AnimeGoAccountListResponse } from "../services/platform/web-streaming-account-manager.js";
+import type { AnixartAccountListSnapshot } from "../services/anixart-mobile-api.js";
 
 interface ProviderCard {
   id: StreamingProviderId;
@@ -22,7 +23,7 @@ const PROVIDERS: ProviderCard[] = [
     id: "anixart",
     name: "Anixart",
     description: "Аккаунт и закладки",
-    limitation: "Официальный разрешённый API для сторонней авторизации не подтверждён. Приватные API-вызовы не используются.",
+    limitation: "Подключение через мобильный API Anixart. Пока доступны вход, проверка сессии и чтение личных списков; запись и импорт в библиотеку будут следующим этапом.",
   },
 ];
 
@@ -80,6 +81,9 @@ export function StreamingAccountManagerPanel({
   const [progressLoading, setProgressLoading] = useState(false);
   const [progressWriting, setProgressWriting] = useState(false);
   const [progressWriteMessage, setProgressWriteMessage] = useState("");
+  const [anixartLogin, setAnixartLogin] = useState("");
+  const [anixartPassword, setAnixartPassword] = useState("");
+  const [anixartListPreview, setAnixartListPreview] = useState<AnixartAccountListSnapshot | null>(null);
 
   const [writeInspection, setWriteInspection] = useState<AnimeGoWriteInspection | null>(null);
   const [inspectionLoading, setInspectionLoading] = useState(false);
@@ -142,6 +146,40 @@ export function StreamingAccountManagerPanel({
       setError(cause instanceof Error ? cause.message : "AnimeGO пока не подтвердил вход.");
     } finally {
       setConnecting(false);
+    }
+  }
+
+  async function connectAnixart() {
+    if (!runtime) return;
+    if (!anixartLogin.trim() || !anixartPassword) {
+      setError("Укажи логин и пароль Anixart.");
+      return;
+    }
+    setConnecting(true);
+    setError("");
+    try {
+      await runtime.accounts.connect("anixart", { login: anixartLogin, password: anixartPassword });
+      setAnixartPassword("");
+      setAnixartListPreview(null);
+      await refresh();
+    } catch (cause) {
+      setError(describeOperationError(cause, "Не удалось подключить аккаунт Anixart."));
+    } finally {
+      setConnecting(false);
+    }
+  }
+
+  async function loadAnixartList() {
+    if (!runtime?.accounts.fetchList) return;
+    setListLoading(true);
+    setError("");
+    try {
+      const result = await runtime.accounts.fetchList("anixart") as AnixartAccountListSnapshot;
+      setAnixartListPreview(result);
+    } catch (cause) {
+      setError(describeOperationError(cause, "Не удалось получить личные списки Anixart."));
+    } finally {
+      setListLoading(false);
     }
   }
 
@@ -491,6 +529,22 @@ export function StreamingAccountManagerPanel({
                     )}
                   </div>
                 )}
+                {provider.id === "anixart" && !connected && supported && (
+                  <div className="native-account-connect-form">
+                    <label>
+                      <span>Логин Anixart</span>
+                      <input type="text" autoComplete="username" value={anixartLogin} onChange={(event) => setAnixartLogin(event.target.value)} placeholder="Логин" disabled={connecting} />
+                    </label>
+                    <label>
+                      <span>Пароль</span>
+                      <input type="password" autoComplete="current-password" value={anixartPassword} onChange={(event) => setAnixartPassword(event.target.value)} placeholder="Пароль Anixart" disabled={connecting} />
+                    </label>
+                    <button className="secondary-button" type="button" onClick={() => void connectAnixart()} disabled={connecting || !anixartLogin.trim() || !anixartPassword}>
+                      {connecting ? "Подключаем..." : "Подключить Anixart"}
+                    </button>
+                    <small>Пароль используется только для запроса входа и не сохраняется. Токен после проверки попадёт в системное защищённое хранилище.</small>
+                  </div>
+                )}
                 {provider.id === "animego" && runtime?.platform === "web-local" && !connected && (
                   <small>Вход через встроенное окно доступен в Windows-приложении. Запусти его командой npm run tauri:dev.</small>
                 )}
@@ -529,6 +583,11 @@ export function StreamingAccountManagerPanel({
                       {listLoading ? "Загружаем..." : "Получить список"}
                     </button>
                   )}
+                  {provider.id === "anixart" && runtime.accounts.fetchList && (
+                    <button className="secondary-button" type="button" onClick={() => void loadAnixartList()} disabled={listLoading || disconnecting !== null}>
+                      {listLoading ? "Загружаем..." : "Получить списки"}
+                    </button>
+                  )}
                   <button
                     className="secondary-button"
                     type="button"
@@ -540,6 +599,16 @@ export function StreamingAccountManagerPanel({
                 </div>
                 {provider.id === "animego" && runtime.platform === "windows-native" && (
                   <small>Открой окно AnimeGO, перейди на страницу нужного тайтла и только затем запусти наблюдение. Во время 90 секунд выполни обычные действия на сайте. Инспектор не нажимает кнопки и не меняет данные.</small>
+                )}
+                {provider.id === "anixart" && anixartListPreview && (
+                  <div className="native-account-list-preview">
+                    <h4>Личные списки Anixart получены</h4>
+                    <p>Аккаунт: <strong>{anixartListPreview.accountLabel}</strong>. Всего записей: <strong>{anixartListPreview.total}</strong>.</p>
+                    <div className="native-account-list-counts">
+                      {anixartListPreview.lists.map((list) => <span key={list.status}>Статус {list.status}: {list.items.length}</span>)}
+                    </div>
+                    <small>Пока это диагностический просмотр данных API. Запись в локальную библиотеку не выполняется.</small>
+                  </div>
                 )}
                 </>
               ) : provider.id !== "animego" ? (
