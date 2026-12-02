@@ -92,11 +92,11 @@ describe("YummyAnime bidirectional library sync", () => {
 
   it("does not delete unmatched local titles and never guesses progress video IDs", async () => {
     const repository = mockRepository();
-    const preview = {
+    const preview: YummyAnimeLibrarySyncPreview = {
       plan: {
         provider: "yummyanime" as const,
         remoteUpdates: [{
-          animeId: anime.id, externalId: "77", fields: ["progress"] as const,
+          animeId: anime.id, externalId: "77", fields: ["progress"],
           entry: { ...baseline, progress: 5 },
         }],
         localUpdates: [], conflicts: [], unmatchedRemote: [], unmatchedLocal: [anime],
