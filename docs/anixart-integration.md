@@ -1,6 +1,6 @@
 # Anixart mobile-account integration
 
-The legacy `anixart.site` website scraper and CVH playback bridge have been retired. They were not connected to the Anixart mobile account and must not be described as account synchronization.
+The legacy `anixart.site` website scraper, catalog client, and CVH playback bridge have been retired. They were not connected to the Anixart mobile account and must not be described as account synchronization.
 
 ## Preserved functionality
 
@@ -8,25 +8,40 @@ The legacy `anixart.site` website scraper and CVH playback bridge have been reti
 - Exact release-ID extraction when the export contains a release URL or ID.
 - Separate Anixart source entries in the local library; imports do not overwrite other provider records.
 
-The importer does not sign in to an account, call a mobile API, or perform remote writes.
+## APK-derived mobile API foundation
 
-## New integration direction
+The uploaded Android APK was inspected locally. The following values are directly present in its DEX resources:
 
-The new account integration is designed around direct HTTPS requests to the Anixart mobile API using the native transport:
+- API base URL: `https://api-s.anixsekai.com/`.
+- `config/urls` endpoint and a URL-list reference at `https://anixhelper.github.io/pages/urls.json`.
+- Client build/version code: `50160248`.
+- Account and list routes including `auth/signIn`, `profile/info`, `profile/list/all/{status}/{page}`, `profile/list/add/{status}/{r_id}`, and `profile/list/delete/{status}/{r_id}`.
+- Episode routes including `episode/{releaseId}`, `episode/{releaseId}/{typeId}`, `episode/watch/{releaseId}/{sourceId}/{position}`, and `episode/unwatch/{releaseId}/{sourceId}/{position}`.
+- Favorite and rating routes including `favorite/all/{page}`, `favorite/add/{r_id}`, `favorite/delete/{r_id}`, `release/vote/add/{r_id}/{vote}`, and `release/vote/delete/{r_id}`.
+- Search route `search/releases/{page}`.
 
-- Windows: Rust `reqwest` through Tauri commands.
-- Android: Capacitor native HTTP transport, with the same provider-specific host restrictions.
-- Session material: device-local secure storage, never browser localStorage or library data.
-- Account adapter: `src/services/anixart-account-adapter.ts`.
+These APK strings confirm that the routes are used by the mobile client, but strings alone do not prove each request's HTTP method, payload, response schema, or authorization behavior.
 
-The mobile API host, authentication flow, request schemas, list endpoints, and write semantics must be established from a verified mobile-client/API contract before enabling requests. No guessed endpoint or mirror domain is allowed. The Anixart provider currently has no enabled account capabilities and the adapter is not registered.
+## Implemented native account foundation
 
-## Planned account capabilities
+- `src/services/anixart-mobile-api.ts` contains the mobile API client and account adapter.
+- Windows uses the existing Tauri `reqwest` transport; Android uses Capacitor native HTTP.
+- The native allowlist permits only HTTPS requests to `api-s.anixsekai.com` for Anixart. The retired `anixart.site` host remains blocked.
+- Sign-in sends login/password as a form request. The password is not included in the saved session payload.
+- The returned token and profile ID are saved through the existing secure session vault: Windows Credential Manager or Android secure storage.
+- Session restoration checks `profile/info`. Temporary network errors do not clear a stored token; API/HTTP authentication failures mark it invalid.
+- The account panel can connect an account and fetch a diagnostic preview of list statuses 1–5 with pagination.
+- No remote write is enabled. Raw API list items are not yet imported into the local library.
 
-1. Account connection and session validation.
-2. Bookmark/list import with exact mobile release IDs.
-3. Status, score, favorite, and episode-progress reads.
-4. Explicit remote writes and deletion.
-5. Diff preview, conflict handling, durable queue, and the unified sync journal.
+The version code `50160248` is extracted from the APK. The current User-Agent string is a candidate supplied by external research and has not yet been verified against the APK's actual request construction. The suggested alternate hosts `anixsekai.com` and `anixart.app` are not allowlisted. The adapter currently uses only the APK's exact API host.
 
-Do not treat the CSV/TXT importer as live account sync.
+## Not yet implemented
+
+1. Verify live sign-in and session restoration against a test account.
+2. Inspect real list response schemas and normalize release IDs, names, statuses, scores, and favorites.
+3. Map release IDs to the shared catalog and create an import preview with exact-match safeguards.
+4. Read per-source episode progress and determine how Anixart selects source/type IDs.
+5. Add and verify explicit writes for statuses, favorites, ratings, and episode progress.
+6. Add deletion safeguards, diff preview, durable queue, conflict handling, and unified sync journal.
+
+Do not treat the CSV/TXT importer or the diagnostic list preview as completed account synchronization.
