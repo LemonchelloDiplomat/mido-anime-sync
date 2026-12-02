@@ -316,11 +316,20 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
   if (method === "GET" && pathname === "/api/yummyanime/history") {
     try {
       const authApi = await authorizedApi();
+      // The official Swagger contract documents GET /video/watch-history without
+      // pagination parameters. Request the endpoint as-is; slice locally so an
+      // undocumented query string cannot make the upstream API reject the call.
+      const rawHistory = unwrap(await authApi("/video/watch-history"));
+      const history = Array.isArray(rawHistory)
+        ? rawHistory
+        : extractListRows(rawHistory);
+      if (!history) {
+        throw new Error("YummyAnime вернул историю просмотра в неожиданном формате.");
+      }
       const limit = Math.max(1, Math.min(500, Number(url.searchParams.get("limit")) || 100));
       const offset = Math.max(0, Number(url.searchParams.get("offset")) || 0);
-      const history = unwrap(await authApi("/video/watch-history?" + new URLSearchParams({ limit: String(limit), offset: String(offset) })));
-      if (!Array.isArray(history)) throw new Error("YummyAnime вернул историю просмотра в неожиданном формате.");
-      return sendJson(response, 200, { entries: history, count: history.length, limit, offset });
+      const entries = history.slice(offset, offset + limit);
+      return sendJson(response, 200, { entries, count: history.length, limit, offset });
     } catch (error) { return sendJson(response, error.status || 502, { error: error.message }); }
   }
 
