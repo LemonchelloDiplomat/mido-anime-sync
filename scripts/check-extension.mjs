@@ -14,6 +14,7 @@ assert.ok(manifest.permissions.includes("activeTab"));
 assert.ok(manifest.permissions.includes("tabs"));
 assert.ok(!manifest.permissions.includes("cookies"), "Extension must not request cookies access");
 assert.ok(!manifest.host_permissions.some((host) => host.includes("<all_urls>")), "Extension must not request broad host access");
+assert.ok(!JSON.stringify(manifest).toLowerCase().includes("anixart"), "Extension must not retain legacy Anixart website permissions or scripts");
 
 for (const file of ["content.js", "cvh-page.js", "popup.js", "options.js", "background.js", "bridge.js", "animego-account.js"]) {
   const source = await read("browser-extension/" + file);
