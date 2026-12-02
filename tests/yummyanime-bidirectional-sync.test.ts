@@ -55,6 +55,40 @@ describe("YummyAnime bidirectional library sync", () => {
     expect(preview.plan.conflicts).toHaveLength(0);
   });
 
+  it("reads watched episode progress from YummyAnime player history", async () => {
+    const repository = mockRepository();
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/yummyanime/history")) {
+        return new Response(JSON.stringify({
+          entries: [{
+            anime_id: 77, title: "Example Anime", episode: 2, video_id: 702,
+            date: 1767225600, end_time: 840, duration: 1440,
+          }],
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({
+        profile: {}, lists: [{ id: 0, name: "Watching" }],
+        entries: [{
+          anime_id: 77, title: "Example Anime", list_id: 0, progress: 1,
+          score: 8, favorite: false, updated_at: "2026-01-01T00:00:00.000Z",
+        }],
+        count: 1,
+      }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetcher);
+
+    const preview = await prepareYummyAnimeLibrarySync(repository);
+    expect(preview.plan.localUpdates).toHaveLength(1);
+    expect(preview.plan.localUpdates[0]?.fields).toContain("progress");
+    expect(preview.plan.localUpdates[0]?.entry.progress).toBe(2);
+    expect(preview.remoteByAnimeId.get(anime.id)?.sourceMetadata).toEqual(expect.objectContaining({
+      progressKnown: true,
+      watchHistory: expect.objectContaining({ videoIds: ["702"], lastPositionSeconds: 840, lastDurationSeconds: 1440 }),
+    }));
+    expect(fetcher).toHaveBeenCalledWith(expect.stringContaining("/api/yummyanime/history"));
+  });
+
   it("applies remote-to-local changes to the provider source entry and journals the operation", async () => {
     const repository = mockRepository();
     const remoteEntry: AnimeListEntry = {
