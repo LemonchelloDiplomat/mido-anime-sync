@@ -14,7 +14,7 @@
 - Tauri 2 application configuration and Rust entry point.
 - Windows Credential Manager-backed secure secret commands through the Rust `keyring` crate.
 - Secret values are base64 chunked before being written to Credential Manager, so session payloads are not limited to one small credential blob. The manifest is switched only after all new chunks are written.
-- Native HTTP command uses `reqwest`, binds the requested provider ID to its own HTTPS host allowlist (`animego.me` and its subdomains; Anixart is intentionally disabled until its mobile API host is verified), restricts methods and headers, caps request/response sizes, and only follows same-host redirects.
+- Native HTTP command uses `reqwest`, binds the requested provider ID to its own HTTPS host allowlist (AnimeGO and its subdomains; Anixart only at the APK-derived `api-s.anixsekai.com` host), restricts methods and headers, caps request/response sizes, and only follows same-host redirects.
 - Response headers are allowlisted; `Set-Cookie` is never returned to the web UI.
 
 ### Android / Capacitor
@@ -22,7 +22,7 @@
 - Capacitor app configuration with native `CapacitorHttp` enabled.
 - Platform adapter contracts for native HTTP and secure storage.
 - Android secure storage is wired to the injected `@capnative/capacitor-secure-storage` plugin interface, which uses Android Keystore-backed AES-GCM storage and has no web fallback.
-- Native HTTP is wired to the Capacitor native HTTP plugin interface, with the same provider-to-host checks enforced in the TypeScript adapter.
+- Native HTTP is wired to the Capacitor native HTTP plugin interface, with the same provider-to-host checks enforced in the TypeScript adapter. Anixart requests are limited to `api-s.anixsekai.com`; old website/mirror domains remain blocked.
 
 ## First-time setup
 
@@ -68,7 +68,7 @@ Tauri WebView2 and Android WebView have separate application storage origins/pro
 
 The existing application still has a Node.js local API server (`server/index.mjs`) used by several existing integrations. Tauri's development command starts it through `npm run dev`, but a production Tauri bundle does not yet package or supervise that Node process. Android also cannot run the Node server as-is. Do not treat the native shells as feature-complete until the local API responsibilities have been moved into native commands or a properly packaged sidecar and the existing integrations have regression coverage.
 
-The native adapters are composed by `src/services/platform/streaming-runtime.ts` into one shared runtime: `StreamingAccountManager`, `StreamingHttpClient`, and `StreamingRequestQueue`. Windows uses Tauri invoke + Credential Manager + native reqwest; Android uses the injected Capacitor secure-storage plugin + Capacitor native HTTP. Verified provider adapters can be registered at construction or afterward. This factory does not register any unverified AnimeGO or Anixart authentication flow. Native builds and device-level storage/network behavior must still be verified on Windows and Android before enabling account providers.
+The native adapters are composed by `src/services/platform/streaming-runtime.ts` into one shared runtime: `StreamingAccountManager`, `StreamingHttpClient`, and `StreamingRequestQueue`. Windows uses Tauri invoke + Credential Manager + native reqwest; Android uses the injected Capacitor secure-storage plugin + Capacitor native HTTP. The Anixart mobile adapter is registered by default in native runtimes and currently supports sign-in, token validation, and diagnostic list preview only. Its route/host evidence comes from an inspected APK; live response behavior and permission for third-party use still require verification. Native builds and device-level storage/network behavior must be tested on Windows and Android.
 
 ## Windows production Node.js sidecar and account data
 
