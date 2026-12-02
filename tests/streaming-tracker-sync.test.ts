@@ -9,4 +9,14 @@ describe("streaming tracker sync",()=>{
  it("plans a local-only progress change as a remote update",()=>{const a=anime("l","Example","77");const plan=createStreamingTrackerSyncPlan("yummyanime",[{anime:a,entry:entry("l",5),baseline:entry("l",4)}],[{anime:anime("r","Example","77"),entry:entry("r",4)}]);expect(plan.remoteUpdates[0]?.entry.progress).toBe(5);expect(plan.conflicts).toHaveLength(0);});
  it("never infers a deletion from a missing remote row",()=>{const a=anime("l","Example","77");const plan=createStreamingTrackerSyncPlan("yummyanime",[{anime:a,entry:entry("l",2),baseline:entry("l",2)}],[]);expect(plan.deletions).toEqual([]);expect(plan.unmatchedLocal).toHaveLength(1);expect(plan.remoteUpdates).toHaveLength(0);});
  it("reports concurrent changes on the same field",()=>{const a=anime("l","Example","77");const plan=createStreamingTrackerSyncPlan("yummyanime",[{anime:a,entry:entry("l",6),baseline:entry("l",4)}],[{anime:anime("r","Example","77"),entry:entry("r",5)}]);expect(plan.conflicts[0]?.field).toBe("progress");expect(plan.remoteUpdates).toHaveLength(0);});
+
+ it("does not treat omitted provider progress, score or favorite as remote zero values",()=>{
+  const a=anime("l","Example","77");
+  const remoteEntry={...entry("r",0),score:null,favorite:false,sourceMetadata:{progressKnown:false,scoreKnown:false,favoriteKnown:false}};
+  const plan=createStreamingTrackerSyncPlan("yummyanime",[{anime:a,entry:entry("l",8),baseline:entry("l",3)}],[{anime:anime("r","Example","77"),entry:remoteEntry}]);
+  expect(plan.conflicts).toHaveLength(0);
+  expect(plan.remoteUpdates).toHaveLength(1);
+  expect(plan.remoteUpdates[0]?.fields).toEqual(["progress"]);
+  expect(plan.localUpdates).toHaveLength(0);
+ });
 });
