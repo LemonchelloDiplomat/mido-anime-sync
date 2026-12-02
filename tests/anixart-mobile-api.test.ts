@@ -128,6 +128,34 @@ describe("Anixart mobile account adapter", () => {
       .toBe("/profile/list/all/3/23");
   });
 
+  it("creates a bounded diagnostic report and redacts credential-like fields", async () => {
+    const { createAnixartApiDiagnosticReport } = await import("../src/services/anixart-mobile-api.js");
+    const report = createAnixartApiDiagnosticReport({
+      provider: "anixart",
+      profileId: 42,
+      accountLabel: "mido",
+      fetchedAt: "2026-12-03T00:00:00.000Z",
+      total: 1,
+      lists: [{
+        status: 1,
+        pages: 1,
+        items: [{
+          id: 7001,
+          title: "Example anime",
+          release: { name: "Example", year: 2024 },
+          profileToken: { token: "must-not-appear" },
+          password: "must-not-appear",
+          nested: { values: [1, 2, 3, 4, 5] },
+        }],
+      }],
+    });
+    expect(report).toContain('"title": "Example anime"');
+    expect(report).toContain('"id": 7001');
+    expect(report).not.toContain("must-not-appear");
+    expect(report).toContain('"values": [');
+    expect(report).not.toContain("profileId");
+  });
+
   it("rejects non-zero API result codes even when HTTP succeeds", async () => {
     const { http } = createHttp([
       { code: 401, message: "Invalid token" },
