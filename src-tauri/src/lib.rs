@@ -14,7 +14,6 @@ use std::{
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
-#[cfg(all(windows, not(debug_assertions)))]
 use tauri::Manager;
 use serde::Serialize;
 use std::sync::Mutex;
@@ -128,8 +127,8 @@ fn wait_for_local_api(child: &mut Child, token: &str) -> Result<(), String> {
                 let mut response = String::new();
                 if stream.read_to_string(&mut response).is_ok()
                     && response.starts_with("HTTP/1.1 200")
-                    && response.contains("\\"ok\\":true")
-                    && response.contains("\\"mode\\":\\"local\\"")
+                    && response.contains(r#""ok":true"#)
+                    && response.contains(r#""mode":"local""#)
                 {
                     return Ok(());
                 }
