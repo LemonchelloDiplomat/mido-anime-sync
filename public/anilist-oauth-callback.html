@@ -23,8 +23,7 @@
         });
         const payload = await result.json();
         if (!result.ok) throw new Error(payload.error || "Не удалось сохранить токен.");
-        message.textContent = "AniList подключён. Возвращаемся в приложение…";
-        location.replace("/");
+        message.textContent = "AniList подключён. Можешь закрыть эту вкладку и вернуться в Mido Anime Sync.";
       } catch (error) {
         message.textContent = error.message || "Не удалось подключить AniList.";
       }
