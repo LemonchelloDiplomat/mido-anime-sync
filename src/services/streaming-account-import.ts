@@ -12,8 +12,10 @@ const EXACT_EXTERNAL_KEYS: Array<keyof AnimeIdentity["externalIds"]> = [
 
 /**
  * Reconcile a streaming-site account snapshot against the current library.
- * Only exact shared external IDs are eligible. Title-only matches and
- * ambiguous many-to-one matches remain separate for a later user decision.
+ * Exact shared external IDs are preferred. Anixart currently omits shared
+ * catalog IDs, so it may additionally use a conservative exact-title match
+ * guarded by year and episode-count compatibility. Fuzzy title matches are
+ * deliberately never used.
  */
 function isUsablePosterUrl(value: string | null | undefined): value is string {
   if (!value) return false;
@@ -25,18 +27,63 @@ function isUsablePosterUrl(value: string | null | undefined): value is string {
   }
 }
 
+function normalizeTitle(value: string): string {
+  return value.normalize("NFKC").toLocaleLowerCase()
+    .replace(/[’‘'".,!?()[\]{}:;_+\\/-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function getTitleKeys(anime: AnimeIdentity): Set<string> {
+  return new Set([
+    anime.titles.english,
+    anime.titles.romaji,
+    anime.titles.native,
+    ...anime.titles.synonyms,
+  ].filter((value): value is string => typeof value === "string")
+    .map(normalizeTitle)
+    .filter((value) => value.length >= 5));
+}
+
+function hasCompatibleAnixartMetadata(incoming: AnimeIdentity, local: AnimeIdentity): boolean {
+  if (incoming.year != null && local.year != null && incoming.year !== local.year) return false;
+  if (incoming.episodes != null && local.episodes != null && incoming.episodes !== local.episodes) return false;
+
+  // If the release year is missing on either side, require a known matching
+  // episode count as a second independent guard against remakes/sequels.
+  if (incoming.year == null || local.year == null) {
+    return incoming.episodes != null && local.episodes != null &&
+      incoming.episodes === local.episodes;
+  }
+  return true;
+}
+
+function findAnixartTitleMatches(incoming: AnimeIdentity, existingAnime: AnimeIdentity[]): AnimeIdentity[] {
+  const incomingTitles = getTitleKeys(incoming);
+  if (incomingTitles.size === 0) return [];
+  return existingAnime.filter((local) => {
+    if (!hasCompatibleAnixartMetadata(incoming, local)) return false;
+    const localTitles = getTitleKeys(local);
+    return [...incomingTitles].some((title) => localTitles.has(title));
+  });
+}
+
 export function reconcileStreamingAccountSnapshot(
   snapshot: AnimeSnapshotV4,
   existingAnime: AnimeIdentity[],
+  provider?: "animego" | "yummyanime" | "anixart",
 ): AnimeSnapshotV4 {
   const candidates = new Map<string, string[]>();
   for (const incoming of snapshot.anime) {
-    const matches = existingAnime.filter((local) =>
+    const exactMatches = existingAnime.filter((local) =>
       EXACT_EXTERNAL_KEYS.some((key) => {
         const externalId = incoming.externalIds[key];
         return externalId != null && local.externalIds[key] === externalId;
       }),
     );
+    const matches = exactMatches.length > 0
+      ? exactMatches
+      : provider === "anixart" ? findAnixartTitleMatches(incoming, existingAnime) : [];
     candidates.set(incoming.id, matches.length === 1 ? [matches[0]!.id] : []);
   }
 
