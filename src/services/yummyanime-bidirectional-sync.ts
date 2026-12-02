@@ -2,7 +2,7 @@ import type { AnimeIdentity, AnimeListEntry, SyncOperation, SyncSession } from "
 import type { BrowserAnimeRepository } from "../storage/browser-repository.js";
 import { normalizeYummyLists, yummyTrackerApi } from "./streaming-tracker-api.js";
 import type { TrackerChange, TrackerConflict, TrackerField, TrackerSyncPlan } from "./streaming-tracker-sync.js";
-import { createStreamingTrackerSyncPlan, suggestTrackerMatches, type TrackerMatchSuggestion } from "./streaming-tracker-sync.js";
+import { createStreamingTrackerSyncPlan } from "./streaming-tracker-sync.js";
 import { fetchYummyAnimeHistory, syncYummyAnimeProgress, updateYummyAnimeRating } from "./yummyanime-api.js";
 import { mergeYummyAccountEntries } from "./yummyanime.js";
 
@@ -19,6 +19,7 @@ export interface YummyAnimeLibrarySyncPreview {
   remoteByAnimeId: Map<string, AnimeListEntry>;
   animeById: Map<string, AnimeIdentity>;
   historyWarning?: string;
+  autoLinkedCount?: number;
 }
 
 export interface YummyAnimeLibrarySyncResult {
@@ -73,6 +74,12 @@ export async function prepareYummyAnimeLibrarySync(
     const baseline = sources.find((entry) => entry.source === "yummyanime");
     return { anime: item.anime, ...(localEntry ? { entry: localEntry } : {}), ...(baseline ? { baseline } : {}) };
   }));
+  const normalized = normalizeYummyLists(payload);
+  const mergedEntries = mergeYummyAccountEntries(normalized.map((item) => item.entry), historySnapshot);
+  const listAnimeById = new Map(normalized.map((item) => [item.anime.id, item.anime]));
+  const historyAnimeById = new Map(historySnapshot.anime.map((item) => [item.id, item]));
+  const normalizedByExternalId = new Map(normalized.map((item) => [item.anime.externalIds.yummyanime ?? "", item]));
+
   const localByExternalId = new Map<string, AnimeIdentity>();
   const duplicateIds = new Set<string>();
   for (const item of localRecords) {
@@ -82,14 +89,75 @@ export async function prepareYummyAnimeLibrarySync(
     localByExternalId.set(id, item.anime);
   }
   if (duplicateIds.size) {
-    throw new Error("В библиотеке найдены повторяющиеся YummyAnime ID: " + [...duplicateIds].join(", ") + ". Сначала устрани дубликаты сопоставления.");
+    throw new Error("В библиотеке найдены повторяющиеся YummyAnime ID: " + [...duplicateIds].join(", ") + ".");
   }
 
-  const normalized = normalizeYummyLists(payload);
-  const mergedEntries = mergeYummyAccountEntries(normalized.map((item) => item.entry), historySnapshot);
-  const listAnimeById = new Map(normalized.map((item) => [item.anime.id, item.anime]));
-  const historyAnimeById = new Map(historySnapshot.anime.map((item) => [item.id, item]));
-  const normalizedByExternalId = new Map(normalized.map((item) => [item.anime.externalIds.yummyanime ?? "", item]));
+  // YummyAnime exposes MAL and Shikimori IDs in remote_ids. Use any shared
+  // provider ID as a crosswalk, but only when it identifies one local record
+  // and none of the other shared IDs contradict that record.
+  const localBySharedId = new Map<string, Set<string>>();
+  for (const item of localRecords) {
+    for (const [provider, value] of Object.entries(item.anime.externalIds)) {
+      if (provider === "yummyanime" || !value) continue;
+      const key = provider + ":" + value;
+      const ids = localBySharedId.get(key) ?? new Set<string>();
+      ids.add(item.anime.id);
+      localBySharedId.set(key, ids);
+    }
+  }
+  const remoteIdsSeen = new Set<string>();
+  let autoLinkedCount = 0;
+  for (const remoteItem of normalized) {
+    const externalId = remoteItem.anime.externalIds.yummyanime;
+    if (!externalId) continue;
+    if (remoteIdsSeen.has(externalId)) throw new Error("YummyAnime вернул повторяющийся ID: " + externalId + ".");
+    remoteIdsSeen.add(externalId);
+
+    const direct = localRecords.filter((item) => item.anime.externalIds.yummyanime === externalId);
+    if (direct.length > 1) throw new Error("YummyAnime ID " + externalId + " уже связан с несколькими локальными тайтлами.");
+    let target = direct[0];
+    if (!target) {
+      const candidates = new Set<string>();
+      let ambiguous = false;
+      let foundSharedId = false;
+      for (const [provider, value] of Object.entries(remoteItem.anime.externalIds)) {
+        if (provider === "yummyanime" || !value) continue;
+        const matches = localBySharedId.get(provider + ":" + value);
+        if (!matches?.size) continue;
+        foundSharedId = true;
+        if (matches.size !== 1) ambiguous = true;
+        for (const id of matches) candidates.add(id);
+      }
+      if (foundSharedId && !ambiguous && candidates.size === 1) {
+        const candidateId = [...candidates][0]!;
+        const candidate = localRecords.find((item) => item.anime.id === candidateId);
+        const hasContradictoryId = candidate && Object.entries(remoteItem.anime.externalIds).some(([provider, value]) => {
+          if (provider === "yummyanime" || !value) return false;
+          const localValue = candidate.anime.externalIds[provider as keyof typeof candidate.anime.externalIds];
+          return Boolean(localValue && localValue !== value);
+        });
+        if (candidate && !hasContradictoryId) target = candidate;
+      }
+    }
+
+    if (target) {
+      const mergedExternalIds = { ...target.anime.externalIds };
+      for (const [provider, value] of Object.entries(remoteItem.anime.externalIds)) {
+        if (value && !mergedExternalIds[provider as keyof typeof mergedExternalIds]) {
+          (mergedExternalIds as Record<string, string>)[provider] = value;
+        }
+      }
+      mergedExternalIds.yummyanime = externalId;
+      const linkedIdentity: AnimeIdentity = { ...target.anime, externalIds: mergedExternalIds };
+      if (JSON.stringify(linkedIdentity.externalIds) !== JSON.stringify(target.anime.externalIds)) {
+        await repository.updateAnimeMetadata(target.anime.id, linkedIdentity);
+        target.anime = linkedIdentity;
+        autoLinkedCount++;
+      }
+      localByExternalId.set(externalId, target.anime);
+    }
+  }
+
   const remoteByAnimeId = new Map<string, AnimeListEntry>();
   const remote = mergedEntries.flatMap((mergedEntry) => {
     const externalId = mergedEntry.animeId.startsWith("yummyanime:")
@@ -102,7 +170,7 @@ export async function prepareYummyAnimeLibrarySync(
     const sourceAnime = normalizedItem?.anime ?? listAnimeById.get(mergedEntry.animeId) ?? historyAnime;
     if (!sourceAnime) return [];
     const localAnime = localByExternalId.get(externalId);
-    const identity = localAnime ? withProviderIdentity(localAnime, externalId) : sourceAnime;
+    const identity = localAnime ? { ...localAnime, externalIds: { ...localAnime.externalIds, yummyanime: externalId } } : sourceAnime;
     const mappedEntry: AnimeListEntry = {
       ...mergedEntry,
       animeId: identity.id,
@@ -127,50 +195,10 @@ export async function prepareYummyAnimeLibrarySync(
     remoteByAnimeId,
     animeById: new Map(localRecords.map((item) => [item.anime.id, item.anime])),
     ...(historyWarning ? { historyWarning } : {}),
+    autoLinkedCount,
   };
 }
 
-
-/**
- * Suggest local candidates for an unmatched YummyAnime title. Suggestions are
- * informational only; no identity is changed until the user explicitly selects one.
- */
-export function suggestYummyAnimeLibraryMatches(
-  remoteAnime: AnimeIdentity,
-  localAnime: readonly AnimeIdentity[],
-  limit = 5,
-): TrackerMatchSuggestion[] {
-  return suggestTrackerMatches(
-    remoteAnime,
-    localAnime.filter((anime) => !anime.externalIds.yummyanime),
-    limit,
-  );
-}
-
-/** Persist an explicit user-approved YummyAnime ID mapping on a local title. */
-export async function linkYummyAnimeTitle(
-  repository: Pick<BrowserAnimeRepository, "getAll" | "updateAnimeMetadata">,
-  remoteAnime: AnimeIdentity,
-  localAnimeId: string,
-): Promise<void> {
-  const externalId = remoteAnime.externalIds.yummyanime;
-  if (!externalId || !/^\d+$/.test(externalId)) {
-    throw new Error("У удалённого тайтла отсутствует корректный YummyAnime ID.");
-  }
-  const items = await repository.getAll();
-  const target = items.find((item) => item.anime.id === localAnimeId)?.anime;
-  if (!target) throw new Error("Выбранный локальный тайтл больше не существует.");
-  const duplicate = items.find((item) =>
-    item.anime.id !== localAnimeId && item.anime.externalIds.yummyanime === externalId
-  );
-  if (duplicate) {
-    throw new Error("Этот YummyAnime ID уже связан с другим тайтлом: " + (duplicate.anime.titles.english ?? duplicate.anime.id));
-  }
-  await repository.updateAnimeMetadata(
-    target.id,
-    withProviderIdentity(target, externalId),
-  );
-}
 
 function mergeBaseline(
   change: TrackerChange,
