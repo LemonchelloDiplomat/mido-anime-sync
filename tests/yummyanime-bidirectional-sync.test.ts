@@ -63,10 +63,10 @@ describe("YummyAnime bidirectional library sync", () => {
       const url = String(input);
       if (url.includes("/api/yummyanime/history")) {
         return new Response(JSON.stringify({
-          entries: [{
-            anime_id: 77, title: "Example Anime", episode: 2, video_id: 702,
-            date: 1767312000, end_time: 840, duration: 1440,
-          }],
+          entries: [
+            { anime_id: 77, title: "Example Anime", episode: 1, video_id: 701, date: 1767225600, end_time: 840, duration: 1440 },
+            { anime_id: 77, title: "Example Anime", episode: 2, video_id: 702, date: 1767312000, end_time: 840, duration: 1440 },
+          ],
         }), { status: 200 });
       }
       return new Response(JSON.stringify({
