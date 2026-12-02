@@ -404,6 +404,36 @@ describe("YummyAnime local API routes", () => {
     expect(fetcher.mock.calls.find(([url]) => String(url).endsWith("/video/201"))?.[1]?.method).toBe("PUT");
   });
 
+  it("verifies progress from anime_id and ep_title when watch history omits video IDs", async () => {
+    process.env.YUMMY_APPLICATION_TOKEN = "public-app-token";
+    let watched = [
+      { anime_id: 42, ep_title: "1" },
+      { anime_id: 42, ep_title: "2" },
+    ];
+    const videos = [1, 2, 3, 4].map((number) => ({
+      video_id: 100 + number, number, data: { dubbing: "AniLibria" },
+    }));
+    const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+      if (url.endsWith("/anime/42/videos")) return { ok: true, status: 200, async text() { return JSON.stringify({ response: videos }); } };
+      if (url.endsWith("/video/watch-history")) return { ok: true, status: 200, async text() { return JSON.stringify({ response: watched }); } };
+      const match = url.match(/\/video\/(\d+)$/);
+      if (match && options?.method === "PUT") {
+        const episode = Number(match[1]) - 100;
+        watched = [...watched, { anime_id: 42, ep_title: String(episode) }];
+        return { ok: true, status: 200, async text() { return JSON.stringify({ response: true }); } };
+      }
+      throw new Error("Unexpected request " + url);
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const res = responseCapture();
+    await handleYummyAnimeRequest({ method: "POST", body: { animeId: "42", targetProgress: 4 } }, res,
+      new URL("http://127.0.0.1/api/yummyanime/progress/sync"),
+      dependencies({ yummyanime: { accessToken: "private-user-token", refreshedAt: Date.now() } }));
+    expect(res.status, JSON.stringify(res.json())).toBe(200);
+    expect(res.json()).toMatchObject({ ok: true, previousProgress: 2, progress: 4 });
+    expect(fetcher.mock.calls.filter(([, options]) => options?.method === "PUT")).toHaveLength(2);
+  });
+
   it("decreases progress by deleting all watched voice variants above the target", async () => {
     process.env.YUMMY_APPLICATION_TOKEN = "public-app-token";
     let watched = [{ video_id: 101 }, { video_id: 201 }, { video_id: 202 }];
