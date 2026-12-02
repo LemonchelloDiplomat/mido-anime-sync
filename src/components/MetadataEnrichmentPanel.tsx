@@ -41,7 +41,24 @@ export function MetadataEnrichmentPanel({ library, onApply }: Props) {
   const targets = useMemo(() => library
     .filter((anime) => providers.some((provider) => !anime.externalIds[provider]))
     .sort((a, b) => titleOf(a).localeCompare(titleOf(b))), [library]);
+  const duplicateTitleCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const anime of targets) {
+      const key = titleOf(anime).trim().toLocaleLowerCase() + "\\u0000" + (anime.year ?? "unknown");
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }, [targets]);
   const target = library.find((anime) => anime.id === targetId) ?? null;
+  const targetLabel = (anime: AnimeIdentity) => {
+    const key = titleOf(anime).trim().toLocaleLowerCase() + "\\u0000" + (anime.year ?? "unknown");
+    const duplicate = (duplicateTitleCounts.get(key) ?? 0) > 1;
+    const knownIds = providers
+      .filter((provider) => anime.externalIds[provider])
+      .map((provider) => provider + ":" + anime.externalIds[provider]);
+    return titleOf(anime) + " · " + (anime.year ?? "год неизвестен") +
+      (duplicate ? " · локальный ID: " + anime.id + (knownIds.length ? " · " + knownIds.join(", ") : "") : "");
+  };
   const candidate = report?.candidates.find((item) => item.provider + ":" + item.externalId === selectedCandidate) ?? null;
 
   async function search() {
@@ -102,7 +119,7 @@ export function MetadataEnrichmentPanel({ library, onApply }: Props) {
             <span>Локальная карточка без полного набора ID</span>
             <select value={targetId} onChange={(event) => { setTargetId(event.target.value); setReport(null); setSelectedCandidate(""); setMessage(""); }}>
               <option value="">Выбери аниме</option>
-              {targets.map((anime) => <option key={anime.id} value={anime.id}>{titleOf(anime)} · {anime.year ?? "год неизвестен"}</option>)}
+              {targets.map((anime) => <option key={anime.id} value={anime.id}>{targetLabel(anime)}</option>)}
             </select>
           </label>
           <button className="add-button" type="button" disabled={!target || loading || applying} onClick={() => void search()}>
