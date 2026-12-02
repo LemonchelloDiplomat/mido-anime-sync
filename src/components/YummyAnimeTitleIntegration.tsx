@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import type { AnimeIdentity, AnimeListEntry, AnimeStatus } from "../core/types.js";
+import type { AnimeIdentity, AnimeStatus } from "../core/types.js";
 import { normalizeYummyLists, yummyTrackerApi, type YummyRawLists } from "../services/streaming-tracker-api.js";
 
-const STATUS_LABELS: Record<AnimeStatus, string> = {
+function getRowListId(row: Record<string, unknown>, expectedAnimeId: string): string {\n  const nested = row.anime && typeof row.anime === "object" ? row.anime as Record<string, unknown> : {};\n  const rowAnimeId = String(row.anime_id ?? row.animeId ?? nested.anime_id ?? nested.id ?? row.id ?? "");\n  return rowAnimeId === expectedAnimeId ? String(row.list_id ?? row.listId ?? "") : "";\n}\n\nconst STATUS_LABELS: Record<AnimeStatus, string> = {
   PLANNING: "В планах",
   WATCHING: "Смотрю",
   COMPLETED: "Просмотрено",
@@ -13,7 +13,6 @@ const STATUS_LABELS: Record<AnimeStatus, string> = {
 
 type Props = {
   anime: AnimeIdentity;
-  localEntry?: AnimeListEntry;
 };
 
 export function YummyAnimeTitleIntegration({ anime }: Props) {
@@ -111,7 +110,7 @@ export function YummyAnimeTitleIntegration({ anime }: Props) {
             <div className="yummy-title-controls">
               <label>
                 <span>Статус в YummyAnime</span>
-                <select disabled={busy} value={String(snapshot?.entries.find((row) => String(row.anime_id ?? row.animeId ?? row.anime?.id ?? row.id ?? "") === externalId)?.list_id ?? "")} onChange={(event) => void updateList(Number(event.target.value))}>
+                <select disabled={busy} value={snapshot?.entries.map((row) => getRowListId(row, externalId)).find(Boolean) ?? ""} onChange={(event) => void updateList(Number(event.target.value))}>
                   <option value="" disabled>Не определён</option>
                   {availableLists.map((list) => <option value={list.id} key={list.id}>{list.name}</option>)}
                 </select>
