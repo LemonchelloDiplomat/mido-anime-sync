@@ -35,6 +35,39 @@ export interface AnixartAccountListSnapshot {
   lists: AnixartAccountList[];
 }
 
+function sanitizeAnixartDiagnosticValue(value: unknown, depth = 0): unknown {
+  if (depth >= 4) return "[max depth]";
+  if (value === null || typeof value === "number" || typeof value === "boolean") return value;
+  if (typeof value === "string") return value.length > 160 ? value.slice(0, 157) + "..." : value;
+  if (Array.isArray(value)) return value.slice(0, 3).map((item) => sanitizeAnixartDiagnosticValue(item, depth + 1));
+  if (!isRecord(value)) return String(value);
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !/(?:token|password|cookie|authorization|secret|session)/i.test(key))
+      .slice(0, 30)
+      .map(([key, item]) => [key, sanitizeAnixartDiagnosticValue(item, depth + 1)]),
+  );
+}
+
+/**
+ * Build a small, credential-redacted sample of the actual account-list API
+ * response. This is diagnostic only; it deliberately does not guess field
+ * names or turn unverified payloads into library entries.
+ */
+export function createAnixartApiDiagnosticReport(snapshot: AnixartAccountListSnapshot): string {
+  return JSON.stringify({
+    provider: snapshot.provider,
+    accountLabel: snapshot.accountLabel,
+    total: snapshot.total,
+    lists: snapshot.lists.map((list) => ({
+      status: list.status,
+      pagesFetched: list.pages,
+      itemCount: list.items.length,
+      sample: list.items.slice(0, 2).map((item) => sanitizeAnixartDiagnosticValue(item)),
+    })),
+  }, null, 2);
+}
+
 interface AnixartSession {
   version: 1;
   baseUrl: string;
