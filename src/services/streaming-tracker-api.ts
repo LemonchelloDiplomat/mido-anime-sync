@@ -109,8 +109,11 @@ export function normalizeYummyLists(payload:YummyRawLists):Array<{anime:AnimeIde
   const id=String(row.anime_id??row.animeId??nested.anime_id??nested.id??row.id??"").trim();
   const title=textValue(nested.title,nested.name,nested.anime_title,row.title,row.name,row.anime_title);
   const listId=String(row.list_id??row.listId??listValue.id??nested.list_id??nestedList.id??"");
-  const status=statusFor(definitions.get(listId)||{},row,userList,listId);
-  if(!/^\d+$/.test(id)||!title||!status)continue;
+  const parsedStatus=statusFor(definitions.get(listId)||{},row,userList,listId);
+  // Keep rows on unfamiliar custom lists. Other fields remain synchronizable,
+  // while statusKnown=false prevents the placeholder from being treated as real.
+  const status=parsedStatus ?? "PLANNING";
+  if(!/^\d+$/.test(id)||!title)continue;
   const episodeInfo=objectValue(nested.episodes);
   const year=numberValue(nested.year,row.year);
   const episodes=numberValue(episodeInfo.count,nested.episode_count,nested.episodes,row.episode_count,row.episodes);
