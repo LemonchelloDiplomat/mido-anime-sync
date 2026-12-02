@@ -278,6 +278,33 @@ describe("streaming account import reconciliation", () => {
     expect(bakiResult.anime[0]?.id).toBe("animego:baki");
   });
 
+  it("does not merge TV specials or a later story arc into the main series", () => {
+    const special = identity("anixart:no-game-specials", { anixart: "no-game-specials" });
+    special.titles = { romaji: "No Game No Life Specials", english: "Нет игры — нет жизни: Спецвыпуски", synonyms: ["No Game No Life Specials"] };
+    special.year = 2014;
+    special.episodes = 6;
+    special.providerMetadata = { anixart: { category: "Сериал" } };
+    const mainSeries = identity("animego:no-game", { animego: "no-game" });
+    mainSeries.titles = { romaji: "Нет игры — нет жизни", english: "Нет игры — нет жизни", synonyms: ["No Game No Life"] };
+    mainSeries.year = 2014;
+    mainSeries.episodes = 12;
+    mainSeries.providerMetadata = { anixart: { category: "Сериал" } };
+
+    const specialResult = reconcileStreamingAccountSnapshot(snapshot(special), [mainSeries], "anixart");
+    expect(specialResult.anime.map((anime) => anime.id)).toEqual(["anixart:no-game-specials"]);
+
+    const arc = identity("anixart:chainsaw-arc", { anixart: "chainsaw-arc" });
+    arc.titles = { romaji: "Chainsaw Man: Shikaku-hen", english: "Человек-бензопила 2: Наёмные убийцы", synonyms: ["Chainsaw Man: Assassins Arc"] };
+    arc.providerMetadata = { anixart: { category: "Сериал" } };
+    const firstSeason = identity("animego:chainsaw", { animego: "chainsaw" });
+    firstSeason.titles = { romaji: "Человек-бензопила", english: "Человек-бензопила", synonyms: ["Chainsaw Man"] };
+    firstSeason.year = 2022;
+    firstSeason.episodes = 12;
+
+    const arcResult = reconcileStreamingAccountSnapshot(snapshot(arc), [firstSeason], "anixart");
+    expect(arcResult.anime.map((anime) => anime.id)).toEqual(["anixart:chainsaw-arc"]);
+  });
+
   it("leaves Anixart title matches separate when the exact title is ambiguous", () => {
     const incoming = identity("anixart:7360", { anixart: "7360" });
     const first = identity("mal:20", { myanimelist: "20" });
