@@ -14,7 +14,7 @@
 - Tauri 2 application configuration and Rust entry point.
 - Windows Credential Manager-backed secure secret commands through the Rust `keyring` crate.
 - Secret values are base64 chunked before being written to Credential Manager, so session payloads are not limited to one small credential blob. The manifest is switched only after all new chunks are written.
-- Native HTTP command uses `reqwest`, binds the requested provider ID to its own HTTPS host allowlist (`animego.me` or `anixart.site` and their subdomains), restricts methods and headers, caps request/response sizes, and only follows same-host redirects.
+- Native HTTP command uses `reqwest`, binds the requested provider ID to its own HTTPS host allowlist (`animego.me` and its subdomains; Anixart is intentionally disabled until its mobile API host is verified), restricts methods and headers, caps request/response sizes, and only follows same-host redirects.
 - Response headers are allowlisted; `Set-Cookie` is never returned to the web UI.
 
 ### Android / Capacitor
