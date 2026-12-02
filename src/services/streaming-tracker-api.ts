@@ -38,8 +38,12 @@ function statusFor(list:Record<string,unknown>,row:Record<string,unknown>,userLi
   objectValue(userList.list).name,
  );
  for(const [pattern,status] of STATUS_ALIASES) if(pattern.test(label)) return status;
- // Numeric IDs alone are not sufficient: custom lists can use the same IDs.
- return null;
+ // YummyAnime's built-in list IDs are stable. Custom list names are handled
+ // above; unknown custom IDs remain explicitly unknown rather than discarded.
+ const builtInStatuses: Record<string, AnimeStatus> = {
+  "0":"WATCHING", "1":"PLANNING", "2":"COMPLETED", "3":"DROPPED", "5":"ON_HOLD",
+ };
+ return builtInStatuses[listId] ?? null;
 }
 function mapFormat(value:unknown):AnimeFormat|undefined{
  const normalized=String(value??"").trim().toLowerCase().replace(/[ _-]+/g,"");
@@ -154,7 +158,7 @@ export function normalizeYummyLists(payload:YummyRawLists):Array<{anime:AnimeIde
    ...(startDate?{startDate}:{}),
    ...(releaseStatus?{releaseStatus}:{}),
   };
-  const entry:AnimeListEntry={animeId:anime.id,status,progress,score,favorite:Boolean(favoriteValue),updatedAt:textValue(row.updated_at,row.updatedAt,row.date)||new Date(0).toISOString(),source:"yummyanime",sourceMetadata:{progressKnown:rawProgress!==null,scoreKnown:rawScore!==null&&rawScore>0,favoriteKnown}};
+  const entry:AnimeListEntry={animeId:anime.id,status,progress,score,favorite:Boolean(favoriteValue),updatedAt:textValue(row.updated_at,row.updatedAt,row.date)||new Date(0).toISOString(),source:"yummyanime",sourceMetadata:{statusKnown:parsedStatus!==null,progressKnown:rawProgress!==null,scoreKnown:rawScore!==null&&rawScore>0,favoriteKnown}};
   result.push({anime,entry});
  }
  return result;
