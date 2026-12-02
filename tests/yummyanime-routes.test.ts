@@ -399,7 +399,7 @@ describe("YummyAnime local API routes", () => {
     await handleYummyAnimeRequest({ method: "POST", body: { animeId: "42", targetProgress: 2 } }, res,
       new URL("http://127.0.0.1/api/yummyanime/progress/sync"),
       dependencies({ yummyanime: { accessToken: "private-user-token", refreshedAt: Date.now() } }));
-    expect(res.status).toBe(200);
+    expect(res.status, JSON.stringify(res.json())).toBe(200);
     expect(res.json()).toMatchObject({ ok: true, previousProgress: 1, progress: 2, actions: [{ action: "watched", episode: 2, videoId: "201" }] });
     expect(fetcher.mock.calls.find(([url]) => String(url).endsWith("/video/201"))?.[1]?.method).toBe("PUT");
   });
