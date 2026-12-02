@@ -327,6 +327,98 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
     } catch (error) { return sendJson(response, error.status || 502, { error: error.message }); }
   }
 
+  if (method === "GET" && pathname === "/api/yummyanime/progress/diagnostics") {
+    try {
+      const authApi = await authorizedApi();
+      const [rawHistory, profile] = await Promise.all([
+        authApi("/video/watch-history"),
+        authApi("/profile"),
+      ]);
+      const history = unwrap(rawHistory);
+      const rows = Array.isArray(history) ? history : extractListRows(history);
+      if (!rows) {
+        return sendJson(response, 200, {
+          ok: false, stage: "history-shape",
+          payloadType: Array.isArray(history) ? "array" : typeof history,
+          payloadKeys: objectKeys(history),
+          message: "История не является массивом и не содержит известной обёртки.",
+        });
+      }
+      const keyCounts = {};
+      const nestedKeys = {};
+      const candidateFields = [
+        "anime_id", "animeId", "id", "video_id", "videoId",
+        "episode", "episode_number", "episodeNumber", "number", "index",
+        "season", "season_number", "seasonNumber", "watched_at",
+        "created_at", "updated_at", "date", "time", "end_time", "duration",
+      ];
+      const candidateSamples = {};
+      let rowsWithAnimeId = 0;
+      let rowsWithVideoId = 0;
+      let rowsWithEpisodeCandidate = 0;
+      let rowsWithNestedVideo = 0;
+      let rowsWithNestedAnime = 0;
+      const sampleRows = rows.slice(0, 8).map((value, index) => {
+        const row = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+        const video = row.video && typeof row.video === "object" ? row.video : {};
+        const anime = row.anime && typeof row.anime === "object" ? row.anime : {};
+        for (const key of Object.keys(row)) keyCounts[key] = (keyCounts[key] || 0) + 1;
+        nestedKeys.video = nestedKeys.video || {};
+        nestedKeys.anime = nestedKeys.anime || {};
+        for (const key of Object.keys(video)) nestedKeys.video[key] = (nestedKeys.video[key] || 0) + 1;
+        for (const key of Object.keys(anime)) nestedKeys.anime[key] = (nestedKeys.anime[key] || 0) + 1;
+        const hasAnimeId = row.anime_id != null || row.animeId != null || anime.anime_id != null || anime.id != null;
+        const hasVideoId = row.video_id != null || row.videoId != null || video.video_id != null || video.id != null;
+        const hasEpisode = candidateFields.some((key) => /episode|number|index/i.test(key) && (row[key] != null || video[key] != null));
+        if (hasAnimeId) rowsWithAnimeId++;
+        if (hasVideoId) rowsWithVideoId++;
+        if (hasEpisode) rowsWithEpisodeCandidate++;
+        if (Object.keys(video).length) rowsWithNestedVideo++;
+        if (Object.keys(anime).length) rowsWithNestedAnime++;
+        const safeValues = {};
+        for (const key of candidateFields) {
+          const valueAtKey = row[key] ?? video[key] ?? anime[key];
+          if (valueAtKey !== undefined && valueAtKey !== null) {
+            const rendered = typeof valueAtKey === "string" || typeof valueAtKey === "number" || typeof valueAtKey === "boolean"
+              ? String(valueAtKey).slice(0, 80)
+              : Array.isArray(valueAtKey) ? "[array:" + valueAtKey.length + "]" : "[object]";
+            safeValues[key] = rendered;
+            candidateSamples[key] = (candidateSamples[key] || 0) + 1;
+          }
+        }
+        return { index, rowKeys: objectKeys(row), videoKeys: objectKeys(video), animeKeys: objectKeys(anime), candidateValues: safeValues };
+      });
+      const report = {
+        ok: true,
+        generatedAt: new Date().toISOString(),
+        account: { userId: Number(unwrap(profile)?.id || unwrap(profile)?.user_id) || null },
+        history: {
+          payloadType: Array.isArray(history) ? "array" : typeof history,
+          payloadKeys: objectKeys(history),
+          totalRows: rows.length,
+          rowsWithAnimeId, rowsWithVideoId, rowsWithEpisodeCandidate,
+          rowsWithNestedVideo, rowsWithNestedAnime,
+          topLevelKeyCounts: keyCounts,
+          nestedKeyCounts: nestedKeys,
+          candidateFieldCounts: candidateSamples,
+          samples: sampleRows,
+        },
+        parserExpectations: {
+          animeId: ["anime_id", "animeId", "anime.anime_id", "anime.id"],
+          videoId: ["video_id", "videoId", "video.video_id", "video.id"],
+          episode: ["episode", "number", "video.number", "video.episode"],
+          season: ["season", "video.season"],
+        },
+      };
+      console.info("[YummyAnime progress diagnostics]", JSON.stringify({
+        totalRows: rows.length, rowsWithAnimeId, rowsWithVideoId, rowsWithEpisodeCandidate,
+        rowsWithNestedVideo, rowsWithNestedAnime, topLevelKeys: Object.keys(keyCounts),
+        nestedVideoKeys: Object.keys(nestedKeys.video), nestedAnimeKeys: Object.keys(nestedKeys.anime),
+      }));
+      return sendJson(response, 200, report);
+    } catch (error) { return sendJson(response, error.status || 502, { error: error.message, stage: "fetch-history-diagnostics" }); }
+  }
+
   if (method === "GET" && pathname === "/api/yummyanime/history") {
     try {
       const authApi = await authorizedApi();
