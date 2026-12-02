@@ -368,7 +368,7 @@ describe("YummyAnime bidirectional library sync", () => {
     expect(preview.matchedCount).toBe(1);
     expect(preview.historyWarning).toContain("История просмотра YummyAnime недоступна");
     expect(preview.remoteByAnimeId.get(anime.id)?.progress).toBe(0);
-    expect(preview.remoteByAnimeId.get(anime.id)?.sourceMetadata?.progressKnown).not.toBe(true);
+    expect(preview.remoteByAnimeId.get(anime.id)?.sourceMetadata?.watchHistory).toBeUndefined();
   });
 
 });
