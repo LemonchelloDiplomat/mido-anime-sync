@@ -2764,3 +2764,21 @@ button:disabled {
   .yummy-title-controls { align-items: stretch; }
   .yummy-title-controls > label, .yummy-title-controls select { width: 100%; max-width: none; }
 }
+
+.yummy-title-progress {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.2fr) minmax(180px, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  padding-top: 13px;
+  border-top: 1px solid #343044;
+}
+.yummy-title-progress > label { display: grid; gap: 7px; color: #aaa6b8; font-size: 10px; }
+.yummy-title-progress select { width: 100%; min-width: 0; padding: 9px 11px; border: 1px solid #464052; border-radius: 8px; background: #111119; color: #f1edf8; font: inherit; font-size: 11px; }
+.yummy-progress-range strong { color: #e3d5fa; font-weight: 600; }
+.yummy-progress-range input[type="range"] { width: 100%; accent-color: #a77be7; cursor: pointer; }
+.yummy-title-progress .yummy-title-muted { grid-column: 1 / -1; }
+@media (max-width: 760px) {
+  .yummy-title-progress { grid-template-columns: 1fr; align-items: stretch; }
+  .yummy-title-progress .yummy-title-refresh { width: 100%; }
+}
