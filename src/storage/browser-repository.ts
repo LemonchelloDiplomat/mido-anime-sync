@@ -2045,7 +2045,8 @@ export class BrowserAnimeRepository {
       try {
         transaction.abort();
       } catch {
-        // Транзакция могла уже завершиться или прерваться.      }
+        // Транзакция могла уже завершиться или прерваться.
+      }
       await transactionDone.catch(() => undefined);
       throw error;
     }
