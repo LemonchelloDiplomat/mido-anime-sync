@@ -433,6 +433,38 @@ describe("YummyAnime local API routes", () => {
   });
 
 
+  it("returns sanitized diagnostics for watch history and a selected anime video catalog", async () => {
+    process.env.YUMMY_APPLICATION_TOKEN = "public-app-token";
+    const fetcher = vi.fn(async (url: string) => {
+      const payload = url.endsWith("/profile") ? { response: { id: 42 } }
+        : url.endsWith("/video/watch-history") ? { response: [
+          { video_id: 501, anime_id: 42, episode_number: 2, watched_at: "2026-01-01", video: { id: 501, number: 2 }, anime: { id: 42, title: "Private title" } },
+          { id: 502, animeId: 42, number: 3 },
+        ] }
+        : url.endsWith("/anime/42/videos") ? { response: [
+          { video_id: 501, number: 2, season: 1, data: { dubbing: "Voice A" } },
+          { video_id: 503, number: 3, season: 1, data: { dubbing: "Voice B" } },
+        ] }
+        : { response: {} };
+      return { ok: true, status: 200, async text() { return JSON.stringify(payload); } };
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const res = responseCapture();
+    await handleYummyAnimeRequest(
+      { method: "GET" }, res,
+      new URL("http://127.0.0.1/api/yummyanime/progress/diagnostics?animeId=42"),
+      dependencies({ yummyanime: { accessToken: "private-user-token", refreshedAt: Date.now() } }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.json()).toMatchObject({
+      ok: true,
+      history: { totalRows: 2, rowsWithAnimeId: 2, rowsWithVideoId: 2, rowsWithEpisodeCandidate: 2 },
+      catalog: { animeId: "42", totalVideoRows: 2, uniqueVideoIds: 2, uniqueEpisodeKeys: 2, historyVideoIdsMatched: 1, historyEpisodesMatched: 1 },
+    });
+    expect(res.body).not.toContain("private-user-token");
+    expect(res.body).not.toContain("Private title");
+  });
+
   it("loads watch history using the documented endpoint without undocumented query parameters", async () => {
     process.env.YUMMY_APPLICATION_TOKEN = "public-app-token";
     const history = [
