@@ -18,7 +18,7 @@ Catalog providers (MAL, AniList, Shikimori) and streaming websites (YummyAnime, 
 | --- | --- | --- | --- | --- | --- |
 | YummyAnime | Yes | Yes | Import supported via API | Status-list mapping and favorite add | Account progress not currently confirmed |
 | AnimeGO | Public website pages | Public episode metadata and dubbing labels | No verified account API | Not available | Browser extension events only |
-| Anixart mobile app | Disabled pending mobile API contract | Not applicable | Official CSV/TXT file import only | Not available yet | Not supported by browser extension |
+| Anixart mobile app | Disabled | Not exposed yet | Native account login + diagnostic list preview; CSV/TXT importer remains | Not available yet | Read/write not yet implemented |
 
 ## YummyAnime
 
@@ -30,7 +30,7 @@ No authoritative public account API has been verified. The adapter reads public 
 
 ## AnixART
 
-The legacy website scraper and CVH playback integration have been removed. The official CSV/TXT bookmark importer remains available for manual import. A separate mobile-account adapter is being prepared for direct HTTPS requests through the native Windows/Android transports. The API host, authentication, and request contracts must be verified before any account request or remote write is enabled. The browser extension no longer handles Anixart playback or watch events.
+The legacy website scraper and CVH playback integration have been removed. The official CSV/TXT bookmark importer remains available for manual import. A native mobile-account adapter now uses the APK-derived `https://api-s.anixsekai.com/` host for sign-in, session validation, and a diagnostic preview of list statuses 1–5. The API build code `50160248` is extracted from the APK. Real response schemas still need live verification; raw lists are not yet imported into the local library and all remote writes remain disabled. The browser extension no longer handles Anixart playback or watch events.
 
 ## Safety and data-integrity requirements
 
