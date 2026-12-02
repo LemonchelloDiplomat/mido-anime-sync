@@ -290,14 +290,9 @@ document.getElementById("scan").addEventListener("click", async () => {
     const hasAnimeGoMetadata = detected.service === "animego" &&
       typeof detected.title === "string" && detected.title.trim().length > 2 &&
       Number.isSafeInteger(detected.episode) && detected.episode > 0;
-    const hasAnixartMetadata = detected.service === "anixart" &&
-      Number.isSafeInteger(detected.episode) && detected.episode > 0 &&
-      typeof detected.voice === "string" && detected.voice.length > 0;
-    const note = hasAnixartMetadata && !detected.manualOnly
-      ? `AnixART: сезон ${detected.season || "?"}, серия ${detected.episode}, озвучка ${detected.voice}. Событие появится автоматически после 90% просмотра.`
-      : hasAnimeGoMetadata && detected.manualOnly
-        ? "Название и серия найдены на AnimeGO. Видео находится во встроенном плеере. Продолжай просмотр: событие появится автоматически после 90%."
-        : detected.manualOnly
+    const note = hasAnimeGoMetadata && detected.manualOnly
+      ? "Название и серия найдены на AnimeGO. Видео находится во встроенном плеере. Продолжай просмотр: событие появится автоматически после 90%."
+      : detected.manualOnly
         ? "Плеер или номер серии не обнаружен. Проверь название и введи номер вручную."
         : detected.episode
           ? "Найден видеоплеер и предполагаемый номер серии. Проверь данные перед отправкой."
@@ -324,11 +319,9 @@ document.getElementById("send").addEventListener("click", async () => {
     const host = new URL(tab.url).hostname.toLowerCase();
     const service = host.includes("yummyani.me") || host.includes("yummy-ani.me")
       ? "yummyanime"
-      : (host === "anixart.site" || host.endsWith(".anixart.site") || host.includes("anixart-app.com") || host.includes("anixartapp.com"))
-        ? "anixart"
-        : host === "animego.me" || host.endsWith(".animego.me") || host.includes("anime-go.org") || host.includes("animego.online")
-          ? "animego"
-          : null;
+      : host === "animego.me" || host.endsWith(".animego.me") || host.includes("anime-go.org") || host.includes("animego.online")
+        ? "animego"
+        : null;
     if (!service) {
       status("Эта страница не относится к поддерживаемым источникам.");
       return;
