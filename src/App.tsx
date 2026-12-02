@@ -654,6 +654,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }
 
       await refreshLibrary();
+      scheduleYummyAnimeAutoSync();
       if (pendingWatchEvent) {
         setWatchEventTargetId(targetId);
         setSearchPageOpen(false);
@@ -2349,6 +2350,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           };
       await repository.saveEntry(restoredEntry);
       await refreshLibrary();
+      scheduleYummyAnimeAutoSync();
 
       let remoteRestoreQueued = false;
       const titleUrl = anime?.providerMetadata?.animego?.titleUrl;
