@@ -190,6 +190,7 @@ export function StreamingAccountManagerPanel({
     try {
       await runtime.accounts.disconnect(provider);
       if (provider === "animego") { setListPreview(null); setAuthWindowOpened(false); }
+      if (provider === "anixart") setAnixartListPreview(null);
       await refresh();
     } catch {
       setError("Не удалось отключить аккаунт. Проверь состояние подключения и повтори попытку.");
@@ -611,7 +612,7 @@ export function StreamingAccountManagerPanel({
                   </div>
                 )}
                 </>
-              ) : provider.id !== "animego" ? (
+              ) : provider.id !== "animego" && provider.id !== "anixart" ? (
                 <button
                   className="secondary-button"
                   type="button"
