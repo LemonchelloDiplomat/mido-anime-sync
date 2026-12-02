@@ -43,9 +43,9 @@ export const STREAMING_PROVIDER_CAPABILITIES: Record<StreamingProviderId, Stream
     ],
   },
   anixart: {
-    catalogSearch: true, titleDetails: true, seasonsAndEpisodes: true, voiceTracks: true,
+    catalogSearch: false, titleDetails: false, seasonsAndEpisodes: false, voiceTracks: false,
     accountConnection: false, listImport: false, listWrite: false, ratingWrite: false,
-    watchProgressRead: true, watchProgressWrite: false,
+    watchProgressRead: false, watchProgressWrite: false,
     limitations: [
       "Официальный API аккаунта для сторонних приложений не опубликован. Неофициальная API-документация предупреждает, что стороннее использование не разрешено.",
       "Импорт списков и обратная запись статусов, прогресса и оценок отключены до появления разрешённого API.",
