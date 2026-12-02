@@ -77,7 +77,7 @@ export function StreamingTrackerPanel({ items, onImport, onImportAnixart, onConn
     setAnixartImportBusy(true);setError("");setMessage("");
     try{
       const result=await onImportAnixart(file);
-      setMessage("Anixart: импортировано "+result.imported+" записей; пропущено "+result.skipped+".");
+      setMessage("Anixart: распознано "+result.imported+" записей; пропущено "+result.skipped+". Проверь предварительный просмотр и подтверди импорт.");
     }catch(e){setError(e instanceof Error?e.message:"Не удалось импортировать экспорт Anixart.");}
     finally{setAnixartImportBusy(false);}
   }
