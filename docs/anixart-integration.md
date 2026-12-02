@@ -31,6 +31,7 @@ These APK strings confirm that the routes are used by the mobile client, but str
 - The returned token and profile ID are saved through the existing secure session vault: Windows Credential Manager or Android secure storage.
 - Session restoration checks `profile/info`. Temporary network errors do not clear a stored token; API/HTTP authentication failures mark it invalid.
 - The account panel can connect an account and fetch a diagnostic preview of list statuses 1–5 with pagination.
+- The adapter treats `total_page_count` as a zero-based last-page index. The user's live response for status 3 reported `total_count: 584` and `total_page_count: 23`, so pages 0 through 23 must be fetched. This corrects the previous off-by-one pagination bug.
 - No remote write is enabled. Raw API list items are not yet imported into the local library.
 
 The version code `50160248` is extracted from the APK. The current User-Agent string is a candidate supplied by external research and has not yet been verified against the APK's actual request construction. The suggested alternate hosts `anixsekai.com` and `anixart.app` are not allowlisted. The adapter currently uses only the APK's exact API host.
@@ -38,7 +39,7 @@ The version code `50160248` is extracted from the APK. The current User-Agent st
 ## Not yet implemented
 
 1. Verify live sign-in and session restoration against a test account.
-2. Inspect real list response schemas and normalize release IDs, names, statuses, scores, and favorites.
+2. Normalize release IDs, names, statuses, scores, and favorites from the confirmed account-list response schema.
 3. Map release IDs to the shared catalog and create an import preview with exact-match safeguards.
 4. Read per-source episode progress and determine how Anixart selects source/type IDs.
 5. Add and verify explicit writes for statuses, favorites, ratings, and episode progress.
