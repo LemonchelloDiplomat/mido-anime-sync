@@ -609,6 +609,11 @@ export function StreamingAccountManagerPanel({
                       {anixartListPreview.lists.map((list) => <span key={list.status}>Статус {list.status}: {list.items.length}</span>)}
                     </div>
                     <small>Пока это диагностический просмотр данных API. Запись в локальную библиотеку не выполняется.</small>
+                    <details className="native-account-write-inspection">
+                      <summary>Показать структуру ответа API для следующего этапа импорта</summary>
+                      <p>Показаны первые две записи каждого списка. Поля с токенами, паролями, cookies и сессиями автоматически исключаются.</p>
+                      <pre>{createAnixartApiDiagnosticReport(anixartListPreview)}</pre>
+                    </details>
                   </div>
                 )}
                 </>
