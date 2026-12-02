@@ -90,7 +90,7 @@ export function updateYummyAnimeRating(animeId: string, rating: number | null): 
   });
 }
 
-export function updateYummyAnimeProgress(videoId: string): Promise<{ ok: boolean; videoId: string }> {
+export function updateYummyAnimeProgress(videoId: string, _time?: number, _duration?: number): Promise<{ ok: boolean; videoId: string }> {
   if (!/^\\d+$/.test(videoId)) throw new Error("Некорректный YummyAnime video ID.");
   return request("/api/yummyanime/progress", {
     method: "POST",
