@@ -43,7 +43,7 @@ type Props = {
   onLibraryChanged?: () => void | Promise<void>;
 };
 
-export function YummyAnimeTitleIntegration({ anime, repository }: Props) {
+export function YummyAnimeTitleIntegration({ anime, repository, onLibraryChanged }: Props) {
   const externalId = anime.externalIds.yummyanime;
   const [connected, setConnected] = useState<boolean | null>(null);
   const [snapshot, setSnapshot] = useState<YummyRawLists | null>(null);
