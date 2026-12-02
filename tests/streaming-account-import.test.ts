@@ -97,20 +97,121 @@ describe("streaming account import reconciliation", () => {
     expect(result.sourceEntries[0]?.animeId).toBe("mal:20");
   });
 
-  it("does not merge Anixart exact-title matches with conflicting years or episode counts", () => {
+  it("does not merge Anixart title matches when the release years conflict", () => {
     const incoming = identity("anixart:7360", { anixart: "7360" });
     incoming.titles = { english: "Same Anime", synonyms: [] };
     incoming.year = 2024;
-    incoming.episodes = 12;
     const differentYear = identity("mal:20", { myanimelist: "20" });
     differentYear.year = 2010;
-    const differentEpisodes = identity("mal:21", { myanimelist: "21" });
-    differentEpisodes.year = 2024;
-    differentEpisodes.episodes = 24;
 
-    const result = reconcileStreamingAccountSnapshot(snapshot(incoming), [differentYear, differentEpisodes], "anixart");
+    const result = reconcileStreamingAccountSnapshot(snapshot(incoming), [differentYear], "anixart");
 
     expect(result.anime.map((anime) => anime.id)).toEqual(["anixart:7360"]);
+  });
+
+  it("matches Kuroko no Basuke TV-2 with Kuroko's Basketball 2", () => {
+    const incoming = identity("anixart:1095", { anixart: "1095" });
+    incoming.titles = { romaji: "Kuroko no Basuke TV-2", english: "Баскетбол Куроко ТВ-2", synonyms: ["Kuroko no Basuke TV-2"] };
+    incoming.year = 2013;
+    incoming.episodes = 25;
+    const local = identity("animego:532", { animego: "532" });
+    local.titles = { romaji: "Баскетбол Куроко 2", synonyms: ["Kuroko's Basketball 2", "Kuroko no Basket 2nd Season"] };
+    local.year = 2013;
+    local.episodes = 25;
+
+    const result = reconcileStreamingAccountSnapshot(snapshot(incoming), [local], "anixart");
+
+    expect(result.anime).toHaveLength(1);
+    expect(result.anime[0]?.id).toBe("animego:532");
+    expect(result.anime[0]?.externalIds).toMatchObject({ animego: "532", anixart: "1095" });
+  });
+
+  it("matches Saiki Kusuo despite provider episode-count conventions (120 short vs 24 standard)", () => {
+    const incoming = identity("anixart:1952", { anixart: "1952" });
+    incoming.titles = { romaji: "Saiki Kusuo no Psi Nan", english: "Несладкая жизнь псионика Сайки Кусуо", synonyms: ["Saiki Kusuo no Psi Nan"] };
+    incoming.year = 2016;
+    incoming.episodes = 24;
+    incoming.durationMinutes = 24;
+    incoming.providerMetadata = { anixart: { category: "Сериал" } };
+    const local = identity("animego:214", { animego: "214" });
+    local.titles = { romaji: "Ох уж этот экстрасенс Сайки Кусуо!", synonyms: ["The Disastrous Life of Saiki K.", "Saiki Kusuo no Ψ-nan"] };
+    local.year = 2016;
+    local.episodes = 120;
+
+    const result = reconcileStreamingAccountSnapshot(snapshot(incoming), [local], "anixart");
+
+    expect(result.anime).toHaveLength(1);
+    expect(result.anime[0]?.id).toBe("animego:214");
+  });
+
+  it("matches common short titles and alternate spellings such as NouCome and Hyouka", () => {
+    const noucome = identity("anixart:noucome", { anixart: "noucome" });
+    noucome.titles = { romaji: "NouCome", synonyms: [] };
+    noucome.year = 2013;
+    noucome.episodes = 10;
+    const localNoucome = identity("animego:noucome", { animego: "noucome" });
+    localNoucome.titles = { romaji: "Школьной романтической комедии мешают мои мысленные выборы", synonyms: ["My Mental Choices Are Completely Interfering With My School Romantic Comedy", "Ore no Nounai Sentakushi ga, Gakuen Love Comedy wo Zenryoku de Jama Shiteiru"] };
+    localNoucome.year = 2013;
+    localNoucome.episodes = 10;
+
+    const noucomeResult = reconcileStreamingAccountSnapshot(snapshot(noucome), [localNoucome], "anixart");
+    expect(noucomeResult.anime).toHaveLength(1);
+    expect(noucomeResult.anime[0]?.id).toBe("animego:noucome");
+
+    const hyouka = identity("anixart:hyouka", { anixart: "hyouka" });
+    hyouka.titles = { romaji: "Hyouka: You can't escape", english: "Хëка", synonyms: ["Hyouka: You can't escape"] };
+    hyouka.year = 2012;
+    hyouka.episodes = 22;
+    const localHyouka = identity("animego:hyouka", { animego: "hyouka" });
+    localHyouka.titles = { romaji: "Хёка", synonyms: ["Hyouka"] };
+    localHyouka.year = 2012;
+    localHyouka.episodes = 22;
+
+    const hyoukaResult = reconcileStreamingAccountSnapshot(snapshot(hyouka), [localHyouka], "anixart");
+    expect(hyoukaResult.anime).toHaveLength(1);
+    expect(hyoukaResult.anime[0]?.id).toBe("animego:hyouka");
+  });
+
+  it("does not merge different seasons or an OVA with a movie from the same franchise", () => {
+    const incomingSeason = identity("anixart:season-3", { anixart: "season-3" });
+    incomingSeason.titles = { romaji: "Kuroko no Basuke TV-3", synonyms: ["Kuroko no Basuke TV-3"] };
+    incomingSeason.year = 2015;
+    incomingSeason.episodes = 25;
+    const localSeason = identity("animego:season-2", { animego: "season-2" });
+    localSeason.titles = { romaji: "Kuroko's Basketball 2", synonyms: ["Kuroko no Basket 2nd Season"] };
+    localSeason.year = 2015;
+    localSeason.episodes = 25;
+
+    const seasonResult = reconcileStreamingAccountSnapshot(snapshot(incomingSeason), [localSeason], "anixart");
+    expect(seasonResult.anime.map((anime) => anime.id)).toEqual(["anixart:season-3"]);
+
+    const incomingOva = identity("anixart:kono-ova", { anixart: "kono-ova" });
+    incomingOva.titles = { romaji: "Kono Subarashii Sekai ni Shukufuku wo! OVA", synonyms: ["KonoSubarashii Sekai ni Shukufuku o!", "KonoSubarashii Sekai ni Shukufuku wo!"] };
+    incomingOva.year = 2016;
+    incomingOva.episodes = 1;
+    incomingOva.providerMetadata = { anixart: { category: "OVA" } };
+    const localMovie = identity("animego:kono-movie", { animego: "kono-movie" });
+    localMovie.titles = { romaji: "Этот замечательный мир! Багровая легенда", synonyms: ["Kono Subarashii Sekai ni Shukufuku wo! Movie: Kurenai Densetsu"] };
+    localMovie.year = 2019;
+    localMovie.episodes = 1;
+
+    const movieResult = reconcileStreamingAccountSnapshot(snapshot(incomingOva), [localMovie], "anixart");
+    expect(movieResult.anime.map((anime) => anime.id)).toEqual(["anixart:kono-ova"]);
+  });
+
+  it("allows a strong Anixart title match when provider episode totals differ by one", () => {
+    const incoming = identity("anixart:chunibyo", { anixart: "chunibyo" });
+    incoming.titles = { romaji: "Chuunibyou demo Koi ga Shitai!", synonyms: ["Chuunibyou demo Koi ga Shitai!"] };
+    incoming.year = 2012;
+    incoming.episodes = 13;
+    const local = identity("animego:chunibyo", { animego: "chunibyo" });
+    local.titles = { romaji: "Чудачества любви не помеха!", synonyms: ["Chuunibyou demo Koi ga Shitai!"] };
+    local.year = 2012;
+    local.episodes = 12;
+
+    const result = reconcileStreamingAccountSnapshot(snapshot(incoming), [local], "anixart");
+    expect(result.anime).toHaveLength(1);
+    expect(result.anime[0]?.id).toBe("animego:chunibyo");
   });
 
   it("leaves Anixart title matches separate when the exact title is ambiguous", () => {
