@@ -70,7 +70,7 @@ describe("native platform adapters", () => {
     const android = new CapacitorAndroidStreamingHttpTransport(androidHttp);
 
     await expect(windows.request({
-      provider: "animego", url: "https://anixart.site/account",
+      provider: "anixart", url: "https://anixart.site/account",
     })).rejects.toThrow("provider allowlist");
     await expect(android.request({
       provider: "anixart", url: "https://animego.me/account",
@@ -82,19 +82,19 @@ describe("native platform adapters", () => {
 
   it("maps Windows native HTTP response and sends the request object", async () => {
     const invoke = vi.fn(async () => ({
-      status: 200, headers: { "content-type": "application/json" }, data: { ok: true }, url: "https://anixart.site/api",
+      status: 200, headers: { "content-type": "application/json" }, data: { ok: true }, url: "https://animego.me/api",
     })) as NativeInvoke;
     const transport = new TauriWindowsStreamingHttpTransport(invoke);
 
     const response = await transport.request<{ ok: boolean }>({
-      provider: "anixart", url: "https://anixart.site/api", method: "POST",
+      provider: "animego", url: "https://animego.me/api", method: "POST",
       headers: { Cookie: "token=secret" }, body: "{\"status\":\"watching\"}",
     });
 
     expect(response.data).toEqual({ ok: true });
     expect(invoke).toHaveBeenCalledWith("streaming_http_request", {
       request: expect.objectContaining({
-        url: "https://anixart.site/api", method: "POST",
+        url: "https://animego.me/api", method: "POST",
         headers: { Cookie: "token=secret" }, body: "{\"status\":\"watching\"}",
       }),
     });
