@@ -158,7 +158,7 @@ describe("Anixart mobile account adapter", () => {
 
   it("keeps late catalog fields visible in the bounded diagnostic sample", async () => {
     const { createAnixartApiDiagnosticReport } = await import("../src/services/anixart-mobile-api.js");
-    const item = Object.fromEntries(Array.from({ length: 40 }, (_, index) => ["field_" + index, index]));
+    const item: Record<string, unknown> = Object.fromEntries(Array.from({ length: 40 }, (_, index) => ["field_" + index, index]));
     item.title = "A title after the first thirty fields";
     item.token = "must-not-appear";
     const report = createAnixartApiDiagnosticReport({
