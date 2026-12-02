@@ -144,6 +144,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const yummyAutoSyncInProgressRef = useRef(false);
   const yummyAutoSyncRequestedRef = useRef(false);
   const yummyAutoSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const yummyLargeBatchStartedAtRef = useRef<number | null>(null);
 
   useEffect(() => {
     const accounts = activeStreamingRuntime?.accounts;
@@ -2679,6 +2680,21 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       if (!connection.connected) return;
       // Reuse the existing three-way comparison. Conflicts are never overwritten.
       const preview = await prepareYummyAnimeLibrarySync(repository);
+      const operationCount = preview.plan.localUpdates.length + preview.plan.remoteUpdates.length;
+      if (operationCount >= 10) {
+        // Large diffs are coalesced into one batch. The five-minute window is
+        // measured from the first detection and is never extended by new edits.
+        const now = Date.now();
+        if (yummyLargeBatchStartedAtRef.current === null) {
+          yummyLargeBatchStartedAtRef.current = now;
+        }
+        const remaining = 5 * 60 * 1000 - (now - yummyLargeBatchStartedAtRef.current);
+        if (remaining > 0) {
+          scheduleYummyAnimeAutoSync(remaining);
+          return;
+        }
+      }
+      yummyLargeBatchStartedAtRef.current = null;
       const result = await applyYummyAnimeLibrarySync(repository, preview);
       if (result.succeeded > 0 || result.failed > 0 || result.conflicts > 0) {
         await refreshLibrary();
@@ -2710,7 +2726,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     }
   }
 
-  function scheduleYummyAnimeAutoSync(delay = 900) {
+  function scheduleYummyAnimeAutoSync(delay = 300) {
     if (yummyAutoSyncTimerRef.current) clearTimeout(yummyAutoSyncTimerRef.current);
     yummyAutoSyncTimerRef.current = setTimeout(() => {
       yummyAutoSyncTimerRef.current = null;
@@ -2723,13 +2739,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     const syncWhenVisible = () => {
       if (document.visibilityState === "visible") scheduleYummyAnimeAutoSync(0);
     };
-    scheduleYummyAnimeAutoSync(1200);
-    const interval = window.setInterval(() => scheduleYummyAnimeAutoSync(0), 5 * 60 * 1000);
+    // Check once on startup. Subsequent work is event-driven, not polled.
+    scheduleYummyAnimeAutoSync(0);
     window.addEventListener("online", syncWhenVisible);
     window.addEventListener("focus", syncWhenVisible);
     document.addEventListener("visibilitychange", syncWhenVisible);
     return () => {
-      window.clearInterval(interval);
       window.removeEventListener("online", syncWhenVisible);
       window.removeEventListener("focus", syncWhenVisible);
       document.removeEventListener("visibilitychange", syncWhenVisible);
