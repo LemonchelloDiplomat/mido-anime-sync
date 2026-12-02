@@ -261,39 +261,53 @@ export async function discoverSharedCatalogueMatches(
     if (source.format && candidate.format && source.format !== "UNKNOWN" && candidate.format !== "UNKNOWN" && source.format !== candidate.format) return false;
     const titles = catalogueTitles(candidate);
     return Math.max(0, ...sourceTitles.flatMap(a => titles.map(b => titleSimilarity(a, b)))) >= 0.2;
-  }).slice(0, options.candidateLimit ?? 20);
+  }).slice(0, options.candidateLimit ?? 5);
 
   const results: CatalogueIdentityMatch[] = [];
-  for (const candidate of possible) {
-    const candidateTitles = catalogueTitles(candidate);
-    const sharedProviders: ServiceId[] = [];
-    for (const provider of providers) {
-      const resolve = async (identity: AnimeIdentity, titles: string[]) => {
-        const ids = new Set<string>();
-        for (const title of titles) {
-          try {
-            const rows = await provider.searchByTitle(title);
-            for (const row of rows) {
-              const id = row.externalIds[provider.service]?.trim();
-              if (id && evaluateCandidate(identity, row)) ids.add(id);
-            }
-          } catch {
-            break;
-          }
-        }
-        return ids;
-      };
-      const sourceIds = await resolve(source, sourceTitles);
-      if (!sourceIds.size) continue;
-      const candidateIds = await resolve(candidate, candidateTitles);
-      if ([...sourceIds].some(id => candidateIds.has(id))) sharedProviders.push(provider.service);
+  for (const provider of providers) {
+    const queryCache = new Map<string, AnimeIdentity[]>();
+    const search = async (title: string) => {
+      const key = normalizeAnimeTitle(title);
+      const cached = queryCache.get(key);
+      if (cached) return cached;
+      try {
+        const rows = await provider.searchByTitle(title);
+        queryCache.set(key, rows);
+        return rows;
+      } catch {
+        queryCache.set(key, []);
+        return [];
+      }
+    };
+    const sourceIds = new Set<string>();
+    for (const title of sourceTitles) {
+      for (const row of await search(title)) {
+        const id = row.externalIds[provider.service]?.trim();
+        if (id && evaluateCandidate(source, row)) sourceIds.add(id);
+      }
     }
-    if (sharedProviders.length) {
+    if (sourceIds.size === 0) continue;
+
+    for (const candidate of possible) {
+      const candidateIds = new Set<string>();
+      for (const title of catalogueTitles(candidate)) {
+        for (const row of await search(title)) {
+          const id = row.externalIds[provider.service]?.trim();
+          if (id && evaluateCandidate(candidate, row)) candidateIds.add(id);
+        }
+      }
+      if (![...sourceIds].some(id => candidateIds.has(id))) continue;
+      const existing = results.find(result => result.anime.id === candidate.id);
+      if (existing) {
+        if (!existing.providers.includes(provider.service)) existing.providers.push(provider.service);
+        existing.score = Math.min(100, 90 + existing.providers.length * 5);
+        continue;
+      }
       const reasons = ["Обе записи связаны с одной записью внешнего каталога"];
       if (source.year != null && candidate.year != null) reasons.push("Год выхода совместим");
       if (source.format && candidate.format && source.format !== "UNKNOWN" && candidate.format !== "UNKNOWN") reasons.push("Формат совпадает");
       reasons.push("Количество эпизодов не учитывалось");
-      results.push({ anime: candidate, score: Math.min(100, 90 + sharedProviders.length * 5), providers: sharedProviders, reasons });
+      results.push({ anime: candidate, score: 95, providers: [provider.service], reasons });
     }
   }
   return results.sort((a, b) => b.score - a.score).slice(0, options.limit ?? 5);
