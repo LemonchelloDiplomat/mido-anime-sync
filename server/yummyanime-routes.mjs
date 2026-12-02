@@ -231,9 +231,23 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
       const payload = unwrap(await authApi("/users/" + userId + "/lists"));
       const sourceRows = extractListRows(payload);
       if (!sourceRows) throw new Error("YummyAnime вернул список пользователя в неожиданном формате.");
-      const isAnimeRow = (row) => row && typeof row === "object" &&
-        (row.anime_id !== undefined || row.anime_url) && typeof row.title === "string";
-      const animeRows = sourceRows.filter(isAnimeRow);
+      const isAnimeRow = (row) => {
+        if (!row || typeof row !== "object") return false;
+        const anime = row.anime && typeof row.anime === "object" ? row.anime : row;
+        return (anime.anime_id !== undefined || anime.id !== undefined || row.anime_url) &&
+          typeof anime.title === "string";
+      };
+      // API deployments may return flat anime rows or a wrapper with nested anime.
+      // Normalize both before enrichment so anime IDs are not mistaken for list IDs.
+      const animeRows = sourceRows.filter(isAnimeRow).map((row) => {
+        const anime = row.anime && typeof row.anime === "object" ? row.anime : row;
+        return {
+          ...row,
+          anime_id: row.anime_id ?? row.animeId ?? anime.anime_id ?? anime.id,
+          title: row.title ?? anime.title,
+          user: row.user ?? anime.user,
+        };
+      });
       if (animeRows.length) {
         const enrichedRows = await enrichAnimeRows(authApi, animeRows);
         const statusLists = new Map();
