@@ -46,6 +46,7 @@ import { mergeSharedMetadataIntoProviderMetadata } from "./core/shared-entry-met
 import { reconcileInterruptedSyncSessions } from "./core/sync-session-recovery.js";
 import { summarizeSyncOperations } from "./core/sync-journal.js";
 import { applyYummyAnimeLibrarySync, prepareYummyAnimeLibrarySync } from "./services/yummyanime-bidirectional-sync.js";
+import { countTrackerSyncOperations } from "./services/streaming-tracker-sync.js";
 import { getYummyAnimeStatus } from "./services/yummyanime-api.js";
 import { findExactIdentityDuplicatePairs } from "./core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "./core/anime-metadata.js";
@@ -2484,7 +2485,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             (queueError instanceof Error ? queueError.message : "неизвестная ошибка"));
         }
       }
-      if (anime.externalIds.yummyanime) scheduleYummyAnimeAutoSync();
+      scheduleYummyAnimeAutoSync();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не удалось сохранить личные данные тайтла.");
     }
@@ -2680,7 +2681,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       if (!connection.connected) return;
       // Reuse the existing three-way comparison. Conflicts are never overwritten.
       const preview = await prepareYummyAnimeLibrarySync(repository);
-      const operationCount = preview.plan.localUpdates.length + preview.plan.remoteUpdates.length;
+      const operationCount = countTrackerSyncOperations(preview.plan);
       if (operationCount >= 10) {
         // Large diffs are coalesced into one batch. The five-minute window is
         // measured from the first detection and is never extended by new edits.
