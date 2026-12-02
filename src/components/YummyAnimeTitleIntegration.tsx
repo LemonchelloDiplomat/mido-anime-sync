@@ -306,7 +306,7 @@ export function YummyAnimeTitleIntegration({ anime, repository }: Props) {
                 {[...syncPreview.plan.localUpdates.map((change) => ({ ...change, direction: "В библиотеку" })),
                   ...syncPreview.plan.remoteUpdates.map((change) => ({ ...change, direction: "В YummyAnime" }))].slice(0, 8).map((change) => (
                   <div className="yummy-library-change" key={change.animeId + change.direction}>
-                    <span>{change.entry.animeId}</span>
+                    <span>{syncPreview.animeById.get(change.animeId)?.titles.english || syncPreview.animeById.get(change.animeId)?.titles.romaji || change.animeId}</span>
                     <span>{change.direction}: {change.fields.map(getYummyAnimeSyncFieldLabel).join(", ")}</span>
                   </div>
                 ))}
