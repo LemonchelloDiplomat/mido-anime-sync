@@ -301,7 +301,7 @@ describe("YummyAnime bidirectional library sync", () => {
   });
 
   it("pushes a local progress conflict through the verified progress endpoint", async () => {
-    const remoteEntry = { ...baseline, progress: 4, updatedAt: "2026-01-03T00:00:00.000Z" };
+    const remoteEntry = { ...baseline, progress: 4, updatedAt: "2026-01-02T00:00:00.000Z" };
     const changedLocal = { ...localEntry, progress: 2, updatedAt: "2026-01-02T00:00:00.000Z" };
     const repository = {
       getAll: vi.fn(async () => [{ anime, entry: changedLocal, inLibrary: true }]),
