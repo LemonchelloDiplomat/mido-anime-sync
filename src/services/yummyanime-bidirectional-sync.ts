@@ -362,10 +362,6 @@ export async function resolveYummyAnimeLibraryConflict(
   const localEntry = sources.find((entry) => entry.source === "local") ?? item.entry;
   const remoteEntry = fresh.remoteByAnimeId.get(conflict.animeId);
   if (!localEntry || !remoteEntry) throw new Error("Не удалось получить обе записи для разрешения конфликта.");
-  if (choice === "local" && conflict.field === "progress") {
-    throw new Error("Для отправки локального прогресса сначала выбери конкретную серию и озвучку в карточке тайтла.");
-  }
-
   const selectedValue = choice === "local" ? conflict.localValue : conflict.remoteValue;
   const now = new Date().toISOString();
   const resolvedEntry: AnimeListEntry = { ...localEntry, [conflict.field]: selectedValue, updatedAt: now };
