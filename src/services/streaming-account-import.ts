@@ -131,6 +131,11 @@ function getAnixartMatchScore(incoming: AnimeIdentity, local: AnimeIdentity): nu
 
   const incomingTitles = getTitleVariants(incoming);
   const localTitles = getTitleVariants(local);
+  const incomingSeasons = new Set(incomingTitles.map((title) => title.season).filter((value): value is number => value != null));
+  const localSeasons = new Set(localTitles.map((title) => title.season).filter((value): value is number => value != null));
+  if (incomingSeasons.size > 0 && localSeasons.size > 0 &&
+      ![...incomingSeasons].some((season) => localSeasons.has(season))) return null;
+
   let bestTitleScore = 0;
   let bestFormatScore = 0;
 
