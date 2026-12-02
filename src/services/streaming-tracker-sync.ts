@@ -52,6 +52,11 @@ export function createStreamingTrackerSyncPlan(
     if (!other) { plan.unmatchedLocal.push(item.anime); continue; }
     const desired={...item.entry}; const toLocal:TrackerField[]=[]; const toRemote:TrackerField[]=[]; let touched=0;
     for (const field of FIELDS) {
+      if (
+        (field === "progress" && other.entry.sourceMetadata?.progressKnown === false) ||
+        (field === "score" && other.entry.sourceMetadata?.scoreKnown === false) ||
+        (field === "favorite" && other.entry.sourceMetadata?.favoriteKnown === false)
+      ) continue;
       const lv=item.entry[field]; const rv=other.entry[field]; if(Object.is(lv,rv)) continue; touched++;
       if(item.baseline) {
         const bv=item.baseline[field]; const lc=!Object.is(lv,bv); const rc=!Object.is(rv,bv);
