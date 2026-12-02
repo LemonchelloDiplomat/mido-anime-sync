@@ -412,8 +412,8 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
       const videos = videoRows.flatMap((row) => {
         const nested = row?.video && typeof row.video === "object" ? row.video : row;
         const id = String(nested?.video_id ?? nested?.id ?? "");
-        const episode = Number(String(nested?.number ?? nested?.episode ?? "").match(/\d+(?:\\.\\d+)?/)?.[0]);
-        if (!/^\\d+$/.test(id) || !Number.isFinite(episode) || episode <= 0) return [];
+        const episode = Number(String(nested?.number ?? nested?.episode ?? "").match(/\d+(?:\.\d+)?/)?.[0]);
+        if (!/^\d+$/.test(id) || !Number.isFinite(episode) || episode <= 0) return [];
         const data = nested?.data && typeof nested.data === "object" ? nested.data : {};
         const voice = String(data.dubbing ?? data.translation ?? data.voice ?? data.title ?? "").trim();
         return [{ id, episode, voice }];
@@ -427,7 +427,7 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
         return rows;
       };
       const initialHistory = await readHistory();
-      const watchedIds = new Set(initialHistory.map((row) => String(row?.video_id ?? row?.videoId ?? row?.video?.video_id ?? row?.video?.id ?? "")).filter((id) => /^\\d+$/.test(id)));
+      const watchedIds = new Set(initialHistory.map((row) => String(row?.video_id ?? row?.videoId ?? row?.video?.video_id ?? row?.video?.id ?? "")).filter((id) => /^\d+$/.test(id)));
       const watchedEpisodes = new Set(videos.filter((video) => watchedIds.has(video.id)).map((video) => video.episode));
       const currentProgress = watchedEpisodes.size;
       const actions = [];
@@ -457,7 +457,7 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
       }
 
       const verifiedHistory = await readHistory();
-      const verifiedIds = new Set(verifiedHistory.map((row) => String(row?.video_id ?? row?.videoId ?? row?.video?.video_id ?? row?.video?.id ?? "")).filter((id) => /^\\d+$/.test(id)));
+      const verifiedIds = new Set(verifiedHistory.map((row) => String(row?.video_id ?? row?.videoId ?? row?.video?.video_id ?? row?.video?.id ?? "")).filter((id) => /^\d+$/.test(id)));
       const verifiedEpisodes = new Set(videos.filter((video) => verifiedIds.has(video.id)).map((video) => video.episode));
       const verifiedProgress = verifiedEpisodes.size;
       if (verifiedProgress !== targetProgress) {
