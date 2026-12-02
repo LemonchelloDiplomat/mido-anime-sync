@@ -371,7 +371,7 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
         for (const key of Object.keys(video)) nestedKeys.video[key] = (nestedKeys.video[key] || 0) + 1;
         for (const key of Object.keys(anime)) nestedKeys.anime[key] = (nestedKeys.anime[key] || 0) + 1;
         const hasAnimeId = row.anime_id != null || row.animeId != null || anime.anime_id != null || anime.id != null;
-        const hasVideoId = row.video_id != null || row.videoId != null || video.video_id != null || video.id != null;
+        const hasVideoId = row.video_id != null || row.videoId != null || row.id != null || video.video_id != null || video.id != null;
         const hasEpisode = candidateFields.some((key) => /episode|number|index/i.test(key) && (row[key] != null || video[key] != null));
         if (hasAnimeId) rowsWithAnimeId++;
         if (hasVideoId) rowsWithVideoId++;
