@@ -52,6 +52,7 @@ function extractSeasonNumber(value: string): number | null {
   if (/\b(?:oregairu|yahari)\b/.test(title) && /\bkan\b/.test(title)) return 3;
   if (/\bhigh school dxd\b/.test(title) && /\bhero\b/.test(title)) return 4;
   if (/\bkono subarashii\b/.test(title) && /\b2\b/.test(title)) return 2;
+  if (/\bchainsaw man\b/.test(title) && /\b(?:assassins arc|shikaku hen)\b/.test(title)) return 2;
   const trailing = title.match(/\b(\d{1,2})\s*$/);
   return trailing?.[1] ? Number(trailing[1]) : null;
 }
@@ -67,7 +68,7 @@ function inferFormat(anime: AnimeIdentity, title: string): string | null {
   if (/\bova\b/.test(normalized) || /\bova\b/.test(category)) return "OVA";
   if (/\bmovie\b|\bfilm\b/.test(normalized) || /фильм|movie|film/.test(category)) return "MOVIE";
   if (/\bona\b/.test(normalized) || /\bona\b/.test(category)) return "ONA";
-  if (/\bspecial\b/.test(normalized) || /спец|special/.test(category)) return "SPECIAL";
+  if (/\bspecials?\b/.test(normalized) || /спец|спешл|special/.test(category) || /спешл|спец/.test(normalized)) return "SPECIAL";
   if (/сериал|series/.test(category)) return "SERIES";
   return null;
 }
