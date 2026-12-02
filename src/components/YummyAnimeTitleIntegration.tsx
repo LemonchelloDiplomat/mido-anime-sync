@@ -344,6 +344,7 @@ export function YummyAnimeTitleIntegration({ anime, repository }: Props) {
             </div>
             {syncPreview && (
               <div className="yummy-library-preview">
+                {syncPreview.historyWarning && <p className="yummy-title-muted" role="status">{syncPreview.historyWarning}</p>}
                 <div className="yummy-library-stats">
                   <span><strong>{syncPreview.matchedCount}</strong> сопоставлено</span>
                   <span><strong>{syncPreview.plan.localUpdates.length}</strong> обновить локально</span>
