@@ -36,21 +36,21 @@ export interface AnixartAccountListSnapshot {
 }
 
 function sanitizeAnixartDiagnosticValue(value: unknown, depth = 0): unknown {
-  if (depth >= 4) return "[max depth]";
+  if (depth >= 5) return "[max depth]";
   if (value === null || typeof value === "number" || typeof value === "boolean") return value;
-  if (typeof value === "string") return value.length > 160 ? value.slice(0, 157) + "..." : value;
-  if (Array.isArray(value)) return value.slice(0, 3).map((item) => sanitizeAnixartDiagnosticValue(item, depth + 1));
+  if (typeof value === "string") return value.length > 240 ? value.slice(0, 237) + "..." : value;
+  if (Array.isArray(value)) return value.slice(0, 5).map((item) => sanitizeAnixartDiagnosticValue(item, depth + 1));
   if (!isRecord(value)) return String(value);
   return Object.fromEntries(
     Object.entries(value)
       .filter(([key]) => !/(?:token|password|cookie|authorization|secret|session)/i.test(key))
-      .slice(0, 30)
+      .slice(0, 100)
       .map(([key, item]) => [key, sanitizeAnixartDiagnosticValue(item, depth + 1)]),
   );
 }
 
 /**
- * Build a small, credential-redacted sample of the actual account-list API
+ * Build a bounded, credential-redacted sample of the actual account-list API
  * response. This is diagnostic only; it deliberately does not guess field
  * names or turn unverified payloads into library entries.
  */
