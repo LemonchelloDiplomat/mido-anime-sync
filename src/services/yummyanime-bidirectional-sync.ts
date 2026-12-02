@@ -7,7 +7,7 @@ import { fetchYummyAnimeHistory, syncYummyAnimeProgress, updateYummyAnimeRating 
 import { mergeYummyAccountEntries } from "./yummyanime.js";
 
 type Repository = Pick<BrowserAnimeRepository,
-  "getAll" | "getSourceEntries" | "saveSourceEntry" | "saveSyncJournal" | "updateSyncOperation" | "updateSyncSession" | "updateAnimeMetadata"
+  "getAll" | "getSourceEntries" | "saveEntry" | "saveSourceEntry" | "saveSyncJournal" | "updateSyncOperation" | "updateSyncSession" | "updateAnimeMetadata"
 >;
 
 export interface YummyAnimeLibrarySyncPreview {
@@ -273,7 +273,12 @@ export async function applyYummyAnimeLibrarySync(
   for (const change of preview.plan.localUpdates) {
     const operation = operations[operationIndex++]!;
     try {
-      const baseline = mergeBaseline(change, preview.baselineByAnimeId.get(change.animeId) ?? preview.remoteByAnimeId.get(change.animeId), change.fields, new Date().toISOString());
+      const now = new Date().toISOString();
+      // A local update must change the canonical library entry as well as the
+      // provider baseline. Previously only the baseline was persisted, so the
+      // preview could claim an import succeeded while the visible library stayed stale.
+      await repository.saveEntry({ ...change.entry, animeId: change.animeId, source: "local", updatedAt: now });
+      const baseline = mergeBaseline(change, preview.baselineByAnimeId.get(change.animeId) ?? preview.remoteByAnimeId.get(change.animeId), change.fields, now);
       await repository.saveSourceEntry(baseline);
       await repository.updateSyncOperation(operation.id, { status: "succeeded", attempts: 1 });
       succeeded++;
