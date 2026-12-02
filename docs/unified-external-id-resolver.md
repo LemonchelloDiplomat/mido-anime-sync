@@ -2,7 +2,7 @@
 
 ## Identity resolution
 
-All provider account imports and snapshot import previews use `src/core/external-id-resolver.ts`.
+Streaming-account imports and generic snapshot import previews use `src/core/external-id-resolver.ts`.
 
 Resolution is intentionally conservative:
 
