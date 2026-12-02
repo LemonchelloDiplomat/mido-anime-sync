@@ -17,6 +17,7 @@ use std::{
 };
 #[cfg(all(windows, not(debug_assertions)))]
 use tauri::Manager;
+use serde::Serialize;
 #[cfg(all(windows, not(debug_assertions)))]
 use uuid::Uuid;
 
@@ -24,6 +25,48 @@ use uuid::Uuid;
 const API_KEYRING_SERVICE: &str = "com.mido-anime-sync.streaming";
 #[cfg(all(windows, not(debug_assertions)))]
 const API_KEYRING_ACCOUNT: &str = "mido-anime-sync:local-api-encryption-key:v1";
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalApiConfig {
+    base_url: String,
+    token: String,
+}
+
+#[tauri::command]
+fn local_api_config_get(state: tauri::State<'_, Mutex<Option<LocalApiConfig>>>) -> Result<LocalApiConfig, String> {
+    state.lock()
+        .map_err(|_| "Local API state is unavailable.".to_string())?
+        .clone()
+        .ok_or_else(|| "Локальный API-сервер не запущен.".to_string())
+}
+
+#[tauri::command]
+fn local_api_oauth_open(provider: String, state: tauri::State<'_, Mutex<Option<LocalApiConfig>>>) -> Result<(), String> {
+    let path = match provider.as_str() {
+        "mal" => "/api/auth/mal/start",
+        "anilist" => "/api/auth/anilist/start",
+        "shikimori" => "/api/auth/shikimori/start",
+        _ => return Err("Unsupported OAuth provider.".to_string()),
+    };
+    let config = state.lock()
+        .map_err(|_| "Local API state is unavailable.".to_string())?
+        .clone()
+        .ok_or_else(|| "Локальный API-сервер не запущен.".to_string())?;
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg(format!("{}{}", config.base_url, path))
+            .spawn()
+            .map_err(|_| "Не удалось открыть страницу авторизации в браузере.".to_string())?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (config, path);
+        Err("OAuth через локальный Node.js API доступен только в Windows-версии.".to_string())
+    }
+}
 
 #[cfg(all(windows, not(debug_assertions)))]
 struct LocalApiProcess(Mutex<Child>);
@@ -150,6 +193,9 @@ fn start_local_api(app: &tauri::App) -> Result<(), String> {
     }
 
     app.manage(LocalApiProcess(Mutex::new(child)));
+    if let Ok(mut state) = app.state::<Mutex<Option<LocalApiConfig>>>().lock() {
+        *state = Some(LocalApiConfig { base_url: "http://127.0.0.1:3001".to_string(), token: api_token });
+    }
     Ok(())
 }
 
@@ -157,6 +203,7 @@ fn start_local_api(app: &tauri::App) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
+            app.manage(Mutex::new(None::<LocalApiConfig>));
             #[cfg(all(windows, not(debug_assertions)))]
             if let Err(error) = start_local_api(app) {
                 if let Ok(data_dir) = app.path().app_local_data_dir() {
@@ -182,6 +229,8 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            local_api_config_get,
+            local_api_oauth_open,
             network_dns::network_dns_set,
             network_dns::network_proxy_set,
             network_dns::network_logs_get,
