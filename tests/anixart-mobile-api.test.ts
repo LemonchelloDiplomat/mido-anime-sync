@@ -65,15 +65,16 @@ describe("Anixart mobile account adapter", () => {
     await expect(adapter.validateSession(result.sessionPayload)).rejects.toThrow("temporary network failure");
   });
 
-  it("reads all five list statuses and paginates the returned content", async () => {
+  it("reads all five list statuses and treats total_page_count as the zero-based last page", async () => {
     const responses: unknown[] = [
       { code: 0, profile: { id: 42 }, profileToken: { token: "private-token" } },
       { code: 0, profile: { id: 42 } },
     ];
     for (const status of ANIXART_LIST_STATUSES) {
       responses.push(
-        { code: 0, total_page_count: 2, content: [{ id: status * 10 + 1 }] },
-        { code: 0, total_page_count: 2, content: [{ id: status * 10 + 2 }] },
+        { code: 0, total_page_count: 2, content: [{ id: status * 100 + 1 }] },
+        { code: 0, total_page_count: 2, content: [{ id: status * 100 + 2 }] },
+        { code: 0, total_page_count: 2, content: [{ id: status * 100 + 3 }] },
       );
     }
     const { http, requests } = createHttp(responses);
@@ -81,14 +82,50 @@ describe("Anixart mobile account adapter", () => {
     await adapter.connect({ login: "mido", password: "password" });
     const snapshot = await adapter.fetchList();
 
-    expect(snapshot.total).toBe(10);
+    expect(snapshot.total).toBe(15);
     expect(snapshot.lists).toHaveLength(5);
-    expect(snapshot.lists[0]!.items).toEqual([{ id: 11 }, { id: 12 }]);
+    expect(snapshot.lists[0]!.items).toEqual([{ id: 101 }, { id: 102 }, { id: 103 }]);
+    expect(snapshot.lists[0]!.pages).toBe(3);
     const listRequests = requests.slice(2);
-    expect(listRequests).toHaveLength(10);
+    expect(listRequests).toHaveLength(15);
     expect(new URL(listRequests[0]!.url).pathname).toBe("/profile/list/all/1/0");
     expect(new URL(listRequests[1]!.url).pathname).toBe("/profile/list/all/1/1");
-    expect(new URL(listRequests[0]!.url).searchParams.get("token")).toBe("private-token");
+    expect(new URL(listRequests[2]!.url).pathname).toBe("/profile/list/all/1/2");
+    expect(listRequests[0]!.url).toContain("token=private-token");
+  });
+
+  it("fetches the final page when Anixart reports 23 as the last index for 584 records", async () => {
+    const responses: unknown[] = [
+      { code: 0, profile: { id: 42 }, profileToken: { token: "private-token" } },
+      { code: 0, profile: { id: 42 } },
+    ];
+    for (const status of ANIXART_LIST_STATUSES) {
+      if (status !== 3) {
+        responses.push({ code: 0, total_page_count: 0, total_count: 0, content: [] });
+        continue;
+      }
+      for (let page = 0; page <= 23; page += 1) {
+        const count = page === 23 ? 9 : 25;
+        responses.push({
+          code: 0,
+          total_page_count: 23,
+          total_count: 584,
+          content: Array.from({ length: count }, (_, index) => ({ id: page * 25 + index + 1 })),
+        });
+      }
+    }
+    const { http, requests } = createHttp(responses);
+    const adapter = new AnixartMobileAccountAdapter(http);
+    await adapter.connect({ login: "mido", password: "password" });
+    const snapshot = await adapter.fetchList();
+
+    const completed = snapshot.lists.find((list) => list.status === 3)!;
+    expect(completed.items).toHaveLength(584);
+    expect(completed.pages).toBe(24);
+    expect(completed.items.at(-1)).toEqual({ id: 584 });
+    expect(snapshot.total).toBe(584);
+    expect(new URL(requests.find((request) => new URL(request.url).pathname.endsWith("/3/23"))!.url).pathname)
+      .toBe("/profile/list/all/3/23");
   });
 
   it("rejects non-zero API result codes even when HTTP succeeds", async () => {
