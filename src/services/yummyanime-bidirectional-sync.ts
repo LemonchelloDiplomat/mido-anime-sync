@@ -39,10 +39,6 @@ const STATUS_TO_LIST_ID: Partial<Record<AnimeListEntry["status"], number>> = {
   ON_HOLD: 5,
 };
 
-function withProviderIdentity(anime: AnimeIdentity, externalId: string): AnimeIdentity {
-  return { ...anime, externalIds: { ...anime.externalIds, yummyanime: externalId } };
-}
-
 export async function prepareYummyAnimeLibrarySync(
   repository: Repository,
 ): Promise<YummyAnimeLibrarySyncPreview> {
