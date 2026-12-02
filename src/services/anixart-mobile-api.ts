@@ -1,5 +1,5 @@
 import type { StreamingAccountAdapter, StreamingAccountConnectResult } from "./streaming-account-manager.js";
-import type { StreamingHttpClient } from "./streaming-http-client.js";
+import { StreamingHttpError, type StreamingHttpClient } from "./streaming-http-client.js";
 
 export const ANIXART_API_BASE_URL = "https://api-s.anixsekai.com/";
 /** Extracted from the uploaded Anixart APK: version_code = 50160248. */
@@ -147,9 +147,15 @@ export class AnixartMobileAccountAdapter implements StreamingAccountAdapter {
       await this.fetchMyProfile(session);
       this.session = session;
       return true;
-    } catch {
-      this.session = null;
-      return false;
+    } catch (error) {
+      const invalidToken = error instanceof StreamingHttpError && (error.status === 401 || error.status === 402);
+      const apiRejectedToken = error instanceof Error && /API code (401|402)/.test(error.message);
+      if (invalidToken || apiRejectedToken) {
+        this.session = null;
+        return false;
+      }
+      // A timeout, DNS failure, or server error must not erase a valid saved token.
+      throw error;
     }
   }
 
