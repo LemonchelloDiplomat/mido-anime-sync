@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { AnimeIdentity, AnimeStatus } from "../core/types.js";
 import type { BrowserAnimeRepository } from "../storage/browser-repository.js";
-import { applyYummyAnimeLibrarySync, getYummyAnimeSyncFieldLabel, linkYummyAnimeTitle, prepareYummyAnimeLibrarySync, suggestYummyAnimeLibraryMatches, type YummyAnimeLibrarySyncPreview } from "../services/yummyanime-bidirectional-sync.js";
+import { applyYummyAnimeLibrarySync, getYummyAnimeSyncFieldLabel, linkYummyAnimeTitle, prepareYummyAnimeLibrarySync, resolveYummyAnimeLibraryConflict, suggestYummyAnimeLibraryMatches, type YummyAnimeLibrarySyncPreview } from "../services/yummyanime-bidirectional-sync.js";
 import { normalizeYummyLists, yummyTrackerApi, type YummyRawLists } from "../services/streaming-tracker-api.js";
 import { getYummyAnimeTitle, updateYummyAnimeProgress, updateYummyAnimeRating } from "../services/yummyanime-api.js";
 import type { StreamingTitleDetails } from "../services/streaming-provider.js";
@@ -20,6 +20,14 @@ const STATUS_LABELS: Record<AnimeStatus, string> = {
   DROPPED: "Брошено",
   REWATCHING: "Пересматриваю",
 };
+
+function formatYummyConflictValue(field: "status" | "progress" | "score" | "favorite", value: unknown): string {
+  if (field === "status" && typeof value === "string") return STATUS_LABELS[value as AnimeStatus] ?? value;
+  if (field === "progress" && typeof value === "number") return value + " эп.";
+  if (field === "score" && typeof value === "number") return value === 0 ? "Без оценки" : (value / 10).toFixed(value % 10 === 0 ? 0 : 1) + "/10";
+  if (field === "favorite" && typeof value === "boolean") return value ? "В избранном" : "Не в избранном";
+  return value == null ? "Не указано" : String(value);
+}
 
 type ProgressOption = {
   videoId: string;
@@ -218,6 +226,24 @@ export function YummyAnimeTitleIntegration({ anime, repository }: Props) {
     } finally { setBusy(false); }
   }
 
+
+  async function resolveConflict(conflict: YummyAnimeLibrarySyncPreview["plan"]["conflicts"][number], choice: "local" | "remote") {
+    if (!repository || !syncPreview) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await resolveYummyAnimeLibraryConflict(repository, syncPreview, conflict, choice);
+      const nextPreview = await prepareYummyAnimeLibrarySync(repository);
+      setSyncPreview(nextPreview);
+      setNotice(
+        "Конфликт («" + getYummyAnimeSyncFieldLabel(conflict.field) + "») разрешён: " +
+        (choice === "local" ? "сохранено значение библиотеки." : "принято значение YummyAnime.") +
+        " Решение записано в журнал.",
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Не удалось разрешить конфликт.");
+    } finally { setBusy(false); }
+  }
+
   async function updateProgress() {
     if (!selectedProgress) return;
     const duration = selectedProgress.durationSeconds;
@@ -367,7 +393,31 @@ export function YummyAnimeTitleIntegration({ anime, repository }: Props) {
                   </div>
                 )}
                 {syncPreview.plan.conflicts.length > 0 && (
-                  <p className="yummy-library-warning">Конфликты не будут перезаписаны автоматически. Разреши их отдельно: {syncPreview.plan.conflicts.slice(0, 4).map((item) => getYummyAnimeSyncFieldLabel(item.field)).join(", ")}.</p>
+                  <div className="yummy-conflict-list">
+                    <strong>Требуют решения ({syncPreview.plan.conflicts.length})</strong>
+                    <p>Для каждого поля выбери, какое значение оставить. Перед записью приложение повторно проверит актуальность конфликта.</p>
+                    {syncPreview.plan.conflicts.map((conflict) => {
+                      const title = syncPreview.animeById.get(conflict.animeId);
+                      const titleName = title?.titles.english || title?.titles.romaji || conflict.animeId;
+                      return (
+                        <div className="yummy-conflict-card" key={conflict.animeId + ":" + conflict.field}>
+                          <div className="yummy-conflict-title">
+                            <strong>{titleName}</strong>
+                            <span>{getYummyAnimeSyncFieldLabel(conflict.field)}</span>
+                          </div>
+                          <div className="yummy-conflict-values">
+                            <div><span>Библиотека</span><strong>{formatYummyConflictValue(conflict.field, conflict.localValue)}</strong></div>
+                            <div><span>YummyAnime</span><strong>{formatYummyConflictValue(conflict.field, conflict.remoteValue)}</strong></div>
+                          </div>
+                          <div className="yummy-conflict-actions">
+                            <button type="button" className="yummy-title-refresh" disabled={busy || conflict.field === "progress"} title={conflict.field === "progress" ? "Для отправки прогресса требуется выбрать конкретную серию и озвучку в карточке тайтла." : undefined} onClick={() => void resolveConflict(conflict, "local")}>Оставить значение библиотеки</button>
+                            <button type="button" className="yummy-title-refresh" disabled={busy} onClick={() => void resolveConflict(conflict, "remote")}>Принять значение YummyAnime</button>
+                          </div>
+                          {conflict.field === "progress" && <span className="yummy-title-muted">Локальный прогресс нельзя отправить без выбора конкретной серии и озвучки. Принять удалённый прогресс можно безопасно.</span>}
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
                 {syncPreview.plan.unmatchedLocal.length > 0 && <p className="yummy-title-muted">{syncPreview.plan.unmatchedLocal.length} локальных записей отсутствуют в удалённом списке. Они не будут удалены или автоматически добавлены.</p>}
                 {syncPreview.remoteOnlyCount > 0 && <p className="yummy-title-muted">{syncPreview.remoteOnlyCount} записей YummyAnime пока не сопоставлены с библиотекой. Они не будут автоматически импортированы.</p>}
