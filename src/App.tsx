@@ -37,6 +37,8 @@ import { mergeAnimeGoTitleMetadata, normalizeAnimeGoAccountList, normalizeAnimeG
 import { AnimeGoCatalogProvider } from "./services/animego.js";
 import { animeGoProviderWriteQueue, ProviderWriteQueueRunner } from "./services/durable-provider-write-queue.js";
 import { parseAnixartBookmarkExport } from "./services/anixart-export-import.js";
+import { normalizeAnixartAccountList } from "./services/anixart-account-import.js";
+import type { AnixartAccountListSnapshot } from "./services/anixart-mobile-api.js";
 import { canAdvanceSyncBaseline, createBidirectionalSyncPlan, verifyProviderEntry } from "./core/bidirectional-sync.js";
 import { countTrackerSyncOperations, suggestTrackerMatches, type TrackerMatchSuggestion } from "./services/streaming-tracker-sync.js";
 import { detectRemoteDeletions } from "./core/safe-deletions.js";
@@ -708,7 +710,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     }
   }
 
-  async function importStreamingAccountSnapshot(snapshot: AnimeSnapshotV4, provider: "animego" | "yummyanime") {
+  async function importStreamingAccountSnapshot(snapshot: AnimeSnapshotV4, provider: "animego" | "yummyanime" | "anixart") {
     if (!repository) throw new Error("Локальная библиотека ещё не готова.");
     const currentItems = await repository.getAll();
     const reconciled = reconcileStreamingAccountSnapshot(
@@ -851,6 +853,16 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     }
 
     await refreshLibrary();
+  }
+
+  async function importAnixartAccountList(payload: AnixartAccountListSnapshot) {
+    const normalized = normalizeAnixartAccountList(payload);
+    await importStreamingAccountSnapshot(normalized.snapshot, "anixart");
+    window.alert(
+      "Импорт Anixart завершён. Добавлено или обновлено записей: " +
+      normalized.snapshot.anime.length + ". Пропущено некорректных записей: " + normalized.skipped +
+      ". Статусы списков импортированы. Личный прогресс и оценки без подтверждённых значений не изменялись.",
+    );
   }
 
   async function importYummyAnimeSnapshot(snapshot: AnimeSnapshotV4) {
@@ -3082,7 +3094,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   </article>
                 );
               })}
-              <StreamingAccountManagerPanel runtime={activeStreamingRuntime} onRetryRuntime={retryStreamingRuntime} runtimeRefreshing={runtimeRefreshing} runtimeRefreshError={runtimeRefreshError} onImportAnimeGoList={importAnimeGoAccountLists} />
+              <StreamingAccountManagerPanel runtime={activeStreamingRuntime} onRetryRuntime={retryStreamingRuntime} runtimeRefreshing={runtimeRefreshing} runtimeRefreshError={runtimeRefreshError} onImportAnimeGoList={importAnimeGoAccountLists} onImportAnixartList={importAnixartAccountList} />
               <StreamingTrackerPanel
                 items={library}
                 onImportAnixart={prepareAnixartExportImport}
