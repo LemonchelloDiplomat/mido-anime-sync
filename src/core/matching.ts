@@ -127,14 +127,8 @@ function getIdentityConflicts(
     conflicts.push("Форматы различаются");
   }
 
-  if (
-    first.episodes != null &&
-    second.episodes != null &&
-    first.episodes !== second.episodes
-  ) {
-    conflicts.push("Количество эпизодов различается");
-  }
-
+  // Episode counts are provider-dependent (shorts, recaps, split episodes,
+  // alternate cuts). They are metadata, not identity evidence.
   return conflicts;
 }
 
