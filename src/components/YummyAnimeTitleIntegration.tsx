@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { AnimeIdentity, AnimeStatus } from "../core/types.js";
+import type { BrowserAnimeRepository } from "../storage/browser-repository.js";
+import { applyYummyAnimeLibrarySync, getYummyAnimeSyncFieldLabel, prepareYummyAnimeLibrarySync, type YummyAnimeLibrarySyncPreview } from "../services/yummyanime-bidirectional-sync.js";
 import { normalizeYummyLists, yummyTrackerApi, type YummyRawLists } from "../services/streaming-tracker-api.js";
 import { getYummyAnimeTitle, updateYummyAnimeProgress, updateYummyAnimeRating } from "../services/yummyanime-api.js";
 import type { StreamingTitleDetails } from "../services/streaming-provider.js";
@@ -27,9 +29,9 @@ type ProgressOption = {
   durationSeconds: number;
 };
 
-type Props = { anime: AnimeIdentity };
+type Props = { anime: AnimeIdentity; repository: BrowserAnimeRepository | null };
 
-export function YummyAnimeTitleIntegration({ anime }: Props) {
+export function YummyAnimeTitleIntegration({ anime, repository }: Props) {
   const externalId = anime.externalIds.yummyanime;
   const [connected, setConnected] = useState<boolean | null>(null);
   const [snapshot, setSnapshot] = useState<YummyRawLists | null>(null);
@@ -39,6 +41,7 @@ export function YummyAnimeTitleIntegration({ anime }: Props) {
   const [notice, setNotice] = useState("");
   const [selectedVideoId, setSelectedVideoId] = useState("");
   const [progressPercent, setProgressPercent] = useState(100);
+  const [syncPreview, setSyncPreview] = useState<YummyAnimeLibrarySyncPreview | null>(null);
 
   const remoteEntry = useMemo(() => {
     if (!snapshot || !externalId) return undefined;
@@ -165,6 +168,35 @@ export function YummyAnimeTitleIntegration({ anime }: Props) {
     } finally { setBusy(false); }
   }
 
+  async function prepareLibrarySync() {
+    if (!repository) return;
+    setBusy(true); setError(""); setNotice(""); setSyncPreview(null);
+    try {
+      const preview = await prepareYummyAnimeLibrarySync(repository);
+      setSyncPreview(preview);
+      setNotice("Предпросмотр синхронизации готов. Ничего ещё не изменено.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Не удалось сравнить библиотеку с YummyAnime.");
+    } finally { setBusy(false); }
+  }
+
+  async function applyLibrarySync() {
+    if (!repository || !syncPreview) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await applyYummyAnimeLibrarySync(repository, syncPreview);
+      await refresh();
+      setSyncPreview(null);
+      setNotice(
+        "Синхронизация завершена: " + result.succeeded + " операций успешно, " +
+        result.failed + " требуют внимания, конфликтов: " + result.conflicts +
+        ", без изменений: " + result.unchanged + ". Журнал сохранён.",
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Не удалось применить синхронизацию.");
+    } finally { setBusy(false); }
+  }
+
   async function updateProgress() {
     if (!selectedProgress) return;
     const duration = selectedProgress.durationSeconds;
@@ -253,6 +285,45 @@ export function YummyAnimeTitleIntegration({ anime }: Props) {
               </div>
             </>
           )}
+          <div className="yummy-library-sync">
+            <div className="yummy-library-sync-heading">
+              <div>
+                <strong>Двусторонняя синхронизация библиотеки</strong>
+                <p>Сверяет все сопоставленные тайтлы по точному YummyAnime ID. Отсутствие записи не считается удалением.</p>
+              </div>
+              <button type="button" className="yummy-title-refresh" disabled={busy || !repository} onClick={() => void prepareLibrarySync()}>
+                {busy ? "Подождите..." : "Сравнить библиотеку"}
+              </button>
+            </div>
+            {syncPreview && (
+              <div className="yummy-library-preview">
+                <div className="yummy-library-stats">
+                  <span><strong>{syncPreview.matchedCount}</strong> сопоставлено</span>
+                  <span><strong>{syncPreview.plan.localUpdates.length}</strong> обновить локально</span>
+                  <span><strong>{syncPreview.plan.remoteUpdates.length}</strong> отправить в YummyAnime</span>
+                  <span><strong>{syncPreview.plan.conflicts.length}</strong> конфликтов</span>
+                </div>
+                {[...syncPreview.plan.localUpdates.map((change) => ({ ...change, direction: "В библиотеку" })),
+                  ...syncPreview.plan.remoteUpdates.map((change) => ({ ...change, direction: "В YummyAnime" }))].slice(0, 8).map((change) => (
+                  <div className="yummy-library-change" key={change.animeId + change.direction}>
+                    <span>{change.entry.animeId}</span>
+                    <span>{change.direction}: {change.fields.map(getYummyAnimeSyncFieldLabel).join(", ")}</span>
+                  </div>
+                ))}
+                {syncPreview.plan.conflicts.length > 0 && (
+                  <p className="yummy-library-warning">Конфликты не будут перезаписаны автоматически. Разреши их отдельно: {syncPreview.plan.conflicts.slice(0, 4).map((item) => getYummyAnimeSyncFieldLabel(item.field)).join(", ")}.</p>
+                )}
+                {syncPreview.plan.unmatchedLocal.length > 0 && <p className="yummy-title-muted">{syncPreview.plan.unmatchedLocal.length} локальных записей отсутствуют в удалённом списке. Они не будут удалены или автоматически добавлены.</p>}
+                {syncPreview.remoteOnlyCount > 0 && <p className="yummy-title-muted">{syncPreview.remoteOnlyCount} записей YummyAnime пока не сопоставлены с библиотекой. Они не будут автоматически импортированы.</p>}
+                {syncPreview.plan.remoteUpdates.some((change) => change.fields.includes("progress")) && (
+                  <p className="yummy-library-warning">Прогресс из библиотеки требует выбора конкретной серии и озвучки. Он не будет отправлен автоматически через неподходящий ID.</p>
+                )}
+                <button type="button" className="yummy-title-refresh" disabled={busy || syncPreview.plan.localUpdates.length + syncPreview.plan.remoteUpdates.length === 0} onClick={() => void applyLibrarySync()}>
+                  {busy ? "Синхронизируем..." : "Применить безопасные изменения"}
+                </button>
+              </div>
+            )}
+          </div>
         </>
       )}
       {connected && !externalId && <button type="button" className="yummy-title-refresh" disabled={busy} onClick={() => void refresh()}>Обновить данные аккаунта</button>}
