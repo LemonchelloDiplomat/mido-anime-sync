@@ -44,12 +44,13 @@ export const STREAMING_PROVIDER_CAPABILITIES: Record<StreamingProviderId, Stream
   },
   anixart: {
     catalogSearch: false, titleDetails: false, seasonsAndEpisodes: false, voiceTracks: false,
-    accountConnection: false, listImport: false, listWrite: false, ratingWrite: false,
+    accountConnection: true, listImport: false, listWrite: false, ratingWrite: false,
     watchProgressRead: false, watchProgressWrite: false,
     limitations: [
-      "Мобильный API-контракт, host и авторизация ещё не подтверждены в коде; до этого прямые HTTP-запросы отключены.",
-      "Ручной CSV/TXT импорт сохранён. Аккаунтный импорт и удалённая запись будут включены после реализации подтверждённых мобильных API-контрактов.",
-      "Каталог, сайт-зеркало и браузерное отслеживание удалены; Anixart предназначен только для будущей мобильной аккаунтной интеграции.",
+      "Нативный мобильный API-клиент подключён: вход, проверка токена и чтение пяти списков доступны в диагностическом preview.",
+      "Импорт в локальную библиотеку, сопоставление релизов и любые удалённые записи пока отключены до проверки реальных ответов аккаунта.",
+      "Используется API-хост, извлечённый из APK; version_code взят из этой сборки. User-Agent из внешней подсказки пока не подтверждён.",
+      "Старый сайт-зеркало, каталог и браузерное отслеживание удалены. Ручной CSV/TXT импорт сохранён.",
     ],
   },
 };
