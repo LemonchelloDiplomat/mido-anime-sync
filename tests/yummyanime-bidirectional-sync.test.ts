@@ -73,6 +73,7 @@ describe("YummyAnime bidirectional library sync", () => {
       matchedCount: 1, remoteOnlyCount: 0, localOnlyCount: 0,
       baselineByAnimeId: new Map([[anime.id, baseline]]),
       remoteByAnimeId: new Map([[anime.id, remoteEntry]]),
+      animeById: new Map([[anime.id, anime]]),
     };
 
     const result = await applyYummyAnimeLibrarySync(repository, preview);
@@ -105,6 +106,7 @@ describe("YummyAnime bidirectional library sync", () => {
       matchedCount: 1, remoteOnlyCount: 0, localOnlyCount: 1,
       baselineByAnimeId: new Map([[anime.id, baseline]]),
       remoteByAnimeId: new Map([[anime.id, baseline]]),
+      animeById: new Map([[anime.id, anime]]),
     };
 
     const result = await applyYummyAnimeLibrarySync(repository, preview);
