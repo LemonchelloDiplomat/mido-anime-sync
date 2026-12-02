@@ -26,7 +26,7 @@ function UnavailableProviderRow({ id, mark, name, detail }: {
   </article>;
 }
 
-export function StreamingTrackerPanel({ items, onImport, onConnected }: {
+export function StreamingTrackerPanel({ items, onImport, onImportAnixart, onConnected }: {
   items: LibraryRow[];
   onImport: (rows: NormalizedRow[]) => Promise<void>;
   /** Kept temporarily for compatibility with the previous Anixart file-import caller. */
@@ -41,6 +41,7 @@ export function StreamingTrackerPanel({ items, onImport, onConnected }: {
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
   const [importCount,setImportCount]=useState<number|null>(null);
+  const [anixartImportBusy,setAnixartImportBusy]=useState(false);
   async function refresh(){
     const next=await yummyTrackerApi.status(); setStatus(next);
     if(next.connected){const payload=await yummyTrackerApi.lists();setImportCount(normalizeYummyLists(payload).length);}
@@ -70,6 +71,15 @@ export function StreamingTrackerPanel({ items, onImport, onConnected }: {
     }
     catch(e){setError(e instanceof Error?e.message:"Не удалось импортировать список.");}
     finally{setBusy(false);}
+  }
+  async function importAnixartFile(file: File | undefined){
+    if(!file) return;
+    setAnixartImportBusy(true);setError("");setMessage("");
+    try{
+      const result=await onImportAnixart(file);
+      setMessage("Anixart: импортировано "+result.imported+" записей; пропущено "+result.skipped+".");
+    }catch(e){setError(e instanceof Error?e.message:"Не удалось импортировать экспорт Anixart.");}
+    finally{setAnixartImportBusy(false);}
   }
   async function disconnect(){
     setBusy(true);setError("");setMessage("");
@@ -103,7 +113,7 @@ export function StreamingTrackerPanel({ items, onImport, onConnected }: {
       <input value={captcha} onChange={event=>setCaptcha(event.target.value)} placeholder="Ответ hCaptcha, если запрошен" autoComplete="off"/>
     </div>}
     <UnavailableProviderRow id="animego" mark="AG" name="AnimeGO" detail="Каталог и просмотр доступны. Авторизация и управление списком через API пока не подтверждены."/>
-    <UnavailableProviderRow id="anixart" mark="AX" name="Anixart" detail="Мобильный аккаунт пока не подключён. Ручной импорт официального CSV/TXT-экспорта сохранён в разделе импорта."/>
+    <article className="integration-provider streaming-provider-row" data-provider="anixart"><div className="integration-provider-mark integration-provider-mark--anixart" aria-hidden="true"><span>AX</span></div><div className="integration-provider-info"><h3>Anixart</h3><p>Мобильный аккаунт подключим через прямой native HTTP API. Пока доступен ручной импорт официального CSV/TXT-экспорта.</p></div><div className="integration-state">Аккаунт не подключён</div><div className="streaming-provider-actions"><label className="add-button" aria-disabled={anixartImportBusy}>{anixartImportBusy?"Импорт...":"Импорт CSV/TXT"}<input type="file" accept=".csv,.txt,text/csv,text/plain" disabled={anixartImportBusy} onChange={event=>{const file=event.currentTarget.files?.[0];void importAnixartFile(file);event.currentTarget.value="";}} hidden /></label></div></article>
     {message&&<p className="streaming-provider-feedback" role="status">{message}</p>}
     {error&&<p className="error-message" role="alert">{error}</p>}
   </div>;
