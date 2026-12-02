@@ -23,7 +23,8 @@ The API owner documents the API as personal-use only. Commercial use requires pe
 | `GET /api/yummyanime/profile` | Current account profile |
 | `GET /api/yummyanime/lists` | Read all available user lists |
 | `GET /api/yummyanime/history` | Read account watch history |
-| `POST /api/yummyanime/list` | Explicitly change a title's list |\n| `POST /api/yummyanime/rating` | Set a 1–10 personal rating or remove it with `rating: null` |
+| `POST /api/yummyanime/list` | Explicitly change a title's list |
+| `POST /api/yummyanime/rating` | Set a 1–10 personal rating or remove it with `rating: null` |
 | `POST /api/yummyanime/progress` | Explicitly update one episode's watch position |
 
 ## Data integrity and security
@@ -35,7 +36,9 @@ The API owner documents the API as personal-use only. Commercial use requires pe
 - The parser creates YummyAnime-owned identities and source entries. It does not overwrite MAL, AniList, Shikimori, or local entries.
 - Anime matching must use exact external IDs. Title-only matches are suggestions, not automatic merges.
 - Episode parsing keeps episode IDs, numbering and dubbing names only. It deliberately discards iframe/player URLs and does not resolve or persist media streams.
-- Progress import is read-only. Remote list/progress writes are separate explicit operations.\n- Rating writes use the documented `/anime/{id}/rate` PUT/DELETE methods.\n- Episode progress writes require a concrete `/anime/{id}/videos` `video_id` and its duration; the UI never fabricates a video ID or sends an episode count as a video ID.
+- Progress import is read-only. Remote list/progress writes are separate explicit operations.
+- Rating writes use the documented `/anime/{id}/rate` PUT/DELETE methods.
+- Episode progress writes require a concrete `/anime/{id}/videos` `video_id` and its duration; the UI never fabricates a video ID or sends an episode count as a video ID.
 
 ## Provider support
 
@@ -48,7 +51,8 @@ The API owner documents the API as personal-use only. Commercial use requires pe
 | Personal-list read | Implemented |
 | Watch-history read | Implemented |
 | List write | Implemented as an explicit API operation |
-| Personal rating write/remove | Implemented through `/anime/{id}/rate` PUT/DELETE |\n| Watch-progress write | Implemented as an explicit API operation using concrete video IDs and durations |
+| Personal rating write/remove | Implemented through `/anime/{id}/rate` PUT/DELETE |
+| Watch-progress write | Implemented as an explicit API operation using concrete video IDs and durations |
 | Captcha login | Challenge is detected and returned; interactive captcha UI remains a follow-up |
 
 References:
