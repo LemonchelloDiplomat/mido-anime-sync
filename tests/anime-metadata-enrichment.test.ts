@@ -50,6 +50,19 @@ describe("external ID metadata enrichment", () => {
     expect(report.candidates).toHaveLength(0);
   });
 
+  it("rejects title candidates whose known provider IDs contradict the local identity", async () => {
+    const source = anime("animego:214", "animego", "214", {
+      externalIds: { animego: "214", myanimelist: "123" },
+    });
+    const wrongMAL = anime("anilist:999", "anilist", "999", {
+      externalIds: { anilist: "999", myanimelist: "456" },
+    });
+    const report = await discoverExternalIdEnrichment(source, [{
+      service: "anilist", searchByTitle: async () => [wrongMAL],
+    }]);
+    expect(report.candidates).toHaveLength(0);
+  });
+
   it("does not overwrite an existing external ID and requires approval", async () => {
     const source = anime("animego:214", "animego", "214");
     const candidate = anime("anilist:999", "anilist", "999");
