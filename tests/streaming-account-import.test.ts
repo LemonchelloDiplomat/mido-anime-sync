@@ -78,6 +78,53 @@ describe("streaming account import reconciliation", () => {
     expect(result.entries[0]?.animeId).toBe("yummyanime:456");
   });
 
+  it("matches Anixart records to an existing title by exact alias, year and episode count", () => {
+    const incoming = identity("anixart:7360", { anixart: "7360" });
+    incoming.titles = { english: "Наруто", romaji: "Naruto", synonyms: ["ナルト"], };
+    incoming.year = 2002;
+    incoming.episodes = 220;
+    const local = identity("mal:20", { myanimelist: "20" });
+    local.titles = { english: "Naruto", romaji: "Naruto", synonyms: ["Наруто", "ナルト"] };
+    local.year = 2002;
+    local.episodes = 220;
+
+    const result = reconcileStreamingAccountSnapshot(snapshot(incoming), [local], "anixart");
+
+    expect(result.anime).toHaveLength(1);
+    expect(result.anime[0]?.id).toBe("mal:20");
+    expect(result.anime[0]?.externalIds).toMatchObject({ anixart: "7360", myanimelist: "20" });
+    expect(result.entries[0]?.animeId).toBe("mal:20");
+    expect(result.sourceEntries[0]?.animeId).toBe("mal:20");
+  });
+
+  it("does not merge Anixart exact-title matches with conflicting years or episode counts", () => {
+    const incoming = identity("anixart:7360", { anixart: "7360" });
+    incoming.titles = { english: "Same Anime", synonyms: [] };
+    incoming.year = 2024;
+    incoming.episodes = 12;
+    const differentYear = identity("mal:20", { myanimelist: "20" });
+    differentYear.year = 2010;
+    const differentEpisodes = identity("mal:21", { myanimelist: "21" });
+    differentEpisodes.year = 2024;
+    differentEpisodes.episodes = 24;
+
+    const result = reconcileStreamingAccountSnapshot(snapshot(incoming), [differentYear, differentEpisodes], "anixart");
+
+    expect(result.anime.map((anime) => anime.id)).toEqual(["anixart:7360"]);
+  });
+
+  it("leaves Anixart title matches separate when the exact title is ambiguous", () => {
+    const incoming = identity("anixart:7360", { anixart: "7360" });
+    const first = identity("mal:20", { myanimelist: "20" });
+    const second = identity("anilist:20", { anilist: "20" });
+    first.titles = { english: "Same Anime", synonyms: [] };
+    second.titles = { english: "Same Anime", synonyms: [] };
+
+    const result = reconcileStreamingAccountSnapshot(snapshot(incoming), [first, second], "anixart");
+
+    expect(result.anime.map((anime) => anime.id)).toEqual(["anixart:7360"]);
+  });
+
   it("leaves ambiguous exact-ID matches separate instead of choosing one duplicate", () => {
     const incoming = identity("yummyanime:456", { yummyanime: "456", myanimelist: "123" });
     const localA = identity("local:1", { myanimelist: "123" });
