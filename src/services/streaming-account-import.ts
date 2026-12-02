@@ -1,19 +1,11 @@
 import type { AnimeIdentity, AnimeListEntry, AnimeSnapshotV4 } from "../core/types.js";
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
-
-const EXACT_EXTERNAL_KEYS: Array<keyof AnimeIdentity["externalIds"]> = [
-  "myanimelist",
-  "anilist",
-  "shikimori",
-  "yummyanime",
-  "animego",
-  "anixart",
-];
+import { attachResolvedExternalIds, resolveExternalId } from "../core/external-id-resolver.js";
 
 /**
  * Reconcile a streaming-site account snapshot against the current library.
- * Only exact shared external IDs are eligible. Title-only matches and
- * ambiguous many-to-one matches remain separate for a later user decision.
+ * Identity decisions are centralized in Unified External ID Resolver.
+ * Title-only matches and ambiguous/conflicting IDs never remap automatically.
  */
 function isUsablePosterUrl(value: string | null | undefined): value is string {
   if (!value) return false;
@@ -31,15 +23,17 @@ export function reconcileStreamingAccountSnapshot(
 ): AnimeSnapshotV4 {
   const candidates = new Map<string, string[]>();
   for (const incoming of snapshot.anime) {
-    const matches = existingAnime.filter((local) =>
-      EXACT_EXTERNAL_KEYS.some((key) => {
-        const externalId = incoming.externalIds[key];
-        return externalId != null && local.externalIds[key] === externalId;
-      }),
+    const resolution = resolveExternalId(incoming, existingAnime);
+    candidates.set(
+      incoming.id,
+      resolution.status === "matched" && resolution.matchedAnime
+        ? [resolution.matchedAnime.id]
+        : [],
     );
-    candidates.set(incoming.id, matches.length === 1 ? [matches[0]!.id] : []);
   }
 
+  // One remote record may not claim a local identity already claimed by another
+  // remote record in the same import. Keep all such records separate.
   const targetUseCount = new Map<string, number>();
   for (const targets of candidates.values()) {
     if (targets[0]) targetUseCount.set(targets[0], (targetUseCount.get(targets[0]) ?? 0) + 1);
@@ -67,7 +61,7 @@ export function reconcileStreamingAccountSnapshot(
         ...existing.titles,
         synonyms: [...new Set([...incoming.titles.synonyms, ...existing.titles.synonyms])],
       },
-      externalIds: { ...incoming.externalIds, ...existing.externalIds },
+      externalIds: attachResolvedExternalIds(existing, incoming).externalIds,
       year: existing.year ?? incoming.year ?? null,
       episodes: existing.episodes ?? incoming.episodes ?? null,
       ...(format ? { format } : {}),

@@ -1,0 +1,318 @@
+import { mergeAnimeMetadata } from "../core/anime-metadata.js";
+import { attachResolvedExternalIds } from "../core/external-id-resolver.js";
+import { normalizeAnimeTitle } from "../core/matching.js";
+import type { AnimeFormat, AnimeIdentity, ServiceId } from "../core/types.js";
+import { searchAniListAnime } from "./anilist.js";
+
+export interface AnimeMetadataLookupProvider {
+  service: ServiceId;
+  /** Search a catalog by title. Implementations must return normalized identities. */
+  searchByTitle(title: string): Promise<AnimeIdentity[]>;
+}
+
+export interface MetadataEnrichmentCandidate {
+  provider: ServiceId;
+  externalId: string;
+  anime: AnimeIdentity;
+  score: number;
+  reasons: string[];
+  status: "suggested" | "review";
+}
+
+export interface MetadataEnrichmentReport {
+  animeId: string;
+  candidates: MetadataEnrichmentCandidate[];
+  skippedProviders: ServiceId[];
+  errors: Array<{ provider: ServiceId; message: string }>;
+}
+
+function titleSet(anime: AnimeIdentity): Set<string> {
+  return new Set([
+    anime.titles.english,
+    anime.titles.romaji,
+    anime.titles.native,
+    ...anime.titles.synonyms,
+  ].filter((value): value is string => Boolean(value?.trim()))
+    .map(normalizeAnimeTitle).filter(Boolean));
+}
+
+function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
+  const sourceTitles = titleSet(source);
+  const candidateTitles = titleSet(candidate);
+  const exactTitle = [...sourceTitles].some((title) => candidateTitles.has(title));
+  const reasons: string[] = [];
+  for (const service of Object.keys(source.externalIds) as ServiceId[]) {
+    const sourceId = source.externalIds[service]?.trim();
+    const candidateId = candidate.externalIds[service]?.trim();
+    if (sourceId && candidateId && sourceId !== candidateId) return null;
+  }
+  let score = 0;
+
+  if (exactTitle) {
+    score += 60;
+    reasons.push("Совпадает нормализованное название или синоним");
+  } else {
+    return null;
+  }
+
+  if (source.year != null && candidate.year != null) {
+    if (source.year !== candidate.year) return null;
+    score += 25;
+    reasons.push("Совпадает год выхода");
+  } else {
+    reasons.push("Год выхода отсутствует у одной из записей");
+  }
+
+  if (source.format && source.format !== "UNKNOWN" && candidate.format && candidate.format !== "UNKNOWN") {
+    if (source.format !== candidate.format) return null;
+    score += 15;
+    reasons.push("Совпадает формат");
+  } else {
+    reasons.push("Формат не удалось проверить");
+  }
+
+  // Episode totals intentionally do not participate: providers may count
+  // split shorts, recap episodes or alternate cuts differently.
+  return { score, reasons };
+}
+
+/**
+ * Read-only discovery stage. It proposes missing provider IDs but never writes
+ * them to the library. The caller must explicitly approve a candidate.
+ */
+export async function discoverExternalIdEnrichment(
+  anime: AnimeIdentity,
+  providers: AnimeMetadataLookupProvider[],
+): Promise<MetadataEnrichmentReport> {
+  const candidates: MetadataEnrichmentCandidate[] = [];
+  const skippedProviders: ServiceId[] = [];
+  const errors: Array<{ provider: ServiceId; message: string }> = [];
+
+  for (const provider of providers) {
+    if (anime.externalIds[provider.service]?.trim()) {
+      skippedProviders.push(provider.service);
+      continue;
+    }
+
+    const titles = [...titleSet(anime)].slice(0, 2);
+    const found = new Map<string, AnimeIdentity>();
+    for (const title of titles) {
+      try {
+        const rows = await provider.searchByTitle(title);
+        for (const row of rows) {
+          const externalId = row.externalIds[provider.service]?.trim();
+          if (externalId) found.set(externalId, row);
+        }
+      } catch (error) {
+        errors.push({
+          provider: provider.service,
+          message: error instanceof Error ? error.message : "Неизвестная ошибка поиска",
+        });
+        break;
+      }
+    }
+
+    for (const [externalId, row] of found) {
+      const evaluation = evaluateCandidate(anime, row);
+      if (!evaluation) continue;
+      candidates.push({
+        provider: provider.service,
+        externalId,
+        anime: row,
+        score: evaluation.score,
+        reasons: evaluation.reasons,
+        status: evaluation.score === 100 ? "suggested" : "review",
+      });
+    }
+  }
+
+  candidates.sort((a, b) => b.score - a.score);
+  return { animeId: anime.id, candidates, skippedProviders, errors };
+}
+
+/** Apply one user-approved suggestion, preserving every already-known ID. */
+export function applyApprovedMetadataEnrichment(
+  target: AnimeIdentity,
+  candidate: MetadataEnrichmentCandidate,
+  approved: boolean,
+): AnimeIdentity {
+  if (!approved) throw new Error("Обогащение внешнего ID требует явного подтверждения.");
+  if (!evaluateCandidate(target, candidate.anime)) {
+    throw new Error("Кандидат больше не проходит проверку идентичности. Обнови результаты обогащения.");
+  }
+  const candidateId = candidate.anime.externalIds[candidate.provider]?.trim();
+  if (!candidateId || candidateId !== candidate.externalId) {
+    throw new Error("Кандидат не содержит ожидаемый внешний ID провайдера.");
+  }
+  if (target.externalIds[candidate.provider]?.trim() &&
+      target.externalIds[candidate.provider]?.trim() !== candidateId) {
+    throw new Error(`Уже существует другой ${candidate.provider} ID. Автоматическая замена запрещена.`);
+  }
+
+  const merged = mergeAnimeMetadata(target, candidate.anime, { preferIncoming: false });
+  return attachResolvedExternalIds(merged, candidate.anime);
+}
+
+
+/** Built-in title-search adapter. Additional providers can implement the same contract. */
+export const aniListTitleLookupProvider: AnimeMetadataLookupProvider = {
+  service: "anilist",
+  searchByTitle: (title) => searchAniListAnime(title),
+};
+
+function lookupFormat(value: unknown): AnimeFormat {
+  const kind = typeof value === "string" ? value.toUpperCase() : "";
+  const formats: AnimeFormat[] = ["TV", "TV_SHORT", "TV_SPECIAL", "MOVIE", "OVA", "ONA", "SPECIAL", "MUSIC", "CM", "PV"];
+  return formats.includes(kind as AnimeFormat) ? kind as AnimeFormat : "UNKNOWN";
+}
+
+function mapLookupRow(service: "myanimelist" | "shikimori", row: Record<string, unknown>): AnimeIdentity | null {
+  const rawId = row[service === "myanimelist" ? "mal_id" : "id"];
+  const id = typeof rawId === "number" || typeof rawId === "string" ? String(rawId) : "";
+  if (!id || !Number.isInteger(Number(id)) || Number(id) <= 0) return null;
+  const titleValue = row.title ?? row.name;
+  const romaji = typeof titleValue === "string" ? titleValue : undefined;
+  const english = typeof row.english === "string" ? row.english : undefined;
+  const nativeValue = row.title_japanese ?? row.japanese;
+  const native = typeof nativeValue === "string" ? nativeValue : undefined;
+  if (!romaji && !english && !native) return null;
+  const aired = row.aired && typeof row.aired === "object" ? (row.aired as Record<string, unknown>).from : row.aired_on;
+  const airedText = typeof aired === "string" ? aired : "";
+  const year = typeof row.year === "number" ? row.year : airedText.length >= 4 ? Number(airedText.slice(0, 4)) || null : null;
+  const synonymValues = [...(Array.isArray(row.synonyms) ? row.synonyms : []), ...(Array.isArray(row.title_synonyms) ? row.title_synonyms : []), ...(typeof row.russian === "string" ? [row.russian] : [])];
+  const synonyms = synonymValues.filter((value): value is string => typeof value === "string");
+  const malId = typeof row.mal_id === "number" || typeof row.mal_id === "string" ? String(row.mal_id) : undefined;
+  return {
+    id: "metadata:" + service + ":" + id,
+    titles: { ...(romaji ? { romaji } : {}), ...(english ? { english } : {}), ...(native ? { native } : {}), synonyms },
+    externalIds: { [service]: id, ...(service === "shikimori" && malId ? { myanimelist: malId } : {}) },
+    year,
+    format: lookupFormat(row.type ?? row.kind),
+    episodes: typeof row.episodes === "number" ? row.episodes : null,
+    averageScore: typeof row.score === "number" ? row.score : null,
+  };
+}
+
+async function publicCatalogueSearch(url: string): Promise<unknown> {
+  const response = await fetch(url, { headers: { Accept: "application/json" } });
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  return response.json();
+}
+
+export const myAnimeListTitleLookupProvider: AnimeMetadataLookupProvider = {
+  service: "myanimelist",
+  async searchByTitle(title) {
+    const payload = await publicCatalogueSearch("https://api.jikan.moe/v4/anime?q=" + encodeURIComponent(title) + "&limit=10") as { data?: Record<string, unknown>[] };
+    return (payload.data ?? []).map((row) => mapLookupRow("myanimelist", row)).filter((row): row is AnimeIdentity => row !== null);
+  },
+};
+
+export const shikimoriTitleLookupProvider: AnimeMetadataLookupProvider = {
+  service: "shikimori",
+  async searchByTitle(title) {
+    const payload = await publicCatalogueSearch("https://shikimori.one/api/animes?search=" + encodeURIComponent(title) + "&limit=10") as Record<string, unknown>[];
+    return (Array.isArray(payload) ? payload : []).map((row) => mapLookupRow("shikimori", row)).filter((row): row is AnimeIdentity => row !== null);
+  },
+};
+
+/** Search MAL, AniList and Shikimori catalogues; injected providers override defaults. */
+export function createDefaultMetadataLookupProviders(additional: AnimeMetadataLookupProvider[] = []): AnimeMetadataLookupProvider[] {
+  const defaults = [aniListTitleLookupProvider, myAnimeListTitleLookupProvider, shikimoriTitleLookupProvider];
+  return [...defaults.filter((provider) => !additional.some((item) => item.service === provider.service)), ...additional];
+}
+
+export interface CatalogueIdentityMatch {
+  anime: AnimeIdentity;
+  score: number;
+  providers: ServiceId[];
+  reasons: string[];
+}
+
+function titleSimilarity(first: string, second: string): number {
+  const a = normalizeAnimeTitle(first);
+  const b = normalizeAnimeTitle(second);
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const grams = (value: string) => new Set(Array.from({ length: Math.max(0, value.length - 1) }, (_, index) => value.slice(index, index + 2)));
+  const left = grams(" " + a + " ");
+  const right = grams(" " + b + " ");
+  let overlap = 0;
+  for (const gram of left) if (right.has(gram)) overlap += 1;
+  return left.size + right.size ? 2 * overlap / (left.size + right.size) : 0;
+}
+
+function catalogueTitles(anime: AnimeIdentity): string[] {
+  return [...new Set([anime.titles.english, anime.titles.romaji, anime.titles.native, ...anime.titles.synonyms]
+    .filter((title): title is string => Boolean(title?.trim())))].slice(0, 3);
+}
+
+/** Resolves differently named records only through a shared external catalogue ID. */
+export async function discoverSharedCatalogueMatches(
+  source: AnimeIdentity,
+  localCandidates: readonly AnimeIdentity[],
+  providers: AnimeMetadataLookupProvider[],
+  options: { limit?: number; candidateLimit?: number } = {},
+): Promise<CatalogueIdentityMatch[]> {
+  const sourceTitles = catalogueTitles(source);
+  if (sourceTitles.length === 0 || providers.length === 0) return [];
+  const possible = localCandidates.map(candidate => {
+    if (candidate.id === source.id) return { candidate, similarity: 0 };
+    if (source.year != null && candidate.year != null && Math.abs(source.year - candidate.year) > 1) return { candidate, similarity: 0 };
+    if (source.format && candidate.format && source.format !== "UNKNOWN" && candidate.format !== "UNKNOWN" && source.format !== candidate.format) return { candidate, similarity: 0 };
+    const titles = catalogueTitles(candidate);
+    const similarity = Math.max(0, ...sourceTitles.flatMap(a => titles.map(b => titleSimilarity(a, b))));
+    return { candidate, similarity };
+  }).filter(item => item.similarity >= 0.2)
+    .sort((a, b) => b.similarity - a.similarity)
+    .slice(0, options.candidateLimit ?? 5)
+    .map(item => item.candidate);
+
+  const results: CatalogueIdentityMatch[] = [];
+  for (const provider of providers) {
+    const queryCache = new Map<string, AnimeIdentity[]>();
+    const search = async (title: string) => {
+      const key = normalizeAnimeTitle(title);
+      const cached = queryCache.get(key);
+      if (cached) return cached;
+      try {
+        const rows = await provider.searchByTitle(title);
+        queryCache.set(key, rows);
+        return rows;
+      } catch {
+        queryCache.set(key, []);
+        return [];
+      }
+    };
+    const sourceIds = new Set<string>();
+    for (const title of sourceTitles) {
+      for (const row of await search(title)) {
+        const id = row.externalIds[provider.service]?.trim();
+        if (id && evaluateCandidate(source, row)) sourceIds.add(id);
+      }
+    }
+    if (sourceIds.size === 0) continue;
+
+    for (const candidate of possible) {
+      const candidateIds = new Set<string>();
+      for (const title of catalogueTitles(candidate)) {
+        for (const row of await search(title)) {
+          const id = row.externalIds[provider.service]?.trim();
+          if (id && evaluateCandidate(candidate, row)) candidateIds.add(id);
+        }
+      }
+      if (![...sourceIds].some(id => candidateIds.has(id))) continue;
+      const existing = results.find(result => result.anime.id === candidate.id);
+      if (existing) {
+        if (!existing.providers.includes(provider.service)) existing.providers.push(provider.service);
+        existing.score = Math.min(100, 90 + existing.providers.length * 5);
+        continue;
+      }
+      const reasons = ["Обе записи связаны с одной записью внешнего каталога"];
+      if (source.year != null && candidate.year != null) reasons.push("Год выхода совместим");
+      if (source.format && candidate.format && source.format !== "UNKNOWN" && candidate.format !== "UNKNOWN") reasons.push("Формат совпадает");
+      reasons.push("Количество эпизодов не учитывалось");
+      results.push({ anime: candidate, score: 95, providers: [provider.service], reasons });
+    }
+  }
+  return results.sort((a, b) => b.score - a.score).slice(0, options.limit ?? 5);
+}

@@ -32,7 +32,7 @@ describe("anime matching", () => {
 
     expect(matches).toHaveLength(1);
     expect(matches[0]?.confidence).toBe("high");
-    expect(matches[0]?.score).toBe(95);
+    expect(matches[0]?.score).toBe(90);
   });
 
   it("does not automatically trust a different release year", () => {
@@ -137,23 +137,35 @@ describe("anime matching", () => {
     expect(matches[0]?.reasons).toContain("Форматы различаются");
   });
 
-  it("requires review when shared external IDs have conflicting episode counts", () => {
+  it("does not treat provider-specific episode counts as an identity conflict", () => {
     const source = createAnime({
       id: "source",
-      externalIds: { myanimelist: "123" },
+      titles: {
+        english: "Kuroko's Basketball 2",
+        romaji: "Kuroko no Basuke TV-2",
+        synonyms: [],
+      },
+      externalIds: { animego: "214" },
+      episodes: 120,
     });
 
     const candidate = createAnime({
       id: "candidate",
-      externalIds: { myanimelist: "123" },
-      episodes: 12,
+      titles: {
+        english: "Kuroko's Basketball 2",
+        romaji: "Kuroko no Basuke TV-2",
+        synonyms: [],
+      },
+      externalIds: { anixart: "1952" },
+      episodes: 24,
     });
 
     const matches = findAnimeMatches(source, [candidate]);
 
     expect(matches).toHaveLength(1);
-    expect(matches[0]?.confidence).toBe("review");
-    expect(matches[0]?.reasons).toContain("Количество эпизодов различается");
+    expect(matches[0]?.confidence).toBe("high");
+    expect(matches[0]?.score).toBe(90);
+    expect(matches[0]?.reasons).not.toContain("Количество эпизодов различается");
   });
 
   it("does not compare IDs from different services directly", () => {

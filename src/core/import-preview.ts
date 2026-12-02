@@ -1,4 +1,5 @@
 import type { AnimeIdentity } from "./types.js";
+import { resolveExternalId } from "./external-id-resolver.js";
 
 export type ImportPreviewStatus = "new" | "matched";
 
@@ -11,49 +12,10 @@ export interface ImportPreviewItem {
 
 export interface ImportPreview {
   items: ImportPreviewItem[];
-  summary: {
-    total: number;
-    new: number;
-    matched: number;
-  };
+  summary: { total: number; new: number; matched: number };
 }
 
-function getExternalIdConflicts(
-  imported: AnimeIdentity,
-  existing: AnimeIdentity,
-): string[] {
-  return Object.entries(imported.externalIds)
-    .filter(([service, externalId]) => {
-      if (!externalId) return false;
-      const existingId =
-        existing.externalIds[service as keyof AnimeIdentity["externalIds"]];
-      return Boolean(existingId?.trim() && existingId.trim() !== externalId.trim());
-    })
-    .map(([service]) => service);
-}
-
-function getSharedExternalId(
-  imported: AnimeIdentity,
-  existing: AnimeIdentity,
-): string | null {
-  for (const [service, externalId] of Object.entries(imported.externalIds)) {
-    if (!externalId) continue;
-
-    const existingId =
-      existing.externalIds[service as keyof AnimeIdentity["externalIds"]];
-
-    if (existingId?.trim() && existingId.trim() === externalId.trim()) return service;
-  }
-
-  return null;
-}
-
-/**
- * Сопоставляет импорт только по точным идентификаторам.
- * Похожие названия, сезоны, фильмы и спешлы не считаются дублями.
- * Неоднозначное совпадение точных ID считается ошибкой целостности данных,
- * а не поводом блокировать импорт с ручным разбором сотен карточек.
- */
+/** Import preview shares the same identity rules as streaming-account sync. */
 export function createImportPreview(
   importedAnime: AnimeIdentity[],
   existingAnime: AnimeIdentity[],
@@ -72,42 +34,45 @@ export function createImportPreview(
       const normalizedExternalId = externalId?.trim();
       if (!normalizedExternalId) continue;
       const key = `${service}:${normalizedExternalId}`;
-
       if (externalIds.has(key)) {
         throw new Error(`В импортируемом файле повторяется внешний ID ${key}. Проверь исходный файл.`);
       }
-
       externalIds.add(key);
     }
 
-    const exactMatches = existingAnime.filter((existing) =>
-      existing.id === imported.id || getSharedExternalId(imported, existing) !== null,
-    );
+    const sameInternalId = existingAnime.filter((existing) => existing.id === imported.id);
+    if (sameInternalId.length > 1) {
+      throw new Error(`В библиотеке найдено несколько записей с внутренним ID ${imported.id}. Сначала исправь дубли в библиотеке.`);
+    }
+    const resolution = sameInternalId.length === 1
+      ? resolveExternalId(imported, sameInternalId, { confirmedTargetId: imported.id })
+      : resolveExternalId(imported, existingAnime);
 
-    if (exactMatches.length > 1) {
+    if (resolution.status === "review") {
+      if (resolution.candidateIds.length > 1) {
+        throw new Error(
+          `В библиотеке найдено несколько записей с одним и тем же внешним ID для аниме ${imported.titles.english ?? imported.titles.romaji ?? imported.id}. Сначала исправь дубли в библиотеке.`,
+        );
+      }
+      const conflict = resolution.conflicts[0];
+      if (conflict) {
+        throw new Error(
+          `Нельзя объединить записи ${imported.id} и ${resolution.matchedAnime?.id ?? "unknown"}: различаются внешние ID сервисов ${conflict.service}.`,
+        );
+      }
       throw new Error(
-        `В библиотеке найдено несколько записей с одним и тем же внешним ID для аниме ${imported.titles.english ?? imported.titles.romaji ?? imported.id}. Сначала исправь дубли в библиотеке.`,
+        `Неоднозначная идентичность аниме ${imported.titles.english ?? imported.titles.romaji ?? imported.id}: требуется ручная проверка.`,
       );
     }
 
-    const matchedAnime = exactMatches[0] ?? null;
-
-    if (matchedAnime) {
-      const conflicts = getExternalIdConflicts(imported, matchedAnime);
-      if (conflicts.length > 0) {
-        throw new Error(
-          `Нельзя объединить записи ${imported.id} и ${matchedAnime.id}: различаются внешние ID сервисов ${conflicts.join(", ")}.`,
-        );
-      }
-    }
-
+    const matchedAnime = resolution.status === "matched" ? resolution.matchedAnime : null;
     items.push({
       imported,
       status: matchedAnime ? "matched" : "new",
       matchedAnime,
       reason: matchedAnime
-        ? "Совпадает точный внутренний или внешний ID"
-        : "Тайтл будет добавлен как новая запись",
+        ? resolution.reason
+        : "Общие точные внешние ID не найдены. Похожие названия не объединяются автоматически.",
     });
   }
 

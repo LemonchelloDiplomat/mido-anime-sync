@@ -63,6 +63,29 @@ interface AnimeSyncDB extends DBSchema {
     value: SyncDeletionIntent;
     indexes: { "by-provider": string; "by-created-at": string };
   };
+  appMetadata: {
+    key: string;
+    value: { key: string; value: number | string; updatedAt: string };
+  };
+  importHistory: {
+    key: string;
+    value: {
+      id: string;
+      provider: "animego" | "yummyanime";
+      kind: "account_list_import";
+      status: "succeeded" | "failed";
+      importedCount: number;
+      skippedCount: number;
+      startedAt: string;
+      finishedAt: string;
+      error?: string;
+    };
+    indexes: { "by-started-at": string; "by-provider": string };
+  };
+  libraryMembership: {
+    key: string;
+    value: { animeId: string; [key: string]: unknown };
+  };
 }
 
 function getTimestamp(value: string): number {
@@ -431,7 +454,7 @@ export class BrowserAnimeRepository {
   static async open(
     databaseName = "midahoshi-anime-sync",
   ): Promise<BrowserAnimeRepository> {
-    const db = await openDB<AnimeSyncDB>(databaseName, 7, {
+    const db = await openDB<AnimeSyncDB>(databaseName, 10, {
       upgrade(database, oldVersion, _newVersion, transaction) {
         if (oldVersion < 1) {
           database.createObjectStore("anime", {
@@ -491,6 +514,31 @@ export class BrowserAnimeRepository {
           const deletions = database.createObjectStore("deletionIntents", { keyPath: "id" });
           deletions.createIndex("by-provider", "provider");
           deletions.createIndex("by-created-at", "createdAt");
+        }
+
+        // Keep this branch compatible with databases upgraded by newer builds.
+        // Create missing stores only; never recreate or clear existing user data.
+        const metadata = database.objectStoreNames.contains("appMetadata")
+          ? transaction.objectStore("appMetadata")
+          : database.createObjectStore("appMetadata", { keyPath: "key" });
+        metadata.put({
+          key: "schemaVersion",
+          value: 10,
+          updatedAt: new Date().toISOString(),
+        });
+
+        const imports = database.objectStoreNames.contains("importHistory")
+          ? transaction.objectStore("importHistory")
+          : database.createObjectStore("importHistory", { keyPath: "id" });
+        if (!imports.indexNames.contains("by-started-at")) {
+          imports.createIndex("by-started-at", "startedAt");
+        }
+        if (!imports.indexNames.contains("by-provider")) {
+          imports.createIndex("by-provider", "provider");
+        }
+
+        if (!database.objectStoreNames.contains("libraryMembership")) {
+          database.createObjectStore("libraryMembership", { keyPath: "animeId" });
         }
       },
     });

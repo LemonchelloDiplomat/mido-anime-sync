@@ -2292,6 +2292,105 @@ describe("BrowserAnimeRepository identity reconciliation", () => {
 
 
 describe("BrowserAnimeRepository migration regression", () => {
+  it("upgrades a version 7 database to version 10 without losing user data", async () => {
+    const name = `anime-sync-v7-upgrade-${Date.now()}-${Math.random()}`;
+    const request = indexedDB.open(name, 7);
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      database.createObjectStore("anime", { keyPath: "id" });
+      database.createObjectStore("entries", { keyPath: "animeId" });
+      database.createObjectStore("sourceEntries", { keyPath: ["animeId", "source"] });
+      database.createObjectStore("conflictResolutions", { keyPath: "animeId" });
+      database.createObjectStore("animeRelations", { keyPath: "id" });
+      const operations = database.createObjectStore("syncOperations", { keyPath: "id" });
+      operations.createIndex("by-session", "sessionId");
+      operations.createIndex("by-status", "status");
+      operations.createIndex("by-provider", "provider");
+      const sessions = database.createObjectStore("syncSessions", { keyPath: "sessionId" });
+      sessions.createIndex("by-started-at", "startedAt");
+      sessions.createIndex("by-provider", "provider");
+      sessions.createIndex("by-status", "status");
+      const deletions = database.createObjectStore("deletionIntents", { keyPath: "id" });
+      deletions.createIndex("by-provider", "provider");
+      deletions.createIndex("by-created-at", "createdAt");
+    };
+    const oldDatabase = await new Promise<IDBDatabase>((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+
+    const anime = makeAnime("preserved-v7-anime");
+    const entry = makeEntry(anime.id, 6, "2026-11-30T12:00:00.000Z");
+    const session: SyncSession = {
+      sessionId: "preserved-v7-session",
+      provider: "anilist",
+      status: "succeeded",
+      startedAt: "2026-11-30T12:00:00.000Z",
+      finishedAt: "2026-11-30T12:00:05.000Z",
+      operationCount: 1,
+      succeededCount: 1,
+      failedCount: 0,
+      pendingCount: 0,
+      unchangedCount: 0,
+      conflictCount: 0,
+      recoveredCount: 0,
+    };
+
+    await new Promise<void>((resolve, reject) => {
+      const transaction = oldDatabase.transaction(
+        ["anime", "entries", "sourceEntries", "syncSessions"],
+        "readwrite",
+      );
+      transaction.objectStore("anime").put(anime);
+      transaction.objectStore("entries").put(entry);
+      transaction.objectStore("sourceEntries").put(entry);
+      transaction.objectStore("syncSessions").put(session);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+    oldDatabase.close();
+
+    const upgraded = await BrowserAnimeRepository.open(name);
+    repositories.push(upgraded);
+
+    expect(await upgraded.getAnime(anime.id)).toEqual(anime);
+    expect(await upgraded.getEntry(anime.id)).toEqual(entry);
+    expect(await upgraded.getSourceEntries(anime.id)).toEqual([entry]);
+    expect(await upgraded.getSyncSessions()).toEqual([session]);
+
+    const inspectionRequest = indexedDB.open(name);
+    const migratedDatabase = await new Promise<IDBDatabase>((resolve, reject) => {
+      inspectionRequest.onsuccess = () => resolve(inspectionRequest.result);
+      inspectionRequest.onerror = () => reject(inspectionRequest.error);
+    });
+
+    expect(migratedDatabase.version).toBe(10);
+    expect(migratedDatabase.objectStoreNames.contains("appMetadata")).toBe(true);
+    expect(migratedDatabase.objectStoreNames.contains("importHistory")).toBe(true);
+    expect(migratedDatabase.objectStoreNames.contains("libraryMembership")).toBe(true);
+
+    const inspection = migratedDatabase.transaction(
+      ["appMetadata", "importHistory", "libraryMembership"],
+      "readonly",
+    );
+    const metadataStore = inspection.objectStore("appMetadata");
+    const importHistoryStore = inspection.objectStore("importHistory");
+    const membershipStore = inspection.objectStore("libraryMembership");
+    expect(importHistoryStore.indexNames.contains("by-started-at")).toBe(true);
+    expect(importHistoryStore.indexNames.contains("by-provider")).toBe(true);
+    expect(membershipStore.keyPath).toBe("animeId");
+
+    const schemaVersion = await new Promise<unknown>((resolve, reject) => {
+      const getRequest = metadataStore.get("schemaVersion");
+      getRequest.onsuccess = () => resolve(getRequest.result);
+      getRequest.onerror = () => reject(getRequest.error);
+    });
+    expect(schemaVersion).toMatchObject({ key: "schemaVersion", value: 10 });
+
+    migratedDatabase.close();
+  });
+
   it("upgrades a version 2 database while preserving its provider baseline", async () => {
     const name = `anime-sync-v2-upgrade-${Date.now()}-${Math.random()}`;
     const request = indexedDB.open(name, 2);

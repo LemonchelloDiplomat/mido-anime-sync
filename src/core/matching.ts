@@ -127,14 +127,8 @@ function getIdentityConflicts(
     conflicts.push("Форматы различаются");
   }
 
-  if (
-    first.episodes != null &&
-    second.episodes != null &&
-    first.episodes !== second.episodes
-  ) {
-    conflicts.push("Количество эпизодов различается");
-  }
-
+  // Episode counts are provider-dependent (shorts, recaps, split episodes,
+  // alternate cuts). They are metadata, not identity evidence.
   return conflicts;
 }
 
@@ -214,21 +208,6 @@ function compareAnime(
     }
   }
 
-  const episodesConflict =
-    source.episodes != null &&
-    candidate.episodes != null &&
-    source.episodes !== candidate.episodes;
-
-  if (source.episodes != null && candidate.episodes != null) {
-    if (episodesConflict) {
-      score -= 15;
-      reasons.push("Количество эпизодов различается");
-    } else {
-      score += 5;
-      reasons.push("Совпадает количество эпизодов");
-    }
-  }
-
   if (externalIdConflict) {
     score -= 25;
     reasons.push(
@@ -239,7 +218,7 @@ function compareAnime(
   score = Math.max(0, Math.min(99, score));
 
   const hasConflicts =
-    yearConflict || formatConflict || episodesConflict || externalIdConflict;
+    yearConflict || formatConflict || externalIdConflict;
 
   const confidence: MatchConfidence =
     !hasConflicts && score >= 90 ? "high" : "review";
