@@ -713,11 +713,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   async function importStreamingAccountSnapshot(snapshot: AnimeSnapshotV4, provider: "animego" | "yummyanime" | "anixart") {
     if (!repository) throw new Error("Локальная библиотека ещё не готова.");
     const currentItems = await repository.getAll();
+    const existingAnimeIds = new Set(currentItems.map((item) => item.anime.id));
     const reconciled = reconcileStreamingAccountSnapshot(
       snapshot,
       currentItems.map((item) => item.anime),
       provider,
     );
+    const matchedCount = reconciled.sourceEntries.filter((entry) => existingAnimeIds.has(entry.animeId)).length;
+    const addedCount = reconciled.anime.filter((anime) => !existingAnimeIds.has(anime.id)).length;
     // Account-list endpoints often omit progress, score or favorite. Preserve
     // the last known provider value instead of interpreting omission as zero/null/false.
     const sourceEntries = await Promise.all(reconciled.sourceEntries.map(async (entry) => {
@@ -854,15 +857,18 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     }
 
     await refreshLibrary();
+    return { matchedCount, addedCount };
   }
 
   async function importAnixartAccountList(payload: AnixartAccountListSnapshot) {
     const normalized = normalizeAnixartAccountList(payload);
-    await importStreamingAccountSnapshot(normalized.snapshot, "anixart");
+    const result = await importStreamingAccountSnapshot(normalized.snapshot, "anixart");
     window.alert(
-      "Импорт Anixart завершён. Добавлено или обновлено записей: " +
-      normalized.snapshot.anime.length + ". Пропущено некорректных записей: " + normalized.skipped +
-      ". Статусы списков импортированы. Личный прогресс и оценки без подтверждённых значений не изменялись.",
+      "Импорт Anixart завершён.\n" +
+      "Совпадений с существующей библиотекой: " + result.matchedCount + ".\n" +
+      "Новых записей: " + result.addedCount + ".\n" +
+      "Пропущено некорректных записей: " + normalized.skipped + ".\n" +
+      "Статусы списков импортированы. Личный прогресс и оценки без подтверждённых значений не изменялись.",
     );
   }
 
