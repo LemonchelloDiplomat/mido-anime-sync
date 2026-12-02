@@ -3,7 +3,8 @@ import type { BrowserAnimeRepository } from "../storage/browser-repository.js";
 import { normalizeYummyLists, yummyTrackerApi } from "./streaming-tracker-api.js";
 import type { TrackerChange, TrackerConflict, TrackerField, TrackerSyncPlan } from "./streaming-tracker-sync.js";
 import { createStreamingTrackerSyncPlan, suggestTrackerMatches, type TrackerMatchSuggestion } from "./streaming-tracker-sync.js";
-import { fetchYummyAnimeHistory, updateYummyAnimeRating } from "./yummyanime-api.js";
+import { fetchYummyAnimeHistory, fetchYummyAnimeLists, updateYummyAnimeRating } from "./yummyanime-api.js";
+import { mergeYummyAccountEntries, parseYummyAccountSnapshot } from "./yummyanime.js";
 
 type Repository = Pick<BrowserAnimeRepository,
   "getAll" | "getSourceEntries" | "saveSourceEntry" | "saveSyncJournal" | "updateSyncOperation" | "updateSyncSession" | "updateAnimeMetadata"
@@ -17,6 +18,7 @@ export interface YummyAnimeLibrarySyncPreview {
   baselineByAnimeId: Map<string, AnimeListEntry>;
   remoteByAnimeId: Map<string, AnimeListEntry>;
   animeById: Map<string, AnimeIdentity>;
+  historyWarning?: string;
 }
 
 export interface YummyAnimeLibrarySyncResult {
@@ -43,13 +45,28 @@ function withProviderIdentity(anime: AnimeIdentity, externalId: string): AnimeId
 export async function prepareYummyAnimeLibrarySync(
   repository: Repository,
 ): Promise<YummyAnimeLibrarySyncPreview> {
-  const [items, payload, historySnapshot] = await Promise.all([
+  const [items, payload, historyResult] = await Promise.all([
     repository.getAll(),
     yummyTrackerApi.lists(),
-    // YummyAnime records episode progress through player watch history, not
-    // through the list row used by conventional trackers.
-    fetchYummyAnimeHistory(500, 0),
+    // History is an additional progress source. Its failure must not block
+    // status, score and favorite synchronization from the account lists.
+    fetchYummyAnimeHistory(500, 0).then(
+      (snapshot) => ({ status: "fulfilled" as const, value: snapshot }),
+      (reason: unknown) => ({ status: "rejected" as const, reason }),
+    ),
   ]);
+  const historySnapshot = historyResult.status === "fulfilled" ? historyResult.value : {
+    schemaVersion: 4 as const,
+    exportedAt: new Date().toISOString(),
+    anime: [],
+    entries: [],
+    sourceEntries: [],
+    conflictResolutions: [],
+    animeRelations: [],
+  };
+  const historyWarning = historyResult.status === "rejected"
+    ? "История просмотра YummyAnime недоступна: " + (historyResult.reason instanceof Error ? historyResult.reason.message : "неизвестная ошибка") + ". Статусы и оценки всё равно загружены, прогресс не считается нулевым."
+    : undefined;
   const localRecords = await Promise.all(items.map(async (item) => {
     const sources = await repository.getSourceEntries(item.anime.id);
     const localEntry = sources.find((entry) => entry.source === "local") ?? item.entry;
@@ -80,29 +97,31 @@ export async function prepareYummyAnimeLibrarySync(
   }
 
   const normalized = normalizeYummyLists(payload);
+  const listSnapshot = parseYummyAccountSnapshot({ response: payload.entries });
+  const mergedEntries = mergeYummyAccountEntries(listSnapshot.entries, historySnapshot);
+  const listAnimeById = new Map(listSnapshot.anime.map((item) => [item.id, item]));
+  const historyAnimeById = new Map(historySnapshot.anime.map((item) => [item.id, item]));
+  const normalizedByExternalId = new Map(normalized.map((item) => [item.anime.externalIds.yummyanime ?? "", item]));
   const remoteByAnimeId = new Map<string, AnimeListEntry>();
-  const remote = normalized.map(({ anime, entry }) => {
-    const externalId = anime.externalIds.yummyanime;
-    const localAnime = externalId ? localByExternalId.get(externalId) : undefined;
-    const identity = localAnime && externalId ? withProviderIdentity(localAnime, externalId) : anime;
-    const historyEntry = externalId ? historyByExternalId.get(externalId) : undefined;
-    // The account list may omit progress entirely. Player watch history is the
-    // authoritative source for watched episode numbers and carries video IDs.
+  const remote = mergedEntries.flatMap((mergedEntry) => {
+    const externalId = mergedEntry.animeId.startsWith("yummyanime:")
+      ? mergedEntry.animeId.slice("yummyanime:".length)
+      : listAnimeById.get(mergedEntry.animeId)?.externalIds.yummyanime
+        ?? historyAnimeById.get(mergedEntry.animeId)?.externalIds.yummyanime;
+    if (!externalId) return [];
+    const normalizedItem = normalizedByExternalId.get(externalId);
+    const historyAnime = historyAnimeById.get(mergedEntry.animeId);
+    const sourceAnime = normalizedItem?.anime ?? listAnimeById.get(mergedEntry.animeId) ?? historyAnime;
+    if (!sourceAnime) return [];
+    const localAnime = localByExternalId.get(externalId);
+    const identity = localAnime ? withProviderIdentity(localAnime, externalId) : sourceAnime;
     const mappedEntry: AnimeListEntry = {
-      ...entry,
-      ...(historyEntry ? {
-        progress: Math.max(entry.progress, historyEntry.progress),
-        sourceMetadata: {
-          ...entry.sourceMetadata,
-          progressKnown: true,
-          watchHistory: historyEntry.sourceMetadata,
-        },
-      } : {}),
+      ...mergedEntry,
       animeId: identity.id,
       source: "yummyanime",
     };
     if (localAnime) remoteByAnimeId.set(localAnime.id, mappedEntry);
-    return { anime: identity, entry: mappedEntry };
+    return [{ anime: identity, entry: mappedEntry }];
   });
 
   const baselineByAnimeId = new Map<string, AnimeListEntry>();
@@ -119,6 +138,7 @@ export async function prepareYummyAnimeLibrarySync(
     baselineByAnimeId,
     remoteByAnimeId,
     animeById: new Map(localRecords.map((item) => [item.anime.id, item.anime])),
+    ...(historyWarning ? { historyWarning } : {}),
   };
 }
 
