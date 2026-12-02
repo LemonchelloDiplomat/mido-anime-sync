@@ -1,7 +1,7 @@
 import type { AnimeIdentity, AnimeListEntry, SyncOperation, SyncSession } from "../core/types.js";
 import type { BrowserAnimeRepository } from "../storage/browser-repository.js";
 import { normalizeYummyLists, yummyTrackerApi } from "./streaming-tracker-api.js";
-import type { TrackerChange, TrackerField, TrackerSyncPlan } from "./streaming-tracker-sync.js";
+import type { TrackerChange, TrackerConflict, TrackerField, TrackerSyncPlan } from "./streaming-tracker-sync.js";
 import { createStreamingTrackerSyncPlan, suggestTrackerMatches, type TrackerMatchSuggestion } from "./streaming-tracker-sync.js";
 import { updateYummyAnimeRating } from "./yummyanime-api.js";
 
@@ -279,6 +279,98 @@ export async function applyYummyAnimeLibrarySync(
     conflicts: preview.plan.conflicts.length,
     unchanged: preview.plan.unchanged,
   };
+}
+
+
+export type YummyAnimeConflictChoice = "local" | "remote";
+
+/** Resolve one field conflict, rechecking the remote snapshot to reject stale previews. */
+export async function resolveYummyAnimeLibraryConflict(
+  repository: Repository,
+  preview: YummyAnimeLibrarySyncPreview,
+  conflict: TrackerConflict,
+  choice: YummyAnimeConflictChoice,
+): Promise<{ sessionId: string; field: TrackerField; choice: YummyAnimeConflictChoice }> {
+  const previewConflict = preview.plan.conflicts.find(
+    (item) => item.animeId === conflict.animeId && item.field === conflict.field,
+  );
+  if (!previewConflict ||
+      !Object.is(previewConflict.localValue, conflict.localValue) ||
+      !Object.is(previewConflict.remoteValue, conflict.remoteValue)) {
+    throw new Error("Выбранный конфликт отсутствует в текущем предпросмотре.");
+  }
+  const fresh = await prepareYummyAnimeLibrarySync(repository);
+  const currentConflict = fresh.plan.conflicts.find(
+    (item) => item.animeId === conflict.animeId && item.field === conflict.field,
+  );
+  if (!currentConflict ||
+      !Object.is(currentConflict.localValue, conflict.localValue) ||
+      !Object.is(currentConflict.remoteValue, conflict.remoteValue)) {
+    throw new Error("Конфликт изменился после предпросмотра. Обнови сравнение и выбери решение заново.");
+  }
+
+  const item = (await repository.getAll()).find((row) => row.anime.id === conflict.animeId);
+  if (!item) throw new Error("Тайтл больше не существует в библиотеке.");
+  const sources = await repository.getSourceEntries(conflict.animeId);
+  const localEntry = sources.find((entry) => entry.source === "local") ?? item.entry;
+  const remoteEntry = fresh.remoteByAnimeId.get(conflict.animeId);
+  if (!localEntry || !remoteEntry) throw new Error("Не удалось получить обе записи для разрешения конфликта.");
+  if (choice === "local" && conflict.field === "progress") {
+    throw new Error("Для отправки локального прогресса сначала выбери конкретную серию и озвучку в карточке тайтла.");
+  }
+
+  const selectedValue = choice === "local" ? conflict.localValue : conflict.remoteValue;
+  const now = new Date().toISOString();
+  const resolvedEntry: AnimeListEntry = { ...localEntry, [conflict.field]: selectedValue, updatedAt: now };
+  const externalId = item.anime.externalIds.yummyanime;
+  if (!externalId) throw new Error("У тайтла отсутствует YummyAnime ID.");
+  const change: TrackerChange = {
+    animeId: conflict.animeId, externalId, fields: [conflict.field],
+    entry: { ...resolvedEntry, source: "yummyanime" },
+  };
+
+  const sessionId = "sync-yummyanime-conflict-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+  const operation: SyncOperation = {
+    id: sessionId + "-0", sessionId, provider: "yummyanime",
+    direction: choice === "local" ? "remote" : "local", kind: "update",
+    animeId: conflict.animeId, externalId, entry: structuredClone(change.entry),
+    anime: structuredClone(item.anime), status: "pending", attempts: 0,
+    createdAt: now, updatedAt: now,
+  };
+  const session: SyncSession = {
+    sessionId, provider: "yummyanime", status: "running", startedAt: now,
+    operationCount: 1, succeededCount: 0, failedCount: 0, pendingCount: 1,
+    unchangedCount: 0, conflictCount: 1, recoveredCount: 0,
+  };
+  await repository.saveSyncJournal(session, [operation]);
+
+  try {
+    if (choice === "local") {
+      const result = await writeRemoteFields(change);
+      if (result.blocked.length) throw new Error("Это поле нельзя отправить автоматически: " + result.blocked.join(", "));
+      if (!result.applied.includes(conflict.field)) throw new Error("Сервис не подтвердил запись выбранного значения.");
+    } else {
+      await repository.saveSourceEntry({ ...localEntry, [conflict.field]: selectedValue, updatedAt: now });
+    }
+    const baseline = mergeBaseline(
+      change, fresh.baselineByAnimeId.get(conflict.animeId) ?? remoteEntry, [conflict.field], now,
+    );
+    await repository.saveSourceEntry(baseline);
+    await repository.updateSyncOperation(operation.id, { status: "succeeded", attempts: 1 });
+    await repository.updateSyncSession(sessionId, {
+      status: "succeeded", finishedAt: new Date().toISOString(),
+      succeededCount: 1, failedCount: 0, pendingCount: 0,
+    });
+    return { sessionId, field: conflict.field, choice };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await repository.updateSyncOperation(operation.id, { status: "failed", attempts: 1, error: message });
+    await repository.updateSyncSession(sessionId, {
+      status: "failed", finishedAt: new Date().toISOString(),
+      succeededCount: 0, failedCount: 1, pendingCount: 0, error: message,
+    });
+    throw error;
+  }
 }
 
 export function getYummyAnimeSyncFieldLabel(field: TrackerField): string {
