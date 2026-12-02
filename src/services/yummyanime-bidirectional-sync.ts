@@ -4,7 +4,7 @@ import { normalizeYummyLists, yummyTrackerApi } from "./streaming-tracker-api.js
 import type { TrackerChange, TrackerConflict, TrackerField, TrackerSyncPlan } from "./streaming-tracker-sync.js";
 import { createStreamingTrackerSyncPlan, suggestTrackerMatches, type TrackerMatchSuggestion } from "./streaming-tracker-sync.js";
 import { fetchYummyAnimeHistory, updateYummyAnimeRating } from "./yummyanime-api.js";
-import { mergeYummyAccountEntries, parseYummyAccountSnapshot } from "./yummyanime.js";
+import { mergeYummyAccountEntries } from "./yummyanime.js";
 
 type Repository = Pick<BrowserAnimeRepository,
   "getAll" | "getSourceEntries" | "saveSourceEntry" | "saveSyncJournal" | "updateSyncOperation" | "updateSyncSession" | "updateAnimeMetadata"
@@ -86,9 +86,8 @@ export async function prepareYummyAnimeLibrarySync(
   }
 
   const normalized = normalizeYummyLists(payload);
-  const listSnapshot = parseYummyAccountSnapshot({ response: payload.entries });
-  const mergedEntries = mergeYummyAccountEntries(listSnapshot.entries, historySnapshot);
-  const listAnimeById = new Map(listSnapshot.anime.map((item) => [item.id, item]));
+  const mergedEntries = mergeYummyAccountEntries(normalized.map((item) => item.entry), historySnapshot);
+  const listAnimeById = new Map(normalized.map((item) => [item.anime.id, item.anime]));
   const historyAnimeById = new Map(historySnapshot.anime.map((item) => [item.id, item]));
   const normalizedByExternalId = new Map(normalized.map((item) => [item.anime.externalIds.yummyanime ?? "", item]));
   const remoteByAnimeId = new Map<string, AnimeListEntry>();
