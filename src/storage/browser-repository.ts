@@ -1,7 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { detectConflicts } from "../core/conflicts.js";
 import { getProviderServiceId } from "../core/provider-capabilities.js";
-import { findExactIdentityDuplicatePairs } from "../core/identity-reconciliation.js";
+import { findAnixartTitleDuplicatePairs, findExactIdentityDuplicatePairs } from "../core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 
 import type {
@@ -1131,7 +1131,7 @@ export class BrowserAnimeRepository {
       this.db.getAll("anime"),
       this.db.getAll("sourceEntries"),
     ]);
-    const pairs = findExactIdentityDuplicatePairs(anime);
+    const pairs = [...findExactIdentityDuplicatePairs(anime), ...findAnixartTitleDuplicatePairs(anime)];
     const pairCounts = new Map<string, number>();
 
     for (const pair of pairs) {
@@ -1160,13 +1160,18 @@ export class BrowserAnimeRepository {
 
       const firstScore = Object.values(pair.first.externalIds).filter(Boolean).length;
       const secondScore = Object.values(pair.second.externalIds).filter(Boolean).length;
-      const target = firstScore > secondScore
-        ? pair.first
-        : secondScore > firstScore
-          ? pair.second
-          : pair.first.id.localeCompare(pair.second.id) <= 0
+      const isAnixartTitlePair = pair.sharedServices.includes("anixart-title");
+      const target = isAnixartTitlePair
+        ? (Object.entries(pair.first.externalIds).some(([service, value]) => service !== "anixart" && Boolean(value?.trim()))
             ? pair.first
-            : pair.second;
+            : pair.second)
+        : firstScore > secondScore
+          ? pair.first
+          : secondScore > firstScore
+            ? pair.second
+            : pair.first.id.localeCompare(pair.second.id) <= 0
+              ? pair.first
+              : pair.second;
       const source = target.id === pair.first.id ? pair.second : pair.first;
 
       try {
