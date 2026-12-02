@@ -5,7 +5,6 @@ import type { AnimeIdentity, AnimeSnapshotV4 } from "../core/types.js";
 import { mergeYummyAccountEntries, parseYummyAccountSnapshot } from "../services/yummyanime.js";
 import { fetchYummyAnimeHistory, fetchYummyAnimeLists, getYummyAnimeStatus, loginYummyAnime, logoutYummyAnime, type YummyAnimeConnectionStatus } from "../services/yummyanime-api.js";
 import { AnimeGoCatalogProvider } from "../services/animego.js";
-import { AnixArtCatalogProvider } from "../services/anixart.js";
 import { getYummyAnimeTitle, searchYummyAnime } from "../services/yummyanime-api.js";
 import type {
   StreamingProviderId,
@@ -27,7 +26,6 @@ type Props = {
 };
 
 const animeGo = new AnimeGoCatalogProvider();
-const anixArt = new AnixArtCatalogProvider();
 
 const providerLabels: Record<StreamingProviderId, string> = {
   yummyanime: "YummyAnime",
@@ -48,7 +46,7 @@ async function searchProvider(provider: StreamingProviderId, query: string, sign
   try {
     if (provider === "yummyanime") return await searchYummyAnime(query, 1, requestSignal);
     if (provider === "animego") return await animeGo.search({ query, page: 1, signal: requestSignal });
-    return await anixArt.search({ query, page: 1, signal: requestSignal });
+    throw new Error("Каталог Anixart отключён. Подключение мобильного аккаунта разрабатывается отдельно.");
   } catch (error) {
     if (timeout.aborted && !signal.aborted) {
       throw new Error(providerLabels[provider] + ": поиск не ответил за 25 секунд. Проверь соединение с сайтом и попробуй ещё раз.");
@@ -60,7 +58,7 @@ async function searchProvider(provider: StreamingProviderId, query: string, sign
 async function loadDetails(provider: StreamingProviderId, title: StreamingTitle, signal: AbortSignal): Promise<StreamingTitleDetails> {
   if (provider === "yummyanime") return getYummyAnimeTitle(title.externalId, signal);
   if (provider === "animego") return animeGo.getTitle(title.externalId, signal);
-  return anixArt.getTitle(title.externalId, signal);
+  throw new Error("Каталог Anixart отключён. Подключение мобильного аккаунта разрабатывается отдельно.");
 }
 
 export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, locale = "ru", accountManager }: Props) {
@@ -292,7 +290,6 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
         }}>
           <option value="yummyanime">YummyAnime</option>
           <option value="animego">AnimeGO</option>
-          <option value="anixart">AnixART</option>
         </select>
       </div>
       <p className="streaming-provider-note">{providerNotes[provider]}</p>
@@ -355,7 +352,7 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
               <>
                 <h3>{details.title}</h3>
                 {details.description && <p>{details.description}</p>}
-                <p className="streaming-detail-meta">{details.year || t(locale, "yearUnknown")}{provider !== "anixart" && details.episodeCount ? " · " + details.episodeCount + " эп." : provider === "anixart" && details.episodeCount ? " · " + details.episodeCount + " эп." : ""}</p>
+                <p className="streaming-detail-meta">{details.year || t(locale, "yearUnknown")}{details.episodeCount ? " · " + details.episodeCount + " эп." : ""}</p>
                 {details.seasons.length > 0 ? <div className="streaming-season-list">
                   <strong>{t(locale, "episodes")}</strong>
                   {details.seasons.map((season) => <section className="streaming-season" key={season.number}>
@@ -374,8 +371,8 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
                           {isExpanded && <div className="streaming-episode-voices">
                             <strong>{t(locale, "voices")}</strong>
                             {tracksLoading ? <p>{t(locale, "loadingVoices")}</p> : episodeTracksError[episodeKey] ? <p className="catalog-error" role="alert">{episodeTracksError[episodeKey]}</p> : tracks.length ? <ul>{tracks.map((track) => <li key={track.externalId}>
-                              <span className="streaming-voice-info"><strong>{track.name}</strong><small>{provider === "anixart" ? (track.playerName || "Тип озвучки не указан") : (track.playerName || "Плеер не указан") + " · ID " + track.externalId}</small></span>
-                              {track.playerUrl ? <button type="button" className="secondary streaming-play-button" onClick={() => { setPlayerError(""); setPlayerLoaded(false); setActivePlayer({ name: "Серия " + episode.number + " · " + track.name, url: track.playerUrl!, kind: provider === "anixart" ? "video" : "embed" }); }}>{t(locale, "watch")}</button> : <a href={details.url} target="_blank" rel="noreferrer">{t(locale, "openOnProvider")}</a>}
+                              <span className="streaming-voice-info"><strong>{track.name}</strong><small>{(track.playerName || "Плеер не указан") + " · ID " + track.externalId}</small></span>
+                              {track.playerUrl ? <button type="button" className="secondary streaming-play-button" onClick={() => { setPlayerError(""); setPlayerLoaded(false); setActivePlayer({ name: "Серия " + episode.number + " · " + track.name, url: track.playerUrl!, kind: "embed" }); }}>{t(locale, "watch")}</button> : <a href={details.url} target="_blank" rel="noreferrer">{t(locale, "openOnProvider")}</a>}
                             </li>)}</ul> : <p>{t(locale, "noVoices")}</p>}
                             <p className="streaming-limitation">Плеер открывается во встроенном окне, если источник разрешает встраивание. Некоторые сайты могут блокировать воспроизведение.</p>
                           </div>}
