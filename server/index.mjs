@@ -454,7 +454,7 @@ async function handleRequest(request, response) {
       tokens.mal.username = me.name || null;
       tokens.mal.userId = me.id || null;
       await writeTokens(tokens);
-      return sendHtml(response, 200, "<h2>MyAnimeList подключён ✓</h2><p>Токен сохранён в зашифрованном локальном хранилище.</p><a href='/'>Вернуться в mido-anime-sync</a>");
+      return sendHtml(response, 200, "<h2>MyAnimeList подключён ✓</h2><p>Токен сохранён в защищённом локальном хранилище. Можешь закрыть эту вкладку и вернуться в Mido Anime Sync.</p>");
     } catch (error) {
       return sendHtml(response, 502, "<h2>Не удалось подключить MyAnimeList</h2><p>" + escapeHtml(error.message) + "</p><a href='/'>Вернуться</a>");
     }
@@ -581,7 +581,7 @@ async function handleRequest(request, response) {
       tokens.shikimori.username = me.nickname || me.name || null;
       tokens.shikimori.userId = me.id || null;
       await writeTokens(tokens);
-      return sendHtml(response, 200, "<h2>Shikimori подключён ✓</h2><p>Токены сохранены в зашифрованном локальном хранилище.</p><a href='/'>Вернуться в mido-anime-sync</a>");
+      return sendHtml(response, 200, "<h2>Shikimori подключён ✓</h2><p>Токены сохранены в защищённом локальном хранилище. Можешь закрыть эту вкладку и вернуться в Mido Anime Sync.</p>");
     } catch (error) {
       return sendHtml(response, 502, "<h2>Не удалось подключить Shikimori</h2><p>" + escapeHtml(error.message) + "</p><a href='/'>Вернуться</a>");
     }
