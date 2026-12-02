@@ -20,7 +20,9 @@ This prevents an AnimeGO-only record and an Anixart-only record from being merge
 
 `src/services/anime-metadata-enrichment.ts` performs read-only provider searches and returns candidate IDs with evidence. It does not write to the library.
 
-The initial built-in lookup adapter uses AniList title search. Other providers can implement `AnimeMetadataLookupProvider` and be passed to `discoverExternalIdEnrichment`.
+The built-in lookup adapters search AniList, MyAnimeList's public catalogue through Jikan, and Shikimori's public catalogue. These are public catalogue lookups only: no account credentials or watch-list data are accessed. Additional platform-specific providers can implement `AnimeMetadataLookupProvider` and be passed to `discoverExternalIdEnrichment`.
+
+The library UI exposes this as **Open Diff Preview**. Select a local record, run discovery, compare candidate titles/year/format/episode totals and the MAL/AniList/Shikimori IDs side by side, then explicitly confirm one candidate. Search results are read-only until confirmation. The approved candidate is revalidated and saved through the repository metadata update path; local record IDs and personal list entries remain unchanged.
 
 Candidate checks:
 - Exact normalized title or synonym is required.
