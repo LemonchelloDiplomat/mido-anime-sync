@@ -2715,6 +2715,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           "YummyAnime: обнаружено " + result.conflicts +
           " конфликтов. Они оставлены без изменений; проверь историю синхронизации.",
         );
+      } else if (result.unmatchedLocal > 0) {
+        setError(
+          "YummyAnime: " + result.unmatchedLocal +
+          " локальных записей пока не сопоставлены с аккаунтом. Они не отправлялись. Проверь наличие общих внешних ID.",
+        );
       }
     } catch (syncError) {
       setError(
@@ -3221,6 +3226,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                             {failed > 0 && <span className="history-count-failed">! {failed}</span>}
                             <span>{session.operations.length}{historyStatusFilter !== "all" ? " из " + session.totalOperationCount : ""} операций</span>
                             {session.unchangedCount > 0 && <span>{session.unchangedCount} без изменений</span>}
+                            {(session.unmatchedLocalCount ?? 0) > 0 && <span>{session.unmatchedLocalCount} не сопоставлено локально</span>}
+                            {(session.unmatchedRemoteCount ?? 0) > 0 && <span>{session.unmatchedRemoteCount} не сопоставлено на сервисе</span>}
                             {hasUnfinished && (session.provider === "mal" || session.provider === "anilist" || session.provider === "shikimori") && (
                               <button
                                 className="secondary-button"
