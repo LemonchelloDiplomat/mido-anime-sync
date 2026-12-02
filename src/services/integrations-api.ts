@@ -40,12 +40,37 @@ const PROVIDER_ENDPOINTS: Record<SyncProvider, {
   },
 };
 
+interface LocalApiRuntimeConfig {
+  baseUrl: string;
+  token: string;
+}
+
+type TauriApiBridge = {
+  core?: {
+    invoke?: <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
+  };
+};
+
+async function resolveApiRequest(url: string): Promise<{ url: string; headers: Record<string, string> }> {
+  const tauri = (window as Window & { __TAURI__?: TauriApiBridge }).__TAURI__;
+  if (!tauri?.core?.invoke) return { url, headers: {} };
+  try {
+    const config = await tauri.core.invoke<LocalApiRuntimeConfig>("local_api_config_get");
+    return { url: config.baseUrl + url, headers: { "X-Mido-Local-Api-Token": config.token } };
+  } catch (error) {
+    if (import.meta.env.DEV) return { url, headers: {} };
+    throw error;
+  }
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
+  const runtime = await resolveApiRequest(url);
+  const response = await fetch(runtime.url, {
     ...init,
     headers: {
       Accept: "application/json",
       ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...runtime.headers,
       ...init?.headers,
     },
   });
@@ -68,6 +93,14 @@ export async function disconnectIntegration(provider: SyncProvider): Promise<voi
 }
 
 export function connectIntegration(provider: SyncProvider): void {
+  const tauri = (window as Window & { __TAURI__?: TauriApiBridge }).__TAURI__;
+  if (tauri?.core?.invoke) {
+    void tauri.core.invoke("local_api_oauth_open", { provider }).catch((error) => {
+      if (import.meta.env.DEV) window.location.assign(PROVIDER_ENDPOINTS[provider].start);
+      else console.error("Не удалось открыть авторизацию локального API:", error);
+    });
+    return;
+  }
   window.location.assign(PROVIDER_ENDPOINTS[provider].start);
 }
 
