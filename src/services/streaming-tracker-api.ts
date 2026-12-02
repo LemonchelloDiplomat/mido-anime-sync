@@ -38,8 +38,9 @@ function statusFor(list:Record<string,unknown>,row:Record<string,unknown>,userLi
   objectValue(userList.list).name,
  );
  for(const [pattern,status] of STATUS_ALIASES) if(pattern.test(label)) return status;
- // YummyAnime's built-in list IDs are stable. Custom list names are handled
- // above; unknown custom IDs remain explicitly unknown rather than discarded.
+ // A named but unfamiliar list is a custom list. Do not infer its meaning
+ // from a numeric ID that may collide with a built-in list.
+ if(label) return null;
  const builtInStatuses: Record<string, AnimeStatus> = {
   "0":"WATCHING", "1":"PLANNING", "2":"COMPLETED", "3":"DROPPED", "5":"ON_HOLD",
  };
