@@ -3,7 +3,7 @@ import type { BrowserAnimeRepository } from "../storage/browser-repository.js";
 import { normalizeYummyLists, yummyTrackerApi } from "./streaming-tracker-api.js";
 import type { TrackerChange, TrackerConflict, TrackerField, TrackerSyncPlan } from "./streaming-tracker-sync.js";
 import { createStreamingTrackerSyncPlan, suggestTrackerMatches, type TrackerMatchSuggestion } from "./streaming-tracker-sync.js";
-import { updateYummyAnimeRating } from "./yummyanime-api.js";
+import { fetchYummyAnimeHistory, updateYummyAnimeRating } from "./yummyanime-api.js";
 
 type Repository = Pick<BrowserAnimeRepository,
   "getAll" | "getSourceEntries" | "saveSourceEntry" | "saveSyncJournal" | "updateSyncOperation" | "updateSyncSession" | "updateAnimeMetadata"
@@ -43,7 +43,13 @@ function withProviderIdentity(anime: AnimeIdentity, externalId: string): AnimeId
 export async function prepareYummyAnimeLibrarySync(
   repository: Repository,
 ): Promise<YummyAnimeLibrarySyncPreview> {
-  const [items, payload] = await Promise.all([repository.getAll(), yummyTrackerApi.lists()]);
+  const [items, payload, historySnapshot] = await Promise.all([
+    repository.getAll(),
+    yummyTrackerApi.lists(),
+    // YummyAnime records episode progress through player watch history, not
+    // through the list row used by conventional trackers.
+    fetchYummyAnimeHistory(500, 0),
+  ]);
   const localRecords = await Promise.all(items.map(async (item) => {
     const sources = await repository.getSourceEntries(item.anime.id);
     const localEntry = sources.find((entry) => entry.source === "local") ?? item.entry;
@@ -62,13 +68,39 @@ export async function prepareYummyAnimeLibrarySync(
     throw new Error("В библиотеке найдены повторяющиеся YummyAnime ID: " + [...duplicateIds].join(", ") + ". Сначала устрани дубликаты сопоставления.");
   }
 
+  const historyByExternalId = new Map<string, AnimeListEntry>();
+  for (const historyEntry of historySnapshot.entries) {
+    const historyAnime = historySnapshot.anime.find((item) => item.id === historyEntry.animeId);
+    const externalId = historyAnime?.externalIds.yummyanime;
+    if (!externalId) continue;
+    const existing = historyByExternalId.get(externalId);
+    if (!existing || historyEntry.progress > existing.progress) {
+      historyByExternalId.set(externalId, historyEntry);
+    }
+  }
+
   const normalized = normalizeYummyLists(payload);
   const remoteByAnimeId = new Map<string, AnimeListEntry>();
   const remote = normalized.map(({ anime, entry }) => {
     const externalId = anime.externalIds.yummyanime;
     const localAnime = externalId ? localByExternalId.get(externalId) : undefined;
     const identity = localAnime && externalId ? withProviderIdentity(localAnime, externalId) : anime;
-    const mappedEntry = { ...entry, animeId: identity.id, source: "yummyanime" as const };
+    const historyEntry = externalId ? historyByExternalId.get(externalId) : undefined;
+    // The account list may omit progress entirely. Player watch history is the
+    // authoritative source for watched episode numbers and carries video IDs.
+    const mappedEntry: AnimeListEntry = {
+      ...entry,
+      ...(historyEntry ? {
+        progress: Math.max(entry.progress, historyEntry.progress),
+        sourceMetadata: {
+          ...entry.sourceMetadata,
+          progressKnown: true,
+          watchHistory: historyEntry.sourceMetadata,
+        },
+      } : {}),
+      animeId: identity.id,
+      source: "yummyanime",
+    };
     if (localAnime) remoteByAnimeId.set(localAnime.id, mappedEntry);
     return { anime: identity, entry: mappedEntry };
   });
