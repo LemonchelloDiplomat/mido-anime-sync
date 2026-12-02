@@ -335,7 +335,7 @@ export function parseYummyWatchHistory(
     const animeRow = record(raw.anime) || {};
     const id = number(raw.anime_id ?? raw.animeId ?? animeRow.anime_id ?? animeRow.id);
     const title = text(raw.title ?? raw.anime_title ?? animeRow.title) || (id ? "YummyAnime #" + id : "");
-    const episode = episodeNumber(raw.episode ?? raw.number ?? video.number ?? video.episode);
+    const episode = episodeNumber(raw.episode ?? raw.ep_title ?? raw.number ?? video.number ?? video.episode);
     if (!id || !episode) continue;
     const season = Math.max(1, number(raw.season ?? video.season) || 1);
     const episodeKey = season + ":" + episode;
