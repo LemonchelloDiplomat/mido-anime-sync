@@ -195,6 +195,7 @@ function parseVideos(payload: unknown, titleUrl: string): { episodes: StreamingE
         title: text(raw.title) || null,
         url: titleUrl,
         seasonNumber,
+        durationSeconds: number(raw.duration),
         voiceTracks: [],
       };
       episodeMap.set(episodeKey, episode);
@@ -205,7 +206,7 @@ function parseVideos(payload: unknown, titleUrl: string): { episodes: StreamingE
     // Each API video row represents a concrete voice/player variant for this episode.
     // Keep its ID, but never expose iframe URLs that may contain temporary tokens.
     if (!episode.voiceTracks?.some((track) => track.externalId === videoId)) {
-      episode.voiceTracks?.push({ externalId: videoId, name: voiceName, playerUrl, playerName });
+      episode.voiceTracks?.push({ externalId: videoId, name: voiceName, durationSeconds: number(raw.duration), playerUrl, playerName });
     }
 
     const voiceKey = voiceName.toLocaleLowerCase();
