@@ -582,15 +582,35 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
         return rows;
       };
       const historyVideoId = (row) => String(row?.video_id ?? row?.videoId ?? row?.video?.video_id ?? row?.video?.id ?? "");
+      const historyAnimeId = (row) => String(row?.anime_id ?? row?.animeId ?? row?.anime?.anime_id ?? row?.anime?.id ?? "");
+      const historyEpisode = (row) => {
+        const value = row?.episode ?? row?.ep_title ?? row?.episode_number ?? row?.episodeNumber ?? row?.number ?? row?.video?.number ?? row?.video?.episode;
+        const match = String(value ?? "").match(/\d+(?:\.\d+)?/);
+        return match ? Number(match[0]) : null;
+      };
+      const historySeason = (row) => Number(row?.season ?? row?.season_number ?? row?.video?.season ?? 1) || 1;
+      const episodeKeysFromHistory = (rows) => new Set(videos.filter((video) =>
+        rows.some((row) => historyAnimeId(row) === animeId && historyEpisode(row) === video.episode &&
+          historySeason(row) === video.season)
+      ).map((video) => video.key));
       const initialHistory = await readHistory();
       const watchedIds = new Set(initialHistory.map(historyVideoId).filter((id) => /^\d+$/.test(id)));
       const watchedEpisodes = new Set(videos.filter((video) => watchedIds.has(video.id)).map((video) => video.key));
+      // YummyAnime watch-history commonly exposes anime_id + ep_title but no video_id.
+      // Resolve those rows against the selected title's catalog instead of treating them as zero.
+      for (const key of episodeKeysFromHistory(initialHistory)) watchedEpisodes.add(key);
       const currentProgress = watchedEpisodes.size;
       const actions = [];
 
       // Target progress is a count of unique episodes in season/episode order,
       // not the literal episode number. This supports specials and multi-season titles.
-      const removals = videos.filter((video) => (positionByKey.get(video.key) ?? 0) > targetProgress && watchedIds.has(video.id));
+      const episodesToRemove = new Set([...watchedEpisodes].filter((key) =>
+        (positionByKey.get(key) ?? 0) > targetProgress
+      ));
+      const removals = videos.filter((video) => episodesToRemove.has(video.key) && watchedIds.has(video.id));
+      if (episodesToRemove.size && removals.length === 0 && targetProgress < currentProgress) {
+        throw new Error("История YummyAnime не содержит video_id для уже просмотренных серий. Уменьшение прогресса остановлено без изменений, чтобы не удалить лишние отметки.");
+      }
       for (const video of removals) {
         await authApi("/video/" + video.id, { method: "DELETE" });
         watchedIds.delete(video.id);
@@ -615,6 +635,7 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
       const verifiedHistory = await readHistory();
       const verifiedIds = new Set(verifiedHistory.map(historyVideoId).filter((id) => /^\d+$/.test(id)));
       const verifiedEpisodes = new Set(videos.filter((video) => verifiedIds.has(video.id)).map((video) => video.key));
+      for (const key of episodeKeysFromHistory(verifiedHistory)) verifiedEpisodes.add(key);
       const verifiedProgress = verifiedEpisodes.size;
       if (verifiedProgress !== targetProgress) {
         throw new Error("YummyAnime принял запрос, но проверка истории показала прогресс " + verifiedProgress + " вместо " + targetProgress + ". Проверь аккаунт перед повторной синхронизацией.");
