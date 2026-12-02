@@ -2,6 +2,8 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use std::{env, fs, path::PathBuf};
 
 const APP_COMMANDS: &[&str] = &[
+    "local_api_config_get",
+    "local_api_oauth_open",
     "streaming_secret_get",
     "streaming_secret_set",
     "streaming_secret_remove",
