@@ -1,36 +1,32 @@
-# AnixART website integration
+# Anixart mobile-account integration
 
-The app integrates the public desktop website at https://anixart.site/. This is not an integration with the AnixART Android/iOS application.
+The legacy `anixart.site` website scraper and CVH playback bridge have been retired. They were not connected to the Anixart mobile account and must not be described as account synchronization.
 
-## Supported capabilities
+## Preserved functionality
 
-- Public website search.
-- Public title cards and details (title, poster, synopsis, year, genres where present).
-- Full season, episode, and voice catalog fetched directly by the local server from the public CVH playlist API.
-- Local interface display of seasons and expandable episode rows with voice names and types.
-- Watch-progress events through the existing browser extension. The extension is not required for catalog search, title details, seasons, episodes, or voices.
-- Opening the original website page.
-- Resolving a selected voice's CVH video metadata on demand.
-- Playing CVH MP4 sources in the app's HTML5 video player through a local byte-range-aware proxy.
+- Import of the user's own official Anixart CSV/TXT bookmark export through `src/services/anixart-export-import.ts`.
+- Exact release-ID extraction when the export contains a release URL or ID.
+- Separate Anixart source entries in the local library; imports do not overwrite other provider records.
 
-The local server reads the public player metadata attributes data-title-id, data-publisher-id, and optional data-aggregator from the title page, then requests the corresponding playlist from plapi.cdnvideohub.com. Each voice row receives a temporary local playback route based on its CVH video id. When playback starts, the server requests /player/sv/video/<vkId>, selects the highest available MP4 source, and proxies the media bytes with Range/Content-Range support and the required player Referer. Signed CDN URLs are not sent to the browser or persisted.
+The importer does not sign in to an account, call a mobile API, or perform remote writes.
 
-The proxy currently targets CVH MP4 variants. If a title only exposes HLS/DASH and no MP4 source, playback returns a clear error rather than showing a broken player.
+## New integration direction
 
-## Account limitations
+The new account integration is designed around direct HTTPS requests to the Anixart mobile API using the native transport:
 
-The website itself states that it is not connected to the AnixART mobile application and that mobile-app data is not shared with the website. Therefore:
-- website login is not treated as mobile-app login;
-- no mobile account import or sync is implemented;
-- no passwords are sent to undocumented app endpoints;
-- no reverse-engineered mobile account API is used.
+- Windows: Rust `reqwest` through Tauri commands.
+- Android: Capacitor native HTTP transport, with the same provider-specific host restrictions.
+- Session material: device-local secure storage, never browser localStorage or library data.
+- Account adapter: `src/services/anixart-account-adapter.ts`.
 
-## Data safety and stability
+The mobile API host, authentication flow, request schemas, list endpoints, and write semantics must be established from a verified mobile-client/API contract before enabling requests. No guessed endpoint or mirror domain is allowed. The Anixart provider currently has no enabled account capabilities and the adapter is not registered.
 
-- The adapter reads public website HTML and the public CVH playlist endpoint.
-- CVH video ids are used only in temporary local playback routes and are not stored in the local library. Signed CDN stream URLs remain server-side and are not exposed to the browser UI.
-- No credentials, cookies, or signed playback URLs are persisted.
-- Watch progress remains a separate AnixART source entry and still uses the existing browser extension.
-- Website markup and the CVH playlist response are not a stable third-party API contract and may change without notice.
+## Planned account capabilities
 
-Reference: https://anixart.site/7004-magicheskaja-bitva-2.html
+1. Account connection and session validation.
+2. Bookmark/list import with exact mobile release IDs.
+3. Status, score, favorite, and episode-progress reads.
+4. Explicit remote writes and deletion.
+5. Diff preview, conflict handling, durable queue, and the unified sync journal.
+
+Do not treat the CSV/TXT importer as live account sync.
