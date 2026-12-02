@@ -49,7 +49,7 @@ export async function prepareYummyAnimeLibrarySync(
     const sources = await repository.getSourceEntries(item.anime.id);
     const localEntry = sources.find((entry) => entry.source === "local") ?? item.entry;
     const baseline = sources.find((entry) => entry.source === "yummyanime");
-    return { anime: item.anime, entry: localEntry, baseline };
+    return { anime: item.anime, ...(localEntry ? { entry: localEntry } : {}), ...(baseline ? { baseline } : {}) };
   }));
   const localByExternalId = new Map<string, AnimeIdentity>();
   const duplicateIds = new Set<string>();
