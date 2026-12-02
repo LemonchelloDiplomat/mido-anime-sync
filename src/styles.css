@@ -2888,3 +2888,15 @@ button:disabled {
   .yummy-unmatched-action { grid-template-columns: 1fr; }
   .yummy-unmatched-action .yummy-title-refresh { width: 100%; }
 }
+
+
+/* YummyAnime field-level conflict resolution */
+.yummy-conflict-list { display: grid; gap: 12px; margin-top: 14px; }
+.yummy-conflict-list > p { margin: -6px 0 2px; color: var(--text-muted, #9b9ba8); font-size: .88rem; }
+.yummy-conflict-card { display: grid; gap: 12px; padding: 13px; border: 1px solid var(--border-color, rgba(255,255,255,.12)); border-radius: 12px; background: rgba(255,255,255,.025); }
+.yummy-conflict-title, .yummy-conflict-values, .yummy-conflict-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.yummy-conflict-title > span, .yummy-conflict-values > div > span { color: var(--text-muted, #9b9ba8); font-size: .82rem; }
+.yummy-conflict-values { align-items: stretch; }
+.yummy-conflict-values > div { display: grid; gap: 5px; flex: 1 1 160px; padding: 10px; border-radius: 8px; background: rgba(255,255,255,.035); }
+.yummy-conflict-actions > button { flex: 1 1 220px; }
+@media (max-width: 640px) { .yummy-conflict-actions > button { width: 100%; } }
