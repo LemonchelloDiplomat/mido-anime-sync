@@ -4,6 +4,7 @@ This branch adds a local-server adapter for the official YummyAnime API.
 
 
 ## Bidirectional library sync
+- Unmatched remote titles can be manually linked to a local title after reviewing title/year/format suggestions. Suggestions never create a mapping automatically; duplicate YummyAnime IDs are rejected.
 
 - The library sync preview matches titles only by a unique exact YummyAnime external ID. Title similarity suggestions are not applied automatically.
 - It compares the local source entry, the last stored YummyAnime source entry (baseline), and the freshly fetched account list.
