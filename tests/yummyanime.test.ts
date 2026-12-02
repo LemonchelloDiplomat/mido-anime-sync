@@ -89,7 +89,7 @@ describe("YummyAnime adapter", () => {
       { externalId: "50002", name: "Subtitles Team", durationSeconds: 1400, playerUrl: null, playerName: "Sibnet" },
     ]);
     expect(details.seasons[0]?.episodes[1]?.voiceTracks).toEqual([
-      { externalId: "50003", name: "Subtitles Team", playerUrl: null, playerName: "Sibnet" },
+      { externalId: "50003", name: "Subtitles Team", durationSeconds: null, playerUrl: null, playerName: "Sibnet" },
     ]);
     expect(details.voices.map((voice) => voice.name)).toEqual(["Studio Example", "Subtitles Team"]);
     expect(details.seasons[0]?.episodes[1]?.voiceTracks?.[0]?.playerUrl).toBeNull();
