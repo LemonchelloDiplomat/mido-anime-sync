@@ -327,16 +327,18 @@ export function parseYummyWatchHistory(
   payload: unknown,
   exportedAt = new Date().toISOString(),
 ): AnimeSnapshotV4 {
-  const grouped = new Map<string, { anime: AnimeIdentity; progress: number; updatedAt: string; videoIds: string[]; time: number; duration: number }>();
+  const grouped = new Map<string, { anime: AnimeIdentity; progress: number; episodeKeys: Set<string>; updatedAt: string; videoIds: string[]; time: number; duration: number }>();
   for (const row of parseRows(payload)) {
     const raw = record(row);
     if (!raw) continue;
     const video = record(raw.video) || {};
     const animeRow = record(raw.anime) || {};
     const id = number(raw.anime_id ?? raw.animeId ?? animeRow.anime_id ?? animeRow.id);
-    const title = text(raw.title ?? raw.anime_title ?? animeRow.title);
+    const title = text(raw.title ?? raw.anime_title ?? animeRow.title) || (id ? "YummyAnime #" + id : "");
     const episode = episodeNumber(raw.episode ?? raw.number ?? video.number ?? video.episode);
-    if (!id || !title || !episode) continue;
+    if (!id || !episode) continue;
+    const season = Math.max(1, number(raw.season ?? video.season) || 1);
+    const episodeKey = season + ":" + episode;
     const key = String(id);
     const poster = posterUrl(raw.poster ?? animeRow.poster);
     const timestamp = number(raw.date ?? raw.updated_at ?? video.date);
@@ -353,9 +355,10 @@ export function parseYummyWatchHistory(
     const time = Math.max(0, number(raw.end_time ?? raw.time ?? video.end_time ?? video.time) || 0);
     const duration = Math.max(0, number(raw.duration ?? video.duration) || 0);
     if (!existing) {
-      grouped.set(key, { anime, progress: episode, updatedAt, videoIds: videoId ? [videoId] : [], time, duration });
+      grouped.set(key, { anime, progress: 1, episodeKeys: new Set([episodeKey]), updatedAt, videoIds: videoId ? [videoId] : [], time, duration });
     } else {
-      existing.progress = Math.max(existing.progress, episode);
+      existing.episodeKeys.add(episodeKey);
+      existing.progress = existing.episodeKeys.size;
       if (Date.parse(updatedAt) > Date.parse(existing.updatedAt)) {
         existing.updatedAt = updatedAt;
         existing.time = time;
