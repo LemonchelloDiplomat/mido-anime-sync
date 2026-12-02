@@ -142,6 +142,19 @@ describe("streaming account import reconciliation", () => {
 
     expect(result.anime).toHaveLength(1);
     expect(result.anime[0]?.id).toBe("animego:214");
+
+    const secondSeason = identity("anixart:saiki-2", { anixart: "saiki-2" });
+    secondSeason.titles = { romaji: "Saiki Kusuo no Sainan", english: "Несладкая жизнь псионика Сайки Кусуо 2", synonyms: ["Saiki Kusuo no Sainan"] };
+    secondSeason.year = 2018;
+    secondSeason.episodes = 24;
+    const localSecondSeason = identity("animego:saiki-2", { animego: "saiki-2" });
+    localSecondSeason.titles = { romaji: "Ох уж этот экстрасенс Сайки Кусуо! 2", synonyms: ["Saiki Kusuo no Ψ-nan 2", "The Disastrous Life of Saiki K. 2"] };
+    localSecondSeason.year = 2018;
+    localSecondSeason.episodes = 24;
+
+    const secondSeasonResult = reconcileStreamingAccountSnapshot(snapshot(secondSeason), [localSecondSeason], "anixart");
+    expect(secondSeasonResult.anime).toHaveLength(1);
+    expect(secondSeasonResult.anime[0]?.id).toBe("animego:saiki-2");
   });
 
   it("matches common short titles and alternate spellings such as NouCome and Hyouka", () => {
