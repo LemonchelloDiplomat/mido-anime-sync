@@ -1232,6 +1232,100 @@ describe("BrowserAnimeRepository relations", () => {
     expect(await repo.getAnimeRelations("anime-3")).toEqual([relation2]);
   });
 
+  it("persists an evidence-backed SAME_WORK link without merging anime records", async () => {
+    const sourceRepo = await createRepository();
+    const animego = makeAnime("animego:214");
+    animego.externalIds = { animego: "214" };
+    animego.titles.english = "Kuroko's Basketball 2";
+    animego.episodes = 120;
+    const anixart = makeAnime("anixart:1952");
+    anixart.externalIds = { anixart: "1952" };
+    anixart.titles.romaji = "Kuroko no Basuke TV-2";
+    anixart.episodes = 24;
+    await sourceRepo.saveAnime(animego);
+    await sourceRepo.saveAnime(anixart);
+
+    const relation: AnimeRelation = {
+      id: "same-work-kuroko-s2",
+      sourceAnimeId: animego.id,
+      targetAnimeId: anixart.id,
+      type: "SAME_WORK",
+      identityEvidence: [{
+        provider: "anilist",
+        externalId: "999",
+        method: "shared_catalogue_record",
+        confirmedAt: "2026-12-03T10:00:00.000Z",
+      }],
+    };
+    await sourceRepo.saveAnimeRelation(relation);
+
+    expect(await sourceRepo.getAnimeRelations()).toEqual([relation]);
+    expect((await sourceRepo.snapshot()).anime).toHaveLength(2);
+
+    const targetRepo = await createRepository();
+    await targetRepo.importSnapshot(await sourceRepo.snapshot());
+    expect(await targetRepo.getAnimeRelations()).toEqual([relation]);
+    expect(await targetRepo.getAnime("animego:214")).toMatchObject({
+      externalIds: { animego: "214" },
+      episodes: 120,
+    });
+    expect(await targetRepo.getAnime("anixart:1952")).toMatchObject({
+      externalIds: { anixart: "1952" },
+      episodes: 24,
+    });
+  });
+
+  it("merges reversed SAME_WORK links and keeps all distinct catalogue evidence", async () => {
+    const repo = await createRepository();
+    await repo.saveAnime(makeAnime("first"));
+    await repo.saveAnime(makeAnime("second"));
+    await repo.saveAnimeRelations([
+      {
+        id: "same-work-a",
+        sourceAnimeId: "first",
+        targetAnimeId: "second",
+        type: "SAME_WORK",
+        identityEvidence: [{
+          provider: "anilist",
+          externalId: "999",
+          method: "shared_catalogue_record",
+          confirmedAt: "2026-12-03T10:00:00.000Z",
+        }],
+      },
+      {
+        id: "same-work-b",
+        sourceAnimeId: "second",
+        targetAnimeId: "first",
+        type: "SAME_WORK",
+        identityEvidence: [{
+          provider: "myanimelist",
+          externalId: "12345",
+          method: "shared_catalogue_record",
+          confirmedAt: "2026-12-03T10:01:00.000Z",
+        }],
+      },
+    ]);
+
+    const links = await repo.getAnimeRelations();
+    expect(links).toHaveLength(1);
+    expect(links[0]?.identityEvidence).toHaveLength(2);
+  });
+
+  it("rejects SAME_WORK links without explicit catalogue evidence", async () => {
+    const repo = await createRepository();
+    await repo.saveAnime(makeAnime("first"));
+    await repo.saveAnime(makeAnime("second"));
+
+    await expect(repo.saveAnimeRelation({
+      id: "invalid-same-work",
+      sourceAnimeId: "first",
+      targetAnimeId: "second",
+      type: "SAME_WORK",
+    })).rejects.toThrow("SAME_WORK relation requires identity evidence");
+
+    expect(await repo.getAnimeRelations()).toHaveLength(0);
+  });
+
   it("restores anime relations from a V4 backup", async () => {
     const sourceRepo = await createRepository();
 
