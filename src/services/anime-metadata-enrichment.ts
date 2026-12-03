@@ -265,6 +265,8 @@ export interface CatalogueIdentityMatch {
   anime: AnimeIdentity;
   score: number;
   providers: ServiceId[];
+  /** Exact provider-native IDs shared by the source and candidate via this catalogue record. */
+  sharedExternalIds: Array<{ service: ServiceId; id: string }>;
   reasons: string[];
 }
 
@@ -351,9 +353,15 @@ export async function discoverSharedCatalogueMatches(
       const evidenceScore = Math.min(...sharedCatalogueIds.map(id =>
         Math.min(sourceIds.get(id) ?? 0, candidateIds.get(id) ?? 0)));
       const matchScore = Math.min(95, evidenceScore);
+      const sharedExternalIds = sharedCatalogueIds.map(id => ({ service: provider.service, id }));
       const existing = results.find(result => result.anime.id === candidate.id);
       if (existing) {
         if (!existing.providers.includes(provider.service)) existing.providers.push(provider.service);
+        for (const sharedId of sharedExternalIds) {
+          if (!existing.sharedExternalIds.some(item => item.service === sharedId.service && item.id === sharedId.id)) {
+            existing.sharedExternalIds.push(sharedId);
+          }
+        }
         existing.score = Math.max(existing.score, matchScore);
         continue;
       }
@@ -362,7 +370,7 @@ export async function discoverSharedCatalogueMatches(
       if (source.format && candidate.format && source.format !== "UNKNOWN" && candidate.format !== "UNKNOWN") reasons.push("Формат совпадает");
       if (evidenceScore < 90) reasons.push("Сопоставление требует ручной проверки");
       reasons.push("Количество эпизодов не учитывалось");
-      results.push({ anime: candidate, score: matchScore, providers: [provider.service], reasons });
+      results.push({ anime: candidate, score: matchScore, providers: [provider.service], sharedExternalIds, reasons });
     }
   }
   return results.sort((a, b) => b.score - a.score).slice(0, options.limit ?? 5);
