@@ -43,12 +43,12 @@ export const STREAMING_PROVIDER_CAPABILITIES: Record<StreamingProviderId, Stream
   },
   anixart: {
     catalogSearch: true, titleDetails: true, seasonsAndEpisodes: true, voiceTracks: true,
-    accountConnection: false, listImport: false, listWrite: false,
-    watchProgressRead: true, watchProgressWrite: false,
+    accountConnection: true, listImport: true, listWrite: false,
+    watchProgressRead: false, watchProgressWrite: false,
     limitations: [
-      "Официальный API аккаунта для сторонних приложений не опубликован. Неофициальная API-документация предупреждает, что стороннее использование не разрешено.",
-      "Импорт списков и обратная запись статусов, прогресса и оценок отключены до появления разрешённого API.",
-      "События просмотра с публичного сайта через расширение не являются синхронизацией мобильного аккаунта.",
+      "Вход и чтение личных списков используют мобильный API, восстановленный по APK Anixart; это недокументированный протокол, который может измениться.",
+      "Импорт статусов и доступных личных оценок поддерживается. Обратная запись статусов и оценок пока не реализована.",
+      "Прогресс просмотра пока не импортируется как подтверждённое значение.",
     ],
   },
 };
