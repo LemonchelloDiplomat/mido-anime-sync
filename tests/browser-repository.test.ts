@@ -15,6 +15,20 @@ import type {
 
 const repositories: BrowserAnimeRepository[] = [];
 
+/**
+ * Seeds legacy/corrupt identity states for reconciliation tests.
+ * Production writes must go through saveAnime(), which validates uniqueness.
+ */
+async function seedAnimeWithDuplicateIdentity(
+  repository: BrowserAnimeRepository,
+  anime: AnimeIdentity,
+): Promise<void> {
+  const internal = repository as unknown as {
+    db: { put: (store: string, value: AnimeIdentity) => Promise<unknown> };
+  };
+  await internal.db.put("anime", anime);
+}
+
 async function createRepository(): Promise<BrowserAnimeRepository> {
   const name = `anime-sync-test-${Date.now()}-${Math.random()}`;
   const repository = await BrowserAnimeRepository.open(name);
@@ -2215,7 +2229,7 @@ describe("BrowserAnimeRepository identity reconciliation", () => {
     const anilist = makeAnime("anilist:200");
     anilist.externalIds = { myanimelist: "100", anilist: "200" };
     await repo.saveAnime(mal);
-    await repo.saveAnime(anilist);
+    await seedAnimeWithDuplicateIdentity(repo, anilist);
     await repo.saveSourceEntry({
       ...makeEntry("mal:100", 10, "2026-11-18T10:00:00.000Z"),
       source: "myanimelist",
@@ -2265,7 +2279,7 @@ describe("BrowserAnimeRepository identity reconciliation", () => {
     };
 
     await repo.saveAnime(mal);
-    await repo.saveAnime(anilist);
+    await seedAnimeWithDuplicateIdentity(repo, anilist);
     await repo.saveSourceEntry(malEntry);
     await repo.saveSourceEntry(aniEntry);
 
@@ -2321,7 +2335,7 @@ describe("BrowserAnimeRepository identity reconciliation", () => {
     const second = makeAnime("second");
     second.externalIds = { myanimelist: "100", anilist: "200" };
     await repo.saveAnime(first);
-    await repo.saveAnime(second);
+    await seedAnimeWithDuplicateIdentity(repo, second);
     await repo.saveSourceEntry(makeEntry("first", 5, "2026-11-18T10:00:00.000Z"));
     await repo.saveSourceEntry(makeEntry("second", 7, "2026-11-18T11:00:00.000Z"));
 
@@ -2537,7 +2551,7 @@ describe("BrowserAnimeRepository duplicate merge idempotency", () => {
     const anilist = makeAnime("anilist:900");
     anilist.externalIds = { myanimelist: "700", anilist: "900" };
     await repo.saveAnime(mal);
-    await repo.saveAnime(anilist);
+    await seedAnimeWithDuplicateIdentity(repo, anilist);
     await repo.saveSourceEntry({
       ...makeEntry(mal.id, 12, "2026-11-18T10:00:00.000Z"),
       source: "myanimelist",
@@ -2582,7 +2596,7 @@ describe("BrowserAnimeRepository duplicate conflict safety", () => {
     const second = makeAnime("second-record");
     second.externalIds = { myanimelist: "100", anilist: "999" };
     await repo.saveAnime(first);
-    await repo.saveAnime(second);
+    await seedAnimeWithDuplicateIdentity(repo, second);
     const firstEntry = {
       ...makeEntry(first.id, 5, "2026-11-18T10:00:00.000Z"),
       source: "myanimelist" as const,
