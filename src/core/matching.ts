@@ -96,6 +96,74 @@ function hasKnownFormat(anime: AnimeIdentity): boolean {
 }
 
 /**
+ * Extracts an explicit sequel/season marker from a title. A missing marker is
+ * unknown, not season one. Episode totals are never used for this purpose.
+ */
+function extractSeasonMarker(title: string): number | null {
+  const value = normalizeAnimeTitle(title);
+  if (!value) return null;
+
+  const patterns: Array<{ pattern: RegExp; map?: (match: RegExpMatchArray) => number }> = [
+    { pattern: /(?:^|\\s)(?:season|saison|сезон)\\s*[-:#]?\\s*(\\d{1,2})(?:$|\\s)/ },
+    { pattern: /(?:^|\\s)(\\d{1,2})(?:st|nd|rd|th)\\s+season(?:$|\\s)/ },
+    { pattern: /(?:^|\\s)(?:tv|part|cour)\\s*[-:#]?\\s*(\\d{1,2})(?:$|\\s)/ },
+    { pattern: /(?:^|\\s)(?:second|2nd)\\s+season(?:$|\\s)/, map: () => 2 },
+    { pattern: /(?:^|\\s)(?:third|3rd)\\s+season(?:$|\\s)/, map: () => 3 },
+    { pattern: /(?:^|\\s)(?:fourth|4th)\\s+season(?:$|\\s)/, map: () => 4 },
+    { pattern: /(?:^|[\\s:.-])(ii|iii|iv|v)$/ },
+    { pattern: /(?:^|[\\s:.-])(\\d{1,2})$/ },
+  ];
+
+  for (const item of patterns) {
+    const match = value.match(item.pattern);
+    if (!match) continue;
+    if (item.map) return item.map(match);
+    const token = match[1] ?? "";
+    const roman: Record<string, number> = { ii: 2, iii: 3, iv: 4, v: 5 };
+    if (roman[token]) return roman[token];
+    const number = Number(token);
+    // A lone one is too common in titles to be treated as a season marker.
+    if (Number.isInteger(number) && number >= 2 && number <= 20) return number;
+  }
+  return null;
+}
+
+export interface AnimeSeasonEvidence {
+  sourceMarkers: number[];
+  candidateMarkers: number[];
+  conflict: boolean;
+  ambiguous: boolean;
+}
+
+/** Returns explicit season evidence across every known title and synonym. */
+export function getAnimeSeasonEvidence(
+  first: AnimeIdentity,
+  second: AnimeIdentity,
+): AnimeSeasonEvidence {
+  const collect = (anime: AnimeIdentity) => [...new Set([
+    anime.titles.english,
+    anime.titles.romaji,
+    anime.titles.native,
+    ...anime.titles.synonyms,
+  ].filter((value): value is string => Boolean(value?.trim()))
+    .map(extractSeasonMarker)
+    .filter((value): value is number => value !== null))].sort((a, b) => a - b);
+
+  const sourceMarkers = collect(first);
+  const candidateMarkers = collect(second);
+  const conflict = sourceMarkers.length > 0 && candidateMarkers.length > 0 &&
+    !sourceMarkers.some((marker) => candidateMarkers.includes(marker));
+  const ambiguous = !conflict && (
+    sourceMarkers.length > 1 ||
+    candidateMarkers.length > 1 ||
+    (sourceMarkers.length === 0) !== (candidateMarkers.length === 0)
+  );
+
+  return { sourceMarkers, candidateMarkers, conflict, ambiguous };
+}
+
+
+/**
  * Проверяет противоречия между характеристиками двух аниме.
  */
 function getIdentityConflicts(
@@ -125,6 +193,13 @@ function getIdentityConflicts(
     first.format !== second.format
   ) {
     conflicts.push("Форматы различаются");
+  }
+
+  const seasonEvidence = getAnimeSeasonEvidence(first, second);
+  if (seasonEvidence.conflict) {
+    conflicts.push("Номера сезонов различаются");
+  } else if (seasonEvidence.ambiguous) {
+    conflicts.push("Номер сезона подтверждён не для обеих записей");
   }
 
   // Episode counts are provider-dependent (shorts, recaps, split episodes,
@@ -175,6 +250,11 @@ function compareAnime(
     return null;
   }
 
+  // A clearly different sequel/season is a different work, not a fuzzy match.
+  if (getAnimeSeasonEvidence(source, candidate).conflict) {
+    return null;
+  }
+
   let score = 65;
   const reasons = ["Совпадает название"];
 
@@ -206,6 +286,14 @@ function compareAnime(
       score += 10;
       reasons.push("Совпадает формат");
     }
+  }
+
+  const seasonEvidence = getAnimeSeasonEvidence(source, candidate);
+  if (seasonEvidence.ambiguous) {
+    score -= 15;
+    reasons.push("Номер сезона подтверждён не для обеих записей");
+  } else if (seasonEvidence.sourceMarkers.length > 0 && seasonEvidence.candidateMarkers.length > 0) {
+    reasons.push("Совпадает номер сезона");
   }
 
   if (externalIdConflict) {
