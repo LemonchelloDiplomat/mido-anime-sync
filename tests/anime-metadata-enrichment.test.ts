@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnimeIdentity, ServiceId } from "../src/core/types.js";
 import {
   applyApprovedMetadataEnrichment,
@@ -6,6 +6,10 @@ import {
   type AnimeMetadataLookupProvider,
   shikimoriTitleLookupProvider,
 } from "../src/services/anime-metadata-enrichment.js";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 function anime(id: string, service: ServiceId, externalId: string, overrides: Partial<AnimeIdentity> = {}): AnimeIdentity {
   return {
