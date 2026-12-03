@@ -117,7 +117,7 @@ describe("BrowserAnimeRepository external ID uniqueness", () => {
 
     expect(await repo.getAnime("existing-anime")).toEqual(existing);
     expect(await repo.getAnime("duplicate-anime")).toBeUndefined();
-    expect(await repo.getAnimeList()).toHaveLength(1);
+    expect((await repo.snapshot()).anime).toHaveLength(1);
   });
 
   it("allows updating the same anime and reusing a numeric ID on another provider", async () => {
