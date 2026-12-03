@@ -448,6 +448,33 @@ function assertRelationsReferenceExistingAnime(
   }
 }
 
+/**
+ * Гарантирует, что внешний ID одного сервиса принадлежит только одной
+ * локальной записи. Локальную запись с тем же anime.id можно обновлять.
+ */
+function assertExternalIdsDoNotConflict(
+  anime: AnimeIdentity,
+  existingAnime: AnimeIdentity[],
+): void {
+  for (const [service, rawExternalId] of Object.entries(anime.externalIds)) {
+    const externalId = rawExternalId?.trim();
+    if (!externalId) continue;
+
+    const conflict = existingAnime.find((candidate) => {
+      if (candidate.id === anime.id) return false;
+      const candidateId =
+        candidate.externalIds[service as ServiceId]?.trim();
+      return candidateId === externalId;
+    });
+
+    if (conflict) {
+      throw new Error(
+        `External ID conflict for ${service}: "${externalId}" is already assigned to anime "${conflict.id}"`,
+      );
+    }
+  }
+}
+
 export class BrowserAnimeRepository {
   private constructor(private readonly db: IDBPDatabase<AnimeSyncDB>) {}
 
@@ -724,6 +751,11 @@ export class BrowserAnimeRepository {
     const transaction = this.db.transaction(["anime", "deletionIntents"], "readwrite");
     const animeStore = transaction.objectStore("anime");
     const deletionStore = transaction.objectStore("deletionIntents");
+    const existingAnime = await animeStore.getAll();
+
+    // Проверяем до любых изменений, включая очистку deletion intents.
+    assertExternalIdsDoNotConflict(anime, existingAnime);
+
     const pendingDeletions = await deletionStore.getAll();
     await Promise.all(pendingDeletions
       .filter((intent) => {
