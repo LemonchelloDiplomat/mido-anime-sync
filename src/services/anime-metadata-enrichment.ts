@@ -72,8 +72,11 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
     score += 60;
     reasons.push("Совпадает нормализованное название или синоним");
   } else if (sharedMalId) {
-    score += 60;
+    // MAL IDs are not globally one-to-one with AniList entries; keep this
+    // bridge review-only when localized titles do not independently match.
+    score += 45;
     reasons.push("Совпадает точный MyAnimeList ID при разных названиях");
+    reasons.push("MyAnimeList ID может объединять несколько записей сезонов: нужна ручная проверка");
   } else {
     score += 45;
     reasons.push("Похожие названия при совпадающих годе и формате: требуется ручная проверка");
