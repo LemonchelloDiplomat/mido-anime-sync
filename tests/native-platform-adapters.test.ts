@@ -82,7 +82,7 @@ describe("native platform adapters", () => {
 
   it("maps Windows native HTTP response and sends the request object", async () => {
     const invoke = vi.fn(async () => ({
-      status: 200, headers: { "content-type": "application/json" }, data: { ok: true }, url: "https://anixart.site/api",
+      status: 200, headers: { "content-type": "application/json" }, data: { ok: true }, url: "https://api-s.anixsekai.com/api",
     })) as NativeInvoke;
     const transport = new TauriWindowsStreamingHttpTransport(invoke);
 
