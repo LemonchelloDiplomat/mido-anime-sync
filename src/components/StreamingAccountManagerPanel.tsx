@@ -42,6 +42,7 @@ export function StreamingAccountManagerPanel({
   runtimeRefreshing = false,
   runtimeRefreshError = "",
   onImportAnimeGoList,
+  onImportAnixartList,
 }: Props) {
   const [statuses, setStatuses] = useState<Partial<Record<StreamingProviderId, StreamingAccountStatus>>>({});
   const [loading, setLoading] = useState(false);
