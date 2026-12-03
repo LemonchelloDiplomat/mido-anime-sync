@@ -129,6 +129,12 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
   const [scanning, setScanning] = useState(false);
   const [selectedKey, setSelectedKey] = useState("");
 
+  const [targetId, setTargetId] = useState("");
+  const [preview, setPreview] = useState<AnimeMergePreview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
   useEffect(() => {
     setCandidates([]);
     setScanned(false);
@@ -137,11 +143,6 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     setTargetId("");
     setPreview(null);
   }, [library.length]);
-  const [targetId, setTargetId] = useState("");
-  const [preview, setPreview] = useState<AnimeMergePreview | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
 
   const selected = candidates.find((candidate) => candidateKey(candidate) === selectedKey);
 
