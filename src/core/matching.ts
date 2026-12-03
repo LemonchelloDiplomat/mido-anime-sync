@@ -104,14 +104,14 @@ function extractSeasonMarker(title: string): number | null {
   if (!value) return null;
 
   const patterns: Array<{ pattern: RegExp; map?: (match: RegExpMatchArray) => number }> = [
-    { pattern: /(?:^|\\s)(?:season|saison|сезон)\\s*[-:#]?\\s*(\\d{1,2})(?:$|\\s)/ },
-    { pattern: /(?:^|\\s)(\\d{1,2})(?:st|nd|rd|th)\\s+season(?:$|\\s)/ },
-    { pattern: /(?:^|\\s)(?:tv|part|cour)\\s*[-:#]?\\s*(\\d{1,2})(?:$|\\s)/ },
-    { pattern: /(?:^|\\s)(?:second|2nd)\\s+season(?:$|\\s)/, map: () => 2 },
-    { pattern: /(?:^|\\s)(?:third|3rd)\\s+season(?:$|\\s)/, map: () => 3 },
-    { pattern: /(?:^|\\s)(?:fourth|4th)\\s+season(?:$|\\s)/, map: () => 4 },
-    { pattern: /(?:^|[\\s:.-])(ii|iii|iv|v)$/ },
-    { pattern: /(?:^|[\\s:.-])(\\d{1,2})$/ },
+    { pattern: /(?:^|\s)(?:season|saison|сезон)\s*[-:#]?\s*(\d{1,2})(?:$|\s)/ },
+    { pattern: /(?:^|\s)(\d{1,2})(?:st|nd|rd|th)\s+season(?:$|\s)/ },
+    { pattern: /(?:^|\s)(?:tv|part|cour)\s*[-:#]?\s*(\d{1,2})(?:$|\s)/ },
+    { pattern: /(?:^|\s)(?:second|2nd)\s+season(?:$|\s)/, map: () => 2 },
+    { pattern: /(?:^|\s)(?:third|3rd)\s+season(?:$|\s)/, map: () => 3 },
+    { pattern: /(?:^|\s)(?:fourth|4th)\s+season(?:$|\s)/, map: () => 4 },
+    { pattern: /(?:^|[\s:.-])(ii|iii|iv|v)$/ },
+    { pattern: /(?:^|[\s:.-])(\d{1,2})$/ },
   ];
 
   for (const item of patterns) {
