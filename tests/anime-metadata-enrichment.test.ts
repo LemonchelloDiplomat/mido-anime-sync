@@ -156,13 +156,19 @@ describe("external ID metadata enrichment", () => {
 
   it("does not overwrite an existing external ID and requires approval", async () => {
     const source = anime("animego:214", "animego", "214");
-    const candidate = anime("anilist:999", "anilist", "999");
+    const candidate = anime("anilist:999", "anilist", "999", {
+      externalIds: { anilist: "999", myanimelist: "12345" },
+    });
     const report = await discoverExternalIdEnrichment(source, [{
       service: "anilist", searchByTitle: async () => [candidate],
     }]);
     expect(() => applyApprovedMetadataEnrichment(source, report.candidates[0]!, false)).toThrow("явного подтверждения");
     const enriched = applyApprovedMetadataEnrichment(source, report.candidates[0]!, true);
-    expect(enriched.externalIds).toMatchObject({ animego: "214", anilist: "999" });
+    expect(enriched.externalIds).toMatchObject({
+      animego: "214",
+      anilist: "999",
+      myanimelist: "12345",
+    });
   });
 
   it("skips providers for which an ID is already known", async () => {
