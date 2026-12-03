@@ -92,27 +92,29 @@ describe("bidirectional sync planner", () => {
     expect(plan.localCreates[0]?.anime.id).toBe("mal:10");
   });
 
-  it("blocks the whole entry when timestamps are equal and values differ", () => {
+  it("uses the local entry when timestamps are equal", () => {
     const localAnime = anime("local:10");
     const plan = createBidirectionalSyncPlan(
       [{ anime: localAnime, entry: entry(localAnime.id, "local", "2026-11-17T10:00:00.000Z", { progress: 5 }) }],
       remoteSnapshot([anime("mal:10")], [entry("mal:10", "myanimelist", "2026-11-17T10:00:00.000Z", { progress: 7 })]),
       "mal",
     );
-    expect(plan.conflicts).toHaveLength(1);
-    expect(plan.remoteUpdates).toHaveLength(0);
+    expect(plan.conflicts).toHaveLength(0);
+    expect(plan.remoteUpdates).toHaveLength(1);
+    expect(plan.remoteUpdates[0]?.entry.progress).toBe(5);
     expect(plan.localUpdates).toHaveLength(0);
   });
 
-  it("blocks the whole entry when either timestamp is invalid", () => {
+  it("prefers local when either timestamp is invalid", () => {
     const localAnime = anime("local:10");
     const plan = createBidirectionalSyncPlan(
       [{ anime: localAnime, entry: entry(localAnime.id, "local", "not-a-date", { progress: 5 }) }],
       remoteSnapshot([anime("mal:10")], [entry("mal:10", "myanimelist", "2026-11-17T10:00:00.000Z")]),
       "mal",
     );
-    expect(plan.conflicts[0]?.reason).toBe("unknown_order");
-    expect(plan.remoteUpdates).toHaveLength(0);
+    expect(plan.conflicts).toHaveLength(0);
+    expect(plan.remoteUpdates).toHaveLength(1);
+    expect(plan.remoteUpdates[0]?.entry.progress).toBe(5);
   });
 
   it("does not sync AniList favorites to MAL", () => {
@@ -150,7 +152,21 @@ describe("bidirectional sync planner", () => {
     expect(plan.localUpdates[0]?.entry.progress).toBe(9);
   });
 
-  it("detects concurrent edits to the same field even when timestamps differ", () => {
+  it("automatically imports the newer remote value for concurrent edits to the same field", () => {
+    const localAnime = anime("local:10");
+    const baseline = entry(localAnime.id, "myanimelist", "2026-11-15T10:00:00.000Z", { progress: 3 });
+    const plan = createBidirectionalSyncPlan(
+      [{ anime: localAnime, entry: entry(localAnime.id, "local", "2026-11-16T10:00:00.000Z", { progress: 5 }), baseline }],
+      remoteSnapshot([anime("mal:10")], [entry("mal:10", "myanimelist", "2026-11-17T10:00:00.000Z", { progress: 7 })]),
+      "mal",
+    );
+    expect(plan.conflicts).toHaveLength(0);
+    expect(plan.localUpdates).toHaveLength(1);
+    expect(plan.localUpdates[0]?.entry.progress).toBe(7);
+    expect(plan.remoteUpdates).toHaveLength(0);
+  });
+
+  it("automatically chooses the newer local value for concurrent edits to the same field", () => {
     const localAnime = anime("local:10");
     const baseline = entry(localAnime.id, "myanimelist", "2026-11-15T10:00:00.000Z", { progress: 3 });
     const plan = createBidirectionalSyncPlan(
@@ -158,9 +174,9 @@ describe("bidirectional sync planner", () => {
       remoteSnapshot([anime("mal:10")], [entry("mal:10", "myanimelist", "2026-11-16T10:00:00.000Z", { progress: 7 })]),
       "mal",
     );
-    expect(plan.conflicts).toHaveLength(1);
-    expect(plan.conflicts[0]).toMatchObject({ field: "progress", reason: "both_changed", baselineValue: 3 });
-    expect(plan.remoteUpdates).toHaveLength(0);
+    expect(plan.conflicts).toHaveLength(0);
+    expect(plan.remoteUpdates).toHaveLength(1);
+    expect(plan.remoteUpdates[0]?.entry.progress).toBe(5);
     expect(plan.localUpdates).toHaveLength(0);
   });
 
@@ -379,7 +395,7 @@ describe("shared metadata bidirectional sync", () => {
     expect(plan.localUpdates[0]?.entry.sharedMetadata?.completedAt).toBe("2025-02-01");
   });
 
-  it("blocks concurrent changes to the same shared field", () => {
+  it("automatically chooses the newer local value for concurrent shared metadata changes", () => {
     const localAnime = anime("local:conflict");
     const baseline = entry(localAnime.id, "myanimelist", "2026-11-15T10:00:00.000Z", {
       sharedMetadata: { rewatchCount: 1 },
@@ -396,14 +412,9 @@ describe("shared metadata bidirectional sync", () => {
       "mal",
     );
 
-    expect(plan.conflicts).toMatchObject([{
-      field: "rewatchCount",
-      localValue: 2,
-      remoteValue: 4,
-      baselineValue: 1,
-      reason: "both_changed",
-    }]);
-    expect(plan.remoteUpdates).toHaveLength(0);
+    expect(plan.conflicts).toHaveLength(0);
+    expect(plan.remoteUpdates).toHaveLength(1);
+    expect(plan.remoteUpdates[0]?.entry.sharedMetadata?.rewatchCount).toBe(2);
     expect(plan.localUpdates).toHaveLength(0);
   });
 

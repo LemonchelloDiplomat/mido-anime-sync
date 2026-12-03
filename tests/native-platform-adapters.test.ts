@@ -82,19 +82,19 @@ describe("native platform adapters", () => {
 
   it("maps Windows native HTTP response and sends the request object", async () => {
     const invoke = vi.fn(async () => ({
-      status: 200, headers: { "content-type": "application/json" }, data: { ok: true }, url: "https://anixart.site/api",
+      status: 200, headers: { "content-type": "application/json" }, data: { ok: true }, url: "https://api-s.anixsekai.com/api",
     })) as NativeInvoke;
     const transport = new TauriWindowsStreamingHttpTransport(invoke);
 
     const response = await transport.request<{ ok: boolean }>({
-      provider: "anixart", url: "https://anixart.site/api", method: "POST",
+      provider: "anixart", url: "https://api-s.anixsekai.com/api", method: "POST",
       headers: { Cookie: "token=secret" }, body: "{\"status\":\"watching\"}",
     });
 
     expect(response.data).toEqual({ ok: true });
     expect(invoke).toHaveBeenCalledWith("streaming_http_request", {
       request: expect.objectContaining({
-        url: "https://anixart.site/api", method: "POST",
+        url: "https://api-s.anixsekai.com/api", method: "POST",
         headers: { Cookie: "token=secret" }, body: "{\"status\":\"watching\"}",
       }),
     });

@@ -43,12 +43,12 @@ export const STREAMING_PROVIDER_CAPABILITIES: Record<StreamingProviderId, Stream
   },
   anixart: {
     catalogSearch: true, titleDetails: true, seasonsAndEpisodes: true, voiceTracks: true,
-    accountConnection: false, listImport: false, listWrite: false,
+    accountConnection: true, listImport: true, listWrite: false,
     watchProgressRead: true, watchProgressWrite: false,
     limitations: [
-      "Официальный API аккаунта для сторонних приложений не опубликован. Неофициальная API-документация предупреждает, что стороннее использование не разрешено.",
-      "Импорт списков и обратная запись статусов, прогресса и оценок отключены до появления разрешённого API.",
-      "События просмотра с публичного сайта через расширение не являются синхронизацией мобильного аккаунта.",
+      "Подключение и чтение закладок реализованы через неофициальный мобильный API api-s.anixsekai.com; разрешение на стороннее использование не подтверждено.",
+      "Пароль используется только для входа; токен хранится в системном защищённом хранилище. Обратная запись статусов, прогресса и оценок не реализована.",
+      "Прогресс просмотра не считается достоверным: аккаунтный API не подтверждает его полноту.",
     ],
   },
 };

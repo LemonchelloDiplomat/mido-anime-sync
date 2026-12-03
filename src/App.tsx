@@ -37,6 +37,8 @@ import { reconcileStreamingAccountSnapshot } from "./services/streaming-account-
 import { mergeAnimeGoTitleMetadata, normalizeAnimeGoAccountList, normalizeAnimeGoFetchedAt, type AnimeGoAccountListPayload } from "./services/animego-account-import.js";
 import { AnimeGoCatalogProvider } from "./services/animego.js";
 import { parseAnixartBookmarkExport } from "./services/anixart-export-import.js";
+import { normalizeAnixartAccountList } from "./services/anixart-account-import.js";
+import type { AnixartAccountListSnapshot } from "./services/anixart-mobile-api.js";
 import { canAdvanceSyncBaseline, createBidirectionalSyncPlan } from "./core/bidirectional-sync.js";
 import { suggestTrackerMatches, type TrackerMatchSuggestion } from "./services/streaming-tracker-sync.js";
 import { detectRemoteDeletions } from "./core/safe-deletions.js";
@@ -243,11 +245,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [integrationStatusLoading, setIntegrationStatusLoading] = useState(false);
   const [integrationStatusError, setIntegrationStatusError] = useState("");
   const [accountSyncing, setAccountSyncing] = useState<SyncProvider | null>(null);
-  const [syncConflictDialog, setSyncConflictDialog] = useState<{
-    title: string;
-    fields: string;
-    resolve: (choice: "l" | "r" | "s") => void;
-  } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyOperations, setHistoryOperations] = useState<SyncOperation[]>([]);
   const [historySessionRecords, setHistorySessionRecords] = useState<SyncSession[]>([]);
@@ -594,7 +591,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     }
   }
 
-  async function importStreamingAccountSnapshot(snapshot: AnimeSnapshotV4, provider: "animego" | "yummyanime") {
+  async function importStreamingAccountSnapshot(snapshot: AnimeSnapshotV4, provider: "animego" | "yummyanime" | "anixart") {
     if (!repository) throw new Error("Локальная библиотека ещё не готова.");
     const currentItems = await repository.getAll();
     const reconciled = reconcileStreamingAccountSnapshot(
@@ -836,6 +833,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         : "") +
       ". Данные на AnimeGO не изменялись.",
     );
+  }
+
+  async function importAnixartAccountLists(payload: AnixartAccountListSnapshot) {
+    const normalized = normalizeAnixartAccountList(payload);
+    await importStreamingAccountSnapshot(normalized.snapshot, "anixart");
+    const counts = Object.entries(normalized.statusCounts).filter(([, count]) => count > 0).map(([status, count]) => status + ": " + count).join(", ");
+    window.alert("Импорт Anixart завершён. Записей: " + normalized.snapshot.sourceEntries.length + ". Пропущено некорректных: " + normalized.skipped + ". Статусы: " + (counts || "нет") + ". Прогресс и оценки не изменялись, данные на Anixart не отправлялись.");
   }
 
   async function prepareAnixartExportImport(file: File): Promise<{ imported: number; skipped: number }> {
@@ -1482,66 +1486,19 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       const localCreates = plan.localCreates.filter((change) => !pendingDeletionExternalIds.has(change.anime.externalIds[providerSource] ?? ""));
       const localUpdates = [...plan.localUpdates];
 
-      // Each conflicting anime is resolved explicitly. Cancel or S keeps it untouched.
-      const conflictAnimeIds = [...new Set(plan.conflicts.map((conflict) => conflict.animeId))];
+      // Field conflicts are resolved by the planner using entry timestamps.
+      const conflictAnimeIds: string[] = [];
       const resolvedConflictAnimeIds = new Set<string>();
-      for (const animeId of conflictAnimeIds) {
-        const local = localItems.find((item) => item.anime.id === animeId);
-        if (!local?.entry) continue;
-        const externalId = local.anime.externalIds[providerSource];
-        if (!externalId) continue;
-        const remoteAnime = remoteSnapshot.anime.find((anime) => anime.externalIds[providerSource] === externalId);
-        const remoteEntry = remoteAnime
-          ? remoteSnapshot.entries.find((entry) => entry.animeId === remoteAnime.id)
-          : undefined;
-        if (!remoteEntry) continue;
 
-        const fields = plan.conflicts
-          .filter((conflict) => conflict.animeId === animeId)
-          .map((conflict) => conflict.field + ": " + String(conflict.localValue) + " ↔ " + String(conflict.remoteValue))
-          .join("\n");
-        const choice = await new Promise<"l" | "r" | "s">((resolve) => {
-          setSyncConflictDialog({
-            title: local.anime.titles.english || local.anime.titles.romaji || animeId,
-            fields,
-            resolve,
-          });
-        });
-        if (choice?.trim().toLowerCase() === "l") {
-          resolvedConflictAnimeIds.add(animeId);
-          remoteUpdates.push({ externalId, entry: local.entry });
-        } else if (choice?.trim().toLowerCase() === "r") {
-          resolvedConflictAnimeIds.add(animeId);
-          localUpdates.push({
-            animeId: local.anime.id,
-            entry: {
-              ...remoteEntry,
-              animeId: local.anime.id,
-              source: providerSource,
-            },
-          });
-        }
-      }
-
-      const unresolvedDeletionConflictItems: typeof deletionDetection.conflicts = [];
+      // A local edit made after the last provider baseline is preserved:
+      // when the provider entry disappeared, restore the newer local version.
       for (const conflict of deletionDetection.conflicts) {
-        const choice = window.prompt(
-          "На сервисе удалено аниме «" + conflict.title + "», но локальная запись изменилась после последней синхронизации.\n\nВведи LOCAL, чтобы восстановить запись на сервисе.\nВведи REMOTE, чтобы принять удаление на сервисе и удалить локальную запись этого сервиса.\nОставь поле пустым, чтобы пропустить конфликт.",
-        )?.trim().toUpperCase();
-        if (choice === "LOCAL") {
-          remoteCreates.push({ externalId: conflict.externalId, entry: structuredClone(conflict.localEntry) });
-        } else if (choice === "REMOTE") {
-          deletionDetection.localRemovals.push({
-            animeId: conflict.animeId,
-            title: conflict.title,
-            externalId: conflict.externalId,
-            baseline: structuredClone(conflict.baseline),
-          });
-        } else {
-          unresolvedDeletionConflictItems.push(conflict);
-        }
+        remoteCreates.push({
+          externalId: conflict.externalId,
+          entry: structuredClone(conflict.localEntry),
+        });
       }
-      deletionDetection.conflicts.splice(0, deletionDetection.conflicts.length, ...unresolvedDeletionConflictItems);
+      deletionDetection.conflicts.splice(0, deletionDetection.conflicts.length);
 
       const remoteChanges = remoteCreates.length + remoteUpdates.length + remoteDeletionCandidates.length;
       const localChanges = localCreates.length + localUpdates.length + deletionDetection.localRemovals.length;
@@ -2596,7 +2553,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   </article>
                 );
               })}
-              <StreamingAccountManagerPanel runtime={activeStreamingRuntime} onRetryRuntime={retryStreamingRuntime} runtimeRefreshing={runtimeRefreshing} runtimeRefreshError={runtimeRefreshError} onImportAnimeGoList={importAnimeGoAccountLists} />
+              <StreamingAccountManagerPanel runtime={activeStreamingRuntime} onRetryRuntime={retryStreamingRuntime} runtimeRefreshing={runtimeRefreshing} runtimeRefreshError={runtimeRefreshError} onImportAnimeGoList={importAnimeGoAccountLists} onImportAnixartList={importAnixartAccountLists} />
               <StreamingTrackerPanel
                 items={library}
                 onImportAnixart={prepareAnixartExportImport}
@@ -3532,38 +3489,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 </div>
               </>
             )}
-          </section>
-        </div>
-      )}
-
-      {syncConflictDialog && (
-        <div className="modal-overlay" role="presentation">
-          <section className="anime-modal sync-conflict-modal" role="dialog" aria-modal="true" aria-labelledby="sync-conflict-title">
-            <div className="modal-heading">
-              <div>
-                <h2 id="sync-conflict-title">Конфликт синхронизации</h2>
-                <p>{syncConflictDialog.title}</p>
-              </div>
-            </div>
-            <pre className="sync-conflict-fields">{syncConflictDialog.fields}</pre>
-            <p className="sync-conflict-help">Выбери, какую версию сохранить. Если пропустить, этот тайтл не будет изменён.</p>
-            <div className="modal-actions sync-conflict-actions">
-              <button type="button" className="cancel-button" onClick={() => {
-                const resolve = syncConflictDialog.resolve;
-                setSyncConflictDialog(null);
-                resolve("s");
-              }}>Пропустить</button>
-              <button type="button" className="cancel-button" onClick={() => {
-                const resolve = syncConflictDialog.resolve;
-                setSyncConflictDialog(null);
-                resolve("r");
-              }}>Принять версию сервиса</button>
-              <button type="button" className="add-button" onClick={() => {
-                const resolve = syncConflictDialog.resolve;
-                setSyncConflictDialog(null);
-                resolve("l");
-              }}>Оставить локальную</button>
-            </div>
           </section>
         </div>
       )}
