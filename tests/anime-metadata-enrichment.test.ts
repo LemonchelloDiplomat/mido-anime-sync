@@ -90,6 +90,24 @@ describe("external ID metadata enrichment", () => {
     expect(report.candidates[0]?.reasons).toContain("Совпадает точный MyAnimeList ID при разных названиях");
   });
 
+  it("keeps fuzzy title candidates at manual-review confidence only", async () => {
+    const source = anime("animego:214", "animego", "214", {
+      titles: { english: "Kuroko's Basketball 2", synonyms: [] },
+    });
+    const candidate = anime("anilist:999", "anilist", "999", {
+      titles: { english: "Kuroko's Basketball Season 2", synonyms: [] },
+    });
+    const report = await discoverExternalIdEnrichment(source, [{
+      service: "anilist",
+      searchByTitle: async () => [candidate],
+    }]);
+    expect(report.candidates).toHaveLength(1);
+    expect(report.candidates[0]?.status).toBe("review");
+    expect(report.candidates[0]?.reasons).toContain(
+      "Похожие названия при совпадающих годе и формате: требуется ручная проверка",
+    );
+  });
+
   it("rejects a shared MAL ID when explicit season markers contradict each other", async () => {
     const source = anime("animego:214", "animego", "214", {
       titles: { english: "Kuroko's Basketball Season 2", synonyms: [] },
