@@ -39,9 +39,9 @@ The mobile API is not a published third-party API contract. Its request format a
 
 ## Data safety and stability
 
-- The adapter reads public website HTML and the public CVH playlist endpoint.
+- The catalog adapter reads public website HTML and the public CVH playlist endpoint. The account adapter separately calls the mobile API host over HTTPS.
 - CVH video ids are used only in temporary local playback routes and are not stored in the local library. Signed CDN stream URLs remain server-side and are not exposed to the browser UI.
-- No credentials, cookies, or signed playback URLs are persisted.
+- Passwords and cookies are not persisted. The mobile API session token is stored only in Windows Credential Manager or Android Keystore and is never included in library exports or cross-device sync.
 - Watch progress remains a separate AnixART source entry and still uses the existing browser extension.
 - Website markup and the CVH playlist response are not a stable third-party API contract and may change without notice.
 
