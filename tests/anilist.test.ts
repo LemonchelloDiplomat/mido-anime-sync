@@ -50,6 +50,9 @@ describe("AniList catalogue search", () => {
     expect(body.variables).toEqual({ search: "Frieren", page: 1, perPage: 20 });
 
     expect(result).toHaveLength(1);
+    // AniList exposes MAL IDs, not Shikimori's native IDs. Never synthesize
+    // a Shikimori ID from idMal because those identifiers are not universally identical.
+    expect(result[0]?.externalIds).not.toHaveProperty("shikimori");
     expect(result[0]).toMatchObject({
       id: "anilist:154587",
       titles: {
