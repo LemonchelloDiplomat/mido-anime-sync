@@ -222,7 +222,8 @@ describe("external ID metadata enrichment", () => {
     const { discoverSharedCatalogueMatches } = await import("../src/services/anime-metadata-enrichment.js");
     const matches = await discoverSharedCatalogueMatches(source, [local], [provider]);
     expect(matches).toHaveLength(1);
-    expect(matches[0]?.anime.id).toBe("anixart:1952");
+    expect(matches[0]).toMatchObject({ anime: { id: "anixart:1952" }, score: 85 });
+    expect(matches[0]?.reasons).toContain("Сопоставление требует ручной проверки");
   });
 
   it("does not link a sequel to the first season through a shared catalogue search", async () => {
