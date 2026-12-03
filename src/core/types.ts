@@ -197,6 +197,7 @@ export interface SyncSession {
 }
 
 export type AnimeRelationType =
+  | "SAME_WORK"
   | "SEQUEL"
   | "PREQUEL"
   | "SIDE_STORY"
@@ -205,6 +206,13 @@ export type AnimeRelationType =
   | "SUMMARY"
   | "SPIN_OFF";
 
+export interface AnimeIdentityEvidence {
+  provider: ServiceId;
+  externalId: string;
+  method: "shared_catalogue_record";
+  confirmedAt: string;
+}
+
 export interface AnimeRelation {
   id: string;
   sourceAnimeId: string;
@@ -212,6 +220,8 @@ export interface AnimeRelation {
   type: AnimeRelationType;
   seasonNumber?: number;
   partNumber?: number;
+  /** Evidence used to explicitly approve a SAME_WORK link. */
+  identityEvidence?: AnimeIdentityEvidence[];
 }
 
 export interface SyncConflict {
