@@ -43,6 +43,17 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
   const sourceMalId = source.externalIds.myanimelist?.trim();
   const candidateMalId = candidate.externalIds.myanimelist?.trim();
   const sharedMalId = Boolean(sourceMalId && candidateMalId && sourceMalId === candidateMalId);
+  const similarity = Math.max(0, ...[...sourceTitles].flatMap((left) =>
+    [...candidateTitles].map((right) => titleSimilarity(left, right))));
+  const sameKnownYear = source.year != null && candidate.year != null && source.year === candidate.year;
+  const sameKnownFormat = Boolean(
+    source.format && source.format !== "UNKNOWN" &&
+    candidate.format && candidate.format !== "UNKNOWN" &&
+    source.format === candidate.format
+  );
+  // Fuzzy titles are only a review-level bridge when both year and format
+  // independently agree. They can never become an automatic suggestion.
+  const fuzzyTitle = !exactTitle && similarity >= 0.78 && sameKnownYear && sameKnownFormat;
   const reasons: string[] = [];
   const seasonEvidence = getAnimeSeasonEvidence(source, candidate);
   if (seasonEvidence.conflict) return null;
@@ -54,15 +65,18 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
 
   // A shared MAL ID can bridge different localized titles, but it is not
   // sufficient by itself: MAL may group seasons that another catalogue splits.
-  if (!exactTitle && !sharedMalId) return null;
+  if (!exactTitle && !sharedMalId && !fuzzyTitle) return null;
 
   let score = 0;
   if (exactTitle) {
     score += 60;
     reasons.push("Совпадает нормализованное название или синоним");
-  } else {
+  } else if (sharedMalId) {
     score += 60;
     reasons.push("Совпадает точный MyAnimeList ID при разных названиях");
+  } else {
+    score += 45;
+    reasons.push("Похожие названия при совпадающих годе и формате: требуется ручная проверка");
   }
 
   if (source.year != null && candidate.year != null) {
