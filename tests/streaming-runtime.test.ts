@@ -66,7 +66,10 @@ describe("platform streaming runtime composition", () => {
         async set() {},
         async remove() {},
       },
-      http: { async request({ url }: { url: string }) { return { status: 200, data: {}, url }; } },
+      http: { async request(options: {
+        url: string; method: string; headers?: Record<string, string>; data?: unknown;
+        connectTimeout?: number; readTimeout?: number; responseType?: "json" | "text" | "arraybuffer";
+      }) { return { status: 200, headers: {}, data: {}, url: options.url }; } },
     });
     expect(android.accounts.hasAdapter("anixart")).toBe(true);
   });
