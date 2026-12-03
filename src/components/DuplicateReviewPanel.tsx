@@ -23,6 +23,19 @@ function animeTitle(anime: AnimeIdentity): string {
   return anime.titles.english || anime.titles.romaji || anime.titles.native || anime.id;
 }
 
+function downloadMergeBackup(snapshot: Awaited<ReturnType<BrowserAnimeRepository["snapshot"]>>): void {
+  const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+  link.href = url;
+  link.download = `mido-anime-before-merge-${timestamp}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function candidateKey(candidate: DuplicateCandidate): string {
   return [candidate.first.id, candidate.second.id].sort().join("\u0000");
 }
@@ -152,12 +165,14 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     setError("");
     setMessage("");
     try {
+      const backup = await repository.snapshot();
+      downloadMergeBackup(backup);
       await repository.confirmAnimeMerge(preview);
       setPreview(null);
       setSelectedKey("");
       setTargetId("");
       await onMerged();
-      setMessage("Объединение выполнено. Внешние ID и отдельные записи сервисов сохранены.");
+      setMessage("Объединение выполнено. Внешние ID и отдельные записи сервисов сохранены. Резервная копия скачана.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не удалось подтвердить объединение. Создай новый preview.");
       setPreview(null);
