@@ -49,12 +49,12 @@ function getSeasonlessTitle(title: string): string {
   if (extractSeasonMarker(title) === null) return value;
 
   return value
-    .replace(/\\s+(?:season|saison|сезон)\\s*\\d{1,2}$/, "")
-    .replace(/\\s+\\d{1,2}(?:st|nd|rd|th)\\s+season$/, "")
-    .replace(/\\s+(?:tv|part|cour)\\s*\\d{1,2}$/, "")
-    .replace(/\\s+(?:second|third|fourth)\\s+season$/, "")
-    .replace(/\\s+(?:ii|iii|iv|v)$/, "")
-    .replace(/\\s+\\d{1,2}$/, "")
+    .replace(/\s+(?:season|saison|сезон)\s*\d{1,2}$/, "")
+    .replace(/\s+\d{1,2}(?:st|nd|rd|th)\s+season$/, "")
+    .replace(/\s+(?:tv|part|cour)\s*\d{1,2}$/, "")
+    .replace(/\s+(?:second|third|fourth)\s+season$/, "")
+    .replace(/\s+(?:ii|iii|iv|v)$/, "")
+    .replace(/\s+\d{1,2}$/, "")
     .trim();
 }
 
