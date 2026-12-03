@@ -25,7 +25,7 @@ const CAPABILITIES: Record<StreamingProviderId, StreamingTrackerCapabilities> = 
   },
   anixart: {
     accountConnection:false,listImport:false,listStatusWrite:false,progressWrite:false,scoreWrite:false,favoriteWrite:false,
-    reason:"Официальный API аккаунта для сторонних приложений не опубликован. Импорт и обратная запись отключены до появления разрешённого API.",
+    reason:"Прямой мобильный вход и импорт выполняются через StreamingAccountManager. Этот legacy tracker registry не управляет мобильной сессией; запись статусов и оценок пока не реализована.",
   },
 };
 export function getStreamingTrackerCapabilities(provider:StreamingProviderId):StreamingTrackerCapabilities{return{...CAPABILITIES[provider]};}
