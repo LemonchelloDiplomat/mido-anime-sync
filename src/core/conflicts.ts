@@ -61,9 +61,17 @@ export function detectMaxProgressStatusConflicts(
 ): SyncConflict[] {
   if (entries.length < 2) return [];
 
-  const maxProgress = Math.max(...entries.map((entry) => entry.progress));
+  // Unknown progress is commonly represented as zero by account APIs.
+  // It must not create false ties or status conflicts with known progress.
+  const knownProgressEntries = entries.filter(
+    (entry) => entry.sourceMetadata?.progressKnown !== false,
+  );
+  const maxProgress = Math.max(...knownProgressEntries.map((entry) => entry.progress));
 
-  const candidates = entries.filter((entry) => entry.progress === maxProgress);
+  const candidates = knownProgressEntries.filter(
+    (entry) => entry.progress === maxProgress &&
+      entry.sourceMetadata?.statusKnown !== false,
+  );
 
   if (candidates.length < 2) return [];
 
