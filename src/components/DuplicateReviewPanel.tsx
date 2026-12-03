@@ -1,0 +1,224 @@
+import { useMemo, useState } from "react";
+import type { AnimeIdentity, AnimeSourceEntry } from "../core/types.js";
+import { findDuplicateCandidates, type DuplicateCandidate } from "../core/identity-reconciliation.js";
+import type { AnimeMergePreview, BrowserAnimeRepository } from "../storage/browser-repository.js";
+
+type Props = {
+  library: AnimeIdentity[];
+  repository: BrowserAnimeRepository;
+  onMerged: () => Promise<void>;
+};
+
+const serviceLabels: Record<string, string> = {
+  myanimelist: "MyAnimeList",
+  anilist: "AniList",
+  shikimori: "Shikimori",
+  animego: "AnimeGO",
+  anixart: "Anixart",
+  yummyanime: "YummyAnime",
+  local: "Локально",
+};
+
+function animeTitle(anime: AnimeIdentity): string {
+  return anime.titles.english || anime.titles.romaji || anime.titles.native || anime.id;
+}
+
+function candidateKey(candidate: DuplicateCandidate): string {
+  return [candidate.first.id, candidate.second.id].sort().join("\u0000");
+}
+
+function classificationLabel(classification: DuplicateCandidate["classification"]): string {
+  if (classification === "confirmed") return "Совпадает внешний ID";
+  if (classification === "likely") return "Вероятный дубль";
+  return "Нужна ручная проверка";
+}
+
+function formatStatus(status: string): string {
+  const labels: Record<string, string> = {
+    PLANNING: "В планах",
+    WATCHING: "Смотрю",
+    COMPLETED: "Просмотрено",
+    ON_HOLD: "Отложено",
+    DROPPED: "Брошено",
+    REWATCHING: "Пересматриваю",
+  };
+  return labels[status] ?? status;
+}
+
+function EntrySummary({ entry }: { entry: AnimeSourceEntry }) {
+  const metadata = (entry.sourceMetadata ?? {}) as Record<string, unknown>;
+  const progressKnown = metadata.progressKnown !== false;
+  const scoreKnown = metadata.scoreKnown !== false;
+  const favoriteKnown = metadata.favoriteKnown !== false;
+
+  return (
+    <div className="duplicate-entry-row">
+      <strong>{serviceLabels[entry.source] ?? entry.source}</strong>
+      <span>Статус: {metadata.statusKnown === false ? "неизвестен" : formatStatus(entry.status)}</span>
+      <span>Прогресс: {progressKnown ? entry.progress : "неизвестен"}</span>
+      <span>Оценка: {scoreKnown ? (entry.score ?? "нет") : "неизвестна"}</span>
+      <span>Избранное: {favoriteKnown ? (entry.favorite ? "да" : "нет") : "неизвестно"}</span>
+      {(metadata.progressKnown === false || metadata.statusKnown === false ||
+        metadata.scoreKnown === false || metadata.favoriteKnown === false) && (
+        <small className="duplicate-unknown-note">Есть поля, которые источник не сообщил. Они не считаются достоверным нулём или пустым значением.</small>
+      )}
+    </div>
+  );
+}
+
+function EntriesColumn({ title, entries }: { title: string; entries: AnimeSourceEntry[] }) {
+  return (
+    <div className="duplicate-preview-column">
+      <h4>{title}</h4>
+      {entries.length === 0
+        ? <p className="duplicate-muted">Нет отдельных записей сервисов</p>
+        : entries.map((entry, index) => <EntrySummary key={entry.source + "-" + index} entry={entry} />)}
+    </div>
+  );
+}
+
+export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
+  const candidates = useMemo(() => findDuplicateCandidates(library), [library]);
+  const [selectedKey, setSelectedKey] = useState("");
+  const [targetId, setTargetId] = useState("");
+  const [preview, setPreview] = useState<AnimeMergePreview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const selected = candidates.find((candidate) => candidateKey(candidate) === selectedKey);
+
+  function selectCandidate(candidate: DuplicateCandidate) {
+    setSelectedKey(candidateKey(candidate));
+    setTargetId("");
+    setPreview(null);
+    setError("");
+    setMessage("");
+  }
+
+  async function createPreview() {
+    if (!selected || !targetId || busy) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const sourceId = selected.first.id === targetId ? selected.second.id : selected.first.id;
+      const result = await repository.previewAnimeMerge(sourceId, targetId);
+      setPreview(result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось создать предварительный просмотр объединения.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmMerge() {
+    if (!preview || !preview.canMerge || busy) return;
+    const sourceName = animeTitle(preview.sourceAnime);
+    const targetName = animeTitle(preview.targetAnime);
+    if (!window.confirm(`Объединить «${sourceName}» в «${targetName}»? Исходная карточка будет удалена, а её данные перенесены в выбранную целевую карточку.`)) return;
+
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await repository.confirmAnimeMerge(preview);
+      setPreview(null);
+      setSelectedKey("");
+      setTargetId("");
+      await onMerged();
+      setMessage("Объединение выполнено. Внешние ID и отдельные записи сервисов сохранены.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось подтвердить объединение. Создай новый preview.");
+      setPreview(null);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="duplicate-review-panel">
+      <div className="duplicate-review-heading">
+        <div>
+          <h3>Проверка дубликатов</h3>
+          <p>Найдено кандидатов: {candidates.length}. Совпадения только предлагаются, объединение никогда не выполняется автоматически.</p>
+        </div>
+        <span className="duplicate-count">{candidates.length}</span>
+      </div>
+
+      {candidates.length === 0 ? (
+        <p className="duplicate-muted">Кандидатов на объединение не найдено.</p>
+      ) : (
+        <div className="duplicate-candidate-list">
+          {candidates.map((candidate) => (
+            <article className={selectedKey === candidateKey(candidate) ? "duplicate-candidate is-selected" : "duplicate-candidate"} key={candidateKey(candidate)}>
+              <button type="button" className="duplicate-candidate-select" onClick={() => selectCandidate(candidate)}>
+                <span className={"duplicate-classification " + candidate.classification}>{classificationLabel(candidate.classification)}</span>
+                <strong>{animeTitle(candidate.first)} <span>↔</span> {animeTitle(candidate.second)}</strong>
+                <small>Уверенность: {candidate.confidence}% · {candidate.sharedServices.length ? candidate.sharedServices.map((service) => serviceLabels[service] ?? service).join(", ") : "Совпадение по названию и метаданным"}</small>
+              </button>
+              {selectedKey === candidateKey(candidate) && (
+                <div className="duplicate-candidate-details">
+                  <div className="duplicate-evidence">
+                    {candidate.evidence.map((item, index) => <span key={index}>{item}</span>)}
+                  </div>
+                  <div className="duplicate-target-choice">
+                    <p>Какую карточку оставить основной?</p>
+                    <button type="button" className={targetId === candidate.first.id ? "secondary-button is-active" : "secondary-button"} onClick={() => { setTargetId(candidate.first.id); setPreview(null); }}>
+                      Оставить: {animeTitle(candidate.first)}
+                    </button>
+                    <button type="button" className={targetId === candidate.second.id ? "secondary-button is-active" : "secondary-button"} onClick={() => { setTargetId(candidate.second.id); setPreview(null); }}>
+                      Оставить: {animeTitle(candidate.second)}
+                    </button>
+                  </div>
+                  <button type="button" className="primary-button" onClick={() => void createPreview()} disabled={!targetId || busy}>
+                    {busy ? "Проверяем..." : "Сравнить данные"}
+                  </button>
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+
+      {preview && (
+        <div className="duplicate-merge-preview">
+          <div className="duplicate-review-heading">
+            <div>
+              <h3>Предварительный просмотр</h3>
+              <p>Основная карточка: {animeTitle(preview.targetAnime)}. Удаляемая карточка: {animeTitle(preview.sourceAnime)}.</p>
+            </div>
+            <span className={preview.canMerge ? "duplicate-preview-status safe" : "duplicate-preview-status blocked"}>
+              {preview.canMerge ? "Можно объединить" : "Объединение заблокировано"}
+            </span>
+          </div>
+          <div className="duplicate-preview-grid">
+            <EntriesColumn title="Основная карточка" entries={preview.targetEntries} />
+            <EntriesColumn title="Переносимая карточка" entries={preview.sourceEntries} />
+          </div>
+          <div className="duplicate-impact">
+            <span>Связи: {preview.affectedRelations}</span>
+            <span>Операции синхронизации: {preview.affectedSyncOperations}</span>
+            <span>Ожидающие удаления: {preview.affectedDeletionIntents}</span>
+          </div>
+          {preview.conflicts.length > 0 && (
+            <div className="duplicate-conflicts">
+              <strong>Нельзя объединить без исправления конфликтов:</strong>
+              {preview.conflicts.map((conflict, index) => <p key={index}>{conflict}</p>)}
+            </div>
+          )}
+          <div className="duplicate-preview-actions">
+            <button type="button" className="secondary-button" onClick={() => setPreview(null)} disabled={busy}>Изменить выбор</button>
+            <button type="button" className="primary-button" onClick={() => void confirmMerge()} disabled={!preview.canMerge || busy}>
+              {busy ? "Объединяем..." : "Подтвердить объединение"}
+            </button>
+          </div>
+          <small className="duplicate-preview-note">Если библиотека изменилась после preview, подтверждение будет отклонено. Создай новый preview и проверь данные заново.</small>
+        </div>
+      )}
+
+      {error && <p className="duplicate-error" role="alert">{error}</p>}
+      {message && <p className="duplicate-success" role="status">{message}</p>}
+    </section>
+  );
+}
