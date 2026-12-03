@@ -4,6 +4,7 @@ import {
   applyApprovedMetadataEnrichment,
   discoverExternalIdEnrichment,
   type AnimeMetadataLookupProvider,
+  shikimoriTitleLookupProvider,
 } from "../src/services/anime-metadata-enrichment.js";
 
 function anime(id: string, service: ServiceId, externalId: string, overrides: Partial<AnimeIdentity> = {}): AnimeIdentity {
@@ -61,6 +62,62 @@ describe("external ID metadata enrichment", () => {
       service: "anilist", searchByTitle: async () => [wrongMAL],
     }]);
     expect(report.candidates).toHaveLength(0);
+  });
+
+  it("bridges different catalogue titles through a shared exact MAL ID", async () => {
+    const source = anime("animego:214", "animego", "214", {
+      titles: { english: "Localized Streaming Title", synonyms: [] },
+      externalIds: { animego: "214", myanimelist: "12345" },
+    });
+    const candidate = anime("anilist:999", "anilist", "999", {
+      titles: { romaji: "Different Official Catalogue Title", synonyms: [] },
+      externalIds: { anilist: "999", myanimelist: "12345" },
+    });
+    const report = await discoverExternalIdEnrichment(source, [{
+      service: "anilist",
+      searchByTitle: async () => [candidate],
+    }]);
+    expect(report.candidates).toHaveLength(1);
+    expect(report.candidates[0]).toMatchObject({
+      externalId: "999",
+      score: 100,
+      status: "suggested",
+    });
+    expect(report.candidates[0]?.reasons).toContain("Совпадает точный MyAnimeList ID при разных названиях");
+  });
+
+  it("rejects a shared MAL ID when explicit season markers contradict each other", async () => {
+    const source = anime("animego:214", "animego", "214", {
+      titles: { english: "Kuroko's Basketball Season 2", synonyms: [] },
+      externalIds: { animego: "214", myanimelist: "12345" },
+    });
+    const wrongSeason = anime("anilist:999", "anilist", "999", {
+      titles: { english: "Kuroko's Basketball Season 1", synonyms: [] },
+      externalIds: { anilist: "999", myanimelist: "12345" },
+    });
+    const report = await discoverExternalIdEnrichment(source, [{
+      service: "anilist",
+      searchByTitle: async () => [wrongSeason],
+    }]);
+    expect(report.candidates).toHaveLength(0);
+  });
+
+  it("keeps Shikimori native ID separate and imports only an explicit MAL mapping", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([{
+      id: 456,
+      malId: "12345",
+      name: "Example Anime",
+      russian: "Пример",
+      aired_on: "2013-01-01",
+      kind: "tv",
+      episodes: 12,
+    }]), { status: 200 })));
+
+    const [candidate] = await shikimoriTitleLookupProvider.searchByTitle("Example Anime");
+    expect(candidate?.externalIds).toEqual({
+      shikimori: "456",
+      myanimelist: "12345",
+    });
   });
 
   it("does not overwrite an existing external ID and requires approval", async () => {
