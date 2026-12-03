@@ -32,6 +32,7 @@ import { parseShikimoriAccountList } from "./services/shikimori-account.js";
 import { StreamingCatalogPanel } from "./components/StreamingCatalogPanel.js";
 import { MetadataEnrichmentPanel } from "./components/MetadataEnrichmentPanel.js";
 import { SameWorkReviewPanel } from "./components/SameWorkReviewPanel.js";
+import { DuplicateReviewPanel } from "./components/DuplicateReviewPanel.js";
 import { StreamingTrackerPanel } from "./components/StreamingTrackerPanel.js";
 import { StreamingAccountManagerPanel } from "./components/StreamingAccountManagerPanel.js";
 import type { StreamingRuntime } from "./services/platform/streaming-runtime.js";
@@ -52,7 +53,6 @@ import { executeRemoteDeletions, resolvePendingRemoteDeletionIntents } from "./c
 import { reconcileUnfinishedSyncOperations } from "./core/sync-recovery.js";
 import { mergeSharedMetadataIntoProviderMetadata } from "./core/shared-entry-metadata.js";
 import { reconcileInterruptedSyncSessions } from "./core/sync-session-recovery.js";
-import { findExactIdentityDuplicatePairs } from "./core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "./core/anime-metadata.js";
 import { createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "./services/anime-metadata-enrichment.js";
 import { getProviderLabel, getProviderServiceId } from "./core/provider-capabilities.js";
@@ -309,7 +309,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [restoreFormat, setRestoreFormat] = useState("");
   const [restoring, setRestoring] = useState(false);
   const [deletingLibrary, setDeletingLibrary] = useState(false);
-  const [reconcilingDuplicates, setReconcilingDuplicates] = useState(false);
   const restoreInProgressRef = useRef(false);
   const restoreFileInputRef = useRef<HTMLInputElement | null>(null);
   const syncInProgressRef = useRef(false);
@@ -1313,64 +1312,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     } finally {
       restoreInProgressRef.current = false;
       setRestoring(false);
-    }
-  }
-
-  async function handleReconcileIdentityDuplicates() {
-    if (!repository || reconcilingDuplicates) return;
-    const activeRepository = repository;
-
-    if (syncInProgressRef.current || accountSyncing || restoreInProgressRef.current || metadataEnriching || importing || restoring || saving || addingCatalogId || deletingLibrary) {
-      setError("Сначала дождись завершения всех операций с библиотекой и синхронизации.");
-      return;
-    }
-
-    const pairs = findExactIdentityDuplicatePairs(library.map((item) => item.anime));
-    if (pairs.length === 0) {
-      window.alert("Точных дублей по внешним ID не найдено.");
-      return;
-    }
-
-    const confirmed = window.confirm(
-      `Найдено ${pairs.length} пар с совпадающими внешними ID. Приложение объединит только однозначные пары, для которых нет двух записей одного сервиса. Исходные записи MAL/AniList и их метаданные будут сохранены отдельно. Перед изменениями скачается резервная копия. Продолжить?`,
-    );
-    if (!confirmed) return;
-
-    setReconcilingDuplicates(true);
-    setError("");
-
-    const reconcile = async () => {
-      if (syncInProgressRef.current || accountSyncing || restoreInProgressRef.current || metadataEnriching || importing || restoring || saving || addingCatalogId || deletingLibrary) {
-        throw new Error("Появилась другая операция с библиотекой. Объединение отменено.");
-      }
-      const backup = await activeRepository.snapshot();
-      downloadSnapshot(backup);
-      const result = await activeRepository.reconcileExactIdentityDuplicates();
-      await refreshLibrary();
-      window.alert(
-        `Объединение завершено. Объединено пар: ${result.mergedPairs}. Пропущено для ручной проверки: ${result.skippedPairs}. Резервная копия скачана.`,
-      );
-    };
-
-    try {
-      if (typeof navigator !== "undefined" && "locks" in navigator) {
-        await navigator.locks.request(
-          "midahoshi-anime-sync:account-sync",
-          { mode: "exclusive", ifAvailable: true },
-          async (lock) => {
-            if (!lock) {
-              throw new Error("Синхронизация выполняется в другой вкладке. Дождись её завершения и повтори объединение.");
-            }
-            await reconcile();
-          },
-        );
-      } else {
-        await reconcile();
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось объединить дубли библиотеки.");
-    } finally {
-      setReconcilingDuplicates(false);
     }
   }
 
@@ -2991,20 +2932,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               </div>
               <div className="integration-danger-zone">
                 <div>
-                  <h3>Исправление дублей библиотеки</h3>
-                  <p>Ищет записи с одинаковыми внешними ID разных сервисов. Перед объединением скачивается резервная копия. Неоднозначные совпадения и пары с двумя записями одного сервиса пропускаются.</p>
-                </div>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => void handleReconcileIdentityDuplicates()}
-                  disabled={reconcilingDuplicates || deletingLibrary || loading || library.length < 2 || syncInProgressRef.current || accountSyncing !== null || restoring || importing || metadataEnriching || saving || addingCatalogId !== null}
-                >
-                  {reconcilingDuplicates ? "Проверяем и объединяем..." : "Найти и объединить точные дубли"}
-                </button>
-              </div>
-              <div className="integration-danger-zone">
-                <div>
                   <h3>Очистка локальной библиотеки</h3>
                   <p>Удаляет все локальные записи и данные библиотеки. Аккаунты MAL и AniList, а также данные на самих сервисах не затрагиваются. Перед очисткой автоматически скачивается резервная копия.</p>
                 </div>
@@ -3574,6 +3501,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 await refreshLibrary();
               }}
             />
+
+            {repository && (
+              <DuplicateReviewPanel
+                library={library.map((item) => item.anime)}
+                repository={repository}
+                onMerged={refreshLibrary}
+              />
+            )}
 
             <SameWorkReviewPanel
               library={library.map((item) => item.anime)}
