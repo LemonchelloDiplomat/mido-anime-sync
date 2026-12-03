@@ -66,6 +66,36 @@ function EntrySummary({ entry }: { entry: AnimeSourceEntry }) {
   );
 }
 
+function AnimeFacts({ anime }: { anime: AnimeIdentity }) {
+  const externalIds = Object.entries(anime.externalIds).filter(([, value]) => Boolean(value));
+  return (
+    <div className="duplicate-anime-facts">
+      <strong>{animeTitle(anime)}</strong>
+      <span>Год: {anime.year ?? anime.seasonYear ?? "не указан"}</span>
+      <span>Формат: {anime.format ?? "не указан"}</span>
+      <span>Эпизоды: {anime.episodes ?? "не указано"}</span>
+      <div className="duplicate-external-ids">
+        <b>Внешние ID</b>
+        {externalIds.length
+          ? externalIds.map(([service, value]) => <span key={service}>{serviceLabels[service] ?? service}: {value}</span>)
+          : <span>Нет внешних ID</span>}
+      </div>
+    </div>
+  );
+}
+
+function LocalEntrySummary({ entry }: { entry: AnimeSourceEntry }) {
+  return (
+    <div className="duplicate-local-entry">
+      <strong>Локальная запись</strong>
+      <span>Статус: {formatStatus(entry.status)}</span>
+      <span>Прогресс: {entry.progress}</span>
+      <span>Оценка: {entry.score ?? "нет"}</span>
+      <span>Избранное: {entry.favorite ? "да" : "нет"}</span>
+    </div>
+  );
+}
+
 function EntriesColumn({ title, entries }: { title: string; entries: AnimeSourceEntry[] }) {
   return (
     <div className="duplicate-preview-column">
@@ -193,9 +223,20 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             </span>
           </div>
           <div className="duplicate-preview-grid">
-            <EntriesColumn title="Основная карточка" entries={preview.targetEntries} />
-            <EntriesColumn title="Переносимая карточка" entries={preview.sourceEntries} />
+            <div className="duplicate-preview-column">
+              <h4>Основная карточка</h4>
+              <AnimeFacts anime={preview.targetAnime} />
+              {preview.targetLocalEntry && <LocalEntrySummary entry={preview.targetLocalEntry} />}
+              <EntriesColumn title="Записи сервисов" entries={preview.targetEntries} />
+            </div>
+            <div className="duplicate-preview-column">
+              <h4>Переносимая карточка</h4>
+              <AnimeFacts anime={preview.sourceAnime} />
+              {preview.sourceLocalEntry && <LocalEntrySummary entry={preview.sourceLocalEntry} />}
+              <EntriesColumn title="Записи сервисов" entries={preview.sourceEntries} />
+            </div>
           </div>
+          <p className="duplicate-episode-note">Количество эпизодов показано только для справки. Оно не определяет идентичность тайтла, поскольку сервисы могут по-разному считать короткие серии.</p>
           <div className="duplicate-impact">
             <span>Связи: {preview.affectedRelations}</span>
             <span>Операции синхронизации: {preview.affectedSyncOperations}</span>
