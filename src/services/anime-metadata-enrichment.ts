@@ -327,35 +327,42 @@ export async function discoverSharedCatalogueMatches(
         return [];
       }
     };
-    const sourceIds = new Set<string>();
+    const sourceIds = new Map<string, number>();
     for (const title of sourceTitles) {
       for (const row of await search(title)) {
         const id = row.externalIds[provider.service]?.trim();
-        if (id && evaluateCandidate(source, row)) sourceIds.add(id);
+        const evaluation = evaluateCandidate(source, row);
+        if (id && evaluation) sourceIds.set(id, Math.max(sourceIds.get(id) ?? 0, evaluation.score));
       }
     }
     if (sourceIds.size === 0) continue;
 
     for (const candidate of possible) {
-      const candidateIds = new Set<string>();
+      const candidateIds = new Map<string, number>();
       for (const title of catalogueTitles(candidate)) {
         for (const row of await search(title)) {
           const id = row.externalIds[provider.service]?.trim();
-          if (id && evaluateCandidate(candidate, row)) candidateIds.add(id);
+          const evaluation = evaluateCandidate(candidate, row);
+          if (id && evaluation) candidateIds.set(id, Math.max(candidateIds.get(id) ?? 0, evaluation.score));
         }
       }
-      if (![...sourceIds].some(id => candidateIds.has(id))) continue;
+      const sharedCatalogueIds = [...sourceIds.keys()].filter(id => candidateIds.has(id));
+      if (sharedCatalogueIds.length === 0) continue;
+      const evidenceScore = Math.min(...sharedCatalogueIds.map(id =>
+        Math.min(sourceIds.get(id) ?? 0, candidateIds.get(id) ?? 0)));
+      const matchScore = Math.min(95, evidenceScore);
       const existing = results.find(result => result.anime.id === candidate.id);
       if (existing) {
         if (!existing.providers.includes(provider.service)) existing.providers.push(provider.service);
-        existing.score = Math.min(100, 90 + existing.providers.length * 5);
+        existing.score = Math.max(existing.score, matchScore);
         continue;
       }
       const reasons = ["Обе записи связаны с одной записью внешнего каталога"];
       if (source.year != null && candidate.year != null) reasons.push("Год выхода совместим");
       if (source.format && candidate.format && source.format !== "UNKNOWN" && candidate.format !== "UNKNOWN") reasons.push("Формат совпадает");
+      if (evidenceScore < 90) reasons.push("Сопоставление требует ручной проверки");
       reasons.push("Количество эпизодов не учитывалось");
-      results.push({ anime: candidate, score: 95, providers: [provider.service], reasons });
+      results.push({ anime: candidate, score: matchScore, providers: [provider.service], reasons });
     }
   }
   return results.sort((a, b) => b.score - a.score).slice(0, options.limit ?? 5);
