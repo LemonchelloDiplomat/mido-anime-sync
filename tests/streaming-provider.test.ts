@@ -31,8 +31,8 @@ describe("streaming provider contracts", () => {
     });
     expect(getStreamingProviderCapabilities("anixart")).toMatchObject({
       catalogSearch: true, titleDetails: true,
-      accountConnection: false, listImport: false, listWrite: false,
-      watchProgressRead: true, watchProgressWrite: false,
+      accountConnection: true, listImport: true, listWrite: false,
+      watchProgressRead: false, watchProgressWrite: false,
     });
     const copy = getStreamingProviderCapabilities("animego");
     copy.limitations?.push("mutated");
