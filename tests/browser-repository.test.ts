@@ -3002,7 +3002,8 @@ describe("BrowserAnimeRepository merge preview", () => {
     });
     expect(preview.sourceEntries).toEqual([sourceEntry]);
     expect(preview.targetEntries).toEqual([targetEntry]);
-    expect(await repo.snapshot()).toEqual(before);
+    const afterPreview = await repo.snapshot();
+    expect({ ...afterPreview, exportedAt: before.exportedAt }).toEqual(before);
 
     await repo.confirmAnimeMerge(preview);
     expect(await repo.getAnime(source.id)).toBeUndefined();
