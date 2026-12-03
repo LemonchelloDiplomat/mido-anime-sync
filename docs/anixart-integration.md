@@ -17,13 +17,25 @@ The local server reads the public player metadata attributes data-title-id, data
 
 The proxy currently targets CVH MP4 variants. If a title only exposes HLS/DASH and no MP4 source, playback returns a clear error rather than showing a broken player.
 
-## Account limitations
+## Mobile account integration
 
-The website itself states that it is not connected to the AnixART mobile application and that mobile-app data is not shared with the website. Therefore:
-- website login is not treated as mobile-app login;
-- no mobile account import or sync is implemented;
-- no passwords are sent to undocumented app endpoints;
-- no reverse-engineered mobile account API is used.
+The native Windows and Android runtimes use the Anixart mobile API host `https://api-s.anixsekai.com/`, restored from the user-supplied APK (version code `50160248`). The account adapter implements:
+
+- Sign-in via `auth/signIn` using form-encoded login/password.
+- Session validation via `profile/info`.
+- Secure session persistence through Windows Credential Manager or Android Keystore. The password is never persisted.
+- Paginated retrieval of all five personal bookmark lists through `profile/list/all/{status}/{page}`.
+- Local-first normalization of title metadata, Anixart IDs, list statuses, available personal vote, and favorite state.
+- Preview and explicit import into the local library. Missing progress/score/favorite values remain unknown and do not overwrite existing provider data.
+
+The mobile API is not a published third-party API contract. Its request format and version requirements may change when the official app is updated. The implementation is isolated behind a provider adapter and a strict HTTPS host allowlist.
+
+### Current account limitations
+
+- Remote status changes and rating writes are not implemented. The recovered mobile account branch explicitly left remote writes disabled.
+- Episode progress is not imported as a confirmed numeric value and is not written.
+- Browser/local web mode does not register the native Anixart account adapter. Direct account access is available only in native Windows Tauri and Android Capacitor runtimes.
+- Public website catalog/playback and browser-extension watch events remain separate from mobile account synchronization.
 
 ## Data safety and stability
 
