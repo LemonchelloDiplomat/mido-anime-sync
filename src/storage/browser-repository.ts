@@ -106,6 +106,10 @@ function createFingerprint(entries: AnimeSourceEntry[]): string {
       status: entry.status,
       progress: entry.progress,
       updatedAt: entry.updatedAt,
+      progressKnown: entry.sourceMetadata?.progressKnown !== false,
+      statusKnown: entry.sourceMetadata?.statusKnown !== false,
+      scoreKnown: entry.sourceMetadata?.scoreKnown !== false,
+      favoriteKnown: entry.sourceMetadata?.favoriteKnown !== false,
     }));
 
   return JSON.stringify(normalized);
@@ -406,16 +410,29 @@ function buildMergedEntries(
   for (const [animeId, records] of grouped) {
     if (records.length === 0) continue;
 
-    const maxProgress = Math.max(...records.map((entry) => entry.progress));
+    // A provider may expose list status without exposing watch progress.
+    // In that case progress=0 is a placeholder, not a real observation.
+    const knownProgressRecords = records.filter(
+      (entry) => entry.sourceMetadata?.progressKnown !== false,
+    );
+    const maxProgress = knownProgressRecords.length
+      ? Math.max(...knownProgressRecords.map((entry) => entry.progress))
+      : 0;
 
-    const progressRecords = records
+    const progressRecords = knownProgressRecords
       .filter((entry) => entry.progress === maxProgress)
       .sort((a, b) => getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt));
 
-    const statusRecord = progressRecords[0];
+    const knownStatusRecords = records
+      .filter((entry) => entry.sourceMetadata?.statusKnown !== false)
+      .sort((a, b) => getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt));
+    const statusCandidates = progressRecords.filter(
+      (entry) => entry.sourceMetadata?.statusKnown !== false,
+    );
+    const statusRecord = statusCandidates[0] ?? knownStatusRecords[0] ?? progressRecords[0];
 
     const scoreRecords = records
-      .filter((entry) => entry.score !== null)
+      .filter((entry) => entry.score !== null && entry.sourceMetadata?.scoreKnown !== false)
       .sort((a, b) => getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt));
 
     const latestRecord = [...records].sort(
@@ -435,7 +452,9 @@ function buildMergedEntries(
       progress: maxProgress,
       status: resolutionIsCurrent ? resolution.status : statusRecord.status,
       score: scoreRecords[0]?.score ?? null,
-      favorite: records.some((entry) => entry.favorite),
+      favorite: records.some((entry) =>
+        entry.favorite && entry.sourceMetadata?.favoriteKnown !== false,
+      ),
       updatedAt: latestRecord.updatedAt,
       source: statusRecord.source,
     });
@@ -1033,13 +1052,20 @@ export class BrowserAnimeRepository {
       throw new Error("No status conflict exists for this anime");
     }
 
-    const maxProgress = Math.max(
-      ...sourceEntries.map((entry) => entry.progress),
+    const knownProgressEntries = sourceEntries.filter(
+      (entry) => entry.sourceMetadata?.progressKnown !== false,
     );
+    const maxProgress = knownProgressEntries.length
+      ? Math.max(...knownProgressEntries.map((entry) => entry.progress))
+      : null;
 
     const availableStatuses = new Set(
-      sourceEntries
-        .filter((entry) => entry.progress === maxProgress)
+      (maxProgress === null
+        ? sourceEntries.filter((entry) => entry.sourceMetadata?.statusKnown !== false)
+        : knownProgressEntries.filter(
+            (entry) => entry.progress === maxProgress &&
+              entry.sourceMetadata?.statusKnown !== false,
+          ))
         .map((entry) => entry.status),
     );
 
