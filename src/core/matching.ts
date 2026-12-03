@@ -44,14 +44,40 @@ function getTitles(anime: AnimeIdentity): Set<string> {
   );
 }
 
+function getSeasonlessTitle(title: string): string {
+  const value = normalizeAnimeTitle(title);
+  if (extractSeasonMarker(title) === null) return value;
+
+  return value
+    .replace(/\\s+(?:season|saison|сезон)\\s*\\d{1,2}$/, "")
+    .replace(/\\s+\\d{1,2}(?:st|nd|rd|th)\\s+season$/, "")
+    .replace(/\\s+(?:tv|part|cour)\\s*\\d{1,2}$/, "")
+    .replace(/\\s+(?:second|third|fourth)\\s+season$/, "")
+    .replace(/\\s+(?:ii|iii|iv|v)$/, "")
+    .replace(/\\s+\\d{1,2}$/, "")
+    .trim();
+}
+
 function getSharedTitles(
   first: AnimeIdentity,
   second: AnimeIdentity,
 ): string[] {
   const firstTitles = getTitles(first);
   const secondTitles = getTitles(second);
+  const shared = [...firstTitles].filter((title) => secondTitles.has(title));
 
-  return [...firstTitles].filter((title) => secondTitles.has(title));
+  if (shared.length > 0) return shared;
+
+  // A sequel title may be the base franchise title plus an explicit season
+  // suffix. Keep it as a review candidate when only one record has that suffix.
+  const firstBaseTitles = new Set(
+    [...getTitles(first)].map(getSeasonlessTitle).filter(Boolean),
+  );
+  const secondBaseTitles = new Set(
+    [...getTitles(second)].map(getSeasonlessTitle).filter(Boolean),
+  );
+
+  return [...firstBaseTitles].filter((title) => secondBaseTitles.has(title));
 }
 
 /**
