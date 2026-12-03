@@ -1,6 +1,6 @@
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 import { attachResolvedExternalIds } from "../core/external-id-resolver.js";
-import { normalizeAnimeTitle } from "../core/matching.js";
+import { getAnimeSeasonEvidence, normalizeAnimeTitle } from "../core/matching.js";
 import type { AnimeFormat, AnimeIdentity, ServiceId } from "../core/types.js";
 import { searchAniListAnime } from "./anilist.js";
 
@@ -41,6 +41,8 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
   const candidateTitles = titleSet(candidate);
   const exactTitle = [...sourceTitles].some((title) => candidateTitles.has(title));
   const reasons: string[] = [];
+  const seasonEvidence = getAnimeSeasonEvidence(source, candidate);
+  if (seasonEvidence.conflict) return null;
   for (const service of Object.keys(source.externalIds) as ServiceId[]) {
     const sourceId = source.externalIds[service]?.trim();
     const candidateId = candidate.externalIds[service]?.trim();
@@ -69,6 +71,13 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
     reasons.push("Совпадает формат");
   } else {
     reasons.push("Формат не удалось проверить");
+  }
+
+  if (seasonEvidence.ambiguous) {
+    score -= 15;
+    reasons.push("Номер сезона подтверждён не для обеих записей");
+  } else if (seasonEvidence.sourceMarkers.length > 0 && seasonEvidence.candidateMarkers.length > 0) {
+    reasons.push("Совпадает номер сезона");
   }
 
   // Episode totals intentionally do not participate: providers may count
@@ -259,6 +268,7 @@ export async function discoverSharedCatalogueMatches(
     if (candidate.id === source.id) return { candidate, similarity: 0 };
     if (source.year != null && candidate.year != null && Math.abs(source.year - candidate.year) > 1) return { candidate, similarity: 0 };
     if (source.format && candidate.format && source.format !== "UNKNOWN" && candidate.format !== "UNKNOWN" && source.format !== candidate.format) return { candidate, similarity: 0 };
+    if (getAnimeSeasonEvidence(source, candidate).conflict) return { candidate, similarity: 0 };
     const titles = catalogueTitles(candidate);
     const similarity = Math.max(0, ...sourceTitles.flatMap(a => titles.map(b => titleSimilarity(a, b))));
     return { candidate, similarity };
