@@ -198,8 +198,6 @@ function getIdentityConflicts(
   const seasonEvidence = getAnimeSeasonEvidence(first, second);
   if (seasonEvidence.conflict) {
     conflicts.push("Номера сезонов различаются");
-  } else if (seasonEvidence.ambiguous) {
-    conflicts.push("Номер сезона подтверждён не для обеих записей");
   }
 
   // Episode counts are provider-dependent (shorts, recaps, split episodes,
