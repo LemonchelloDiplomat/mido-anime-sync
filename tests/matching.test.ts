@@ -168,6 +168,33 @@ describe("anime matching", () => {
     expect(matches[0]?.reasons).not.toContain("Количество эпизодов различается");
   });
 
+  it("rejects title-only matches when explicit sequel numbers differ", () => {
+    const source = createAnime({
+      id: "season-two",
+      titles: { english: "Kuroko's Basketball 2", romaji: "Kuroko no Basuke TV-2", synonyms: [] },
+    });
+    const firstSeason = createAnime({
+      id: "season-one",
+      titles: { english: "Kuroko's Basketball", romaji: "Kuroko no Basuke", synonyms: [] },
+    });
+    expect(findAnimeMatches(source, [firstSeason])).toHaveLength(0);
+  });
+
+  it("requires review when only one side has an explicit season marker", () => {
+    const source = createAnime({
+      id: "season-two",
+      titles: { english: "Kuroko's Basketball 2", romaji: "Kuroko no Basuke TV-2", synonyms: [] },
+    });
+    const uncertain = createAnime({
+      id: "uncertain",
+      titles: { english: "Kuroko's Basketball", synonyms: [] },
+    });
+    const matches = findAnimeMatches(source, [uncertain]);
+    expect(matches).toHaveLength(1);
+    expect(matches[0]?.confidence).toBe("review");
+    expect(matches[0]?.reasons).toContain("Номер сезона подтверждён не для обеих записей");
+  });
+
   it("does not compare IDs from different services directly", () => {
     const source = createAnime({
       id: "source",
