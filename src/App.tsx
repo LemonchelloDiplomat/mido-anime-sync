@@ -43,6 +43,8 @@ import { AnimeGoCatalogProvider } from "./services/animego.js";
 import { animeGoProviderWriteQueue, ProviderWriteQueueRunner } from "./services/durable-provider-write-queue.js";
 import { commitAnimeGoWrite, listAnimeGoConflicts, reconcileAnimeGoEntry, resolveAnimeGoConflict, saveAnimeGoBaseline, type AnimeGoConflictChoice } from "./services/animego-sync-state.js";
 import { parseAnixartBookmarkExport } from "./services/anixart-export-import.js";
+import { normalizeAnixartAccountList } from "./services/anixart-account-import.js";
+import type { AnixartAccountListSnapshot } from "./services/anixart-mobile-api.js";
 import { canAdvanceSyncBaseline, createBidirectionalSyncPlan } from "./core/bidirectional-sync.js";
 import { suggestTrackerMatches, type TrackerMatchSuggestion } from "./services/streaming-tracker-sync.js";
 import { detectRemoteDeletions } from "./core/safe-deletions.js";
@@ -672,7 +674,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     }
   }
 
-  async function importStreamingAccountSnapshot(snapshot: AnimeSnapshotV4, provider: "animego" | "yummyanime") {
+  async function importStreamingAccountSnapshot(snapshot: AnimeSnapshotV4, provider: "animego" | "yummyanime" | "anixart") {
     if (!repository) throw new Error("Локальная библиотека ещё не готова.");
     const currentItems = await repository.getAll();
     const reconciled = reconcileStreamingAccountSnapshot(
@@ -762,6 +764,18 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     );
   }
 
+
+  async function importAnixartAccountList(payload: AnixartAccountListSnapshot) {
+    const normalized = normalizeAnixartAccountList(payload);
+    await importStreamingAccountSnapshot(normalized.snapshot, "anixart");
+    const importedCount = normalized.snapshot.anime.length;
+    window.alert(
+      "Импорт Anixart завершён.\n" +
+      "Записей обработано: " + importedCount + ".\n" +
+      "Пропущено некорректных записей: " + normalized.skipped + ".\n" +
+      "Статусы и доступные личные оценки импортированы. Прогресс не изменялся.",
+    );
+  }
 
   async function importAnimeGoAccountLists(
     payload: AnimeGoAccountListResponse,
@@ -2878,6 +2892,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 runtimeRefreshing={runtimeRefreshing}
                 runtimeRefreshError={runtimeRefreshError}
                 onImportAnimeGoList={async (payload) => { await importAnimeGoAccountLists(payload); }}
+                onImportAnixartList={importAnixartAccountList}
                 onGetAnimeGoConflicts={listAnimeGoConflicts}
                 onResolveAnimeGoConflict={async (conflictId, choice) => {
                   const conflict = await resolveAnimeGoConflict(conflictId, choice);
