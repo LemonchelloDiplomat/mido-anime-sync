@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import type { AnimeIdentity, AnimeSourceEntry } from "../core/types.js";
 import { findDuplicateCandidates, type DuplicateCandidate } from "../core/identity-reconciliation.js";
 import type { AnimeMergePreview, BrowserAnimeRepository } from "../storage/browser-repository.js";
@@ -121,8 +121,22 @@ function EntriesColumn({ title, entries }: { title: string; entries: AnimeSource
 }
 
 export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
-  const candidates = useMemo(() => findDuplicateCandidates(library), [library]);
+  // Duplicate matching is intentionally user-triggered. Running the O(n²)
+  // matcher during the initial App render can freeze the WebView for large
+  // libraries and make the whole interface appear stuck on "loading".
+  const [candidates, setCandidates] = useState<DuplicateCandidate[]>([]);
+  const [scanned, setScanned] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const [selectedKey, setSelectedKey] = useState("");
+
+  useEffect(() => {
+    setCandidates([]);
+    setScanned(false);
+    setScanning(false);
+    setSelectedKey("");
+    setTargetId("");
+    setPreview(null);
+  }, [library]);
   const [targetId, setTargetId] = useState("");
   const [preview, setPreview] = useState<AnimeMergePreview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -130,6 +144,25 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
   const [message, setMessage] = useState("");
 
   const selected = candidates.find((candidate) => candidateKey(candidate) === selectedKey);
+
+  function scanCandidates() {
+    if (scanning || scanned) return;
+    setScanning(true);
+    setError("");
+    setMessage("");
+
+    // Let React paint the busy state before starting the CPU-heavy matcher.
+    window.setTimeout(() => {
+      try {
+        setCandidates(findDuplicateCandidates(library));
+        setScanned(true);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Не удалось проверить дубликаты.");
+      } finally {
+        setScanning(false);
+      }
+    }, 0);
+  }
 
   function selectCandidate(candidate: DuplicateCandidate) {
     setSelectedKey(candidateKey(candidate));
@@ -186,12 +219,21 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       <div className="duplicate-review-heading">
         <div>
           <h3>Проверка дубликатов</h3>
-          <p>Найдено кандидатов: {candidates.length}. Совпадения только предлагаются, объединение никогда не выполняется автоматически.</p>
+          <p>{scanned
+            ? `Найдено кандидатов: ${candidates.length}. Совпадения только предлагаются, объединение никогда не выполняется автоматически.`
+            : "Проверка запускается отдельно, чтобы не задерживать загрузку библиотеки."}</p>
         </div>
-        <span className="duplicate-count">{candidates.length}</span>
+        <span className="duplicate-count">{scanned ? candidates.length : "—"}</span>
       </div>
 
-      {candidates.length === 0 ? (
+      {!scanned ? (
+        <div className="duplicate-scan-prompt">
+          <p className="duplicate-muted">Поиск может потребовать времени на большой библиотеке.</p>
+          <button type="button" className="primary-button" onClick={scanCandidates} disabled={scanning}>
+            {scanning ? "Ищем кандидатов..." : "Найти дубликаты"}
+          </button>
+        </div>
+      ) : candidates.length === 0 ? (
         <p className="duplicate-muted">Кандидатов на объединение не найдено.</p>
       ) : (
         <div className="duplicate-candidate-list">
