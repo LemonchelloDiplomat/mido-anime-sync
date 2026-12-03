@@ -2967,3 +2967,104 @@ describe("three-tracker import order integration", () => {
   });
 });
 
+
+
+describe("BrowserAnimeRepository merge preview", () => {
+  it("previews a safe merge without changing the library, then applies it after confirmation", async () => {
+    const repo = await createRepository();
+    const target = makeAnime("target-anime");
+    target.externalIds = { myanimelist: "100" };
+    const source = makeAnime("source-anime");
+    source.externalIds = { anilist: "200" };
+    await repo.saveAnime(target);
+    await repo.saveAnime(source);
+    const targetEntry = {
+      ...makeEntry(target.id, 4, "2026-11-18T10:00:00.000Z"),
+      source: "myanimelist" as const,
+      score: 91,
+    };
+    const sourceEntry = {
+      ...makeEntry(source.id, 7, "2026-11-18T11:00:00.000Z"),
+      source: "anilist" as const,
+      score: 85,
+    };
+    await repo.saveSourceEntry(targetEntry);
+    await repo.saveSourceEntry(sourceEntry);
+
+    const before = await repo.snapshot();
+    const preview = await repo.previewAnimeMerge(source.id, target.id);
+
+    expect(preview.canMerge).toBe(true);
+    expect(preview.conflicts).toEqual([]);
+    expect(preview.mergedAnime?.externalIds).toEqual({
+      myanimelist: "100",
+      anilist: "200",
+    });
+    expect(preview.sourceEntries).toEqual([sourceEntry]);
+    expect(preview.targetEntries).toEqual([targetEntry]);
+    expect(await repo.snapshot()).toEqual(before);
+
+    await repo.confirmAnimeMerge(preview);
+    expect(await repo.getAnime(source.id)).toBeUndefined();
+    expect((await repo.getAnime(target.id))?.externalIds).toEqual({
+      myanimelist: "100",
+      anilist: "200",
+    });
+    expect(await repo.getSourceEntries(target.id)).toHaveLength(2);
+    expect(await repo.getSourceEntries(target.id)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ source: "myanimelist", score: 91 }),
+        expect.objectContaining({ source: "anilist", score: 85 }),
+      ]),
+    );
+  });
+
+  it("blocks a preview when both records contain different entries from the same provider", async () => {
+    const repo = await createRepository();
+    const target = makeAnime("target-provider-collision");
+    const source = makeAnime("source-provider-collision");
+    await repo.saveAnime(target);
+    await repo.saveAnime(source);
+    await repo.saveSourceEntry({
+      ...makeEntry(target.id, 3, "2026-11-18T10:00:00.000Z"),
+      source: "myanimelist",
+    });
+    await repo.saveSourceEntry({
+      ...makeEntry(source.id, 8, "2026-11-18T11:00:00.000Z"),
+      source: "myanimelist",
+    });
+
+    const preview = await repo.previewAnimeMerge(source.id, target.id);
+    expect(preview.canMerge).toBe(false);
+    expect(preview.conflicts.join(" ")).toContain("myanimelist");
+    await expect(repo.confirmAnimeMerge(preview)).rejects.toThrow(
+      "Cannot apply a blocked anime merge preview",
+    );
+    expect(await repo.getAnime(source.id)).toEqual(source);
+    expect(await repo.getSourceEntries(source.id)).toHaveLength(1);
+  });
+
+  it("rejects confirmation when library data changed after the preview", async () => {
+    const repo = await createRepository();
+    const target = makeAnime("target-stale-preview");
+    target.externalIds = { myanimelist: "300" };
+    const source = makeAnime("source-stale-preview");
+    source.externalIds = { anilist: "400" };
+    await repo.saveAnime(target);
+    await repo.saveAnime(source);
+
+    const preview = await repo.previewAnimeMerge(source.id, target.id);
+    expect(preview.canMerge).toBe(true);
+
+    await repo.saveSourceEntry({
+      ...makeEntry(target.id, 2, "2026-11-18T12:00:00.000Z"),
+      source: "myanimelist",
+    });
+
+    await expect(repo.confirmAnimeMerge(preview)).rejects.toThrow(
+      "Library changed after preview",
+    );
+    expect(await repo.getAnime(source.id)).toEqual(source);
+    expect(await repo.getAnime(target.id)).toEqual(target);
+  });
+});
