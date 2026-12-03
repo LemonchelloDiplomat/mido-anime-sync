@@ -83,7 +83,7 @@ export function SameWorkReviewPanel({ library, relations, onApprove }: Props) {
     }
     const confirmedAt = new Date().toISOString();
     const relation: AnimeRelation = {
-      id: `same-work:${pairKey(source.id, match.anime.id)}`,
+      id: `same-work:${[source.id, match.anime.id].sort().map(encodeURIComponent).join(":")}`,
       sourceAnimeId: source.id,
       targetAnimeId: match.anime.id,
       type: "SAME_WORK",
