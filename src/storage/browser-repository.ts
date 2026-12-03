@@ -88,6 +88,46 @@ interface AnimeSyncDB extends DBSchema {
   };
 }
 
+export interface AnimeMergePreview {
+  sourceId: string;
+  targetId: string;
+  sourceAnime: AnimeIdentity;
+  targetAnime: AnimeIdentity;
+  mergedAnime?: AnimeIdentity;
+  sourceEntries: AnimeSourceEntry[];
+  targetEntries: AnimeSourceEntry[];
+  conflicts: string[];
+  affectedRelations: number;
+  affectedSyncOperations: number;
+  affectedDeletionIntents: number;
+  fingerprint: string;
+  canMerge: boolean;
+}
+
+type AnimeMergeSnapshot = {
+  anime: AnimeIdentity[];
+  entries: AnimeListEntry[];
+  sourceEntries: AnimeSourceEntry[];
+  resolutions: ConflictResolution[];
+  relations: AnimeRelation[];
+  operations: SyncOperation[];
+  deletionIntents: SyncDeletionIntent[];
+};
+
+function createAnimeMergeFingerprint(snapshot: AnimeMergeSnapshot): string {
+  const stable = <T>(items: T[]) =>
+    [...items].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  return JSON.stringify({
+    anime: stable(snapshot.anime),
+    entries: stable(snapshot.entries),
+    sourceEntries: stable(snapshot.sourceEntries),
+    resolutions: stable(snapshot.resolutions),
+    relations: stable(snapshot.relations),
+    operations: stable(snapshot.operations),
+    deletionIntents: stable(snapshot.deletionIntents),
+  });
+}
+
 function getTimestamp(value: string): number {
   const timestamp = Date.parse(value);
   return Number.isFinite(timestamp) ? timestamp : 0;
@@ -1198,11 +1238,121 @@ export class BrowserAnimeRepository {
   }
 
   /**
+   * Создаёт read-only предварительный просмотр объединения.
+   * Никакие записи IndexedDB не изменяются.
+   */
+  async previewAnimeMerge(sourceId: string, targetId: string): Promise<AnimeMergePreview> {
+    if (sourceId === targetId) {
+      throw new Error("Cannot merge an anime record into itself");
+    }
+
+    const transaction = this.db.transaction(
+      ["anime", "entries", "sourceEntries", "conflictResolutions", "animeRelations", "syncOperations", "deletionIntents"],
+      "readonly",
+    );
+    const snapshot: AnimeMergeSnapshot = {
+      anime: await transaction.objectStore("anime").getAll(),
+      entries: await transaction.objectStore("entries").getAll(),
+      sourceEntries: await transaction.objectStore("sourceEntries").getAll(),
+      resolutions: await transaction.objectStore("conflictResolutions").getAll(),
+      relations: await transaction.objectStore("animeRelations").getAll(),
+      operations: await transaction.objectStore("syncOperations").getAll(),
+      deletionIntents: await transaction.objectStore("deletionIntents").getAll(),
+    };
+    await transaction.done;
+
+    const sourceAnime = snapshot.anime.find((anime) => anime.id === sourceId);
+    const targetAnime = snapshot.anime.find((anime) => anime.id === targetId);
+    if (!sourceAnime) throw new Error(`Source anime not found: ${sourceId}`);
+    if (!targetAnime) throw new Error(`Target anime not found: ${targetId}`);
+
+    const sourceEntries = snapshot.sourceEntries.filter((entry) => entry.animeId === sourceId);
+    const targetEntries = snapshot.sourceEntries.filter((entry) => entry.animeId === targetId);
+    const sourceHasBaseline = sourceEntries.length > 0;
+    const targetHasBaseline = targetEntries.length > 0;
+    const legacyEntries = snapshot.entries.filter((entry) =>
+      (entry.animeId === sourceId || entry.animeId === targetId) &&
+      !(entry.animeId === sourceId ? sourceHasBaseline : targetHasBaseline),
+    );
+    const allAffectedEntries: AnimeSourceEntry[] = [
+      ...sourceEntries,
+      ...targetEntries,
+      ...legacyEntries.map((entry) => structuredClone(entry)),
+    ];
+    const conflicts: string[] = [];
+
+    let mergedAnime: AnimeIdentity | undefined;
+    try {
+      mergedAnime = mergeAnimeForReconciliation(targetAnime, sourceAnime);
+    } catch (error) {
+      conflicts.push(error instanceof Error ? error.message : String(error));
+    }
+
+    const byProvider = new Map<string, AnimeSourceEntry[]>();
+    for (const entry of allAffectedEntries) {
+      const group = byProvider.get(entry.source) ?? [];
+      group.push(entry);
+      byProvider.set(entry.source, group);
+    }
+    for (const [provider, records] of byProvider) {
+      if (records.length > 1 && records.some((entry) =>
+        JSON.stringify(entry) !== JSON.stringify(records[0])
+      )) {
+        conflicts.push(`Обе записи содержат разные исходные данные сервиса ${provider}.`);
+      }
+    }
+
+    const remappedRelations = remapAnimeRelations(snapshot.relations, { [sourceId]: targetId });
+    try {
+      assertRelationsReferenceExistingAnime(
+        remappedRelations,
+        new Set(snapshot.anime.filter((anime) => anime.id !== sourceId).map((anime) => anime.id)),
+      );
+    } catch (error) {
+      conflicts.push(error instanceof Error ? error.message : String(error));
+    }
+
+    return {
+      sourceId,
+      targetId,
+      sourceAnime: structuredClone(sourceAnime),
+      targetAnime: structuredClone(targetAnime),
+      ...(mergedAnime ? { mergedAnime: structuredClone(mergedAnime) } : {}),
+      sourceEntries: structuredClone(sourceEntries),
+      targetEntries: structuredClone(targetEntries),
+      conflicts: [...new Set(conflicts)],
+      affectedRelations: snapshot.relations.filter((relation) =>
+        relation.sourceAnimeId === sourceId || relation.targetAnimeId === sourceId ||
+        relation.sourceAnimeId === targetId || relation.targetAnimeId === targetId
+      ).length,
+      affectedSyncOperations: snapshot.operations.filter((operation) =>
+        operation.animeId === sourceId
+      ).length,
+      affectedDeletionIntents: snapshot.deletionIntents.filter((intent) =>
+        intent.animeId === sourceId
+      ).length,
+      fingerprint: createAnimeMergeFingerprint(snapshot),
+      canMerge: conflicts.length === 0,
+    };
+  }
+
+  /**
+   * Применяет только ранее просмотренный план. Проверяет отпечаток внутри
+   * той же readwrite-транзакции, которая выполняет объединение.
+   */
+  async confirmAnimeMerge(preview: AnimeMergePreview): Promise<void> {
+    if (!preview.canMerge || preview.conflicts.length > 0) {
+      throw new Error("Cannot apply a blocked anime merge preview");
+    }
+    await this.mergeAnimeRecords(preview.sourceId, preview.targetId, preview.fingerprint);
+  }
+
+  /**
    * Объединяет две записи аниме под ID целевой записи.
    * Исходная запись удаляется, а её источники и связи переносятся
    * в целевую запись.
    */
-  async mergeAnimeRecords(sourceId: string, targetId: string): Promise<void> {
+  async mergeAnimeRecords(sourceId: string, targetId: string, expectedFingerprint?: string): Promise<void> {
     if (sourceId === targetId) {
       throw new Error("Cannot merge an anime record into itself");
     }
@@ -1249,6 +1399,21 @@ export class BrowserAnimeRepository {
         operationsStore.getAll(),
         deletionStore.getAll(),
       ]);
+
+      if (expectedFingerprint) {
+        const currentFingerprint = createAnimeMergeFingerprint({
+          anime: allAnime,
+          entries: allEntries,
+          sourceEntries: allSourceEntries,
+          resolutions,
+          relations: allRelations,
+          operations: allOperations,
+          deletionIntents: allDeletionIntents,
+        });
+        if (currentFingerprint !== expectedFingerprint) {
+          throw new Error("Library changed after preview. Create a new merge preview before confirming.");
+        }
+      }
 
       const sourceAnime = allAnime.find((anime) => anime.id === sourceId);
       const targetAnime = allAnime.find((anime) => anime.id === targetId);
