@@ -264,15 +264,20 @@ describe("external ID metadata enrichment", () => {
 
   it("keeps the Kuroko season-two cross-service match despite different episode totals", async () => {
     const source = anime("animego:214", "animego", "214", {
-      titles: { english: "Kuroko's Basketball 2", romaji: "Kuroko no Basuke TV-2", synonyms: [] },
+      titles: { english: "Kuroko's Basketball 2", synonyms: [] },
       episodes: 120,
     });
     const local = anime("anixart:1952", "anixart", "1952", {
-      titles: { english: "Kuroko no Basuke TV-2", romaji: "Kuroko no Basuke 2nd Season", synonyms: [] },
+      titles: { romaji: "Kuroko no Basuke TV-2", synonyms: ["Kuroko no Basuke 2nd Season"] },
       episodes: 24,
     });
     const catalogue = anime("catalogue:999", "anilist", "999", {
-      titles: { english: "Kuroko's Basketball 2", romaji: "Kuroko no Basuke TV-2", synonyms: [] },
+      titles: {
+        english: "Kuroko's Basketball 2",
+        romaji: "Kuroko no Basuke 2nd Season",
+        synonyms: [],
+      },
+      externalIds: { anilist: "999", myanimelist: "12345" },
       episodes: 24,
     });
     const provider: AnimeMetadataLookupProvider = {
@@ -283,6 +288,8 @@ describe("external ID metadata enrichment", () => {
     const matches = await discoverSharedCatalogueMatches(source, [local], [provider]);
     expect(matches).toHaveLength(1);
     expect(matches[0]?.anime.id).toBe("anixart:1952");
+    expect(matches[0]?.sharedExternalIds).toEqual([{ service: "anilist", id: "999" }]);
+    expect(matches[0]?.reasons).toContain("Количество эпизодов не учитывалось");
   });
 
   it("rejects shared-catalogue candidates with a conflicting year", async () => {
