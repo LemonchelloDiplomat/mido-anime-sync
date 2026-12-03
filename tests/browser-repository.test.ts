@@ -3020,7 +3020,7 @@ describe("BrowserAnimeRepository merge preview", () => {
     );
   });
 
-  it("includes local library entries in the merge preview", async () => {
+  it("shows both local library entries and blocks a merge when their data conflicts", async () => {
     const repo = await createRepository();
     const target = makeAnime("target-local-preview");
     const source = makeAnime("source-local-preview");
@@ -3035,7 +3035,8 @@ describe("BrowserAnimeRepository merge preview", () => {
 
     expect(preview.targetLocalEntry).toEqual(targetEntry);
     expect(preview.sourceLocalEntry).toEqual(sourceEntry);
-    expect(preview.canMerge).toBe(true);
+    expect(preview.canMerge).toBe(false);
+    expect(preview.conflicts).toContain("Обе записи содержат разные исходные данные сервиса local.");
   });
 
   it("blocks a preview when both records contain different entries from the same provider", async () => {
