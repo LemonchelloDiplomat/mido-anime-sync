@@ -264,9 +264,11 @@ function mergeSourceEntries(
  * но одинаковыми концами и типом считаются дубликатами.
  */
 function getAnimeRelationKey(relation: AnimeRelation): string {
+  const endpoints = relation.type === "SAME_WORK"
+    ? [relation.sourceAnimeId, relation.targetAnimeId].sort()
+    : [relation.sourceAnimeId, relation.targetAnimeId];
   return JSON.stringify([
-    relation.sourceAnimeId,
-    relation.targetAnimeId,
+    ...endpoints,
     relation.type,
     relation.seasonNumber ?? null,
     relation.partNumber ?? null,
@@ -298,8 +300,21 @@ function mergeAnimeRelations(...groups: AnimeRelation[][]): AnimeRelation[] {
 
       byId.set(relation.id, semanticKey);
 
-      if (!bySemanticKey.has(semanticKey)) {
+      const existing = bySemanticKey.get(semanticKey);
+      if (!existing) {
         bySemanticKey.set(semanticKey, structuredClone(relation));
+      } else if (relation.type === "SAME_WORK") {
+        const evidence = [
+          ...(existing.identityEvidence ?? []),
+          ...(relation.identityEvidence ?? []),
+        ];
+        const uniqueEvidence = new Map(
+          evidence.map((item) => [
+            JSON.stringify([item.provider, item.externalId]),
+            structuredClone(item),
+          ]),
+        );
+        existing.identityEvidence = [...uniqueEvidence.values()];
       }
     }
   }
