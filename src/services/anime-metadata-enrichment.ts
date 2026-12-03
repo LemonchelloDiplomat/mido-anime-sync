@@ -268,7 +268,10 @@ export async function discoverSharedCatalogueMatches(
     if (candidate.id === source.id) return { candidate, similarity: 0 };
     if (source.year != null && candidate.year != null && Math.abs(source.year - candidate.year) > 1) return { candidate, similarity: 0 };
     if (source.format && candidate.format && source.format !== "UNKNOWN" && candidate.format !== "UNKNOWN" && source.format !== candidate.format) return { candidate, similarity: 0 };
-    if (getAnimeSeasonEvidence(source, candidate).conflict) return { candidate, similarity: 0 };
+    const seasonEvidence = getAnimeSeasonEvidence(source, candidate);
+    // Do not bridge two streaming records when only one side exposes a sequel
+    // marker. The catalogue result is not enough to guess which season it is.
+    if (seasonEvidence.conflict || seasonEvidence.ambiguous) return { candidate, similarity: 0 };
     const titles = catalogueTitles(candidate);
     const similarity = Math.max(0, ...sourceTitles.flatMap(a => titles.map(b => titleSimilarity(a, b))));
     return { candidate, similarity };
