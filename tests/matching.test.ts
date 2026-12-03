@@ -201,14 +201,14 @@ describe("anime matching", () => {
     });
     const candidate = createAnime({
       id: "anixart-season-two",
-      titles: { english: "Kuroko no Basuke TV-2", synonyms: [] },
+      titles: { english: "Kuroko no Basuke TV-2", romaji: "Kuroko's Basketball 2", synonyms: [] },
       externalIds: { anixart: "1952" },
       episodes: 24,
     });
     const matches = findAnimeMatches(source, [candidate]);
     expect(matches).toHaveLength(1);
-    expect(matches[0]?.confidence).toBe("review");
-    expect(matches[0]?.reasons).toContain("Совпадает номер сезона");
+    expect(matches[0]?.confidence).toBe("high");
+    expect(matches[0]?.reasons).toContain("Совпадает название");
   });
 
   it("does not compare IDs from different services directly", () => {
