@@ -96,6 +96,8 @@ export interface AnimeMergePreview {
   mergedAnime?: AnimeIdentity;
   sourceEntries: AnimeSourceEntry[];
   targetEntries: AnimeSourceEntry[];
+  sourceLocalEntry?: AnimeListEntry;
+  targetLocalEntry?: AnimeListEntry;
   conflicts: string[];
   affectedRelations: number;
   affectedSyncOperations: number;
@@ -1337,6 +1339,12 @@ export class BrowserAnimeRepository {
       ...(mergedAnime ? { mergedAnime: structuredClone(mergedAnime) } : {}),
       sourceEntries: structuredClone(sourceEntries),
       targetEntries: structuredClone(targetEntries),
+      ...(snapshot.entries.find((entry) => entry.animeId === sourceId)
+        ? { sourceLocalEntry: structuredClone(snapshot.entries.find((entry) => entry.animeId === sourceId)!) }
+        : {}),
+      ...(snapshot.entries.find((entry) => entry.animeId === targetId)
+        ? { targetLocalEntry: structuredClone(snapshot.entries.find((entry) => entry.animeId === targetId)!) }
+        : {}),
       conflicts: [...new Set(conflicts)],
       affectedRelations: snapshot.relations.filter((relation) =>
         relation.sourceAnimeId === sourceId || relation.targetAnimeId === sourceId ||
