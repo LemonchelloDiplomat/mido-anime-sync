@@ -29,6 +29,7 @@ import { parseAniListAccountList, type AniListScoreFormat } from "./services/ani
 import { parseShikimoriAccountList } from "./services/shikimori-account.js";
 import { StreamingCatalogPanel } from "./components/StreamingCatalogPanel.js";
 import { MetadataEnrichmentPanel } from "./components/MetadataEnrichmentPanel.js";
+import { SameWorkReviewPanel } from "./components/SameWorkReviewPanel.js";
 import { StreamingTrackerPanel } from "./components/StreamingTrackerPanel.js";
 import { StreamingAccountManagerPanel } from "./components/StreamingAccountManagerPanel.js";
 import type { StreamingRuntime } from "./services/platform/streaming-runtime.js";
@@ -3549,6 +3550,25 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               onApply={async (target, candidate) => {
                 if (!repository) throw new Error("Локальная библиотека ещё не готова.");
                 await repository.updateAnimeMetadata(target.id, candidate.anime);
+                await refreshLibrary();
+              }}
+            />
+
+            <SameWorkReviewPanel
+              library={library.map((item) => item.anime)}
+              relations={awaitableRelationsPlaceholder}
+              onApprove={async (relation) => {
+                if (!repository) throw new Error("Локальная библиотека ещё не готова.");
+                const source = await repository.getAnime(relation.sourceAnimeId);
+                const target = await repository.getAnime(relation.targetAnimeId);
+                if (!source || !target) throw new Error("Одна из карточек больше не существует. Обнови библиотеку и повтори поиск.");
+                const existing = await repository.getAnimeRelations(source.id);
+                if (existing.some((item) => item.type === "SAME_WORK" &&
+                  ((item.sourceAnimeId === source.id && item.targetAnimeId === target.id) ||
+                   (item.sourceAnimeId === target.id && item.targetAnimeId === source.id)))) {
+                  throw new Error("Эта пара уже связана как один тайтл.");
+                }
+                await repository.saveAnimeRelation(relation);
                 await refreshLibrary();
               }}
             />
