@@ -2615,3 +2615,228 @@ button:disabled {
     font-size: .78rem;
   }
 }
+
+
+/* Manual duplicate review */
+.duplicate-review-panel {
+  margin: 22px 0;
+  padding: 22px;
+  border: 1px solid #343044;
+  border-radius: 16px;
+  background: #171620;
+}
+.duplicate-review-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.duplicate-review-heading h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+.duplicate-review-heading p,
+.duplicate-muted {
+  margin: 0;
+  color: #9997aa;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.duplicate-count {
+  min-width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: #302644;
+  color: #d5c1ff;
+  font-weight: 700;
+}
+.duplicate-candidate-list {
+  display: grid;
+  gap: 9px;
+}
+.duplicate-candidate {
+  overflow: hidden;
+  border: 1px solid #302e3d;
+  border-radius: 12px;
+  background: #1c1b26;
+}
+.duplicate-candidate.is-selected {
+  border-color: #8868d5;
+}
+.duplicate-candidate-select {
+  width: 100%;
+  padding: 13px 15px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+}
+.duplicate-candidate-select strong {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.duplicate-candidate-select strong span {
+  color: #a68ae9;
+  padding: 0 5px;
+}
+.duplicate-candidate-select small {
+  color: #9997aa;
+  font-size: 11px;
+}
+.duplicate-classification {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #34313e;
+  color: #d0cddd;
+  font-size: 10px;
+  font-weight: 700;
+}
+.duplicate-classification.confirmed {
+  background: #244039;
+  color: #a8e0c8;
+}
+.duplicate-classification.likely {
+  background: #403724;
+  color: #e8cf94;
+}
+.duplicate-classification.manual_review {
+  background: #34313e;
+  color: #c6c0d2;
+}
+.duplicate-candidate-details {
+  padding: 0 15px 15px;
+  display: grid;
+  gap: 13px;
+}
+.duplicate-evidence {
+  display: grid;
+  gap: 5px;
+  color: #aaa7b8;
+  font-size: 11px;
+}
+.duplicate-target-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.duplicate-target-choice p {
+  flex-basis: 100%;
+  margin: 0 0 2px;
+  color: #c4c0d0;
+  font-size: 12px;
+}
+.duplicate-target-choice .is-active {
+  border-color: #9b7ce9;
+  color: #d8caff;
+  background: #302644;
+}
+.duplicate-merge-preview {
+  margin-top: 18px;
+  padding: 17px;
+  border: 1px solid #4b3d69;
+  border-radius: 12px;
+  background: #1b1925;
+}
+.duplicate-preview-status {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  border-radius: 7px;
+  font-size: 10px;
+  font-weight: 700;
+}
+.duplicate-preview-status.safe {
+  color: #a8e0c8;
+  background: #244039;
+}
+.duplicate-preview-status.blocked {
+  color: #f0b3b3;
+  background: #482b34;
+}
+.duplicate-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.duplicate-preview-column {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #343141;
+  border-radius: 10px;
+}
+.duplicate-preview-column h4 {
+  margin: 0 0 10px;
+  font-size: 12px;
+}
+.duplicate-entry-row {
+  display: grid;
+  gap: 5px;
+  padding: 9px 0;
+  border-top: 1px solid #302e3b;
+  color: #bcb9c9;
+  font-size: 11px;
+}
+.duplicate-entry-row strong {
+  color: #e2dff0;
+}
+.duplicate-unknown-note,
+.duplicate-preview-note {
+  color: #d7bc80;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.duplicate-impact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 13px 0;
+  color: #aaa7b8;
+  font-size: 11px;
+}
+.duplicate-conflicts {
+  padding: 12px;
+  border: 1px solid #70414a;
+  border-radius: 9px;
+  background: #2d2028;
+  color: #f0b3b3;
+  font-size: 11px;
+}
+.duplicate-conflicts p {
+  margin: 7px 0 0;
+}
+.duplicate-preview-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 15px;
+}
+.duplicate-preview-note {
+  display: block;
+  margin-top: 10px;
+  color: #9997aa;
+}
+.duplicate-error {
+  margin: 12px 0 0;
+  color: #f0a5aa;
+  font-size: 12px;
+}
+.duplicate-success {
+  margin: 12px 0 0;
+  color: #9bd9b8;
+  font-size: 12px;
+}
+@media (max-width: 900px) {
+  .duplicate-preview-grid {
+    grid-template-columns: 1fr;
+  }
+  .duplicate-review-panel {
+    padding: 15px;
+  }
+}
