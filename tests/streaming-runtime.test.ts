@@ -7,7 +7,7 @@ import {
 import type { StreamingAccountAdapter } from "../src/services/streaming-account-manager.js";
 import type { NativeInvoke } from "../src/services/platform/native-platform-adapters.js";
 
-function accountAdapter(provider: "animego" | "anixart"): StreamingAccountAdapter {
+function accountAdapter(provider: "animego" | "anixart" | "yummyanime"): StreamingAccountAdapter {
   return {
     provider,
     async connect() { return { sessionPayload: `opaque-${provider}`, accountLabel: "demo" }; },
@@ -135,12 +135,12 @@ describe("platform streaming runtime composition", () => {
     expect(runtime.requests).toBeDefined();
   });
 
-  it("allows verified account adapters to be registered after initialization", async () => {
+  it("allows additional provider adapters to be registered after initialization", async () => {
     const invoke = vi.fn(async () => null) as NativeInvoke;
     const runtime = createWindowsStreamingRuntime(invoke);
-    runtime.registerAccountAdapter(accountAdapter("anixart"));
+    runtime.registerAccountAdapter(accountAdapter("yummyanime"));
 
-    const status = await runtime.accounts.connect("anixart", {});
+    const status = await runtime.accounts.connect("yummyanime", {});
     expect(status.state).toBe("connected");
   });
 
