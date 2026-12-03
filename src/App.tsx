@@ -22,6 +22,7 @@ import { BrowserAnimeRepository } from "./storage/browser-repository.js";
 import { resolveLibraryDatabaseName } from "./storage/database-name.js";
 import { validateSnapshot } from "./storage/snapshot-validation.js";
 import { DEFAULT_LIBRARY_FILTERS, filterLibrary, type LibraryFilters } from "./core/library-filter.js";
+import { getAnimeSeasonEvidence } from "./core/matching.js";
 import { aniListMetadataProvider, fetchAniListAnimeDetails, getAniListMetadataCandidates, searchAniListAnime, type AniListAnimeDetails } from "./services/anilist.js";
 import { parseMyAnimeListXml, readMyAnimeListExport } from "./services/myanimelist-import.js";
 import { connectIntegration, disconnectIntegration, getIntegrationStatus, fetchAccountList, updateAccountEntry, deleteAccountEntry, type IntegrationStatus } from "./services/integrations-api.js";
@@ -3567,6 +3568,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 const source = await repository.getAnime(relation.sourceAnimeId);
                 const target = await repository.getAnime(relation.targetAnimeId);
                 if (!source || !target) throw new Error("Одна из карточек больше не существует. Обнови библиотеку и повтори поиск.");
+                const seasonEvidence = getAnimeSeasonEvidence(source, target);
+                if (seasonEvidence.conflict || seasonEvidence.ambiguous) {
+                  throw new Error("Сезонная идентичность неоднозначна или противоречива. Связь не сохранена.");
+                }
+                if (!relation.identityEvidence?.length) {
+                  throw new Error("Для SAME_WORK требуется подтверждение общим ID каталога.");
+                }
                 const existing = await repository.getAnimeRelations(source.id);
                 if (existing.some((item) => item.type === "SAME_WORK" &&
                   ((item.sourceAnimeId === source.id && item.targetAnimeId === target.id) ||
