@@ -80,6 +80,22 @@ describe("native platform adapters", () => {
     expect(androidHttp.request).not.toHaveBeenCalled();
   });
 
+  it("allows the exact Anixart mobile API host on Windows and Android", async () => {
+    const invoke = vi.fn(async () => ({
+      status: 200, headers: { "content-type": "application/json" }, data: { code: 0 }, url: "https://api-s.anixsekai.com/auth/signIn",
+    })) as NativeInvoke;
+    const windows = new TauriWindowsStreamingHttpTransport(invoke);
+    const androidHttp = { request: vi.fn(async ({ url }: { url: string }) => ({
+      status: 200, headers: {}, data: { code: 0 }, url,
+    })) };
+    const android = new CapacitorAndroidStreamingHttpTransport(androidHttp);
+
+    await expect(windows.request({ provider: "anixart", url: "https://api-s.anixsekai.com/auth/signIn" })).resolves.toMatchObject({ status: 200 });
+    await expect(android.request({ provider: "anixart", url: "https://api-s.anixsekai.com/auth/signIn" })).resolves.toMatchObject({ status: 200 });
+    expect(invoke).toHaveBeenCalledOnce();
+    expect(androidHttp.request).toHaveBeenCalledOnce();
+  });
+
   it("maps Windows native HTTP response and sends the request object", async () => {
     const invoke = vi.fn(async () => ({
       status: 200, headers: { "content-type": "application/json" }, data: { ok: true }, url: "https://anixart.site/api",
