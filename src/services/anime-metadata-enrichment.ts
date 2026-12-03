@@ -40,6 +40,9 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
   const sourceTitles = titleSet(source);
   const candidateTitles = titleSet(candidate);
   const exactTitle = [...sourceTitles].some((title) => candidateTitles.has(title));
+  const sourceMalId = source.externalIds.myanimelist?.trim();
+  const candidateMalId = candidate.externalIds.myanimelist?.trim();
+  const sharedMalId = Boolean(sourceMalId && candidateMalId && sourceMalId === candidateMalId);
   const reasons: string[] = [];
   const seasonEvidence = getAnimeSeasonEvidence(source, candidate);
   if (seasonEvidence.conflict) return null;
@@ -48,13 +51,18 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
     const candidateId = candidate.externalIds[service]?.trim();
     if (sourceId && candidateId && sourceId !== candidateId) return null;
   }
-  let score = 0;
 
+  // A shared MAL ID can bridge different localized titles, but it is not
+  // sufficient by itself: MAL may group seasons that another catalogue splits.
+  if (!exactTitle && !sharedMalId) return null;
+
+  let score = 0;
   if (exactTitle) {
     score += 60;
     reasons.push("Совпадает нормализованное название или синоним");
   } else {
-    return null;
+    score += 60;
+    reasons.push("Совпадает точный MyAnimeList ID при разных названиях");
   }
 
   if (source.year != null && candidate.year != null) {
