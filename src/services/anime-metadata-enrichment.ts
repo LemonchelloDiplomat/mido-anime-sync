@@ -199,8 +199,10 @@ function lookupFormat(value: unknown): AnimeFormat {
 
 function mapLookupRow(service: "myanimelist" | "shikimori", row: Record<string, unknown>): AnimeIdentity | null {
   const rawId = row[service === "myanimelist" ? "mal_id" : "id"];
-  const id = typeof rawId === "number" || typeof rawId === "string" ? String(rawId) : "";
-  if (!id || !Number.isInteger(Number(id)) || Number(id) <= 0) return null;
+  const rawIdValue = typeof rawId === "number" || typeof rawId === "string" ? String(rawId).trim() : "";
+  // Shikimori URLs may expose a legacy "z" prefix; the API identity is numeric.
+  const id = service === "shikimori" ? rawIdValue.replace(/^z(?=\\d+$)/i, "") : rawIdValue;
+  if (!id || !/^\\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0) return null;
   const titleValue = row.title ?? row.name;
   const romaji = typeof titleValue === "string" ? titleValue : undefined;
   const english = typeof row.english === "string" ? row.english : undefined;
