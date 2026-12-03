@@ -125,5 +125,5 @@ export function findDuplicateCandidates(
 }
 
 function pairKey(firstId: string, secondId: string): string {
-  return [firstId, secondId].sort().join("\\u0000");
+  return [firstId, secondId].sort().join("\u0000");
 }
