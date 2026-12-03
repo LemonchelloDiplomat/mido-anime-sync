@@ -1,8 +1,20 @@
 import type { AnimeIdentity } from "./types.js";
+import { findAnimeMatches, type AnimeMatch } from "./matching.js";
 
 export interface ExactIdentityDuplicatePair {
   first: AnimeIdentity;
   second: AnimeIdentity;
+  sharedServices: string[];
+}
+
+export type DuplicateCandidateClass = "confirmed" | "likely" | "manual_review";
+
+export interface DuplicateCandidate {
+  first: AnimeIdentity;
+  second: AnimeIdentity;
+  classification: DuplicateCandidateClass;
+  confidence: number;
+  evidence: string[];
   sharedServices: string[];
 }
 
@@ -39,4 +51,79 @@ export function findExactIdentityDuplicatePairs(
   }
 
   return pairs;
+}
+
+/**
+ * Builds a read-only duplicate review queue.
+ *
+ * Exact provider-ID collisions are surfaced first. Title-based candidates are
+ * only suggestions and are never marked confirmed. Existing season/format/year
+ * contradictions are respected by findAnimeMatches. Episode totals are not
+ * used as identity evidence because providers count episodes differently.
+ */
+export function findDuplicateCandidates(
+  anime: AnimeIdentity[],
+): DuplicateCandidate[] {
+  const exactPairs = findExactIdentityDuplicatePairs(anime);
+  const exactKeys = new Set(
+    exactPairs.map(({ first, second }) => pairKey(first.id, second.id)),
+  );
+  const candidates: DuplicateCandidate[] = exactPairs.map((pair) => ({
+    first: pair.first,
+    second: pair.second,
+    classification: "confirmed",
+    confidence: 100,
+    sharedServices: pair.sharedServices,
+    evidence: [
+      `Совпадает внешний ID: ${pair.sharedServices.join(", ")}`,
+      "Совпадение идентификатора требует проверки остальных противоречий перед объединением",
+    ],
+  }));
+
+  for (let index = 0; index < anime.length; index += 1) {
+    const first = anime[index];
+    if (!first) continue;
+
+    const matches: AnimeMatch[] = findAnimeMatches(
+      first,
+      anime.slice(index + 1),
+    );
+
+    for (const match of matches) {
+      const second = match.anime;
+      const key = pairKey(first.id, second.id);
+      if (exactKeys.has(key)) continue;
+
+      const classification: DuplicateCandidateClass =
+        match.confidence === "high" && match.score >= 90
+          ? "likely"
+          : "manual_review";
+
+      candidates.push({
+        first,
+        second,
+        classification,
+        confidence: match.score,
+        sharedServices: [],
+        evidence: match.reasons,
+      });
+    }
+  }
+
+  const rank: Record<DuplicateCandidateClass, number> = {
+    confirmed: 0,
+    likely: 1,
+    manual_review: 2,
+  };
+
+  return candidates.sort((a, b) =>
+    rank[a.classification] - rank[b.classification] ||
+    b.confidence - a.confidence ||
+    a.first.id.localeCompare(b.first.id) ||
+    a.second.id.localeCompare(b.second.id),
+  );
+}
+
+function pairKey(firstId: string, secondId: string): string {
+  return [firstId, secondId].sort().join("\\u0000");
 }
