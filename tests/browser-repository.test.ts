@@ -206,6 +206,54 @@ describe("BrowserAnimeRepository merge", () => {
     expect(snapshot.anime.map((anime) => anime.id)).toContain("anime-13");
   });
 
+  it("rejects a backup merge when an incoming provider ID belongs to another local anime", async () => {
+    const repo = await createRepository();
+    const existing = makeAnime("existing");
+    existing.externalIds = { myanimelist: "123" };
+    await repo.saveAnime(existing);
+    await repo.saveEntry(makeEntry("existing", 4, "2026-11-14T12:00:00.000Z"));
+
+    const incoming = makeSnapshot(["incoming"], 7);
+    incoming.anime[0]!.externalIds = { myanimelist: "123" };
+
+    await expect(repo.mergeSnapshot(incoming)).rejects.toThrow(
+      /External ID conflict for myanimelist/,
+    );
+
+    expect(await repo.getAnime("existing")).toMatchObject({
+      externalIds: { myanimelist: "123" },
+    });
+    expect(await repo.getAnime("incoming")).toBeUndefined();
+    expect(await repo.getEntry("existing")).toMatchObject({ progress: 4 });
+    expect(await repo.getEntry("incoming")).toBeUndefined();
+  });
+
+  it("rejects a mapped backup import that collides with an unrelated local provider ID", async () => {
+    const repo = await createRepository();
+    const target = makeAnime("target");
+    target.externalIds = { myanimelist: "100" };
+    await repo.saveAnime(target);
+    const unrelated = makeAnime("unrelated");
+    unrelated.externalIds = { anilist: "777" };
+    await repo.saveAnime(unrelated);
+
+    const incoming = makeSnapshot(["imported"], 8);
+    incoming.anime[0]!.externalIds = { anilist: "777" };
+
+    await expect(
+      repo.mergeSnapshotWithMappings(incoming, { imported: "target" }),
+    ).rejects.toThrow(/External ID conflict for anilist/);
+
+    expect(await repo.getAnime("target")).toMatchObject({
+      externalIds: { myanimelist: "100" },
+    });
+    expect(await repo.getAnime("unrelated")).toMatchObject({
+      externalIds: { anilist: "777" },
+    });
+    expect(await repo.getAnime("imported")).toBeUndefined();
+    expect(await repo.getEntry("target")).toBeUndefined();
+  });
+
   it("updates matching entries without deleting other anime", async () => {
     const repo = await createRepository();
 
