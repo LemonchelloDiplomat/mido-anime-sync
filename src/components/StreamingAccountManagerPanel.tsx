@@ -4,6 +4,7 @@ import type { AnimeGoNetworkInspection, AnimeGoWriteInspection, StreamingAccount
 import type { StreamingRuntime } from "../services/platform/streaming-runtime.js";
 import type { AnimeGoAccountListResponse } from "../services/platform/web-streaming-account-manager.js";
 import type { AnimeGoConflictChoice, AnimeGoSyncConflict } from "../services/animego-sync-state.js";
+import type { AnixartAccountListSnapshot } from "../services/anixart-mobile-api.js";
 
 interface ProviderCard {
   id: StreamingProviderId;
@@ -23,7 +24,7 @@ const PROVIDERS: ProviderCard[] = [
     id: "anixart",
     name: "Anixart",
     description: "Аккаунт и закладки",
-    limitation: "Официальный разрешённый API для сторонней авторизации не подтверждён. Приватные API-вызовы не используются.",
+    limitation: "Вход и чтение личных списков через мобильный API, восстановленный по APK Anixart. Протокол недокументированный и может измениться. Запись статусов и оценок пока не реализована.",
   },
 ];
 
@@ -36,6 +37,7 @@ interface Props {
   onSyncAnimeGo?: () => Promise<{ imported: number; queued: number; deleted?: number; conflicts?: number }>;
   onGetAnimeGoConflicts?: () => Promise<AnimeGoSyncConflict[]>;
   onResolveAnimeGoConflict?: (conflictId: string, choice: AnimeGoConflictChoice) => Promise<AnimeGoSyncConflict[]>;
+  onImportAnixartList?: (result: AnixartAccountListSnapshot) => Promise<void>;
 }
 
 export function StreamingAccountManagerPanel({
@@ -47,6 +49,7 @@ export function StreamingAccountManagerPanel({
   onSyncAnimeGo,
   onGetAnimeGoConflicts,
   onResolveAnimeGoConflict,
+  onImportAnixartList,
 }: Props) {
   const [statuses, setStatuses] = useState<Partial<Record<StreamingProviderId, StreamingAccountStatus>>>({});
   const [loading, setLoading] = useState(false);
@@ -68,6 +71,11 @@ export function StreamingAccountManagerPanel({
   const [networkInspection, setNetworkInspection] = useState<AnimeGoNetworkInspection | null>(null);
   const [networkInspectionLoading, setNetworkInspectionLoading] = useState(false);
   const [networkWindowOpening, setNetworkWindowOpening] = useState(false);
+  const [anixartLogin, setAnixartLogin] = useState("");
+  const [anixartPassword, setAnixartPassword] = useState("");
+  const [anixartListPreview, setAnixartListPreview] = useState<AnixartAccountListSnapshot | null>(null);
+  const [anixartImporting, setAnixartImporting] = useState(false);
+  const [anixartImportMessage, setAnixartImportMessage] = useState("");
   const [error, setError] = useState("");
 
   const refresh = useCallback(async () => {
@@ -127,6 +135,54 @@ export function StreamingAccountManagerPanel({
     }
   }
 
+  async function connectAnixart() {
+    if (!runtime || !anixartLogin.trim() || !anixartPassword) {
+      setError("Укажи логин и пароль Anixart.");
+      return;
+    }
+    setConnecting(true);
+    setError("");
+    try {
+      await runtime.accounts.connect("anixart", { login: anixartLogin.trim(), password: anixartPassword });
+      setAnixartPassword("");
+      setAnixartListPreview(null);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Не удалось подключить аккаунт Anixart.");
+    } finally {
+      setConnecting(false);
+    }
+  }
+
+  async function loadAnixartList() {
+    if (!runtime?.accounts.fetchList) return;
+    setListLoading(true);
+    setError("");
+    try {
+      setAnixartListPreview(await runtime.accounts.fetchList("anixart") as AnixartAccountListSnapshot);
+      setAnixartImportMessage("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Не удалось получить списки Anixart.");
+    } finally {
+      setListLoading(false);
+    }
+  }
+
+  async function importAnixartList() {
+    if (!anixartListPreview || !onImportAnixartList) return;
+    setAnixartImporting(true);
+    setError("");
+    setAnixartImportMessage("");
+    try {
+      await onImportAnixartList(anixartListPreview);
+      setAnixartImportMessage("Списки Anixart импортированы в локальную библиотеку.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Не удалось импортировать список Anixart.");
+    } finally {
+      setAnixartImporting(false);
+    }
+  }
+
   async function disconnect(provider: StreamingProviderId) {
     if (!runtime) return;
     setDisconnecting(provider);
@@ -134,6 +190,7 @@ export function StreamingAccountManagerPanel({
     try {
       await runtime.accounts.disconnect(provider);
       if (provider === "animego") { setListPreview(null); setAuthWindowOpened(false); }
+      if (provider === "anixart") { setAnixartListPreview(null); setAnixartPassword(""); }
       await refresh();
     } catch {
       setError("Не удалось отключить аккаунт. Проверь состояние подключения и повтори попытку.");
@@ -385,11 +442,32 @@ export function StreamingAccountManagerPanel({
                 {provider.id === "animego" && runtime?.platform === "web-local" && !connected && (
                   <small>Вход через встроенное окно доступен в Windows-приложении. Запусти его командой npm run tauri:dev.</small>
                 )}
+                {provider.id === "anixart" && !connected && supported && (
+                  <div className="native-account-connect-form">
+                    <label>
+                      <span>Логин или email Anixart</span>
+                      <input type="text" autoComplete="username" value={anixartLogin} onChange={(event) => setAnixartLogin(event.target.value)} placeholder="Логин" disabled={connecting} />
+                    </label>
+                    <label>
+                      <span>Пароль</span>
+                      <input type="password" autoComplete="current-password" value={anixartPassword} onChange={(event) => setAnixartPassword(event.target.value)} placeholder="Пароль Anixart" disabled={connecting} />
+                    </label>
+                    <button className="secondary-button" type="button" onClick={() => void connectAnixart()} disabled={connecting || !anixartLogin.trim() || !anixartPassword}>
+                      {connecting ? "Подключаем..." : "Подключить Anixart"}
+                    </button>
+                    <small>Пароль используется только для входа и не сохраняется. Токен сессии хранится в системном защищённом хранилище.</small>
+                  </div>
+                )}
               </div>
 
               {connected && runtime ? (
                 <>
                 <div className="native-account-actions">
+                  {provider.id === "anixart" && runtime.accounts.fetchList && (
+                    <button className="secondary-button" type="button" onClick={() => void loadAnixartList()} disabled={listLoading || disconnecting !== null}>
+                      {listLoading ? "Загружаем..." : "Получить списки"}
+                    </button>
+                  )}
                   {provider.id === "animego" && onSyncAnimeGo && (
                     <button
                       className="primary-button"
@@ -409,6 +487,24 @@ export function StreamingAccountManagerPanel({
                     {disconnecting === provider.id ? "Отключаем..." : "Отключить"}
                   </button>
                 </div>
+                {provider.id === "anixart" && anixartListPreview && (
+                  <div className="native-account-list-preview">
+                    <h4>Личные списки Anixart получены</h4>
+                    <p>Аккаунт: <strong>{anixartListPreview.accountLabel}</strong>. Всего записей: <strong>{anixartListPreview.total}</strong>.</p>
+                    <div className="native-account-list-counts">
+                      {anixartListPreview.lists.map((list) => (
+                        <span key={list.status}>{({ 1: "Смотрю", 2: "В планах", 3: "Просмотрено", 4: "Отложено", 5: "Брошено" } as Record<number, string>)[list.status]}: {list.items.length}</span>
+                      ))}
+                    </div>
+                    <small>Статусы и доступные личные оценки будут импортированы. Отсутствующий прогресс не будет обнулён.</small>
+                    {onImportAnixartList && (
+                      <button className="secondary-button" type="button" onClick={() => void importAnixartList()} disabled={anixartImporting || listLoading}>
+                        {anixartImporting ? "Импортируем..." : "Импортировать в локальную библиотеку"}
+                      </button>
+                    )}
+                    {anixartImportMessage && <p role="status">{anixartImportMessage}</p>}
+                  </div>
+                )}
                 {provider.id === "animego" && syncMessage && <small role="status">{syncMessage}</small>}
                 {provider.id === "animego" && syncConflicts.length > 0 && (
                   <div className="animego-sync-conflicts" aria-live="polite">
@@ -436,16 +532,7 @@ export function StreamingAccountManagerPanel({
                   <small>Автосинхронизация выполняется при открытом приложении: каждые 5 минут, при возвращении в окно и после восстановления сети. Очередь локальных изменений сохраняется офлайн.</small>
                 )}
                 </>
-              ) : provider.id !== "animego" ? (
-                <button
-                  className="secondary-button"
-                  type="button"
-                  disabled
-                  title={provider.limitation}
-                >
-                  Подключить
-                </button>
-              ) : null}
+              ) : null
             </article>
           );
         })}
