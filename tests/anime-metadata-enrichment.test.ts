@@ -84,10 +84,11 @@ describe("external ID metadata enrichment", () => {
     expect(report.candidates).toHaveLength(1);
     expect(report.candidates[0]).toMatchObject({
       externalId: "999",
-      score: 100,
-      status: "suggested",
+      score: 85,
+      status: "review",
     });
     expect(report.candidates[0]?.reasons).toContain("Совпадает точный MyAnimeList ID при разных названиях");
+    expect(report.candidates[0]?.reasons).toContain("MyAnimeList ID может объединять несколько записей сезонов: нужна ручная проверка");
   });
 
   it("keeps fuzzy title candidates at manual-review confidence only", async () => {
