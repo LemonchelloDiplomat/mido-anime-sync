@@ -180,19 +180,35 @@ describe("anime matching", () => {
     expect(findAnimeMatches(source, [firstSeason])).toHaveLength(0);
   });
 
-  it("requires review when only one side has an explicit season marker", () => {
+  it("rejects an unnumbered first-season title as a match for an explicit second season", () => {
     const source = createAnime({
       id: "season-two",
       titles: { english: "Kuroko's Basketball 2", romaji: "Kuroko no Basuke TV-2", synonyms: [] },
     });
-    const uncertain = createAnime({
-      id: "uncertain",
-      titles: { english: "Kuroko's Basketball", synonyms: [] },
+    const firstSeason = createAnime({
+      id: "season-one",
+      titles: { english: "Kuroko's Basketball", romaji: "Kuroko no Basuke", synonyms: [] },
     });
-    const matches = findAnimeMatches(source, [uncertain]);
+    expect(findAnimeMatches(source, [firstSeason])).toHaveLength(0);
+  });
+
+  it("matches equivalent second-season titles across providers", () => {
+    const source = createAnime({
+      id: "animego-season-two",
+      titles: { english: "Kuroko's Basketball 2", synonyms: [] },
+      externalIds: { animego: "214" },
+      episodes: 120,
+    });
+    const candidate = createAnime({
+      id: "anixart-season-two",
+      titles: { english: "Kuroko no Basuke TV-2", synonyms: [] },
+      externalIds: { anixart: "1952" },
+      episodes: 24,
+    });
+    const matches = findAnimeMatches(source, [candidate]);
     expect(matches).toHaveLength(1);
     expect(matches[0]?.confidence).toBe("review");
-    expect(matches[0]?.reasons).toContain("Номер сезона подтверждён не для обеих записей");
+    expect(matches[0]?.reasons).toContain("Совпадает номер сезона");
   });
 
   it("does not compare IDs from different services directly", () => {
