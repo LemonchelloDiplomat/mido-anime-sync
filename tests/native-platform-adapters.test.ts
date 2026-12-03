@@ -87,14 +87,14 @@ describe("native platform adapters", () => {
     const transport = new TauriWindowsStreamingHttpTransport(invoke);
 
     const response = await transport.request<{ ok: boolean }>({
-      provider: "anixart", url: "https://anixart.site/api", method: "POST",
+      provider: "anixart", url: "https://api-s.anixsekai.com/api", method: "POST",
       headers: { Cookie: "token=secret" }, body: "{\"status\":\"watching\"}",
     });
 
     expect(response.data).toEqual({ ok: true });
     expect(invoke).toHaveBeenCalledWith("streaming_http_request", {
       request: expect.objectContaining({
-        url: "https://anixart.site/api", method: "POST",
+        url: "https://api-s.anixsekai.com/api", method: "POST",
         headers: { Cookie: "token=secret" }, body: "{\"status\":\"watching\"}",
       }),
     });

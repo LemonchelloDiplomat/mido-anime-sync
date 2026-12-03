@@ -189,7 +189,7 @@ function assertNativeProviderUrl(provider: string, rawUrl: string): void {
   const host = url.hostname.toLowerCase();
   const allowed = url.protocol === "https:" && (
     (provider === "animego" && (host === "animego.me" || host.endsWith(".animego.me"))) ||
-    (provider === "anixart" && (host === "anixart.site" || host.endsWith(".anixart.site")))
+    (provider === "anixart" && host === "api-s.anixsekai.com")
   );
   if (!allowed) throw new Error("Native HTTP request is outside the provider allowlist.");
 }
