@@ -125,6 +125,24 @@ describe("external ID metadata enrichment", () => {
     expect(await discoverSharedCatalogueMatches(source, [firstSeason], [provider])).toHaveLength(0);
   });
 
+  it("rejects an explicitly different season even when titles share the franchise name", async () => {
+    const source = anime("animego:214", "animego", "214", {
+      titles: { english: "Kuroko's Basketball Season 2", romaji: "Kuroko no Basuke TV-2", synonyms: [] },
+    });
+    const firstSeason = anime("anixart:1951", "anixart", "1951", {
+      titles: { english: "Kuroko's Basketball Season 1", romaji: "Kuroko no Basuke TV-1", synonyms: [] },
+    });
+    const catalogue = anime("catalogue:999", "anilist", "999", {
+      titles: { english: "Kuroko's Basketball Season 2", romaji: "Kuroko no Basuke TV-2", synonyms: [] },
+    });
+    const provider: AnimeMetadataLookupProvider = {
+      service: "anilist",
+      searchByTitle: async () => [catalogue],
+    };
+    const { discoverSharedCatalogueMatches } = await import("../src/services/anime-metadata-enrichment.js");
+    expect(await discoverSharedCatalogueMatches(source, [firstSeason], [provider])).toHaveLength(0);
+  });
+
   it("keeps the Kuroko season-two cross-service match despite different episode totals", async () => {
     const source = anime("animego:214", "animego", "214", {
       titles: { english: "Kuroko's Basketball 2", romaji: "Kuroko no Basuke TV-2", synonyms: [] },
