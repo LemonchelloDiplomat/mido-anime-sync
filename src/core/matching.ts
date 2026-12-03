@@ -103,10 +103,10 @@ function extractSeasonMarker(title: string): number | null {
   const value = normalizeAnimeTitle(title);
   if (!value) return null;
 
-  const patterns: Array<{ pattern: RegExp; map?: (match: RegExpMatchArray) => number }> = [
-    { pattern: /(?:^|\s)(?:season|saison|сезон)\s*[-:#]?\s*(\d{1,2})(?:$|\s)/ },
-    { pattern: /(?:^|\s)(\d{1,2})(?:st|nd|rd|th)\s+season(?:$|\s)/ },
-    { pattern: /(?:^|\s)(?:tv|part|cour)\s*[-:#]?\s*(\d{1,2})(?:$|\s)/ },
+  const patterns: Array<{ pattern: RegExp; map?: (match: RegExpMatchArray) => number; allowOne?: boolean }> = [
+    { pattern: /(?:^|\s)(?:season|saison|сезон)\s*[-:#]?\s*(\d{1,2})(?:$|\s)/, allowOne: true },
+    { pattern: /(?:^|\s)(\d{1,2})(?:st|nd|rd|th)\s+season(?:$|\s)/, allowOne: true },
+    { pattern: /(?:^|\s)(?:tv|part|cour)\s*[-:#]?\s*(\d{1,2})(?:$|\s)/, allowOne: true },
     { pattern: /(?:^|\s)(?:second|2nd)\s+season(?:$|\s)/, map: () => 2 },
     { pattern: /(?:^|\s)(?:third|3rd)\s+season(?:$|\s)/, map: () => 3 },
     { pattern: /(?:^|\s)(?:fourth|4th)\s+season(?:$|\s)/, map: () => 4 },
@@ -123,7 +123,7 @@ function extractSeasonMarker(title: string): number | null {
     if (roman[token]) return roman[token];
     const number = Number(token);
     // A lone one is too common in titles to be treated as a season marker.
-    if (Number.isInteger(number) && number >= 2 && number <= 20) return number;
+    if (Number.isInteger(number) && number >= (item.allowOne ? 1 : 2) && number <= 20) return number;
   }
   return null;
 }
