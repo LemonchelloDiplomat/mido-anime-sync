@@ -107,6 +107,47 @@ describe("external ID metadata enrichment", () => {
     expect(matches[0]?.reasons).toContain("Количество эпизодов не учитывалось");
   });
 
+  it("does not link a sequel to the first season through a shared catalogue search", async () => {
+    const source = anime("animego:214", "animego", "214", {
+      titles: { english: "Kuroko's Basketball 2", romaji: "Kuroko no Basuke TV-2", synonyms: [] },
+    });
+    const firstSeason = anime("anixart:1951", "anixart", "1951", {
+      titles: { english: "Kuroko's Basketball", romaji: "Kuroko no Basuke", synonyms: [] },
+    });
+    const seasonTwoCatalogue = anime("catalogue:999", "anilist", "999", {
+      titles: { english: "Kuroko's Basketball 2", romaji: "Kuroko no Basuke TV-2", synonyms: [] },
+    });
+    const provider: AnimeMetadataLookupProvider = {
+      service: "anilist",
+      searchByTitle: async (title) => title.toLowerCase().includes("kuroko") ? [seasonTwoCatalogue] : [],
+    };
+    const { discoverSharedCatalogueMatches } = await import("../src/services/anime-metadata-enrichment.js");
+    expect(await discoverSharedCatalogueMatches(source, [firstSeason], [provider])).toHaveLength(0);
+  });
+
+  it("keeps the Kuroko season-two cross-service match despite different episode totals", async () => {
+    const source = anime("animego:214", "animego", "214", {
+      titles: { english: "Kuroko's Basketball 2", romaji: "Kuroko no Basuke TV-2", synonyms: [] },
+      episodes: 120,
+    });
+    const local = anime("anixart:1952", "anixart", "1952", {
+      titles: { english: "Kuroko no Basuke TV-2", romaji: "Kuroko no Basuke 2nd Season", synonyms: [] },
+      episodes: 24,
+    });
+    const catalogue = anime("catalogue:999", "anilist", "999", {
+      titles: { english: "Kuroko's Basketball 2", romaji: "Kuroko no Basuke TV-2", synonyms: [] },
+      episodes: 24,
+    });
+    const provider: AnimeMetadataLookupProvider = {
+      service: "anilist",
+      searchByTitle: async (title) => title.toLowerCase().includes("kuroko") ? [catalogue] : [],
+    };
+    const { discoverSharedCatalogueMatches } = await import("../src/services/anime-metadata-enrichment.js");
+    const matches = await discoverSharedCatalogueMatches(source, [local], [provider]);
+    expect(matches).toHaveLength(1);
+    expect(matches[0]?.anime.id).toBe("anixart:1952");
+  });
+
   it("rejects shared-catalogue candidates with a conflicting year", async () => {
     const source = anime("animego:214", "animego", "214");
     const wrongYear = anime("anixart:1", "anixart", "1", { year: 2024 });
