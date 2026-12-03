@@ -18,7 +18,7 @@ Catalog providers (MAL, AniList, Shikimori) and streaming websites (YummyAnime, 
 | --- | --- | --- | --- | --- | --- |
 | YummyAnime | Yes | Yes | Import supported via API | Status-list mapping and favorite add | Account progress not currently confirmed |
 | AnimeGO | Public website pages | Public episode metadata and dubbing labels | No verified account API | Not available | Browser extension events only |
-| AnixART desktop site | Public website pages | Full seasons, episodes, voice variants, and CVH MP4 playback through local proxy | No supported mobile-account API | Not available | Browser extension events only |
+| AnixART | Public website pages | Full seasons, episodes, voice variants, and CVH MP4 playback through local proxy | Native mobile API sign-in and list import | Not implemented | Browser extension events; mobile account progress not yet normalized |
 
 ## YummyAnime
 
