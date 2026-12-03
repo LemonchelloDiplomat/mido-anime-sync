@@ -541,6 +541,53 @@ describe("BrowserAnimeRepository merge", () => {
     expect(sources).toHaveLength(2);
   });
 
+  it("does not let Anixart's unknown zero progress overwrite known AnimeGO progress or status", async () => {
+    const repo = await createRepository();
+    await repo.saveAnime(makeAnime("unknown-progress"));
+
+    await repo.saveSourceEntries([
+      {
+        animeId: "unknown-progress",
+        source: "animego",
+        status: "WATCHING",
+        progress: 12,
+        score: 80,
+        favorite: true,
+        updatedAt: "2026-12-01T10:00:00.000Z",
+        sourceMetadata: {
+          progressKnown: true,
+          statusKnown: true,
+          scoreKnown: true,
+          favoriteKnown: true,
+        },
+      },
+      {
+        animeId: "unknown-progress",
+        source: "anixart",
+        status: "COMPLETED",
+        progress: 0,
+        score: null,
+        favorite: false,
+        updatedAt: "2026-12-02T10:00:00.000Z",
+        sourceMetadata: {
+          progressKnown: false,
+          statusKnown: true,
+          scoreKnown: false,
+          favoriteKnown: false,
+        },
+      },
+    ]);
+
+    expect(await repo.getEntry("unknown-progress")).toMatchObject({
+      progress: 12,
+      status: "WATCHING",
+      score: 80,
+      favorite: true,
+    });
+    expect(await repo.getSourceEntries("unknown-progress")).toHaveLength(2);
+    expect(await repo.getConflicts("unknown-progress")).toHaveLength(0);
+  });
+
   it("detects status conflicts through the repository", async () => {
     const repo = await createRepository();
 
