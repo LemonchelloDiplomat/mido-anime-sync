@@ -196,7 +196,7 @@ pub struct NativeHttpResponse {
 fn allowed_provider_host(provider: &str, host: &str) -> bool {
     match provider {
         "animego" => host == "animego.me" || host.ends_with(".animego.me"),
-        "anixart" => host == "anixart.site" || host.ends_with(".anixart.site"),
+        "anixart" => host == "anixart.site" || host.ends_with(".anixart.site") || host == "api-s.anixsekai.com",
         _ => false,
     }
 }
