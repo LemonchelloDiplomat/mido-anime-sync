@@ -4,6 +4,7 @@ import type { ChangeEvent, FormEvent } from "react";
 
 import type {
   AnimeIdentity,
+  AnimeRelation,
   AnimeAgeRating,
   AnimeFormat,
   AnimeReleaseStatus,
@@ -253,6 +254,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   );
 
   const [library, setLibrary] = useState<LibraryItem[]>([]);
+  const [animeRelations, setAnimeRelations] = useState<AnimeRelation[]>([]);
   const [pendingWatchEvent, setPendingWatchEvent] = useState<WatchEvent | null>(null);
   const [pendingAnimeGoImportId, setPendingAnimeGoImportId] = useState("");
   const requestedAnimeGoImports = useRef(new Set<string>());
@@ -419,10 +421,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         openedRepository = db;
         setRepository(db);
 
-        const items = await db.getAll();
+        const [items, relations] = await Promise.all([db.getAll(), db.getAnimeRelations()]);
 
         if (!cancelled) {
           setLibrary(items);
+          setAnimeRelations(relations);
           setLoading(false);
         }
       } catch (err) {
@@ -994,7 +997,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
   async function refreshLibrary() {
     if (!repository) return;
-    setLibrary(await repository.getAll());
+    const [items, relations] = await Promise.all([repository.getAll(), repository.getAnimeRelations()]);
+    setLibrary(items);
+    setAnimeRelations(relations);
   }
 
   async function runCatalogueMatchForImport(imported: AnimeIdentity) {
@@ -3556,7 +3561,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
             <SameWorkReviewPanel
               library={library.map((item) => item.anime)}
-              relations={awaitableRelationsPlaceholder}
+              relations={animeRelations}
               onApprove={async (relation) => {
                 if (!repository) throw new Error("Локальная библиотека ещё не готова.");
                 const source = await repository.getAnime(relation.sourceAnimeId);
