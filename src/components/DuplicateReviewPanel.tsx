@@ -113,9 +113,9 @@ function EntriesColumn({ title, entries }: { title: string; entries: AnimeSource
   return (
     <div className="duplicate-preview-column">
       <h4>{title}</h4>
-      {entries.length === 0
-        ? <p className="duplicate-muted">Нет отдельных записей сервисов</p>
-        : entries.map((entry, index) => <EntrySummary key={entry.source + "-" + index} entry={entry} />)}
+      {entries.filter((entry) => entry.source !== "local").length === 0
+        ? <p className="duplicate-muted">Нет отдельных записей внешних сервисов</p>
+        : entries.filter((entry) => entry.source !== "local").map((entry, index) => <EntrySummary key={entry.source + "-" + index} entry={entry} />)}
     </div>
   );
 }
