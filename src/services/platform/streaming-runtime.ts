@@ -11,6 +11,7 @@ import {
 import { StreamingRequestQueue } from "../streaming-request-queue.js";
 import { WebApiStreamingAccountManager } from "./web-streaming-account-manager.js";
 import { AnimeGoWindowsWebViewAdapter } from "./animego-windows-webview-adapter.js";
+import { AnixartMobileAccountAdapter } from "../anixart-mobile-api.js";
 import {
   CapacitorAndroidSecureSecretStore,
   CapacitorAndroidStreamingHttpTransport,
@@ -145,12 +146,16 @@ function createNativeStreamingRuntime(
 ): StreamingRuntime {
   const vault = new StreamingAccountSessionVault(secureStore);
   const accounts = new StreamingAccountManager(vault);
-  for (const adapter of accountAdapters) accounts.register(adapter);
+  const http = new StreamingHttpClient(transport);
+  const adapters = accountAdapters.some((adapter) => adapter.provider === "anixart")
+    ? accountAdapters
+    : [...accountAdapters, new AnixartMobileAccountAdapter(http)];
+  for (const adapter of adapters) accounts.register(adapter);
 
   return {
     platform,
     accounts,
-    http: new StreamingHttpClient(transport),
+    http,
     requests: new StreamingRequestQueue(),
     registerAccountAdapter(adapter) {
       accounts.register(adapter);
