@@ -142,6 +142,18 @@ describe("external ID metadata enrichment", () => {
     });
   });
 
+  it("does not invent a MAL ID when Shikimori has no explicit mapping", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([{
+      id: 456,
+      malId: null,
+      name: "Unmapped Anime",
+      kind: "tv",
+    }]), { status: 200 })));
+
+    const [candidate] = await shikimoriTitleLookupProvider.searchByTitle("Unmapped Anime");
+    expect(candidate?.externalIds).toEqual({ shikimori: "456" });
+  });
+
   it("does not overwrite an existing external ID and requires approval", async () => {
     const source = anime("animego:214", "animego", "214");
     const candidate = anime("anilist:999", "anilist", "999");
