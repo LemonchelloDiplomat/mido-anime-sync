@@ -800,6 +800,15 @@ export class BrowserAnimeRepository {
       id: animeId,
     });
 
+    // Validate the complete merged identity against every other local record
+    // before writing, while keeping the check inside the same transaction.
+    try {
+      assertExternalIdsDoNotConflict(merged, await store.getAll());
+    } catch (error) {
+      await transaction.done;
+      throw error;
+    }
+
     await store.put(merged);
     await transaction.done;
   }
