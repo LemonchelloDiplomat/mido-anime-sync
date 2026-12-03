@@ -1682,6 +1682,33 @@ describe("BrowserAnimeRepository catalog metadata", () => {
       titles: { english: "Anime mal:100" },
     });
   });
+
+  it("rejects catalog metadata that claims an external ID owned by another anime", async () => {
+    const repo = await createRepository();
+    const target = makeAnime("mal:100");
+    target.externalIds = { myanimelist: "100" };
+    await repo.saveAnime(target);
+
+    const owner = makeAnime("anilist:123");
+    owner.externalIds = { anilist: "123" };
+    await repo.saveAnime(owner);
+
+    await expect(repo.updateAnimeMetadata("mal:100", {
+      id: "anilist:123",
+      titles: { english: "Potential duplicate", synonyms: [] },
+      externalIds: { myanimelist: "100", anilist: "123" },
+    })).rejects.toThrow(/External ID conflict for anilist/);
+
+    expect(await repo.getAnime("mal:100")).toMatchObject({
+      id: "mal:100",
+      externalIds: { myanimelist: "100" },
+      titles: { english: "Anime mal:100" },
+    });
+    expect(await repo.getAnime("anilist:123")).toMatchObject({
+      id: "anilist:123",
+      externalIds: { anilist: "123" },
+    });
+  });
 });
 
 
