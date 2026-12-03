@@ -37,6 +37,8 @@ import { reconcileStreamingAccountSnapshot } from "./services/streaming-account-
 import { mergeAnimeGoTitleMetadata, normalizeAnimeGoAccountList, normalizeAnimeGoFetchedAt, type AnimeGoAccountListPayload } from "./services/animego-account-import.js";
 import { AnimeGoCatalogProvider } from "./services/animego.js";
 import { parseAnixartBookmarkExport } from "./services/anixart-export-import.js";
+import { normalizeAnixartAccountList } from "./services/anixart-account-import.js";
+import type { AnixartAccountListSnapshot } from "./services/anixart-mobile-api.js";
 import { canAdvanceSyncBaseline, createBidirectionalSyncPlan } from "./core/bidirectional-sync.js";
 import { suggestTrackerMatches, type TrackerMatchSuggestion } from "./services/streaming-tracker-sync.js";
 import { detectRemoteDeletions } from "./core/safe-deletions.js";
@@ -589,7 +591,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     }
   }
 
-  async function importStreamingAccountSnapshot(snapshot: AnimeSnapshotV4, provider: "animego" | "yummyanime") {
+  async function importStreamingAccountSnapshot(snapshot: AnimeSnapshotV4, provider: "animego" | "yummyanime" | "anixart") {
     if (!repository) throw new Error("Локальная библиотека ещё не готова.");
     const currentItems = await repository.getAll();
     const reconciled = reconcileStreamingAccountSnapshot(
@@ -831,6 +833,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         : "") +
       ". Данные на AnimeGO не изменялись.",
     );
+  }
+
+  async function importAnixartAccountLists(payload: AnixartAccountListSnapshot) {
+    const normalized = normalizeAnixartAccountList(payload);
+    await importStreamingAccountSnapshot(normalized.snapshot, "anixart");
+    const counts = Object.entries(normalized.statusCounts).filter(([, count]) => count > 0).map(([status, count]) => status + ": " + count).join(", ");
+    window.alert("Импорт Anixart завершён. Записей: " + normalized.snapshot.sourceEntries.length + ". Пропущено некорректных: " + normalized.skipped + ". Статусы: " + (counts || "нет") + ". Прогресс и оценки не изменялись, данные на Anixart не отправлялись.");
   }
 
   async function prepareAnixartExportImport(file: File): Promise<{ imported: number; skipped: number }> {
@@ -2544,7 +2553,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   </article>
                 );
               })}
-              <StreamingAccountManagerPanel runtime={activeStreamingRuntime} onRetryRuntime={retryStreamingRuntime} runtimeRefreshing={runtimeRefreshing} runtimeRefreshError={runtimeRefreshError} onImportAnimeGoList={importAnimeGoAccountLists} />
+              <StreamingAccountManagerPanel runtime={activeStreamingRuntime} onRetryRuntime={retryStreamingRuntime} runtimeRefreshing={runtimeRefreshing} runtimeRefreshError={runtimeRefreshError} onImportAnimeGoList={importAnimeGoAccountLists} onImportAnixartList={importAnixartAccountLists} />
               <StreamingTrackerPanel
                 items={library}
                 onImportAnixart={prepareAnixartExportImport}
