@@ -3020,6 +3020,24 @@ describe("BrowserAnimeRepository merge preview", () => {
     );
   });
 
+  it("includes local library entries in the merge preview", async () => {
+    const repo = await createRepository();
+    const target = makeAnime("target-local-preview");
+    const source = makeAnime("source-local-preview");
+    await repo.saveAnime(target);
+    await repo.saveAnime(source);
+    const targetEntry = { ...makeEntry(target.id, 2, "2026-11-18T10:00:00.000Z"), source: "local" as const, score: 80 };
+    const sourceEntry = { ...makeEntry(source.id, 6, "2026-11-18T11:00:00.000Z"), source: "local" as const, score: 95 };
+    await repo.saveEntry(targetEntry);
+    await repo.saveEntry(sourceEntry);
+
+    const preview = await repo.previewAnimeMerge(source.id, target.id);
+
+    expect(preview.targetLocalEntry).toEqual(targetEntry);
+    expect(preview.sourceLocalEntry).toEqual(sourceEntry);
+    expect(preview.canMerge).toBe(true);
+  });
+
   it("blocks a preview when both records contain different entries from the same provider", async () => {
     const repo = await createRepository();
     const target = makeAnime("target-provider-collision");
