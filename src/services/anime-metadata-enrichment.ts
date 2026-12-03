@@ -198,10 +198,14 @@ function mapLookupRow(service: "myanimelist" | "shikimori", row: Record<string, 
   const year = typeof row.year === "number" ? row.year : airedText.length >= 4 ? Number(airedText.slice(0, 4)) || null : null;
   const synonymValues = [...(Array.isArray(row.synonyms) ? row.synonyms : []), ...(Array.isArray(row.title_synonyms) ? row.title_synonyms : []), ...(typeof row.russian === "string" ? [row.russian] : [])];
   const synonyms = synonymValues.filter((value): value is string => typeof value === "string");
-  const malId = typeof row.mal_id === "number" || typeof row.mal_id === "string" ? String(row.mal_id) : undefined;
+  const rawMalId = row.mal_id ?? row.malId ?? row.myanimelist_id;
+  const malIdValue = typeof rawMalId === "number" || typeof rawMalId === "string" ? String(rawMalId).trim() : "";
+  const malId = /^\\d+$/.test(malIdValue) && Number(malIdValue) > 0 ? malIdValue : undefined;
   return {
     id: "metadata:" + service + ":" + id,
     titles: { ...(romaji ? { romaji } : {}), ...(english ? { english } : {}), ...(native ? { native } : {}), synonyms },
+    // Shikimori's native ID and MAL ID are distinct fields. Only attach the
+    // MAL identity when the API explicitly supplies a valid mapping.
     externalIds: { [service]: id, ...(service === "shikimori" && malId ? { myanimelist: malId } : {}) },
     year,
     format: lookupFormat(row.type ?? row.kind),
