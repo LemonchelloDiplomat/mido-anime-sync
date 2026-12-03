@@ -40,6 +40,7 @@ const VALID_FORMATS = [
 ] as const;
 
 const VALID_RELATION_TYPES: AnimeRelationType[] = [
+  "SAME_WORK",
   "SEQUEL",
   "PREQUEL",
   "SIDE_STORY",
@@ -491,6 +492,31 @@ function validateAnimeRelations(
       (!Number.isInteger(relation.partNumber) || relation.partNumber < 1)
     ) {
       throw new Error("Invalid anime relation part number");
+    }
+
+    if (relation.type === "SAME_WORK") {
+      if (!Array.isArray(relation.identityEvidence) || relation.identityEvidence.length === 0) {
+        throw new Error("SAME_WORK relation requires identity evidence");
+      }
+      const evidenceKeys = new Set<string>();
+      for (const evidence of relation.identityEvidence) {
+        if (
+          !evidence ||
+          !["myanimelist", "anilist", "shikimori", "animego", "anixart", "yummyanime"].includes(evidence.provider) ||
+          typeof evidence.externalId !== "string" ||
+          evidence.externalId.trim().length === 0 ||
+          evidence.method !== "shared_catalogue_record" ||
+          typeof evidence.confirmedAt !== "string" ||
+          !Number.isFinite(Date.parse(evidence.confirmedAt))
+        ) {
+          throw new Error("Invalid SAME_WORK identity evidence");
+        }
+        const evidenceKey = JSON.stringify([evidence.provider, evidence.externalId]);
+        if (evidenceKeys.has(evidenceKey)) throw new Error("Duplicate SAME_WORK identity evidence");
+        evidenceKeys.add(evidenceKey);
+      }
+    } else if (relation.identityEvidence !== undefined) {
+      throw new Error("Identity evidence is only valid for SAME_WORK relations");
     }
 
     if (relationIds.has(relation.id)) {
