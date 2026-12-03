@@ -44,7 +44,7 @@ export const STREAMING_PROVIDER_CAPABILITIES: Record<StreamingProviderId, Stream
   anixart: {
     catalogSearch: true, titleDetails: true, seasonsAndEpisodes: true, voiceTracks: true,
     accountConnection: true, listImport: true, listWrite: false,
-    watchProgressRead: false, watchProgressWrite: false,
+    watchProgressRead: true, watchProgressWrite: false,
     limitations: [
       "Вход и чтение личных списков используют мобильный API, восстановленный по APK Anixart; это недокументированный протокол, который может измениться.",
       "Импорт статусов и доступных личных оценок поддерживается. Обратная запись статусов и оценок пока не реализована.",
