@@ -1743,6 +1743,37 @@ describe("BrowserAnimeRepository sync operation journal", () => {
     expect(await repo.getAnime("anime-one")).toBeUndefined();
     expect(await repo.getEntry("anime-two")).toBeUndefined();
   });
+
+  it("rejects a provider import when its local ID and external IDs point to different anime", async () => {
+    const repo = await createRepository();
+    const localTarget = makeAnime("local-target");
+    localTarget.externalIds = { myanimelist: "100" };
+    await repo.saveAnime(localTarget);
+
+    const externalIdOwner = makeAnime("local-owner");
+    externalIdOwner.externalIds = { anilist: "123" };
+    await repo.saveAnime(externalIdOwner);
+
+    const incoming = makeAnime("local-target");
+    incoming.externalIds = { myanimelist: "100", anilist: "123" };
+
+    await expect(
+      repo.saveAnimeWithEntry(
+        incoming,
+        makeEntry("local-target", 3, "2026-11-17T12:00:00.000Z"),
+      ),
+    ).rejects.toThrow(/несколько локальных записей/);
+
+    expect(await repo.getAnime("local-target")).toMatchObject({
+      externalIds: { myanimelist: "100" },
+      titles: { english: "Anime local-target" },
+    });
+    expect(await repo.getAnime("local-owner")).toMatchObject({
+      externalIds: { anilist: "123" },
+      titles: { english: "Anime local-owner" },
+    });
+    expect(await repo.getSourceEntries("local-target")).toEqual([]);
+  });
   it("restores the library and preserves completed sync history", async () => {
     const repo = await createRepository();
     const now = "2026-11-17T12:00:00.000Z";
