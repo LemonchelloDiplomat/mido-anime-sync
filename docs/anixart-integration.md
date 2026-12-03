@@ -1,6 +1,6 @@
-# AnixART website integration
+# AnixART integration
 
-The app integrates the public desktop website at https://anixart.site/. This is not an integration with the AnixART Android/iOS application.
+The app has two separate AnixART integrations: the public desktop website at https://anixart.site/ for catalog/playback, and a native Windows/Android mobile-account adapter using the API host recovered from the user-supplied APK.
 
 ## Supported capabilities
 
