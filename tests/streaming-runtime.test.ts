@@ -55,6 +55,22 @@ describe("platform streaming runtime composition", () => {
     expect(runtime.requests).toBeDefined();
   });
 
+  it("registers the Anixart mobile account adapter by default on Windows and Android", () => {
+    const invoke = vi.fn(async () => null) as NativeInvoke;
+    const windows = createWindowsStreamingRuntime(invoke);
+    expect(windows.accounts.hasAdapter("anixart")).toBe(true);
+
+    const android = createAndroidStreamingRuntime({
+      secureStorage: {
+        async get() { return { value: null }; },
+        async set() {},
+        async remove() {},
+      },
+      http: { async request({ url }: { url: string }) { return { status: 200, data: {}, url }; } },
+    });
+    expect(android.accounts.hasAdapter("anixart")).toBe(true);
+  });
+
   it("uses the native AnimeGO WebView2 window and never sends credentials from the renderer", async () => {
     const invoke = vi.fn(async (command: string) => {
       if (command === "animego_auth_open" || command === "animego_auth_disconnect") return undefined;
