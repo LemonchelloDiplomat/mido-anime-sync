@@ -204,6 +204,26 @@ describe("external ID metadata enrichment", () => {
     expect(matches[0]?.reasons).toContain("Количество эпизодов не учитывалось");
   });
 
+  it("uses fuzzy title evidence only when a canonical catalogue search independently finds the same record", async () => {
+    const source = anime("animego:214", "animego", "214", {
+      titles: { english: "Kuroko's Basketball 2", synonyms: [] },
+    });
+    const local = anime("anixart:1952", "anixart", "1952", {
+      titles: { english: "Kuroko's Basketball Season 2", synonyms: [] },
+    });
+    const canonical = anime("anilist:999", "anilist", "999", {
+      titles: { english: "Kuroko's Basketball Season 2", synonyms: [] },
+    });
+    const provider: AnimeMetadataLookupProvider = {
+      service: "anilist",
+      searchByTitle: async () => [canonical],
+    };
+    const { discoverSharedCatalogueMatches } = await import("../src/services/anime-metadata-enrichment.js");
+    const matches = await discoverSharedCatalogueMatches(source, [local], [provider]);
+    expect(matches).toHaveLength(1);
+    expect(matches[0]?.anime.id).toBe("anixart:1952");
+  });
+
   it("does not link a sequel to the first season through a shared catalogue search", async () => {
     const source = anime("animego:214", "animego", "214", {
       titles: { english: "Kuroko's Basketball 2", romaji: "Kuroko no Basuke TV-2", synonyms: [] },
