@@ -160,3 +160,10 @@ Implement the low-risk, immediately useful work first: harden Anixart CSV/TXT im
 - [x] Current official FAQ/terms/privacy information reviewed and linked.
 - [ ] Provider-owner confirmation of permitted third-party account access obtained.
 - [ ] Windows and Android packaging and secure-storage approach selected.
+
+
+## Implementation update (2026-12-03)
+
+The earlier audit describes the state before the mobile account work was restored. The branch `feature/anixart-account-integration` contains `src/services/anixart-mobile-api.ts` and `src/services/anixart-account-import.ts`, recovered from the user-supplied APK and the observed mobile API. Their login, session validation, paginated list retrieval, normalization, and tests have now been integrated into `recovery/stable-working-baseline`.
+
+Current support is limited to native Windows/Android sign-in and list import. Status/rating writes and episode-progress synchronization remain unsupported. The mobile protocol is undocumented and may change; this update does not characterize it as an officially supported third-party API.
