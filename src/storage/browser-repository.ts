@@ -1253,7 +1253,7 @@ export class BrowserAnimeRepository {
     const [
       anime,
       entries,
-      sourceEntries,
+      allSourceEntries,
       resolutions,
       relations,
       operations,
@@ -1270,7 +1270,7 @@ export class BrowserAnimeRepository {
     const snapshot: AnimeMergeSnapshot = {
       anime,
       entries,
-      sourceEntries,
+      sourceEntries: allSourceEntries,
       resolutions,
       relations,
       operations,
