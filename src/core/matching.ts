@@ -175,8 +175,30 @@ export function getAnimeSeasonEvidence(
     .map(extractSeasonMarker)
     .filter((value): value is number => value !== null))].sort((a, b) => a - b);
 
-  const sourceMarkers = collect(first);
-  const candidateMarkers = collect(second);
+  let sourceMarkers = collect(first);
+  let candidateMarkers = collect(second);
+
+  // When an unnumbered base title is paired with an explicitly numbered
+  // sequel title (for example "Kuroko's Basketball" vs "... 2"), treat the
+  // base title as season one. This is deliberately limited to matching
+  // seasonless title variants; episode totals are never considered.
+  const seasonlessTitles = (anime: AnimeIdentity) => new Set([
+    anime.titles.english,
+    anime.titles.romaji,
+    anime.titles.native,
+    ...anime.titles.synonyms,
+  ].filter((value): value is string => Boolean(value?.trim()))
+    .map(getSeasonlessTitle)
+    .filter(Boolean));
+  const sharesBaseTitle = [...seasonlessTitles(first)]
+    .some((title) => seasonlessTitles(second).has(title));
+
+  if (sharesBaseTitle && sourceMarkers.length === 0 && candidateMarkers.length > 0) {
+    sourceMarkers = [1];
+  } else if (sharesBaseTitle && candidateMarkers.length === 0 && sourceMarkers.length > 0) {
+    candidateMarkers = [1];
+  }
+
   const conflict = sourceMarkers.length > 0 && candidateMarkers.length > 0 &&
     !sourceMarkers.some((marker) => candidateMarkers.includes(marker));
   const ambiguous = !conflict && (
