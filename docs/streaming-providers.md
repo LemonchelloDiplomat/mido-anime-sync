@@ -30,7 +30,9 @@ No authoritative public account API has been verified. The adapter reads public 
 
 ## AnixART
 
-This integration targets the public desktop website at https://anixart.site/ for catalog and playback only. The official app FAQ documents bookmark export as CSV or TXT, but that is not a direct API. An unofficial API client explicitly warns that Anixart does not publish an official API and does not permit third-party API use. Therefore the account connection, list import, and remote write controls remain unavailable until Anixart provides a supported API or written permission. The browser extension's watch events are separate from mobile-account synchronization.
+The public desktop website at https://anixart.site/ provides catalog and playback. Native Windows/Android runtimes additionally restore the mobile account adapter recovered from the user-supplied APK (API host https://api-s.anixsekai.com/, version code 50160248). It supports sign-in, secure session restoration, fetching all five personal bookmark lists, and explicit import of list statuses and available personal votes into the local library. Passwords are not persisted; session tokens use OS-backed secure storage.
+
+This is an undocumented mobile protocol, not an official third-party API contract, and may change with app updates. Remote status/rating writes and episode-progress sync are not implemented. Browser-local mode does not register the native account adapter.
 
 ## Safety and data-integrity requirements
 
