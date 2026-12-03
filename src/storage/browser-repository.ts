@@ -1250,14 +1250,31 @@ export class BrowserAnimeRepository {
       ["anime", "entries", "sourceEntries", "conflictResolutions", "animeRelations", "syncOperations", "deletionIntents"],
       "readonly",
     );
+    const [
+      anime,
+      entries,
+      sourceEntries,
+      resolutions,
+      relations,
+      operations,
+      deletionIntents,
+    ] = await Promise.all([
+      transaction.objectStore("anime").getAll(),
+      transaction.objectStore("entries").getAll(),
+      transaction.objectStore("sourceEntries").getAll(),
+      transaction.objectStore("conflictResolutions").getAll(),
+      transaction.objectStore("animeRelations").getAll(),
+      transaction.objectStore("syncOperations").getAll(),
+      transaction.objectStore("deletionIntents").getAll(),
+    ]);
     const snapshot: AnimeMergeSnapshot = {
-      anime: await transaction.objectStore("anime").getAll(),
-      entries: await transaction.objectStore("entries").getAll(),
-      sourceEntries: await transaction.objectStore("sourceEntries").getAll(),
-      resolutions: await transaction.objectStore("conflictResolutions").getAll(),
-      relations: await transaction.objectStore("animeRelations").getAll(),
-      operations: await transaction.objectStore("syncOperations").getAll(),
-      deletionIntents: await transaction.objectStore("deletionIntents").getAll(),
+      anime,
+      entries,
+      sourceEntries,
+      resolutions,
+      relations,
+      operations,
+      deletionIntents,
     };
     await transaction.done;
 
