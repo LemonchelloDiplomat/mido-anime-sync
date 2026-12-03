@@ -201,8 +201,8 @@ function mapLookupRow(service: "myanimelist" | "shikimori", row: Record<string, 
   const rawId = row[service === "myanimelist" ? "mal_id" : "id"];
   const rawIdValue = typeof rawId === "number" || typeof rawId === "string" ? String(rawId).trim() : "";
   // Shikimori URLs may expose a legacy "z" prefix; the API identity is numeric.
-  const id = service === "shikimori" ? rawIdValue.replace(/^z(?=\\d+$)/i, "") : rawIdValue;
-  if (!id || !/^\\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0) return null;
+  const id = service === "shikimori" ? rawIdValue.replace(/^z(?=\d+$)/i, "") : rawIdValue;
+  if (!id || !/^\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0) return null;
   const titleValue = row.title ?? row.name;
   const romaji = typeof titleValue === "string" ? titleValue : undefined;
   const english = typeof row.english === "string" ? row.english : undefined;
@@ -216,7 +216,7 @@ function mapLookupRow(service: "myanimelist" | "shikimori", row: Record<string, 
   const synonyms = synonymValues.filter((value): value is string => typeof value === "string");
   const rawMalId = row.mal_id ?? row.malId ?? row.myanimelist_id;
   const malIdValue = typeof rawMalId === "number" || typeof rawMalId === "string" ? String(rawMalId).trim() : "";
-  const malId = /^\\d+$/.test(malIdValue) && Number(malIdValue) > 0 ? malIdValue : undefined;
+  const malId = /^\d+$/.test(malIdValue) && Number(malIdValue) > 0 ? malIdValue : undefined;
   return {
     id: "metadata:" + service + ":" + id,
     titles: { ...(romaji ? { romaji } : {}), ...(english ? { english } : {}), ...(native ? { native } : {}), synonyms },
