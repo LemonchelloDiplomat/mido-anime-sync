@@ -85,8 +85,11 @@ describe("native platform adapters", () => {
       status: 200, headers: { "content-type": "application/json" }, data: { code: 0 }, url: "https://api-s.anixsekai.com/auth/signIn",
     })) as NativeInvoke;
     const windows = new TauriWindowsStreamingHttpTransport(invoke);
-    const androidHttp = { request: vi.fn(async ({ url }: { url: string }) => ({
-      status: 200, headers: {}, data: { code: 0 }, url,
+    const androidHttp = { request: vi.fn(async (options: {
+      url: string; method: string; headers?: Record<string, string>; data?: unknown;
+      connectTimeout?: number; readTimeout?: number; responseType?: "json" | "text" | "arraybuffer";
+    }) => ({
+      status: 200, headers: {}, data: { code: 0 }, url: options.url,
     })) };
     const android = new CapacitorAndroidStreamingHttpTransport(androidHttp);
 
