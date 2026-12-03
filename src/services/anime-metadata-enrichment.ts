@@ -216,7 +216,7 @@ function mapLookupRow(service: "myanimelist" | "shikimori", row: Record<string, 
   const synonyms = synonymValues.filter((value): value is string => typeof value === "string");
   const rawMalId = row.mal_id ?? row.malId ?? row.myanimelist_id;
   const malIdValue = typeof rawMalId === "number" || typeof rawMalId === "string" ? String(rawMalId).trim() : "";
-  const malId = /^\d+$/.test(malIdValue) && Number(malIdValue) > 0 ? malIdValue : undefined;
+  const malId = /^\d+$/.test(malIdValue) && Number.isSafeInteger(Number(malIdValue)) && Number(malIdValue) > 0 ? malIdValue : undefined;
   return {
     id: "metadata:" + service + ":" + id,
     titles: { ...(romaji ? { romaji } : {}), ...(english ? { english } : {}), ...(native ? { native } : {}), synonyms },
