@@ -1623,6 +1623,12 @@ export class BrowserAnimeRepository {
 
     const anime = [...animeMap.values()];
 
+    // The incoming snapshot and current library may each be valid separately,
+    // yet collide when combined. Validate the complete result before writing.
+    for (const item of anime) {
+      assertExternalIdsDoNotConflict(item, anime);
+    }
+
     const sourceEntries = mergeSourceEntries(
       current.sourceEntries,
       incoming.sourceEntries,
@@ -1902,6 +1908,12 @@ export class BrowserAnimeRepository {
       );
 
       const mergedAnime = [...animeMap.values()];
+      // Validate after applying mappings so remapped records are checked
+      // against every other record in the final library.
+      for (const item of mergedAnime) {
+        assertExternalIdsDoNotConflict(item, mergedAnime);
+      }
+
       const deletionIntentsToCancel = currentDeletionIntents.filter((intent) => {
         const service = getProviderServiceId(intent.provider);
         return mergedAnime.some((item) => item.externalIds[service] === intent.externalId);
