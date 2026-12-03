@@ -126,7 +126,7 @@ describe("external ID metadata enrichment", () => {
 
   it("keeps Shikimori native ID separate and imports only an explicit MAL mapping", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([{
-      id: 456,
+      id: "z456",
       malId: "12345",
       name: "Example Anime",
       russian: "Пример",
