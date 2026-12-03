@@ -101,6 +101,48 @@ afterEach(() => {
   repositories.length = 0;
 });
 
+describe("BrowserAnimeRepository external ID uniqueness", () => {
+  it("rejects assigning the same provider ID to a different anime without changing the library", async () => {
+    const repo = await createRepository();
+    const existing = makeAnime("existing-anime");
+    existing.externalIds = { myanimelist: "12345" };
+    await repo.saveAnime(existing);
+
+    const duplicate = makeAnime("duplicate-anime");
+    duplicate.externalIds = { myanimelist: " 12345 " };
+
+    await expect(repo.saveAnime(duplicate)).rejects.toThrow(
+      'External ID conflict for myanimelist: "12345" is already assigned to anime "existing-anime"',
+    );
+
+    expect(await repo.getAnime("existing-anime")).toEqual(existing);
+    expect(await repo.getAnime("duplicate-anime")).toBeUndefined();
+    expect(await repo.getAnimeList()).toHaveLength(1);
+  });
+
+  it("allows updating the same anime and reusing a numeric ID on another provider", async () => {
+    const repo = await createRepository();
+    const existing = makeAnime("existing-anime");
+    existing.externalIds = { myanimelist: "12345" };
+    await repo.saveAnime(existing);
+
+    await repo.saveAnime({
+      ...existing,
+      titles: { ...existing.titles, english: "Updated title" },
+    });
+
+    const otherProvider = makeAnime("other-provider-anime");
+    otherProvider.externalIds = { anilist: "12345" };
+    await repo.saveAnime(otherProvider);
+
+    expect(await repo.getAnime("existing-anime")).toMatchObject({
+      titles: { english: "Updated title" },
+      externalIds: { myanimelist: "12345" },
+    });
+    expect(await repo.getAnime("other-provider-anime")).toEqual(otherProvider);
+  });
+});
+
 describe("BrowserAnimeRepository merge", () => {
   it("saves provider baselines as one atomic batch", async () => {
     const repo = await createRepository();
