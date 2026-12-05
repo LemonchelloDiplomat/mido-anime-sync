@@ -81,22 +81,43 @@ function getTitleSimilarity(first: AnimeIdentity, second: AnimeIdentity): number
 }
 
 function levenshteinDistance(first: string, second: string): number {
-  const previous = Array.from({ length: second.length + 1 }, (_, index) => index);
+  // Optimal-string-alignment variant also treats one adjacent transposition
+  // as a single typo (for example "ntoe" vs "note").
+  const matrix = Array.from(
+    { length: first.length + 1 },
+    () => Array<number>(second.length + 1).fill(0),
+  );
+
+  for (let row = 0; row <= first.length; row += 1) {
+    matrix[row]![0] = row;
+  }
+  for (let column = 0; column <= second.length; column += 1) {
+    matrix[0]![column] = column;
+  }
+
   for (let row = 1; row <= first.length; row += 1) {
-    let diagonal = previous[0] ?? row;
-    previous[0] = row;
     for (let column = 1; column <= second.length; column += 1) {
-      const above = previous[column] ?? column;
       const cost = first[row - 1] === second[column - 1] ? 0 : 1;
-      previous[column] = Math.min(
-        (previous[column - 1] ?? row) + 1,
-        above + 1,
-        diagonal + cost,
+      let distance = Math.min(
+        matrix[row - 1]![column]! + 1,
+        matrix[row]![column - 1]! + 1,
+        matrix[row - 1]![column - 1]! + cost,
       );
-      diagonal = above;
+
+      if (
+        row > 1 &&
+        column > 1 &&
+        first[row - 1] === second[column - 2] &&
+        first[row - 2] === second[column - 1]
+      ) {
+        distance = Math.min(distance, matrix[row - 2]![column - 2]! + 1);
+      }
+
+      matrix[row]![column] = distance;
     }
   }
-  return previous[second.length] ?? Math.max(first.length, second.length);
+
+  return matrix[first.length]![second.length]!;
 }
 
 const DESCRIPTION_STOP_WORDS = new Set([
