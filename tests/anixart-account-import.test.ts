@@ -29,6 +29,40 @@ describe("Anixart account import", () => {
     expect(result.snapshot.anime[0]?.posterUrl).toBe("https://s.anixmirai.com/posters/a.jpg");
     expect(result.snapshot.anime[0]?.episodes).toBe(11);
   });
+  it("maps verified common catalog fields while retaining provider-native metadata", () => {
+    const data = payload();
+    data.lists[0]!.items[0] = {
+      ...(data.lists[0]!.items[0] as object),
+      category: { name: "Сериал" },
+      release_date: "2026-01-10",
+      age_rating: "16+",
+      status: { id: 2 },
+    };
+    const anime = normalizeAnixartAccountList(data).snapshot.anime[0]!;
+    expect(anime.format).toBe("TV");
+    expect(anime.startDate).toBe("2026-01-10");
+    expect(anime.startDateParts).toEqual({ year: 2026, month: 1, day: 10 });
+    expect(anime.ageRating).toBe("R17");
+    expect(anime.providerMetadata?.anixart).toMatchObject({
+      category: "Сериал",
+      rawAgeRating: "16+",
+      releaseDate: "2026-01-10",
+      statusId: 2,
+    });
+  });
+  it("does not guess unknown formats, ratings or malformed dates", () => {
+    const data = payload();
+    data.lists[0]!.items[0] = {
+      ...(data.lists[0]!.items[0] as object),
+      category: { name: "Неизвестный тип" },
+      release_date: "2026-19-45",
+      age_rating: "неизвестно",
+    };
+    const anime = normalizeAnixartAccountList(data).snapshot.anime[0]!;
+    expect(anime.format).toBeUndefined();
+    expect(anime.startDate).toBeUndefined();
+    expect(anime.ageRating).toBeUndefined();
+  });
   it("imports list status but does not invent personal progress or score", () => {
     const entries = normalizeAnixartAccountList(payload()).snapshot.sourceEntries;
     expect(entries.map((entry) => entry.status)).toEqual(["WATCHING","PLANNING","COMPLETED"]);
