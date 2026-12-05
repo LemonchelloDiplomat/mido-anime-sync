@@ -213,7 +213,7 @@ describe("exact identity reconciliation", () => {
 
     const candidatePairs = candidates.map(({ first, second }) =>
       [first.id, second.id].sort().join(" + "),
-    );
+    ).sort();
 
     expect(candidatePairs).toEqual([
       "animego:aot-1 + mal:aot-format-unknown",
