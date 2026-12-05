@@ -3357,7 +3357,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                               disabled={Object.entries(importManualMappings).some(([otherId, targetId]) => otherId !== importedId && targetId === suggestion.anime.id) || importAnalysis.items.some((item) => item.imported.id !== importedId && item.matchedAnime?.id === suggestion.anime.id)}
                             >
                               {suggestion.anime.titles.english ?? suggestion.anime.titles.romaji ?? suggestion.anime.id}
-                              {" · совпадение "}{Math.round(suggestion.score * 100)}%
+                              {" · "}{suggestion.matchKind === "exact-title" ? "точное название" : "похожее название"}
+                              {" · "}{Math.round(suggestion.score * 100)}%
+                              {suggestion.anime.year ? ` · ${suggestion.anime.year}` : ""}
+                              {suggestion.anime.episodes != null ? ` · ${suggestion.anime.episodes} сер.` : ""}
+                              {suggestion.warnings.length ? ` · ⚠ ${suggestion.warnings.join("; ")}` : ""}
                             </option>
                           ))}
                         </select>
