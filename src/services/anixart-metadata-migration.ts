@@ -40,7 +40,7 @@ export function createAnixartMetadataMigrationPatch(
     if (date) {
       metadata.startDate = date;
       const [year, month, day] = date.split("-").map(Number);
-      metadata.startDateParts = { year, month, day };
+      metadata.startDateParts = { year: year ?? null, month: month ?? null, day: day ?? null };
       fields.push("startDate");
     }
   }
