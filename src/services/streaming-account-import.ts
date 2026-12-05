@@ -97,11 +97,14 @@ export function reconcileStreamingAccountSnapshot(
   for (const incoming of snapshot.anime) {
     const targetId = remappedIds.get(incoming.id) ?? incoming.id;
     const existing = localById.get(targetId);
-    const genres = existing?.genres?.length ? existing.genres : incoming.genres;
-    const format = existing?.format ?? incoming.format;
+    const format = existing?.format && existing.format !== "UNKNOWN"
+      ? existing.format
+      : incoming.format ?? existing?.format;
     const releaseStatus = existing?.releaseStatus ?? incoming.releaseStatus;
     const merged: AnimeIdentity = existing ? {
-      ...mergeAnimeMetadata(incoming, existing),
+      // Keep the established local record authoritative while filling every
+      // missing shared field and unioning provider metadata from the import.
+      ...mergeAnimeMetadata(existing, incoming, { preferIncoming: false }),
       id: targetId,
       titles: {
         ...incoming.titles,
@@ -112,7 +115,6 @@ export function reconcileStreamingAccountSnapshot(
       year: existing.year ?? incoming.year ?? null,
       episodes: existing.episodes ?? incoming.episodes ?? null,
       ...(format ? { format } : {}),
-      ...(genres ? { genres } : {}),
       ageRating: existing.ageRating ?? incoming.ageRating ?? null,
       posterUrl: existing.posterUrl && isUsablePosterUrl(existing.posterUrl) ? existing.posterUrl : (incoming.posterUrl ?? null),
       averageScore: existing.averageScore ?? incoming.averageScore ?? null,
