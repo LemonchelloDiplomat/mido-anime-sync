@@ -60,6 +60,47 @@ describe("streaming account import reconciliation", () => {
     }
   });
 
+  it("enriches an existing AnimeGO identity with Anixart metadata without losing local metadata", () => {
+    const incoming = identity("anixart:9101", { anixart: "9101" });
+    incoming.titles = { english: "91 день", romaji: "91 Days", synonyms: ["91 Days: Anixart"] };
+    incoming.year = 2016;
+    incoming.format = "TV";
+    incoming.synopsis = "Описание из Anixart";
+    incoming.startDate = "2016-07-09";
+    incoming.genres = ["Драма", "Криминал"];
+    incoming.studios = [{ name: "Madhouse" }];
+    incoming.providerScores = {
+      anixart: { averageScore: { value: 4.2, scale: 5, normalizedValue: 84, kind: "average", voteCount: 1200 } },
+    };
+    incoming.providerMetadata = { anixart: { category: "Сериал", statusId: 2 } };
+
+    const local = identity("animego:91", { animego: "91" });
+    local.titles = { english: "91 день", romaji: "91 Days", synonyms: ["91 Days"] };
+    local.year = 2016;
+    local.format = "TV";
+    local.synopsis = null;
+    local.genres = ["Драма"];
+    local.studios = [{ name: "Madhouse" }];
+    local.providerScores = {
+      animego: { averageScore: { value: 8.1, scale: 10, normalizedValue: 81, kind: "average", voteCount: 500 } },
+    };
+    const imported = snapshot(incoming);
+    imported.sourceEntries[0] = { ...imported.sourceEntries[0]!, source: "anixart" };
+
+    const result = reconcileStreamingAccountSnapshot(imported, [local]);
+    expect(result.anime).toHaveLength(1);
+    expect(result.anime[0]?.id).toBe("animego:91");
+    expect(result.anime[0]?.externalIds).toMatchObject({ animego: "91", anixart: "9101" });
+    expect(result.anime[0]?.synopsis).toBe("Описание из Anixart");
+    expect(result.anime[0]?.genres).toEqual(expect.arrayContaining(["Драма", "Криминал"]));
+    expect(result.anime[0]?.providerScores).toMatchObject({
+      animego: { averageScore: { value: 8.1, scale: 10 } },
+      anixart: { averageScore: { value: 4.2, scale: 5, voteCount: 1200 } },
+    });
+    expect(result.anime[0]?.providerMetadata?.anixart).toMatchObject({ category: "Сериал", statusId: 2 });
+    expect(result.sourceEntries[0]?.animeId).toBe("animego:91");
+  });
+
   it("replaces a root-only placeholder poster with a real incoming poster URL", () => {
     const incoming = identity("animego:123", { animego: "123" });
     incoming.posterUrl = "https://img.cdngos.com/posters/123.jpg";
