@@ -116,12 +116,19 @@ export function findDuplicateCandidates(
     manual_review: 2,
   };
 
-  return candidates.sort((a, b) =>
-    rank[a.classification] - rank[b.classification] ||
-    b.confidence - a.confidence ||
-    a.first.id.localeCompare(b.first.id) ||
-    a.second.id.localeCompare(b.second.id),
-  );
+  // Keep exact-ID collisions visible for explicit human review. Title-only
+  // suggestions must pass the same conservative identity gate in every scan
+  // mode, not only the Anixart-only queue.
+  return candidates
+    .filter((candidate) =>
+      candidate.classification === "confirmed" || isSafeTitleSuggestion(candidate),
+    )
+    .sort((a, b) =>
+      rank[a.classification] - rank[b.classification] ||
+      b.confidence - a.confidence ||
+      a.first.id.localeCompare(b.first.id) ||
+      a.second.id.localeCompare(b.second.id),
+    );
 }
 
 
@@ -174,6 +181,26 @@ export function findAnixartOnlyDuplicateCandidates(
     const { conflict, ambiguous } = getAnimeSeasonEvidence(candidate.first, candidate.second);
     return !conflict && !ambiguous;
   });
+}
+
+function isSafeTitleSuggestion(candidate: DuplicateCandidate): boolean {
+  if (candidate.confidence < 90) return false;
+
+  const { first, second } = candidate;
+  // Unknown values are not evidence of equality.
+  if (first.year == null || second.year == null || first.year !== second.year) {
+    return false;
+  }
+  if (
+    !first.format || first.format === "UNKNOWN" ||
+    !second.format || second.format === "UNKNOWN" ||
+    first.format !== second.format
+  ) {
+    return false;
+  }
+
+  const { conflict, ambiguous } = getAnimeSeasonEvidence(first, second);
+  return !conflict && !ambiguous;
 }
 
 function pairKey(firstId: string, secondId: string): string {
