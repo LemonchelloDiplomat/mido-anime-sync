@@ -29,6 +29,7 @@ const PROVIDERS: ProviderCard[] = [
 ];
 
 interface Props {
+  onMigrateAnixartMetadata?: () => Promise<{ scanned: number; eligible: number; updated: number; skipped: number; updatedFields: Record<string, number>; errors: Array<{ animeId: string; message: string }> }>;
   runtime: StreamingRuntime | null;
   onRetryRuntime?: () => void | Promise<void>;
   runtimeRefreshing?: boolean;
@@ -77,6 +78,8 @@ export function StreamingAccountManagerPanel({
   const [anixartImporting, setAnixartImporting] = useState(false);
   const [anixartImportMessage, setAnixartImportMessage] = useState("");
   const [error, setError] = useState("");
+  const [metadataMigrationLoading, setMetadataMigrationLoading] = useState(false);
+  const [metadataMigrationMessage, setMetadataMigrationMessage] = useState("");
 
   const refresh = useCallback(async () => {
     if (!runtime) {
@@ -338,6 +341,30 @@ export function StreamingAccountManagerPanel({
     };
   }, [Boolean(onSyncAnimeGo), statuses.animego?.connected, onGetAnimeGoConflicts]);
 
+  async function migrateAnixartMetadata() {
+    if (!onMigrateAnixartMetadata || metadataMigrationLoading) return;
+    setMetadataMigrationLoading(true);
+    setMetadataMigrationMessage("");
+    setError("");
+    try {
+      const result = await onMigrateAnixartMetadata();
+      const fields = Object.entries(result.updatedFields)
+        .map(([field, count]) => field + ": " + count)
+        .join(", ");
+      setMetadataMigrationMessage(
+        "Проверено: " + result.scanned +
+        ". Обновлено карточек: " + result.updated +
+        ". Без изменений: " + (result.scanned - result.updated) +
+        (fields ? ". Заполнены поля: " + fields : "") +
+        (result.errors.length ? ". Ошибок: " + result.errors.length : ""),
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Не удалось обновить метаданные Anixart.");
+    } finally {
+      setMetadataMigrationLoading(false);
+    }
+  }
+
   async function importAnimeGoList() {
     if (!listPreview || !onImportAnimeGoList) return;
     setListImporting(true);
@@ -383,6 +410,17 @@ export function StreamingAccountManagerPanel({
       </div>
 
       {error && <div className="error-message" role="alert">{error}</div>}
+
+      {onMigrateAnixartMetadata && (
+        <div className="native-account-list-preview">
+          <h4>Обновление метаданных Anixart</h4>
+          <p>Заполнит отсутствующие общие поля из данных Anixart, уже сохранённых в библиотеке. Прогресс, статусы, оценки и избранное не изменяются. Новые карточки не создаются.</p>
+          <button className="secondary-button" type="button" onClick={() => void migrateAnixartMetadata()} disabled={metadataMigrationLoading}>
+            {metadataMigrationLoading ? "Обновляем метаданные..." : "Обогатить существующую библиотеку"}
+          </button>
+          {metadataMigrationMessage && <p role="status">{metadataMigrationMessage}</p>}
+        </div>
+      )}
 
       <div className="native-account-list">
         {PROVIDERS.map((provider) => {
