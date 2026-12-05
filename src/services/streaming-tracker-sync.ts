@@ -29,26 +29,49 @@ export function findExactTrackerMatch(incoming: AnimeIdentity, local: readonly A
   const matches = local.filter(item => item.externalIds[provider] === id);
   return matches.length === 1 ? matches[0]! : null;
 }
-export interface TrackerMatchSuggestion { anime: AnimeIdentity; score: number; }
+export interface TrackerMatchSuggestion {
+  anime: AnimeIdentity;
+  score: number;
+  matchKind: "exact-title" | "similar-title";
+  warnings: string[];
+}
 export function suggestTrackerMatches(incoming: AnimeIdentity, local: readonly AnimeIdentity[], limit = 5): TrackerMatchSuggestion[] {
   return local.map(anime => {
-    if (incoming.year != null && anime.year != null && Math.abs(incoming.year - anime.year) > 1) return { anime, score: 0 };
-    if (incoming.format && anime.format && incoming.format !== "UNKNOWN" && anime.format !== "UNKNOWN" && incoming.format !== anime.format) return { anime, score: 0 };
+    if (incoming.year != null && anime.year != null && Math.abs(incoming.year - anime.year) > 1) return null;
+    if (incoming.format && anime.format && incoming.format !== "UNKNOWN" && anime.format !== "UNKNOWN" && incoming.format !== anime.format) return null;
 
     // A different ID from the same provider is a hard identity conflict.
     // IDs from different providers are expected to differ and are not compared.
     for (const [service, externalId] of Object.entries(incoming.externalIds)) {
       const candidateId = anime.externalIds[service as keyof AnimeIdentity["externalIds"]];
-      if (externalId && candidateId && externalId.trim() !== candidateId.trim()) return { anime, score: 0 };
+      if (externalId && candidateId && externalId.trim() !== candidateId.trim()) return null;
     }
 
     // Never offer a different explicitly numbered season as a merge target.
-    if (getAnimeSeasonEvidence(incoming, anime).conflict) return { anime, score: 0 };
+    if (getAnimeSeasonEvidence(incoming, anime).conflict) return null;
 
-    const score = Math.max(0, ...variants(incoming).flatMap(a => variants(anime).map(b => similarity(a, b))));
-    return { anime, score };
-  }).filter(item => item.score >= 0.72)
-    .sort((a,b) => b.score-a.score || a.anime.id.localeCompare(b.anime.id))
+    const incomingVariants = variants(incoming);
+    const localVariants = variants(anime);
+    const exactTitle = incomingVariants.some(a => localVariants.some(b => normalize(a) === normalize(b)));
+    const score = exactTitle ? 1 : Math.max(0, ...incomingVariants.flatMap(a => localVariants.map(b => similarity(a, b))));
+    // Manual review can safely show weaker candidates because no merge happens
+    // until the user explicitly selects one. Keep the threshold conservative.
+    if (!exactTitle && score < 0.62) return null;
+
+    const warnings: string[] = [];
+    if (incoming.year == null || anime.year == null) warnings.push("год не указан у одной из записей");
+    if (!incoming.format || incoming.format === "UNKNOWN" || !anime.format || anime.format === "UNKNOWN") warnings.push("формат не подтверждён");
+    if (incoming.episodes != null && anime.episodes != null && incoming.episodes !== anime.episodes) {
+      warnings.push(`число серий различается: ${incoming.episodes} / ${anime.episodes}`);
+    }
+    if (incoming.durationMinutes != null && anime.durationMinutes != null &&
+        Math.abs(incoming.durationMinutes - anime.durationMinutes) >= 5) {
+      warnings.push(`длительность серии различается: ${incoming.durationMinutes} / ${anime.durationMinutes} мин`);
+    }
+    return { anime, score, matchKind: exactTitle ? "exact-title" as const : "similar-title" as const, warnings };
+  }).filter((item): item is TrackerMatchSuggestion => item !== null)
+    .sort((a,b) => Number(b.matchKind === "exact-title") - Number(a.matchKind === "exact-title") ||
+      b.score-a.score || a.anime.id.localeCompare(b.anime.id))
     .slice(0, Math.max(0, limit));
 }
 /** Conservative field-level three-way plan. It never performs writes or infers deletions. */
