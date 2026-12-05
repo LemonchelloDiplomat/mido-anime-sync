@@ -211,7 +211,17 @@ describe("exact identity reconciliation", () => {
       first, sameWork, otherSeason, unknownYear, unknownFormat,
     ]);
 
-    expect(candidates).toHaveLength(3);
+    const candidatePairs = candidates.map(({ first, second }) =>
+      [first.id, second.id].sort().join(" + "),
+    );
+
+    expect(candidatePairs).toEqual([
+      "anilist:aot-format-unknown + animego:aot-1",
+      "anilist:aot-format-unknown + anixart:aot-1",
+      "animego:aot-1 + anixart:aot-1",
+      "animego:aot-1 + mal:aot-unknown",
+      "anixart:aot-1 + mal:aot-unknown",
+    ].sort());
     expect(candidates).toContainEqual(expect.objectContaining({
       first: expect.objectContaining({ id: "animego:aot-1" }),
       second: expect.objectContaining({ id: "anixart:aot-1" }),
