@@ -231,7 +231,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         <div>
           <h3>Проверка дубликатов</h3>
           <p>{scanned
-            ? `Найдено кандидатов: ${candidates.length}. ${scanMode === "anixart-only" ? "Проверены Anixart-only карточки." : "Проверена вся библиотека."} Совпадения только предлагаются, объединение никогда не выполняется автоматически.`
+            ? `Найдено кандидатов: ${candidates.length}. ${scanMode === "anixart-only" ? `Проверены ${anixartOnlyCount} Anixart-only карточек.` : `Проверено записей библиотеки: ${library.length}.`} Совпадения только предлагаются, объединение никогда не выполняется автоматически.`
             : "Проверка запускается отдельно, чтобы не задерживать загрузку библиотеки."}</p>
         </div>
         <span className="duplicate-count">{scanned ? candidates.length : "—"}</span>
