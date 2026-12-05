@@ -1,22 +1,59 @@
-import type { AnimeIdentity, AnimeListEntry, AnimeSnapshotV4 } from "../core/types.js";
+import type { AnimeIdentity, AnimeListEntry, AnimeSnapshotV4, ServiceId } from "../core/types.js";
+import { getAnimeSeasonEvidence, normalizeAnimeTitle } from "../core/matching.js";
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 import { attachResolvedExternalIds, resolveExternalId } from "../core/external-id-resolver.js";
 
 /**
- * Reconcile a streaming-site account snapshot against the current library.
- * Identity decisions are centralized in Unified External ID Resolver.
- * Title-only matches and ambiguous/conflicting IDs never remap automatically.
+ * Title fallback is intentionally stricter than catalogue search:
+ * it is used only during account import, when both records share an exact
+ * normalized title and a known matching release year. Fuzzy title matches
+ * are never enough to merge user data automatically.
  */
-function isUsablePosterUrl(value: string | null | undefined): value is string {
-  if (!value) return false;
-  try {
-    const url = new URL(value);
-    return (url.protocol === "https:" || url.protocol === "http:") && url.pathname.length > 1;
-  } catch {
-    return false;
-  }
+function hasExactSharedTitle(first: AnimeIdentity, second: AnimeIdentity): boolean {
+  const titles = (anime: AnimeIdentity) => new Set([
+    anime.titles.english,
+    anime.titles.romaji,
+    anime.titles.native,
+    ...anime.titles.synonyms,
+  ].filter((value): value is string => Boolean(value?.trim()))
+    .map(normalizeAnimeTitle)
+    .filter(Boolean));
+
+  const firstTitles = titles(first);
+  return [...titles(second)].some((title) => firstTitles.has(title));
 }
 
+function hasExternalIdConflict(first: AnimeIdentity, second: AnimeIdentity): boolean {
+  const services: ServiceId[] = [
+    "myanimelist", "anilist", "shikimori", "anixart", "animego", "yummyanime",
+  ];
+  return services.some((service) => {
+    const firstId = first.externalIds[service]?.trim();
+    const secondId = second.externalIds[service]?.trim();
+    return Boolean(firstId && secondId && firstId !== secondId);
+  });
+}
+
+function isSafeExactTitleImportMatch(incoming: AnimeIdentity, existing: AnimeIdentity): boolean {
+  // A year is required on both sides. This avoids collapsing unrelated works
+  // that happen to share a short or generic title.
+  if (incoming.year == null || existing.year == null || incoming.year !== existing.year) return false;
+  if (!hasExactSharedTitle(incoming, existing)) return false;
+  if (hasExternalIdConflict(incoming, existing)) return false;
+
+  if (incoming.format && existing.format &&
+      incoming.format !== "UNKNOWN" && existing.format !== "UNKNOWN" &&
+      incoming.format !== existing.format) return false;
+
+  return !getAnimeSeasonEvidence(incoming, existing).conflict;
+}
+
+/**
+ * Reconcile a streaming-site account snapshot against the current library.
+ * Exact same-provider IDs remain the strongest identity signal. If no ID is
+ * shared, a single exact-title + matching-year candidate may be reused.
+ * Fuzzy matches and ambiguous title matches never remap automatically.
+ */
 export function reconcileStreamingAccountSnapshot(
   snapshot: AnimeSnapshotV4,
   existingAnime: AnimeIdentity[],
@@ -24,11 +61,21 @@ export function reconcileStreamingAccountSnapshot(
   const candidates = new Map<string, string[]>();
   for (const incoming of snapshot.anime) {
     const resolution = resolveExternalId(incoming, existingAnime);
+    if (resolution.status === "matched" && resolution.matchedAnime) {
+      candidates.set(incoming.id, [resolution.matchedAnime.id]);
+      continue;
+    }
+
+    if (resolution.status !== "new") {
+      candidates.set(incoming.id, []);
+      continue;
+    }
+
+    const exactTitleMatches = existingAnime.filter((existing) =>
+      isSafeExactTitleImportMatch(incoming, existing));
     candidates.set(
       incoming.id,
-      resolution.status === "matched" && resolution.matchedAnime
-        ? [resolution.matchedAnime.id]
-        : [],
+      exactTitleMatches.length === 1 ? [exactTitleMatches[0]!.id] : [],
     );
   }
 
@@ -67,7 +114,7 @@ export function reconcileStreamingAccountSnapshot(
       ...(format ? { format } : {}),
       ...(genres ? { genres } : {}),
       ageRating: existing.ageRating ?? incoming.ageRating ?? null,
-      posterUrl: isUsablePosterUrl(existing.posterUrl) ? existing.posterUrl : (incoming.posterUrl ?? null),
+      posterUrl: existing.posterUrl && isUsablePosterUrl(existing.posterUrl) ? existing.posterUrl : (incoming.posterUrl ?? null),
       averageScore: existing.averageScore ?? incoming.averageScore ?? null,
       startDate: existing.startDate ?? incoming.startDate ?? null,
       ...(releaseStatus ? { releaseStatus } : {}),
@@ -97,4 +144,14 @@ export function reconcileStreamingAccountSnapshot(
     entries: snapshot.entries.map(remapEntry),
     sourceEntries: snapshot.sourceEntries.map(remapEntry),
   };
+}
+
+function isUsablePosterUrl(value: string | null | undefined): boolean {
+  if (!value) return false;
+  try {
+    const url = new URL(value);
+    return (url.protocol === "https:" || url.protocol === "http:") && url.pathname.length > 1;
+  } catch {
+    return false;
+  }
 }
