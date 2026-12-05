@@ -1,4 +1,4 @@
-import type { AnimeIdentity, AnimeListEntry, AnimeSnapshotV4, AnimeStatus } from "../core/types.js";
+import type { AnimeAgeRating, AnimeFormat, AnimeIdentity, AnimeListEntry, AnimeSnapshotV4, AnimeStatus } from "../core/types.js";
 import type { AnixartAccountListSnapshot, AnixartListStatus } from "./anixart-mobile-api.js";
 
 export interface AnixartAccountImportResult {
@@ -15,6 +15,47 @@ function text(value: unknown, max = 500): string {
 }
 function positiveInteger(value: unknown): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+function normalizeFormat(value: unknown): AnimeFormat | undefined {
+  const category = text(value, 80).toLocaleLowerCase("ru").replace(/[ё]/g, "е").replace(/[._-]+/g, " ").replace(/\\s+/g, " ").trim();
+  if (!category) return undefined;
+  if (/^(tv|сериал|телесериал|аниме сериал|anime series)$/.test(category)) return "TV";
+  if (/^(короткий сериал|tv short|tv короткий|короткометражный сериал)$/.test(category)) return "TV_SHORT";
+  if (/^(фильм|полнометражный фильм|movie|theatrical movie)$/.test(category)) return "MOVIE";
+  if (/^(ова|ova)$/.test(category)) return "OVA";
+  if (/^(она|ona|web)$/.test(category)) return "ONA";
+  if (/^(спешл|спецвыпуск|special|тв спецвыпуск|tv special)$/.test(category)) return "SPECIAL";
+  if (/^(музыкальное видео|music|music video)$/.test(category)) return "MUSIC";
+  return undefined;
+}
+function normalizeAgeRating(value: unknown): AnimeAgeRating | null {
+  const raw = (typeof value === "number" ? String(value) : text(value, 40))
+    .toLocaleUpperCase("ru").replace(/\\s+/g, "").replace(/Ё/g, "Е");
+  if (!raw) return null;
+  if (/^(G|0\\+|0|ВСЕ|ДЛЯВСЕХ)$/.test(raw)) return "G";
+  if (/^(PG|6\\+|6)$/.test(raw)) return "PG";
+  if (/^(PG-?13|12\\+|13\\+|12|13)$/.test(raw)) return "PG13";
+  if (/^(R-?17|16\\+|17\\+|16|17|18-)$/.test(raw)) return "R17";
+  if (/^(R\\+|18\\+|18|21\\+)$/.test(raw)) return "R+";
+  if (/^(RX|XXX)$/.test(raw)) return "RX";
+  return null;
+}
+function normalizeReleaseDate(value: unknown): string | null {
+  const raw = text(value, 100);
+  if (!raw) return null;
+  const iso = /^(\\d{4})-(\\d{2})-(\\d{2})(?:$|T)/.exec(raw);
+  if (iso) {
+    const date = new Date(raw.slice(0, 10) + "T00:00:00.000Z");
+    if (date.getUTCFullYear() === Number(iso[1]) && date.getUTCMonth() + 1 === Number(iso[2]) &&
+        date.getUTCDate() === Number(iso[3])) return raw.slice(0, 10);
+  }
+  const localized = /^(\\d{2})\\.(\\d{2})\\.(\\d{4})$/.exec(raw);
+  if (localized) {
+    const date = new Date(Number(localized[3]), Number(localized[2]) - 1, Number(localized[1]));
+    if (date.getFullYear() === Number(localized[3]) && date.getMonth() + 1 === Number(localized[2]) &&
+        date.getDate() === Number(localized[1])) return `${localized[3]}-${localized[2]}-${localized[1]}`;
+  }
+  return null;
 }
 export function anixartStatusToAnimeStatus(status: AnixartListStatus): AnimeStatus {
   switch (status) {
@@ -52,7 +93,10 @@ function normalizeItem(raw: unknown, listStatus: AnixartListStatus, now: string)
   const studio = text(raw.studio, 200);
   const author = text(raw.author, 200);
   const director = text(raw.director, 200);
-  const category = isRecord(raw.category) ? text(raw.category.name, 80) : "";
+  const category = isRecord(raw.category) ? text(raw.category.name, 80) : text(raw.category, 80);
+  const format = normalizeFormat(category);
+  const releaseDate = normalizeReleaseDate(raw.release_date);
+  const ageRating = normalizeAgeRating(raw.age_rating);
   const userVote = typeof raw.your_vote === "number" && Number.isFinite(raw.your_vote) ? raw.your_vote : 0;
   const scoreKnown = userVote > 0 && userVote <= 5;
   const score = scoreKnown ? Math.round(userVote * 2) : null;
@@ -62,6 +106,9 @@ function normalizeItem(raw: unknown, listStatus: AnixartListStatus, now: string)
   const anime: AnimeIdentity = {
     id: "anixart:" + externalId,
     year,
+    ...(format ? { format } : {}),
+    ...(releaseDate ? { startDate: releaseDate, startDateParts: { year: Number(releaseDate.slice(0, 4)), month: Number(releaseDate.slice(5, 7)), day: Number(releaseDate.slice(8, 10)) } } : {}),
+    ...(ageRating ? { ageRating } : {}),
     titles: { ...(original ? { romaji: original } : {}), ...(russian ? { english: russian } : {}), synonyms },
     externalIds: { anixart: String(externalId) },
     episodes,
@@ -87,7 +134,7 @@ function normalizeItem(raw: unknown, listStatus: AnixartListStatus, now: string)
       category,
       seasonNumber: positiveInteger(raw.season),
       releaseDate: text(raw.release_date, 100),
-      ageRating: raw.age_rating ?? null,
+      rawAgeRating: raw.age_rating ?? null,
       statusId: isRecord(raw.status) ? raw.status.id ?? null : null,
     } },
   };
