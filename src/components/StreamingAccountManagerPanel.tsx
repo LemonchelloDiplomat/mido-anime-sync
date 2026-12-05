@@ -51,6 +51,7 @@ export function StreamingAccountManagerPanel({
   onGetAnimeGoConflicts,
   onResolveAnimeGoConflict,
   onImportAnixartList,
+  onMigrateAnixartMetadata,
 }: Props) {
   const [statuses, setStatuses] = useState<Partial<Record<StreamingProviderId, StreamingAccountStatus>>>({});
   const [loading, setLoading] = useState(false);
