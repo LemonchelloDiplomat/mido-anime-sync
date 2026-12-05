@@ -17,7 +17,7 @@ function positiveInteger(value: unknown): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 function normalizeFormat(value: unknown): AnimeFormat | undefined {
-  const category = text(value, 80).toLocaleLowerCase("ru").replace(/[ё]/g, "е").replace(/[._-]+/g, " ").replace(/\\s+/g, " ").trim();
+  const category = text(value, 80).toLocaleLowerCase("ru").replace(/[ё]/g, "е").replace(/[._-]+/g, " ").replace(/\s+/g, " ").trim();
   if (!category) return undefined;
   if (/^(tv|сериал|телесериал|аниме сериал|anime series)$/.test(category)) return "TV";
   if (/^(короткий сериал|tv short|tv короткий|короткометражный сериал)$/.test(category)) return "TV_SHORT";
@@ -30,26 +30,26 @@ function normalizeFormat(value: unknown): AnimeFormat | undefined {
 }
 function normalizeAgeRating(value: unknown): AnimeAgeRating | null {
   const raw = (typeof value === "number" ? String(value) : text(value, 40))
-    .toLocaleUpperCase("ru").replace(/\\s+/g, "").replace(/Ё/g, "Е");
+    .toLocaleUpperCase("ru").replace(/\s+/g, "").replace(/Ё/g, "Е");
   if (!raw) return null;
-  if (/^(G|0\\+|0|ВСЕ|ДЛЯВСЕХ)$/.test(raw)) return "G";
-  if (/^(PG|6\\+|6)$/.test(raw)) return "PG";
-  if (/^(PG-?13|12\\+|13\\+|12|13)$/.test(raw)) return "PG13";
-  if (/^(R-?17|16\\+|17\\+|16|17|18-)$/.test(raw)) return "R17";
-  if (/^(R\\+|18\\+|18|21\\+)$/.test(raw)) return "R+";
+  if (/^(G|0\+|0|ВСЕ|ДЛЯВСЕХ)$/.test(raw)) return "G";
+  if (/^(PG|6\+|6)$/.test(raw)) return "PG";
+  if (/^(PG-?13|12\+|13\+|12|13)$/.test(raw)) return "PG13";
+  if (/^(R-?17|16\+|17\+|16|17|18-)$/.test(raw)) return "R17";
+  if (/^(R\+|18\+|18|21\+)$/.test(raw)) return "R+";
   if (/^(RX|XXX)$/.test(raw)) return "RX";
   return null;
 }
 function normalizeReleaseDate(value: unknown): string | null {
   const raw = text(value, 100);
   if (!raw) return null;
-  const iso = /^(\\d{4})-(\\d{2})-(\\d{2})(?:$|T)/.exec(raw);
+  const iso = /^(\d{4})-(\d{2})-(\d{2})(?:$|T)/.exec(raw);
   if (iso) {
     const date = new Date(raw.slice(0, 10) + "T00:00:00.000Z");
     if (date.getUTCFullYear() === Number(iso[1]) && date.getUTCMonth() + 1 === Number(iso[2]) &&
         date.getUTCDate() === Number(iso[3])) return raw.slice(0, 10);
   }
-  const localized = /^(\\d{2})\\.(\\d{2})\\.(\\d{4})$/.exec(raw);
+  const localized = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(raw);
   if (localized) {
     const date = new Date(Number(localized[3]), Number(localized[2]) - 1, Number(localized[1]));
     if (date.getFullYear() === Number(localized[3]) && date.getMonth() + 1 === Number(localized[2]) &&
