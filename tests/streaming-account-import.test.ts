@@ -87,4 +87,61 @@ describe("streaming account import reconciliation", () => {
     expect(result.anime.map((anime) => anime.id)).toEqual(["yummyanime:456"]);
     expect(result.entries[0]?.animeId).toBe("yummyanime:456");
   });
+  it("maps Anixart to the single exact-title and same-year local record", () => {
+    const incoming = identity("anixart:9101", { anixart: "9101" });
+    incoming.titles = { english: "91 день", romaji: "91 Days", synonyms: [] };
+    incoming.year = 2016;
+    const local = identity("animego:91", { animego: "91" });
+    local.titles = { english: "91 день", romaji: "91 Days", synonyms: [] };
+    local.year = 2016;
+
+    const imported = snapshot(incoming);
+    imported.sourceEntries[0] = { ...imported.sourceEntries[0]!, source: "anixart" };
+    const result = reconcileStreamingAccountSnapshot(imported, [local]);
+
+    expect(result.anime).toHaveLength(1);
+    expect(result.anime[0]?.id).toBe("animego:91");
+    expect(result.anime[0]?.externalIds).toMatchObject({ animego: "91", anixart: "9101" });
+    expect(result.sourceEntries[0]?.animeId).toBe("animego:91");
+  });
+
+  it("does not title-match across different known release years", () => {
+    const incoming = identity("anixart:9101", { anixart: "9101" });
+    incoming.titles = { english: "91 день", romaji: "91 Days", synonyms: [] };
+    incoming.year = 2017;
+    const local = identity("animego:91", { animego: "91" });
+    local.titles = { english: "91 день", romaji: "91 Days", synonyms: [] };
+    local.year = 2016;
+
+    const result = reconcileStreamingAccountSnapshot(snapshot(incoming), [local]);
+    expect(result.anime.map((anime) => anime.id)).toEqual(["anixart:9101"]);
+  });
+
+  it("does not title-match when multiple local records are equally eligible", () => {
+    const incoming = identity("anixart:9101", { anixart: "9101" });
+    incoming.year = 2016;
+    const localA = identity("animego:91", { animego: "91" });
+    const localB = identity("local:91", { myanimelist: "91" });
+    for (const local of [localA, localB]) {
+      local.year = 2016;
+      local.titles = { english: "91 Days", synonyms: [] };
+    }
+    incoming.titles = { english: "91 Days", synonyms: [] };
+
+    const result = reconcileStreamingAccountSnapshot(snapshot(incoming), [localA, localB]);
+    expect(result.anime.map((anime) => anime.id)).toEqual(["anixart:9101"]);
+  });
+
+  it("does not title-match when external IDs from the same provider conflict", () => {
+    const incoming = identity("anixart:9101", { anixart: "9101", myanimelist: "999" });
+    incoming.year = 2016;
+    incoming.titles = { english: "91 Days", synonyms: [] };
+    const local = identity("animego:91", { animego: "91", myanimelist: "123" });
+    local.year = 2016;
+    local.titles = { english: "91 Days", synonyms: [] };
+
+    const result = reconcileStreamingAccountSnapshot(snapshot(incoming), [local]);
+    expect(result.anime.map((anime) => anime.id)).toEqual(["anixart:9101"]);
+  });
+
 });
