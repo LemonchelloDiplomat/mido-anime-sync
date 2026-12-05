@@ -1,4 +1,5 @@
 import type { AnimeIdentity, AnimeListEntry, AnimeStatus } from "../core/types.js";
+import { getAnimeSeasonEvidence } from "../core/matching.js";
 import type { StreamingProviderId } from "./streaming-provider.js";
 export type TrackerField = "status" | "progress" | "score" | "favorite";
 export interface TrackerConflict { animeId: string; field: TrackerField; localValue: unknown; remoteValue: unknown; baselineValue: unknown; }
@@ -33,8 +34,22 @@ export function suggestTrackerMatches(incoming: AnimeIdentity, local: readonly A
   return local.map(anime => {
     if (incoming.year != null && anime.year != null && Math.abs(incoming.year - anime.year) > 1) return { anime, score: 0 };
     if (incoming.format && anime.format && incoming.format !== "UNKNOWN" && anime.format !== "UNKNOWN" && incoming.format !== anime.format) return { anime, score: 0 };
-    return { anime, score: Math.max(0, ...variants(incoming).flatMap(a => variants(anime).map(b => similarity(a, b)))) };
-  }).filter(item => item.score >= 0.72).sort((a,b) => b.score-a.score).slice(0, Math.max(0, limit));
+
+    // A different ID from the same provider is a hard identity conflict.
+    // IDs from different providers are expected to differ and are not compared.
+    for (const [service, externalId] of Object.entries(incoming.externalIds)) {
+      const candidateId = anime.externalIds[service as keyof AnimeIdentity["externalIds"]];
+      if (externalId && candidateId && externalId.trim() !== candidateId.trim()) return { anime, score: 0 };
+    }
+
+    // Never offer a different explicitly numbered season as a merge target.
+    if (getAnimeSeasonEvidence(incoming, anime).conflict) return { anime, score: 0 };
+
+    const score = Math.max(0, ...variants(incoming).flatMap(a => variants(anime).map(b => similarity(a, b))));
+    return { anime, score };
+  }).filter(item => item.score >= 0.72)
+    .sort((a,b) => b.score-a.score || (a.anime.year ?? 0) - (incoming.year ?? 0) - ((b.anime.year ?? 0) - (incoming.year ?? 0)))
+    .slice(0, Math.max(0, limit));
 }
 /** Conservative field-level three-way plan. It never performs writes or infers deletions. */
 export function createStreamingTrackerSyncPlan(
