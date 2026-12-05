@@ -400,7 +400,7 @@ function compareAnime(
 
   let score = sharedTitles.length > 0 ? 65 : 52 + Math.round(titleSimilarity * 20);
   const reasons = sharedTitles.length > 0
-    ? ["Совпадает название или альтернативное название"]
+    ? ["Совпадает название"]
     : ["Похожие названия", `Сходство названий: ${Math.round(titleSimilarity * 100)}%`];
 
   const contentEvidence = getSharedContentEvidence(source, candidate);
