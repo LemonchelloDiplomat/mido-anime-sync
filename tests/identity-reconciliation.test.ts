@@ -201,13 +201,38 @@ describe("exact identity reconciliation", () => {
       format: "TV" as const,
     };
 
-    const candidates = findDuplicateCandidates([first, sameWork, otherSeason, unknownYear]);
-    expect(candidates).toHaveLength(1);
-    expect(candidates[0]).toMatchObject({
-      first: { id: "animego:aot-1" },
-      second: { id: "anixart:aot-1" },
+    const unknownFormat = {
+      ...anime("mal:aot-format-unknown", { myanimelist: "aot-format-unknown" }),
+      titles: { romaji: "Attack on Titan Season 1", synonyms: [] },
+      year: 2013,
+    };
+
+    const candidates = findDuplicateCandidates([
+      first, sameWork, otherSeason, unknownYear, unknownFormat,
+    ]);
+
+    expect(candidates).toHaveLength(3);
+    expect(candidates).toContainEqual(expect.objectContaining({
+      first: expect.objectContaining({ id: "animego:aot-1" }),
+      second: expect.objectContaining({ id: "anixart:aot-1" }),
       classification: "likely",
-    });
+    }));
+    expect(candidates).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        first: expect.objectContaining({ id: "animego:aot-1" }),
+        second: expect.objectContaining({ id: "mal:aot-unknown" }),
+        classification: "manual_review",
+      }),
+      expect.objectContaining({
+        first: expect.objectContaining({ id: "animego:aot-1" }),
+        second: expect.objectContaining({ id: "mal:aot-format-unknown" }),
+        classification: "manual_review",
+      }),
+    ]));
+    expect(candidates.some((candidate) =>
+      candidate.first.id === "animego:aot-1" &&
+      candidate.second.id === "anixart:aot-2"
+    )).toBe(false);
   });
 
   it("reports every pair in a multi-record collision for manual review", () => {
