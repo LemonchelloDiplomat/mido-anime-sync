@@ -45,6 +45,7 @@ import { animeGoProviderWriteQueue, ProviderWriteQueueRunner } from "./services/
 import { commitAnimeGoWrite, listAnimeGoConflicts, reconcileAnimeGoEntry, resolveAnimeGoConflict, saveAnimeGoBaseline, type AnimeGoConflictChoice } from "./services/animego-sync-state.js";
 import { parseAnixartBookmarkExport } from "./services/anixart-export-import.js";
 import { normalizeAnixartAccountList } from "./services/anixart-account-import.js";
+import { migrateStoredAnixartMetadata } from "./services/anixart-metadata-migration.js";
 import type { AnixartAccountListSnapshot } from "./services/anixart-mobile-api.js";
 import { canAdvanceSyncBaseline, createBidirectionalSyncPlan } from "./core/bidirectional-sync.js";
 import { suggestTrackerMatches, type TrackerMatchSuggestion } from "./services/streaming-tracker-sync.js";
@@ -2834,6 +2835,16 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 runtimeRefreshError={runtimeRefreshError}
                 onImportAnimeGoList={async (payload) => { await importAnimeGoAccountLists(payload); }}
                 onImportAnixartList={importAnixartAccountList}
+                onMigrateAnixartMetadata={async () => {
+                  if (!repository) throw new Error("Локальная библиотека ещё не готова.");
+                  const current = await repository.getAll();
+                  const result = await migrateStoredAnixartMetadata(
+                    current.map((item) => item.anime),
+                    (animeId, metadata) => repository!.updateAnimeMetadata(animeId, metadata),
+                  );
+                  await refreshLibrary();
+                  return result;
+                }}
                 onGetAnimeGoConflicts={listAnimeGoConflicts}
                 onResolveAnimeGoConflict={async (conflictId, choice) => {
                   const conflict = await resolveAnimeGoConflict(conflictId, choice);
