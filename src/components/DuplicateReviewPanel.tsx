@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AnimeIdentity, AnimeSourceEntry } from "../core/types.js";
-import { findDuplicateCandidates, type DuplicateCandidate } from "../core/identity-reconciliation.js";
+import { findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, type DuplicateCandidate } from "../core/identity-reconciliation.js";
 import type { AnimeMergePreview, BrowserAnimeRepository } from "../storage/browser-repository.js";
 
 type Props = {
@@ -126,6 +126,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
   // libraries and make the whole interface appear stuck on "loading".
   const [candidates, setCandidates] = useState<DuplicateCandidate[]>([]);
   const [scanned, setScanned] = useState(false);
+  const [scanMode, setScanMode] = useState<"all" | "anixart-only">("all");
   const [scanning, setScanning] = useState(false);
   const [selectedKey, setSelectedKey] = useState("");
 
@@ -146,8 +147,15 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
 
   const selected = candidates.find((candidate) => candidateKey(candidate) === selectedKey);
 
-  function scanCandidates() {
+  const anixartOnlyCount = library.filter((item) =>
+    Boolean(item.externalIds.anixart?.trim()) &&
+    !(["myanimelist", "anilist", "shikimori", "animego", "yummyanime"] as const)
+      .some((service) => Boolean(item.externalIds[service]?.trim())),
+  ).length;
+
+  function scanCandidates(mode: "all" | "anixart-only" = "all") {
     if (scanning) return;
+    setScanMode(mode);
     setScanning(true);
     setError("");
     setMessage("");
@@ -155,7 +163,9 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     // Let React paint the busy state before starting the CPU-heavy matcher.
     window.setTimeout(() => {
       try {
-        setCandidates(findDuplicateCandidates(library));
+        setCandidates(mode === "anixart-only"
+          ? findAnixartOnlyDuplicateCandidates(library)
+          : findDuplicateCandidates(library));
         setScanned(true);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Не удалось проверить дубликаты.");
@@ -221,7 +231,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         <div>
           <h3>Проверка дубликатов</h3>
           <p>{scanned
-            ? `Найдено кандидатов: ${candidates.length}. Совпадения только предлагаются, объединение никогда не выполняется автоматически.`
+            ? `Найдено кандидатов: ${candidates.length}. ${scanMode === "anixart-only" ? "Проверены Anixart-only карточки." : "Проверена вся библиотека."} Совпадения только предлагаются, объединение никогда не выполняется автоматически.`
             : "Проверка запускается отдельно, чтобы не задерживать загрузку библиотеки."}</p>
         </div>
         <span className="duplicate-count">{scanned ? candidates.length : "—"}</span>
