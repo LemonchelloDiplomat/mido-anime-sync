@@ -58,6 +58,100 @@ function getSeasonlessTitle(title: string): string {
     .trim();
 }
 
+function getTitleSimilarity(first: AnimeIdentity, second: AnimeIdentity): number {
+  const firstTitles = [...getTitles(first)];
+  const secondTitles = [...getTitles(second)];
+  let best = 0;
+
+  for (const left of firstTitles) {
+    for (const right of secondTitles) {
+      if (left === right) return 1;
+      const leftTokens = new Set(left.split(" ").filter((token) => token.length > 1));
+      const rightTokens = new Set(right.split(" ").filter((token) => token.length > 1));
+      const intersection = [...leftTokens].filter((token) => rightTokens.has(token)).length;
+      const tokenDice = leftTokens.size + rightTokens.size === 0
+        ? 0
+        : (2 * intersection) / (leftTokens.size + rightTokens.size);
+      const characterSimilarity = 1 - levenshteinDistance(left, right) /
+        Math.max(left.length, right.length, 1);
+      best = Math.max(best, tokenDice, characterSimilarity);
+    }
+  }
+  return best;
+}
+
+function levenshteinDistance(first: string, second: string): number {
+  const previous = Array.from({ length: second.length + 1 }, (_, index) => index);
+  for (let row = 1; row <= first.length; row += 1) {
+    let diagonal = previous[0] ?? row;
+    previous[0] = row;
+    for (let column = 1; column <= second.length; column += 1) {
+      const above = previous[column] ?? column;
+      const cost = first[row - 1] === second[column - 1] ? 0 : 1;
+      previous[column] = Math.min(
+        (previous[column - 1] ?? row) + 1,
+        above + 1,
+        diagonal + cost,
+      );
+      diagonal = above;
+    }
+  }
+  return previous[second.length] ?? Math.max(first.length, second.length);
+}
+
+const DESCRIPTION_STOP_WORDS = new Set([
+  "the", "and", "for", "with", "from", "that", "this", "their", "they",
+  "have", "has", "into", "when", "where", "while", "after", "before",
+  "about", "there", "which", "will", "are", "was", "were", "his", "her",
+  "its", "but", "not", "you", "who", "what", "all", "one", "two",
+  "это", "как", "что", "для", "или", "его", "ее", "их", "они", "она",
+  "они", "был", "была", "были", "при", "так", "уже", "после", "когда",
+  "который", "которая", "которые", "этот", "эта", "эти", "все", "свой",
+]);
+
+function getDescriptionTokens(value: string | null | undefined): Set<string> {
+  if (!value) return new Set();
+  return new Set(
+    normalizeAnimeTitle(value)
+      .split(" ")
+      .filter((token) => token.length >= 4 && !DESCRIPTION_STOP_WORDS.has(token)),
+  );
+}
+
+/** Synopsis overlap is corroborating evidence only, never an identity key by itself. */
+function getSynopsisSimilarity(first: AnimeIdentity, second: AnimeIdentity): number {
+  const left = getDescriptionTokens(first.synopsis);
+  const right = getDescriptionTokens(second.synopsis);
+  if (left.size < 5 || right.size < 5) return 0;
+  const intersection = [...left].filter((token) => right.has(token)).length;
+  return intersection / Math.min(left.size, right.size);
+}
+
+function getSharedContentEvidence(first: AnimeIdentity, second: AnimeIdentity): string[] {
+  const evidence: string[] = [];
+  const synopsisSimilarity = getSynopsisSimilarity(first, second);
+  if (synopsisSimilarity >= 0.35) {
+    evidence.push("Похожие описания сюжета");
+  }
+
+  const sharedValues = (left: string[] = [], right: string[] = []) =>
+    left.map(normalizeAnimeTitle).filter((value) =>
+      value && right.map(normalizeAnimeTitle).includes(value),
+    );
+  if (sharedValues(first.genres, second.genres).length > 0) {
+    evidence.push("Совпадают жанры");
+  }
+  if (sharedValues(first.themes, second.themes).length > 0) {
+    evidence.push("Совпадают темы");
+  }
+  const firstStudios = (first.studios ?? []).map((studio) => studio.name);
+  const secondStudios = (second.studios ?? []).map((studio) => studio.name);
+  if (sharedValues(firstStudios, secondStudios).length > 0) {
+    evidence.push("Совпадает студия");
+  }
+  return evidence;
+}
+
 function getSharedTitles(
   first: AnimeIdentity,
   second: AnimeIdentity,
@@ -291,18 +385,29 @@ function compareAnime(
   }
 
   const sharedTitles = getSharedTitles(source, candidate);
-
-  if (sharedTitles.length === 0) {
-    return null;
-  }
+  const titleSimilarity = sharedTitles.length > 0 ? 1 : getTitleSimilarity(source, candidate);
 
   // A clearly different sequel/season is a different work, not a fuzzy match.
   if (getAnimeSeasonEvidence(source, candidate).conflict) {
     return null;
   }
 
-  let score = 65;
-  const reasons = ["Совпадает название"];
+  // Fuzzy title comparison is intentionally narrow. Synopsis and catalogue
+  // metadata can strengthen a near-title match, but cannot create one alone.
+  if (sharedTitles.length === 0 && titleSimilarity < 0.82) {
+    return null;
+  }
+
+  let score = sharedTitles.length > 0 ? 65 : 52 + Math.round(titleSimilarity * 20);
+  const reasons = sharedTitles.length > 0
+    ? ["Совпадает название или альтернативное название"]
+    : ["Похожие названия", `Сходство названий: ${Math.round(titleSimilarity * 100)}%`];
+
+  const contentEvidence = getSharedContentEvidence(source, candidate);
+  if (contentEvidence.length > 0) {
+    score += Math.min(10, contentEvidence.length * 4);
+    reasons.push(...contentEvidence);
+  }
 
   const yearConflict =
     source.year != null &&
