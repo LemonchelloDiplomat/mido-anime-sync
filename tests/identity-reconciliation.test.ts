@@ -172,6 +172,44 @@ describe("exact identity reconciliation", () => {
     });
   });
 
+  it("applies conservative metadata and season filters to the full-library queue", async () => {
+    const { findDuplicateCandidates } = await import("../src/core/identity-reconciliation.js");
+    const base = {
+      titles: { english: "Attack on Titan", synonyms: [] },
+      year: 2013,
+      format: "TV" as const,
+    };
+    const first = {
+      ...anime("animego:aot-1", { animego: "aot-1" }),
+      ...base,
+      titles: { english: "Attack on Titan Season 1", synonyms: [] },
+    };
+    const sameWork = {
+      ...anime("anixart:aot-1", { anixart: "aot-1" }),
+      ...base,
+      titles: { romaji: "Attack on Titan Season 1", synonyms: [] },
+    };
+    const otherSeason = {
+      ...anime("anixart:aot-2", { anixart: "aot-2" }),
+      ...base,
+      titles: { english: "Attack on Titan Season 2", synonyms: [] },
+      year: 2017,
+    };
+    const unknownYear = {
+      ...anime("mal:aot-unknown", { myanimelist: "aot-unknown" }),
+      titles: { english: "Attack on Titan Season 1", synonyms: [] },
+      format: "TV" as const,
+    };
+
+    const candidates = findDuplicateCandidates([first, sameWork, otherSeason, unknownYear]);
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]).toMatchObject({
+      first: { id: "animego:aot-1" },
+      second: { id: "anixart:aot-1" },
+      classification: "likely",
+    });
+  });
+
   it("reports every pair in a multi-record collision for manual review", () => {
     const first = anime("one", { myanimelist: "123" });
     const second = anime("two", { myanimelist: "123" });
