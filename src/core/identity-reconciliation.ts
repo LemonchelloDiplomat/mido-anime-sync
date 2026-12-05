@@ -124,6 +124,29 @@ export function findDuplicateCandidates(
   );
 }
 
+
+/**
+ * Finds suggestions specifically for Anixart-only records: an anime has an
+ * Anixart ID but no ID from MAL, AniList, Shikimori, AnimeGO or YummyAnime.
+ * It is compared only with records that are not themselves Anixart-only.
+ * Results remain suggestions and are never merged automatically.
+ */
+export function findAnixartOnlyDuplicateCandidates(
+  anime: AnimeIdentity[],
+): DuplicateCandidate[] {
+  const isAnixartOnly = (item: AnimeIdentity) =>
+    Boolean(item.externalIds.anixart?.trim()) &&
+    !(["myanimelist", "anilist", "shikimori", "animego", "yummyanime"] as const)
+      .some((service) => Boolean(item.externalIds[service]?.trim()));
+
+  const anixartOnlyIds = new Set(anime.filter(isAnixartOnly).map((item) => item.id));
+  if (anixartOnlyIds.size === 0) return [];
+
+  return findDuplicateCandidates(anime).filter((candidate) =>
+    anixartOnlyIds.has(candidate.first.id) !== anixartOnlyIds.has(candidate.second.id),
+  );
+}
+
 function pairKey(firstId: string, secondId: string): string {
   return [firstId, secondId].sort().join("\u0000");
 }
