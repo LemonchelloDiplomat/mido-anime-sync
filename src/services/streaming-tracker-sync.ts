@@ -48,7 +48,7 @@ export function suggestTrackerMatches(incoming: AnimeIdentity, local: readonly A
     const score = Math.max(0, ...variants(incoming).flatMap(a => variants(anime).map(b => similarity(a, b))));
     return { anime, score };
   }).filter(item => item.score >= 0.72)
-    .sort((a,b) => b.score-a.score || (a.anime.year ?? 0) - (incoming.year ?? 0) - ((b.anime.year ?? 0) - (incoming.year ?? 0)))
+    .sort((a,b) => b.score-a.score || a.anime.id.localeCompare(b.anime.id))
     .slice(0, Math.max(0, limit));
 }
 /** Conservative field-level three-way plan. It never performs writes or infers deletions. */
