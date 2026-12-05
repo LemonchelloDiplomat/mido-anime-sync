@@ -1,5 +1,5 @@
 import type { AnimeIdentity } from "./types.js";
-import { findAnimeMatches, type AnimeMatch } from "./matching.js";
+import { findAnimeMatches, getAnimeSeasonEvidence, type AnimeMatch } from "./matching.js";
 
 export interface ExactIdentityDuplicatePair {
   first: AnimeIdentity;
