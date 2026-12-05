@@ -216,8 +216,8 @@ describe("exact identity reconciliation", () => {
     );
 
     expect(candidatePairs).toEqual([
-      "mal:aot-format-unknown + animego:aot-1",
-      "mal:aot-format-unknown + anixart:aot-1",
+      "animego:aot-1 + mal:aot-format-unknown",
+      "anixart:aot-1 + mal:aot-format-unknown",
       "animego:aot-1 + anixart:aot-1",
       "animego:aot-1 + mal:aot-unknown",
       "anixart:aot-1 + mal:aot-unknown",
