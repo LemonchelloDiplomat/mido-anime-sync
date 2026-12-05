@@ -142,9 +142,38 @@ export function findAnixartOnlyDuplicateCandidates(
   const anixartOnlyIds = new Set(anime.filter(isAnixartOnly).map((item) => item.id));
   if (anixartOnlyIds.size === 0) return [];
 
-  return findDuplicateCandidates(anime).filter((candidate) =>
-    anixartOnlyIds.has(candidate.first.id) !== anixartOnlyIds.has(candidate.second.id),
-  );
+  return findDuplicateCandidates(anime).filter((candidate) => {
+    const crossesAnixartBoundary =
+      anixartOnlyIds.has(candidate.first.id) !== anixartOnlyIds.has(candidate.second.id);
+    if (!crossesAnixartBoundary) return false;
+
+    // A title-only match is not useful enough for a migration review queue.
+    // Require corroboration from both release year and format (score >= 90).
+    // Exact provider-ID collisions are retained even when metadata conflicts,
+    // because they need explicit human investigation rather than silent hiding.
+    if (candidate.classification === "confirmed") return true;
+    if (candidate.confidence < 90) return false;
+
+    const firstYear = candidate.first.year;
+    const secondYear = candidate.second.year;
+    if (firstYear == null || secondYear == null || firstYear !== secondYear) {
+      return false;
+    }
+
+    const firstFormat = candidate.first.format;
+    const secondFormat = candidate.second.format;
+    if (
+      !firstFormat || firstFormat === "UNKNOWN" ||
+      !secondFormat || secondFormat === "UNKNOWN" ||
+      firstFormat !== secondFormat
+    ) {
+      return false;
+    }
+
+    // Never suggest different numbered seasons or ambiguous season mappings.
+    const { conflict, ambiguous } = getAnimeSeasonEvidence(candidate.first, candidate.second);
+    return !conflict && !ambiguous;
+  });
 }
 
 function pairKey(firstId: string, secondId: string): string {
