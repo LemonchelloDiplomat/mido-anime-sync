@@ -237,6 +237,58 @@ describe("anime matching", () => {
     expect(findAnimeMatches(anime, [anime])).toHaveLength(0);
   });
 
+
+  it("finds a close spelling variant using fuzzy title evidence", () => {
+    const source = createAnime({
+      id: "source",
+      titles: { english: "Fullmetal Alchemist Brotherhood", synonyms: [] },
+    });
+    const candidate = createAnime({
+      id: "candidate",
+      titles: { english: "Fullmetal Alchemist Broterhood", synonyms: [] },
+    });
+
+    const matches = findAnimeMatches(source, [candidate]);
+    expect(matches).toHaveLength(1);
+    expect(matches[0]?.reasons).toContain("Похожие названия");
+    expect(matches[0]?.confidence).toBe("high");
+  });
+
+  it("uses synopsis, genres and studios only as supporting duplicate evidence", () => {
+    const synopsis = "A young student discovers a mysterious notebook that allows its owner to kill anyone by writing their name. A detective begins investigating the unexplained deaths.";
+    const source = createAnime({
+      id: "source",
+      synopsis,
+      genres: ["Mystery", "Supernatural"],
+      studios: [{ name: "Madhouse" }],
+    });
+    const candidate = createAnime({
+      id: "candidate",
+      titles: { english: "Death Ntoe", synonyms: [] },
+      synopsis: synopsis + " The investigation becomes a battle of intelligence.",
+      genres: ["Mystery"],
+      studios: [{ name: "Madhouse" }],
+    });
+
+    const matches = findAnimeMatches(source, [candidate]);
+    expect(matches).toHaveLength(1);
+    expect(matches[0]?.reasons).toContain("Похожие описания сюжета");
+    expect(matches[0]?.reasons).toContain("Совпадают жанры");
+    expect(matches[0]?.reasons).toContain("Совпадает студия");
+  });
+
+  it("does not create a duplicate from synopsis similarity without title similarity", () => {
+    const synopsis = "A young student discovers a mysterious notebook that allows its owner to kill anyone by writing their name.";
+    const source = createAnime({ id: "source", synopsis });
+    const unrelated = createAnime({
+      id: "unrelated",
+      titles: { english: "Naruto", synonyms: [] },
+      synopsis,
+    });
+
+    expect(findAnimeMatches(source, [unrelated])).toHaveLength(0);
+  });
+
   it("returns matches ordered by score", () => {
     const source = createAnime({ id: "source" });
 
