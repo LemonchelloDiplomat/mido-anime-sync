@@ -69,9 +69,11 @@ describe("streaming account import reconciliation", () => {
     expect(result.anime[0]?.posterUrl).toBe("https://img.cdngos.com/posters/123.jpg");
   });
 
-  it("does not merge matching titles when there is no shared external ID", () => {
+  it("does not merge title-only matches when the release year is unknown", () => {
     const incoming = identity("yummyanime:456", { yummyanime: "456" });
     const local = identity("local:1");
+    incoming.year = null;
+    local.year = null;
     const result = reconcileStreamingAccountSnapshot(snapshot(incoming), [local]);
 
     expect(result.anime.map((anime) => anime.id)).toEqual(["yummyanime:456"]);
