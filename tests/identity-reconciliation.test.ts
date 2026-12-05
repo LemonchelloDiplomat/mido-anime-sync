@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findExactIdentityDuplicatePairs } from "../src/core/identity-reconciliation.js";
+import { findAnixartOnlyDuplicateCandidates, findExactIdentityDuplicatePairs } from "../src/core/identity-reconciliation.js";
 import type { AnimeIdentity } from "../src/core/types.js";
 
 function anime(
@@ -94,6 +94,40 @@ describe("exact identity reconciliation", () => {
     };
 
     expect(findDuplicateCandidates([first, second])).toEqual([]);
+  });
+
+
+  it("limits Anixart-only review to candidates against non-Anixart-only records", () => {
+    const anixartOnly = {
+      ...anime("anixart:10", { anixart: "10" }),
+      titles: { english: "Example Anime", synonyms: [] },
+      year: 2020,
+      format: "TV" as const,
+    };
+    const existing = {
+      ...anime("mal:20", { myanimelist: "20" }),
+      titles: { romaji: "Example Anime", synonyms: [] },
+      year: 2020,
+      format: "TV" as const,
+    };
+    const anotherAnixartOnly = {
+      ...anime("anixart:11", { anixart: "11" }),
+      titles: { english: "Example Anime", synonyms: [] },
+      year: 2020,
+      format: "TV" as const,
+    };
+
+    const candidates = findAnixartOnlyDuplicateCandidates([
+      anixartOnly, existing, anotherAnixartOnly,
+    ]);
+    expect(candidates).toHaveLength(2);
+    expect(candidates.every((candidate) =>
+      [candidate.first.id, candidate.second.id].includes("anixart:10") ||
+      [candidate.first.id, candidate.second.id].includes("anixart:11")
+    )).toBe(true);
+    expect(candidates.every((candidate) =>
+      !(candidate.first.id.startsWith("anixart:") && candidate.second.id.startsWith("anixart:"))
+    )).toBe(true);
   });
 
   it("reports every pair in a multi-record collision for manual review", () => {
