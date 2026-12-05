@@ -16,7 +16,7 @@ function text(value: unknown, max = 500): string {
 function positiveInteger(value: unknown): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
 }
-function normalizeFormat(value: unknown): AnimeFormat | undefined {
+export function normalizeAnixartFormat(value: unknown): AnimeFormat | undefined {
   const category = text(value, 80).toLocaleLowerCase("ru").replace(/[ё]/g, "е").replace(/[._-]+/g, " ").replace(/\s+/g, " ").trim();
   if (!category) return undefined;
   if (/^(tv|сериал|телесериал|аниме сериал|anime series)$/.test(category)) return "TV";
@@ -28,7 +28,7 @@ function normalizeFormat(value: unknown): AnimeFormat | undefined {
   if (/^(музыкальное видео|music|music video)$/.test(category)) return "MUSIC";
   return undefined;
 }
-function normalizeAgeRating(value: unknown): AnimeAgeRating | null {
+export function normalizeAnixartAgeRating(value: unknown): AnimeAgeRating | null {
   const raw = (typeof value === "number" ? String(value) : text(value, 40))
     .toLocaleUpperCase("ru").replace(/\s+/g, "").replace(/Ё/g, "Е");
   if (!raw) return null;
@@ -40,7 +40,7 @@ function normalizeAgeRating(value: unknown): AnimeAgeRating | null {
   if (/^(RX|XXX)$/.test(raw)) return "RX";
   return null;
 }
-function normalizeReleaseDate(value: unknown): string | null {
+export function normalizeAnixartReleaseDate(value: unknown): string | null {
   const raw = text(value, 100);
   if (!raw) return null;
   const iso = /^(\d{4})-(\d{2})-(\d{2})(?:$|T)/.exec(raw);
@@ -94,9 +94,9 @@ function normalizeItem(raw: unknown, listStatus: AnixartListStatus, now: string)
   const author = text(raw.author, 200);
   const director = text(raw.director, 200);
   const category = isRecord(raw.category) ? text(raw.category.name, 80) : text(raw.category, 80);
-  const format = normalizeFormat(category);
-  const releaseDate = normalizeReleaseDate(raw.release_date);
-  const ageRating = normalizeAgeRating(raw.age_rating);
+  const format = normalizeAnixartFormat(category);
+  const releaseDate = normalizeAnixartReleaseDate(raw.release_date);
+  const ageRating = normalizeAnixartAgeRating(raw.age_rating);
   const userVote = typeof raw.your_vote === "number" && Number.isFinite(raw.your_vote) ? raw.your_vote : 0;
   const scoreKnown = userVote > 0 && userVote <= 5;
   const score = scoreKnown ? Math.round(userVote * 2) : null;
