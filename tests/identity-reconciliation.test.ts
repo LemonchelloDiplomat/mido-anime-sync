@@ -130,6 +130,48 @@ describe("exact identity reconciliation", () => {
     )).toBe(true);
   });
 
+  it("filters title-only and metadata-conflicting Anixart suggestions", () => {
+    const anixartOnly = {
+      ...anime("anixart:fruits", { anixart: "fruits" }),
+      titles: { english: "Fruits Basket", synonyms: [] },
+      year: 2019,
+      format: "TV" as const,
+    };
+    const matchingExisting = {
+      ...anime("animego:fruits", { animego: "fruits" }),
+      titles: { romaji: "Fruits Basket", synonyms: [] },
+      year: 2019,
+      format: "TV" as const,
+    };
+    const titleOnly = {
+      ...anime("mal:title-only", { myanimelist: "title-only" }),
+      titles: { english: "Fruits Basket", synonyms: [] },
+    };
+    const wrongYear = {
+      ...anime("mal:old", { myanimelist: "old" }),
+      titles: { english: "Fruits Basket", synonyms: [] },
+      year: 2001,
+      format: "TV" as const,
+    };
+    const wrongFormat = {
+      ...anime("mal:movie", { myanimelist: "movie" }),
+      titles: { english: "Fruits Basket", synonyms: [] },
+      year: 2019,
+      format: "MOVIE" as const,
+    };
+
+    const candidates = findAnixartOnlyDuplicateCandidates([
+      anixartOnly, matchingExisting, titleOnly, wrongYear, wrongFormat,
+    ]);
+
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]).toMatchObject({
+      first: { id: "anixart:fruits" },
+      second: { id: "animego:fruits" },
+      confidence: 90,
+    });
+  });
+
   it("reports every pair in a multi-record collision for manual review", () => {
     const first = anime("one", { myanimelist: "123" });
     const second = anime("two", { myanimelist: "123" });
