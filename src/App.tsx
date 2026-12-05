@@ -1038,7 +1038,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         for (const match of matches) {
           const current = merged.get(match.anime.id);
           if (!current || current.score < match.score / 100) {
-            merged.set(match.anime.id, { anime: match.anime, score: match.score / 100 });
+            merged.set(match.anime.id, { anime: match.anime, score: match.score / 100, matchKind: "similar-title", warnings: [] });
           }
         }
         return { ...previous, [imported.id]: [...merged.values()].sort((x, y) => y.score - x.score) };
