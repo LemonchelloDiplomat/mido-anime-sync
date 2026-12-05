@@ -239,10 +239,15 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
 
       {!scanned ? (
         <div className="duplicate-scan-prompt">
-          <p className="duplicate-muted">Поиск может потребовать времени на большой библиотеке.</p>
-          <button type="button" className="primary-button" onClick={scanCandidates} disabled={scanning}>
-            {scanning ? "Ищем кандидатов..." : "Найти дубликаты"}
-          </button>
+          <p className="duplicate-muted">Anixart-only карточек в библиотеке: {anixartOnlyCount}. Сначала можно проверить только их, не смешивая очередь со всеми остальными возможными дублями.</p>
+          <div className="duplicate-preview-actions">
+            <button type="button" className="primary-button" onClick={() => scanCandidates("anixart-only")} disabled={scanning || anixartOnlyCount === 0}>
+              {scanning && scanMode === "anixart-only" ? "Ищем Anixart-соответствия..." : "Найти соответствия Anixart-only"}
+            </button>
+            <button type="button" className="secondary-button" onClick={() => scanCandidates("all")} disabled={scanning}>
+              {scanning && scanMode === "all" ? "Ищем кандидатов..." : "Проверить всю библиотеку"}
+            </button>
+          </div>
         </div>
       ) : candidates.length === 0 ? (
         <p className="duplicate-muted">Кандидатов на объединение не найдено.</p>
