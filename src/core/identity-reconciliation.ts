@@ -184,23 +184,26 @@ export function findAnixartOnlyDuplicateCandidates(
 }
 
 function isSafeTitleSuggestion(candidate: DuplicateCandidate): boolean {
-  if (candidate.confidence < 90) return false;
-
   const { first, second } = candidate;
-  // Unknown values are not evidence of equality.
-  if (first.year == null || second.year == null || first.year !== second.year) {
+
+  // Missing metadata is uncertainty, not proof that two records are different.
+  // Keep reasonably strong candidates for manual review, while rejecting
+  // explicit contradictions and clearly different numbered seasons.
+  if (candidate.confidence < 75) return false;
+
+  if (first.year != null && second.year != null && first.year !== second.year) {
     return false;
   }
   if (
-    !first.format || first.format === "UNKNOWN" ||
-    !second.format || second.format === "UNKNOWN" ||
+    first.format && first.format !== "UNKNOWN" &&
+    second.format && second.format !== "UNKNOWN" &&
     first.format !== second.format
   ) {
     return false;
   }
 
-  const { conflict, ambiguous } = getAnimeSeasonEvidence(first, second);
-  return !conflict && !ambiguous;
+  const { conflict } = getAnimeSeasonEvidence(first, second);
+  return !conflict;
 }
 
 function pairKey(firstId: string, secondId: string): string {
