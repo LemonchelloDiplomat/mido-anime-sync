@@ -250,4 +250,26 @@ describe("CatalogLibraryRepository", () => {
       repository.close();
     }
   });
+
+  it("resolves catalog and provider rows by exact external IDs and rejects ambiguity", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      expect(await repository.findCatalogAnimeByExternalId("myanimelist", "100")).toEqual(makeCatalog());
+      expect(await repository.findCatalogAnimeByExternalId("myanimelist", " 100 ")).toEqual(makeCatalog());
+      expect(await repository.findCatalogAnimeByExternalId("anilist", "999")).toBeUndefined();
+      expect(await repository.getProviderEntryByExternalId("myanimelist", "100", ownerId))
+        .toEqual(makeProviderEntry());
+      expect(await repository.getProviderEntryByExternalId("anilist", "100", ownerId)).toBeUndefined();
+
+      await expect(repository.saveCatalogAnime({
+        ...makeCatalog("mido:duplicate" as CatalogAnimeId),
+        identity: { ...makeCatalog().identity, titles: { english: "Duplicate", synonyms: [] } },
+      })).rejects.toThrow(/External ID conflict for myanimelist/);
+      expect(await repository.findCatalogAnimeByExternalId("myanimelist", "100")).toEqual(makeCatalog());
+    } finally {
+      repository.close();
+    }
+  });
+
 });
