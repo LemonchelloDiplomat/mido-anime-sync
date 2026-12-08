@@ -3,6 +3,7 @@ import type { AnimeIdentity, AnimeSourceEntry } from "../core/types.js";
 import { findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, type DuplicateCandidate } from "../core/identity-reconciliation.js";
 import type { AnimeMergePreview } from "../storage/browser-repository.js";
 import type { AnimeRepositoryPort } from "../storage/anime-repository-port.js";
+import { createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "../services/anime-metadata-enrichment.js";
 
 type Props = {
   library: AnimeIdentity[];
@@ -127,7 +128,8 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
   // libraries and make the whole interface appear stuck on "loading".
   const [candidates, setCandidates] = useState<DuplicateCandidate[]>([]);
   const [scanned, setScanned] = useState(false);
-  const [scanMode, setScanMode] = useState<"all" | "anixart-only">("all");
+  const [scanMode, setScanMode] = useState<"all" | "anixart-only" | "catalogue">("all");
+  const [catalogueSourceId, setCatalogueSourceId] = useState("");
   const [scanning, setScanning] = useState(false);
   const [selectedKey, setSelectedKey] = useState("");
 
@@ -148,11 +150,12 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
 
   const selected = candidates.find((candidate) => candidateKey(candidate) === selectedKey);
 
-  const anixartOnlyCount = library.filter((item) =>
+  const anixartOnlyItems = library.filter((item) =>
     Boolean(item.externalIds.anixart?.trim()) &&
     !(["myanimelist", "anilist", "shikimori", "animego", "yummyanime"] as const)
       .some((service) => Boolean(item.externalIds[service]?.trim())),
-  ).length;
+  );
+  const anixartOnlyCount = anixartOnlyItems.length;
 
   function scanCandidates(mode: "all" | "anixart-only" = "all") {
     if (scanning) return;
@@ -174,6 +177,53 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         setScanning(false);
       }
     }, 0);
+  }
+
+  async function searchAnixartCatalogueMatch() {
+    if (scanning || busy || !catalogueSourceId) return;
+    const source = anixartOnlyItems.find((item) => item.id === catalogueSourceId);
+    if (!source) {
+      setError("Anixart-запись больше не найдена. Обнови библиотеку.");
+      return;
+    }
+
+    setScanning(true);
+    setScanMode("catalogue");
+    setError("");
+    setMessage("");
+    setPreview(null);
+    setSelectedKey("");
+    try {
+      const matches = await discoverSharedCatalogueMatches(
+        source,
+        library.filter((item) => item.id !== source.id),
+        createDefaultMetadataLookupProviders(),
+        { limit: 8, candidateLimit: 12 },
+      );
+      const catalogueCandidates: DuplicateCandidate[] = matches.map((match) => ({
+        first: source,
+        second: match.anime,
+        classification: match.score >= 90 ? "likely" : "manual_review",
+        confidence: match.score,
+        sharedServices: match.providers,
+        evidence: [
+          ...match.reasons,
+          ...match.sharedExternalIds.map((item) => `Общая запись каталога: ${item.service} ID ${item.id}`),
+          "Связь найдена через общий внешний каталог. Объединение требует ручного подтверждения.",
+        ],
+      }));
+      setCandidates(catalogueCandidates);
+      setScanned(true);
+      if (catalogueCandidates.length > 0) {
+        setSelectedKey(candidateKey(catalogueCandidates[0]!));
+      } else {
+        setMessage("Общие записи в AniList, MAL и Shikimori не найдены. Библиотека не изменена.");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось найти Anixart-соответствия через каталоги.");
+    } finally {
+      setScanning(false);
+    }
   }
 
   function selectCandidate(candidate: DuplicateCandidate) {
@@ -232,7 +282,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         <div>
           <h3>Проверка дубликатов</h3>
           <p>{scanned
-            ? `Найдено кандидатов: ${candidates.length}. ${scanMode === "anixart-only" ? `Проверены ${anixartOnlyCount} Anixart-only карточек.` : `Проверено записей библиотеки: ${library.length}.`} Совпадения только предлагаются, объединение никогда не выполняется автоматически.`
+            ? `Найдено кандидатов: ${candidates.length}. ${scanMode === "anixart-only" ? `Проверены ${anixartOnlyCount} Anixart-only карточек.` : scanMode === "catalogue" ? "Проверена выбранная Anixart-запись через общие каталоги." : `Проверено записей библиотеки: ${library.length}.`} Совпадения только предлагаются, объединение никогда не выполняется автоматически.`
             : "Проверка запускается отдельно, чтобы не задерживать загрузку библиотеки."}</p>
         </div>
         <span className="duplicate-count">{scanned ? candidates.length : "—"}</span>
@@ -240,7 +290,26 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
 
       {!scanned ? (
         <div className="duplicate-scan-prompt">
-          <p className="duplicate-muted">Anixart-only карточек в библиотеке: {anixartOnlyCount}. Сначала можно проверить только их, не смешивая очередь со всеми остальными возможными дублями.</p>
+          <p className="duplicate-muted">Anixart-only карточек в библиотеке: {anixartOnlyCount}. Для названий с разной транслитерацией можно проверить одну запись через общие каталоги AniList, MAL и Shikimori.</p>
+          <div className="duplicate-preview-actions">
+            <select
+              value={catalogueSourceId}
+              onChange={(event) => setCatalogueSourceId(event.target.value)}
+              disabled={scanning || busy || anixartOnlyItems.length === 0}
+              aria-label="Выбрать Anixart-запись для поиска"
+            >
+              <option value="">Выбрать Anixart-запись...</option>
+              {anixartOnlyItems.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {animeTitle(item)} · {item.year ?? "год неизвестен"} · ID {item.externalIds.anixart}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="primary-button" onClick={() => void searchAnixartCatalogueMatch()} disabled={!catalogueSourceId || scanning || busy}>
+              {scanning && scanMode === "catalogue" ? "Ищем общие каталоги..." : "Найти через AniList / MAL / Shikimori"}
+            </button>
+          </div>
+          <div className="duplicate-preview-actions">
           <div className="duplicate-preview-actions">
             <button type="button" className="primary-button" onClick={() => scanCandidates("anixart-only")} disabled={scanning || anixartOnlyCount === 0}>
               {scanning && scanMode === "anixart-only" ? "Ищем Anixart-соответствия..." : "Найти соответствия Anixart-only"}
