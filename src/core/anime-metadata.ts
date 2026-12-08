@@ -136,3 +136,25 @@ export function mergeAnimeMetadata(
 
   return merged;
 }
+
+/**
+ * Return a poster-friendly score on the app's 0-10 scale.
+ * Prefer the shared catalog score; if absent, use a provider average converted
+ * from its native scale through normalizedValue (0-100).
+ */
+export function getAnimePosterScore(anime: AnimeIdentity): number | null {
+  if (typeof anime.averageScore === "number" && Number.isFinite(anime.averageScore)) {
+    return Math.max(0, Math.min(10, anime.averageScore));
+  }
+
+  const priority: ServiceId[] = [
+    "anilist", "myanimelist", "shikimori", "anixart", "animego", "yummyanime",
+  ];
+  for (const provider of priority) {
+    const metric = anime.providerScores?.[provider]?.averageScore;
+    if (metric && Number.isFinite(metric.normalizedValue)) {
+      return Math.max(0, Math.min(10, metric.normalizedValue / 10));
+    }
+  }
+  return null;
+}
