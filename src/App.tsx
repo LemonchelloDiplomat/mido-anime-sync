@@ -19,7 +19,7 @@ import type {
 } from "./core/types.js";
 
 import { BrowserAnimeRepository } from "./storage/browser-repository.js";
-import { resolveLibraryDatabaseName } from "./storage/database-name.js";
+import { DEFAULT_DATABASE_NAME, isIsolatedTestDatabaseName, resolveLibraryDatabaseName } from "./storage/database-name.js";
 import { validateSnapshot } from "./storage/snapshot-validation.js";
 import { DEFAULT_LIBRARY_FILTERS, filterLibrary, type LibraryFilters } from "./core/library-filter.js";
 import { getAnimeSeasonEvidence } from "./core/matching.js";
@@ -414,6 +414,25 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           window.location.search,
           import.meta.env.DEV,
         );
+
+        // A restore-test launch must never create a missing database or trigger
+        // an IndexedDB upgrade. It may only open the exact, already-restored v10 DB.
+        if (isIsolatedTestDatabaseName(databaseName)) {
+          if (typeof indexedDB.databases !== "function") {
+            throw new Error("Тестовый режим восстановления требует поддержки indexedDB.databases(). Основная база не затронута.");
+          }
+          const databases = await indexedDB.databases();
+          const target = databases.find((item) => item.name === databaseName);
+          if (!target) {
+            throw new Error("Тестовая база не найдена: " + databaseName + ". Проверь имя из отчёта Restore Verifier. Основная база не затронута.");
+          }
+          if (target.version !== 10) {
+            throw new Error("Ожидалась тестовая база версии 10, обнаружена версия " + String(target.version) + ". Открытие остановлено без миграции. Основная база не затронута.");
+          }
+        } else if (databaseName !== DEFAULT_DATABASE_NAME) {
+          throw new Error("Недопустимое имя базы данных.");
+        }
+
         const db = await BrowserAnimeRepository.open(databaseName);
 
         if (cancelled) {
