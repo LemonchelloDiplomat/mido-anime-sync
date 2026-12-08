@@ -15,7 +15,7 @@ import {
 describe("AdapterCapabilities v2", () => {
   it("contains exactly the six supported external services", () => {
     expect(Object.keys(ADAPTER_CAPABILITIES_V2).sort()).toEqual([
-      "anilist", "anixart", "animego", "myanimelist", "shikimori", "yummyanime",
+      "anilist", "animego", "anixart", "myanimelist", "shikimori", "yummyanime",
     ]);
   });
 
