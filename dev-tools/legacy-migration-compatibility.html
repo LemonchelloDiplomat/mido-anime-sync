@@ -25,11 +25,13 @@
   <div class="warning"><strong>Основное приложение не переключается.</strong> Не вводи имя <code>midahoshi-anime-sync</code>. Проверяется только тестовая база из предыдущего этапа.</div>
   <p><label for="database">Имя тестовой базы:</label><br><input id="database" size="64" autocomplete="off" spellcheck="false" placeholder="midahoshi-anime-sync-test-migration-..."></p>
   <p><label for="digest">SHA-256 mapping plan:</label><br><input id="digest" size="64" autocomplete="off" spellcheck="false" placeholder="0ba572..."></p>
+  <p><label for="data-digest">Контрольный SHA-256 содержимого (необязательно, для повторной проверки):</label><br><input id="data-digest" size="64" autocomplete="off" spellcheck="false" placeholder="Вставь отпечаток предыдущей проверки"></p>
   <p><button id="inspect">Проверить совместимость (только чтение)</button></p>
   <h2>Результат</h2>
   <pre id="status">Вставь имя базы и SHA-256 из отчёта предыдущего этапа. IndexedDB пока не открывается.</pre>
   <div id="details" hidden>
     <h2>Проверенные хранилища</h2><table><thead><tr><th>Store</th><th>Записей</th></tr></thead><tbody id="counts"></tbody></table>
+    <h2>Контроль целостности содержимого</h2><p><strong>SHA-256 базы:</strong> <code id="data-digest-result"></code></p><table><thead><tr><th>Store</th><th>SHA-256</th></tr></thead><tbody id="store-digests"></tbody></table>
     <h2>Проверки ссылок</h2><pre id="checks"></pre>
     <h2>Замечания</h2><pre id="issues"></pre>
   </div>
@@ -37,6 +39,9 @@
     import { inspectLegacyMigrationTestDatabase } from "/src/storage/legacy-migration-compatibility.ts";
     const databaseInput = document.querySelector("#database");
     const digestInput = document.querySelector("#digest");
+    const dataDigestInput = document.querySelector("#data-digest");
+    const dataDigestResult = document.querySelector("#data-digest-result");
+    const storeDigestsBody = document.querySelector("#store-digests");
     const inspectButton = document.querySelector("#inspect");
     const status = document.querySelector("#status");
     const details = document.querySelector("#details");
@@ -51,6 +56,7 @@
         const result = await inspectLegacyMigrationTestDatabase(
           databaseInput.value.trim(),
           digestInput.value.trim() || undefined,
+          dataDigestInput.value.trim() || undefined,
         );
         countsBody.replaceChildren();
         for (const [name, count] of Object.entries(result.counts)) {
@@ -62,13 +68,25 @@
           row.append(nameCell, countCell);
           countsBody.append(row);
         }
+        dataDigestResult.textContent = result.dataDigest;
+        storeDigestsBody.replaceChildren();
+        for (const [name, digest] of Object.entries(result.storeDigests)) {
+          const row = document.createElement("tr");
+          const nameCell = document.createElement("td");
+          const digestCell = document.createElement("td");
+          nameCell.textContent = name;
+          digestCell.textContent = digest;
+          row.append(nameCell, digestCell);
+          storeDigestsBody.append(row);
+        }
         checks.textContent = JSON.stringify(result.checked, null, 2);
         issues.textContent = result.issues.length ? result.issues.join("\n") : "Проблем не обнаружено.";
         details.hidden = false;
         status.textContent = (result.valid ? "УСПЕШНО: совместимость схемы подтверждена." : "ПРОВЕРКА НЕ ПРОЙДЕНА.") +
           "\nБаза: " + result.databaseName +
           "\nВерсия схемы: " + result.schemaVersion +
-          "\nSHA-256: " + result.planDigest +
+          "\nSHA-256 mapping plan: " + result.planDigest +
+          "\nSHA-256 содержимого базы: " + result.dataDigest +
           "\nВсе операции выполнены только для чтения.";
       } catch (error) {
         status.textContent = "ПРОВЕРКА НЕ ВЫПОЛНЕНА: " + (error instanceof Error ? error.message : String(error)) +
