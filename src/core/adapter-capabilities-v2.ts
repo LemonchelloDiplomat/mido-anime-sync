@@ -120,7 +120,7 @@ export const ADAPTER_CAPABILITIES_V2: Record<ServiceId, ProviderCapabilitiesV2> 
   anixart: {
     id: "anixart", label: "Anixart", family: "streaming-account",
     catalog: noCatalog,
-    account: { connect: true, listRead: true, listCreate: false, listDelete: false, fileImport: false, fileExport: false },
+    account: { connect: true, listRead: true, listCreate: false, listDelete: false, fileImport: true, fileExport: false },
     fields: {
       status: field(true, false),
       progress: field(false, false, { unit: "episodes", semantics: "Last-view metadata is not treated as confirmed watch progress." }),
