@@ -167,3 +167,10 @@ Implement the low-risk, immediately useful work first: harden Anixart CSV/TXT im
 The earlier audit describes the state before the mobile account work was restored. The branch `feature/anixart-account-integration` contains `src/services/anixart-mobile-api.ts` and `src/services/anixart-account-import.ts`, recovered from the user-supplied APK and the observed mobile API. Their login, session validation, paginated list retrieval, normalization, and tests have now been integrated into `recovery/stable-working-baseline`.
 
 Current support is limited to native Windows/Android sign-in and list import. Status/rating writes and episode-progress synchronization remain unsupported. The mobile protocol is undocumented and may change; this update does not characterize it as an officially supported third-party API.
+
+
+## Capability registry update (2026-12-08)
+
+This audit is historical and describes the earlier pre-integration state. The current branch now contains the native AnimeGO account manager operations and the Anixart mobile account sign-in/list-import path described in the later implementation notes. For current capability decisions, use `src/core/adapter-capabilities-v2.ts` and `docs/streaming-providers.md`; do not use the historical capability statements above as the current matrix.
+
+The unused `src/services/streaming-tracker-registry.ts` was removed after a repository-wide code search found no runtime imports or call sites. Its old AnimeGO/Anixart unsupported stubs conflicted with the newer account manager and were not a source of live functionality.
