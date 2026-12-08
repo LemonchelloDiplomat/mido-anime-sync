@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mido · Проверка восстановления IndexedDB</title>
+  <style>
+    :root { color-scheme: light dark; font: 15px/1.55 system-ui, sans-serif; }
+    body { max-width: 900px; margin: 36px auto; padding: 0 20px 48px; }
+    h1 { line-height: 1.2; }
+    code, pre { font-family: ui-monospace, monospace; }
+    code { padding: 2px 5px; border-radius: 5px; background: color-mix(in srgb, CanvasText 10%, Canvas); }
+    .warning { border-left: 4px solid #d97706; padding: 12px 15px; background: color-mix(in srgb, #d97706 10%, Canvas); border-radius: 6px; }
+    .safe { border-left: 4px solid #16803c; padding: 12px 15px; background: color-mix(in srgb, #16803c 9%, Canvas); border-radius: 6px; }
+    button, input { padding: 10px 13px; font: inherit; }
+    button { border: 0; border-radius: 7px; font-weight: 650; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 15px; border-radius: 8px; background: color-mix(in srgb, CanvasText 7%, Canvas); min-height: 100px; }
+    table { width: 100%; border-collapse: collapse; margin: 16px 0; }
+    th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid color-mix(in srgb, CanvasText 18%, Canvas); }
+    .muted { opacity: .75; }
+    .ok { color: #16803c; } .bad { color: #c2410c; }
+  </style>
+</head>
+<body>
+  <h1>Проверка восстановления IndexedDB</h1>
+  <p>Этот инструмент проверяет полный backup v1, создавая отдельную тестовую базу и восстанавливая записи только в неё.</p>
+  <div class="safe">
+    <strong>Защита исходных данных:</strong> инструмент не открывает <code>midahoshi-anime-sync</code>, не вызывает <code>deleteDatabase()</code>, не меняет существующие базы и не запускает миграции. Целевая база получает случайное имя с префиксом <code>midahoshi-anime-sync-restore-test-</code>.
+  </div>
+  <div class="warning">
+    Тестовая база останется в браузере после проверки. Это намеренно: инструмент ничего не удаляет автоматически. Backup содержит личные данные библиотеки, выбирай файл только с локального диска.
+  </div>
+  <p class="muted">Запускай на том же origin, где находится приложение: <code>http://127.0.0.1:5173/__dev/indexeddb-restore-verify.html</code>.</p>
+  <p><label for="backup">Полный backup JSON v1:</label><br><input id="backup" type="file" accept=".json,application/json"></p>
+  <p><button id="verify" disabled>Восстановить в тестовую базу и проверить</button></p>
+  <h2>Результат</h2>
+  <pre id="status">Выбери JSON-файл. До нажатия кнопки IndexedDB не открывается.</pre>
+  <div id="summary"></div>
+  <script>
+    const EXPECTED_FORMAT = "mido-indexeddb-full-backup-v1";
+    const EXPECTED_DATABASE = "midahoshi-anime-sync";
+    const TEST_PREFIX = "midahoshi-anime-sync-restore-test-";
+    const fileInput = document.querySelector("#backup");
+    const button = document.querySelector("#verify");
+    const status = document.querySelector("#status");
+    const summary = document.querySelector("#summary");
+
+    function report(message) { status.textContent = message; }
+    function fail(message) { throw new Error(message); }
+    function stable(value) {
+      if (Array.isArray(value)) return "[" + value.map(stable).join(",") + "]";
+      if (value && typeof value === "object") {
+        return "{" + Object.keys(value).sort().map((key) => JSON.stringify(key) + ":" + stable(value[key])).join(",") + "}";
+      }
+      return JSON.stringify(value);
+    }
+    function keyPathValue(value) { return Array.isArray(value) ? [...value] : value; }
+    function getPath(record, path) {
+      if (Array.isArray(path)) return path.map((part) => record?.[part]);
+      return record?.[path];
+    }
+    function validKeyPart(value) {
+      return typeof value === "string" || (typeof value === "number" && Number.isFinite(value));
+    }
+    function requestResult(request) {
+      return new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("Ошибка IndexedDB request."));
+      });
+    }
+    function transactionDone(transaction) {
+      return new Promise((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error || new Error("Ошибка транзакции."));
+        transaction.onabort = () => reject(transaction.error || new Error("Транзакция отменена."));
+      });
+    }
+    function validateBackup(backup) {
+      if (!backup || backup.format !== EXPECTED_FORMAT) fail("Поддерживается только полный backup формата mido-indexeddb-full-backup-v1.");
+      if (backup.databaseName !== EXPECTED_DATABASE) fail("Неожиданное имя исходной базы в backup.");
+      if (!Number.isInteger(backup.databaseVersion) || backup.databaseVersion !== 10) fail("Ожидалась версия IndexedDB 10.");
+      if (!backup.stores || typeof backup.stores !== "object" || Array.isArray(backup.stores)) fail("В backup отсутствует корректная карта stores.");
+      const names = Object.keys(backup.stores).sort();
+      if (names.length !== backup.storeCount || names.length === 0) fail("Количество stores не совпадает с метаданными backup.");
+      let total = 0;
+      for (const name of names) {
+        const store = backup.stores[name];
+        if (!store || !Array.isArray(store.records) || !Array.isArray(store.indexes)) fail("Повреждена структура store: " + name);
+        if (store.count !== store.records.length) fail("Количество записей не совпадает в store: " + name);
+        if (!(typeof store.keyPath === "string" || (Array.isArray(store.keyPath) && store.keyPath.length > 0))) fail("Неподдерживаемый keyPath в store: " + name);
+        if (typeof store.autoIncrement !== "boolean") fail("Некорректный autoIncrement в store: " + name);
+        const indexNames = new Set();
+        for (const index of store.indexes) {
+          if (!index || typeof index.name !== "string" || indexNames.has(index.name)) fail("Некорректное описание индекса в store: " + name);
+          if (!(typeof index.keyPath === "string" || (Array.isArray(index.keyPath) && index.keyPath.length > 0))) fail("Некорректный keyPath индекса: " + name + "/" + index.name);
+          if (typeof index.unique !== "boolean" || typeof index.multiEntry !== "boolean") fail("Некорректные параметры индекса: " + name + "/" + index.name);
+          if (Array.isArray(index.keyPath) && index.multiEntry) fail("IndexedDB не поддерживает multiEntry для compound keyPath: " + name + "/" + index.name);
+          indexNames.add(index.name);
+        }
+        const seenKeys = new Set();
+        for (const record of store.records) {
+          if (!record || typeof record !== "object" || Array.isArray(record)) fail("Запись не является объектом в store: " + name);
+          const key = getPath(record, store.keyPath);
+          const keyParts = Array.isArray(key) ? key : [key];
+          if (!keyParts.every(validKeyPart)) fail("Не найден корректный inline primary key в store: " + name);
+          const encodedKey = stable(key);
+          if (seenKeys.has(encodedKey)) fail("Обнаружен повторяющийся primary key в store: " + name);
+          seenKeys.add(encodedKey);
+        }
+        total += store.count;
+      }
+      if (total !== backup.totalRecordCount) fail("Сумма записей не совпадает с totalRecordCount.");
+      return { names, total };
+    }
+    function schemaOf(db) {
+      return Array.from(db.objectStoreNames).sort().map((name) => {
+        const store = db.transaction(name, "readonly").objectStore(name);
+        return {
+          name,
+          keyPath: keyPathValue(store.keyPath),
+          autoIncrement: store.autoIncrement,
+          indexes: Array.from(store.indexNames).sort().map((indexName) => {
+            const index = store.index(indexName);
+            return { name: index.name, keyPath: keyPathValue(index.keyPath), unique: index.unique, multiEntry: index.multiEntry };
+          }),
+        };
+      });
+    }
+    function expectedSchema(stores) {
+      return Object.keys(stores).sort().map((name) => {
+        const store = stores[name];
+        return {
+          name,
+          keyPath: keyPathValue(store.keyPath),
+          autoIncrement: store.autoIncrement,
+          indexes: store.indexes.map((index) => ({
+            name: index.name, keyPath: keyPathValue(index.keyPath), unique: index.unique, multiEntry: index.multiEntry,
+          })).sort((a, b) => a.name.localeCompare(b.name)),
+        };
+      });
+    }
+    function openFreshTestDatabase(name, version, stores) {
+      return new Promise((resolve, reject) => {
+        const request = indexedDB.open(name, version);
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          for (const storeName of Object.keys(stores).sort()) {
+            const definition = stores[storeName];
+            const store = db.createObjectStore(storeName, {
+              keyPath: keyPathValue(definition.keyPath),
+              autoIncrement: definition.autoIncrement,
+            });
+            for (const index of definition.indexes) {
+              store.createIndex(index.name, keyPathValue(index.keyPath), {
+                unique: index.unique,
+                multiEntry: index.multiEntry,
+              });
+            }
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("Не удалось создать тестовую базу."));
+        request.onblocked = () => reject(new Error("Создание тестовой базы заблокировано."));
+      });
+    }
+    async function restoreAndVerify(backup, targetName) {
+      const db = await openFreshTestDatabase(targetName, backup.databaseVersion, backup.stores);
+      try {
+        const expectedNames = Object.keys(backup.stores).sort();
+        const actualNames = Array.from(db.objectStoreNames).sort();
+        if (stable(actualNames) !== stable(expectedNames)) fail("Список stores в тестовой базе отличается от backup.");
+        if (stable(schemaOf(db)) !== stable(expectedSchema(backup.stores))) fail("Схема или индексы тестовой базы отличаются от backup.");
+
+        const names = expectedNames;
+        const writeTx = db.transaction(names, "readwrite");
+        const writeDone = transactionDone(writeTx);
+        const writeRequests = [];
+        for (const name of names) {
+          const store = writeTx.objectStore(name);
+          for (const record of backup.stores[name].records) writeRequests.push(requestResult(store.add(record)));
+        }
+        await Promise.all(writeRequests);
+        await writeDone;
+
+        const readTx = db.transaction(names, "readonly");
+        const readDone = transactionDone(readTx);
+        const actual = {};
+        const reads = names.map(async (name) => {
+          const store = readTx.objectStore(name);
+          const [records, count] = await Promise.all([
+            requestResult(store.getAll()),
+            requestResult(store.count()),
+          ]);
+          actual[name] = { records, count };
+        });
+        await Promise.all(reads);
+        await readDone;
+
+        const rows = [];
+        let restoredTotal = 0;
+        for (const name of names) {
+          const expected = backup.stores[name];
+          const actualStore = actual[name];
+          if (actualStore.count !== expected.count || actualStore.records.length !== expected.count) fail("Количество записей после восстановления отличается: " + name);
+          const expectedRecords = expected.records.map(stable).sort();
+          const actualRecords = actualStore.records.map(stable).sort();
+          if (stable(expectedRecords) !== stable(actualRecords)) fail("Содержимое записей после восстановления отличается: " + name);
+          restoredTotal += actualStore.count;
+          rows.push("<tr><td><code>" + name + "</code></td><td>" + expected.count.toLocaleString() + "</td><td class='ok'>Совпадает</td></tr>");
+        }
+        if (restoredTotal !== backup.totalRecordCount) fail("Итоговое количество записей после восстановления отличается.");
+        return { restoredTotal, storeCount: names.length, rows };
+      } finally {
+        db.close();
+      }
+    }
+
+    fileInput.addEventListener("change", () => {
+      button.disabled = !fileInput.files?.length;
+      summary.textContent = "";
+      report(fileInput.files?.length ? "Файл выбран. Нажми кнопку для проверки и восстановления в отдельную тестовую базу." : "Выбери JSON-файл.");
+    });
+
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      summary.textContent = "";
+      let targetName = "";
+      try {
+        if (location.hostname !== "127.0.0.1" || location.port !== "5173") fail("Неверный origin. Открой инструмент на http://127.0.0.1:5173/__dev/indexeddb-restore-verify.html.");
+        if (typeof indexedDB.databases !== "function") fail("Этот WebView не поддерживает indexedDB.databases(). Проверка остановлена.");
+        const file = fileInput.files?.[0];
+        if (!file) fail("Сначала выбери backup JSON.");
+        report("Читаю backup и проверяю его структуру…");
+        const backup = JSON.parse(await file.text());
+        const validated = validateBackup(backup);
+
+        report("Проверяю, что случайное имя тестовой базы свободно…");
+        const existing = await indexedDB.databases();
+        targetName = TEST_PREFIX + crypto.randomUUID();
+        if (existing.some((item) => item.name === targetName)) fail("Случайное имя тестовой базы уже занято. Запусти проверку ещё раз.");
+
+        report("Создаю отдельную тестовую базу: " + targetName + "\nИсходная база не открывается.");
+        const result = await restoreAndVerify(backup, targetName);
+        summary.innerHTML = "<table><thead><tr><th>Хранилище</th><th>Записей в backup</th><th>Проверка</th></tr></thead><tbody>" + result.rows.join("") + "</tbody></table>";
+        report(
+          "УСПЕШНО: тестовое восстановление подтверждено.\n\n" +
+          "Тестовая база: " + targetName + "\n" +
+          "Версия: " + backup.databaseVersion + "\n" +
+          "Хранилищ: " + result.storeCount + "\n" +
+          "Восстановлено записей: " + result.restoredTotal.toLocaleString() + "\n" +
+          "Схема и индексы: совпадают\n" +
+          "Количество и содержимое записей каждого store: совпадают\n\n" +
+          "Тестовая база оставлена в IndexedDB. Исходная база не открывалась и не изменялась."
+        );
+      } catch (error) {
+        report(
+          "ПРОВЕРКА НЕ ПРОЙДЕНА.\n" +
+          (error instanceof Error ? error.message : String(error)) +
+          (targetName ? "\n\nТестовая база, если она успела создаться: " + targetName + "\nОна не удалялась автоматически." : "") +
+          "\n\nИсходная база не открывалась и не изменялась."
+        );
+      } finally {
+        button.disabled = !fileInput.files?.length;
+      }
+    });
+  </script>
+</body>
+</html>
