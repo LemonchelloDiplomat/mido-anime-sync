@@ -30,6 +30,40 @@ import { CatalogLibraryOperationalSidecar } from "./catalog-library-operational-
 import { validateSnapshot } from "./snapshot-validation.js";
 import type { LegacyMigrationPlan } from "./legacy-migration-mapper.js";
 
+
+function mergeFingerprint(snapshot: {
+  anime: AnimeIdentity[];
+  entries: AnimeListEntry[];
+  sourceEntries: AnimeSourceEntry[];
+  conflictResolutions: ConflictResolution[];
+  animeRelations: AnimeRelation[];
+  deletionIntents: SyncDeletionIntent[];
+  operational?: { syncOperations: SyncOperation[]; syncSessions: SyncSession[] };
+}): string {
+  const stable = <T>(items: T[]) =>
+    [...items].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  return JSON.stringify({
+    anime: stable(snapshot.anime),
+    entries: stable(snapshot.entries),
+    sourceEntries: stable(snapshot.sourceEntries),
+    conflictResolutions: stable(snapshot.conflictResolutions),
+    animeRelations: stable(snapshot.animeRelations),
+    deletionIntents: stable(snapshot.deletionIntents),
+    syncOperations: stable(snapshot.operational?.syncOperations ?? []),
+    syncSessions: stable(snapshot.operational?.syncSessions ?? []),
+  });
+}
+
+function mergeAnimeForAdapter(target: AnimeIdentity, source: AnimeIdentity): AnimeIdentity {
+  for (const [service, sourceId] of Object.entries(source.externalIds)) {
+    const targetId = target.externalIds[service as ServiceId];
+    if (targetId && sourceId && targetId.trim() !== sourceId.trim()) {
+      throw new Error(`External ID conflict for ${service}: ${targetId} vs ${sourceId}`);
+    }
+  }
+  return mergeAnimeMetadata(target, source, { preferIncoming: false });
+}
+
 /**
  * Compatibility facade for the legacy application repository contract.
  *
@@ -374,6 +408,227 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       if (resolution && resolution.fingerprint === this.createSourceFingerprint(group)) return [];
       return detectMaxProgressStatusConflicts(group);
     });
+  }
+
+  async previewAnimeMerge(sourceId: string, targetId: string): Promise<AnimeMergePreview> {
+    if (sourceId === targetId) throw new Error("Cannot merge an anime record into itself");
+    const snapshot = await this.snapshot();
+    const sourceAnime = snapshot.anime.find((anime) => anime.id === sourceId);
+    const targetAnime = snapshot.anime.find((anime) => anime.id === targetId);
+    if (!sourceAnime) throw new Error(`Source anime not found: ${sourceId}`);
+    if (!targetAnime) throw new Error(`Target anime not found: ${targetId}`);
+
+    const sourceEntries = snapshot.sourceEntries.filter((entry) => entry.animeId === sourceId);
+    const targetEntries = snapshot.sourceEntries.filter((entry) => entry.animeId === targetId);
+    const conflicts: string[] = [];
+    try {
+      mergeAnimeForAdapter(targetAnime, sourceAnime);
+    } catch (error) {
+      conflicts.push(error instanceof Error ? error.message : String(error));
+    }
+    const byProvider = new Map<string, AnimeSourceEntry[]>();
+    for (const entry of [...sourceEntries, ...targetEntries]) {
+      const group = byProvider.get(entry.source) ?? [];
+      group.push(entry);
+      byProvider.set(entry.source, group);
+    }
+    for (const [provider, records] of byProvider) {
+      if (records.length > 1 && records.some((entry) => {
+        const first = { ...records[0]!, animeId: targetId };
+        const current = { ...entry, animeId: targetId };
+        return JSON.stringify(current) !== JSON.stringify(first);
+      })) {
+        conflicts.push(`Обе записи содержат разные исходные данные сервиса ${provider}.`);
+      }
+    }
+    const remappedRelations = snapshot.animeRelations
+      .map((relation) => ({
+        ...relation,
+        sourceAnimeId: relation.sourceAnimeId === sourceId ? targetId : relation.sourceAnimeId,
+        targetAnimeId: relation.targetAnimeId === sourceId ? targetId : relation.targetAnimeId,
+      }))
+      .filter((relation) => relation.sourceAnimeId !== relation.targetAnimeId);
+    const remainingIds = new Set(snapshot.anime.filter((anime) => anime.id !== sourceId).map((anime) => anime.id));
+    for (const relation of remappedRelations) {
+      if (!remainingIds.has(relation.sourceAnimeId) || !remainingIds.has(relation.targetAnimeId)) {
+        conflicts.push("Связь после объединения будет ссылаться на отсутствующую карточку.");
+      }
+    }
+    const sourceLocalEntry = snapshot.entries.find((entry) => entry.animeId === sourceId);
+    const targetLocalEntry = snapshot.entries.find((entry) => entry.animeId === targetId);
+    if (sourceLocalEntry && targetLocalEntry) {
+      const left = { ...sourceLocalEntry, animeId: targetId };
+      const right = { ...targetLocalEntry, animeId: targetId };
+      if (JSON.stringify(left) !== JSON.stringify(right)) {
+        conflicts.push("Обе карточки содержат разные локальные записи. Сначала разреши конфликт локальных данных.");
+      }
+    }
+    return {
+      sourceId,
+      targetId,
+      sourceAnime: structuredClone(sourceAnime),
+      targetAnime: structuredClone(targetAnime),
+      ...(!conflicts.some((item) => item.startsWith("External ID conflict"))
+        ? { mergedAnime: mergeAnimeForAdapter(targetAnime, sourceAnime) } : {}),
+      sourceEntries: structuredClone(sourceEntries),
+      targetEntries: structuredClone(targetEntries),
+      ...(sourceLocalEntry ? { sourceLocalEntry: structuredClone(sourceLocalEntry) } : {}),
+      ...(targetLocalEntry ? { targetLocalEntry: structuredClone(targetLocalEntry) } : {}),
+      conflicts: [...new Set(conflicts)],
+      affectedRelations: snapshot.animeRelations.filter((relation) =>
+        relation.sourceAnimeId === sourceId || relation.targetAnimeId === sourceId ||
+        relation.sourceAnimeId === targetId || relation.targetAnimeId === targetId).length,
+      affectedSyncOperations: snapshot.operational.syncOperations.filter((operation) => operation.animeId === sourceId).length,
+      affectedDeletionIntents: snapshot.deletionIntents.filter((intent) => intent.animeId === sourceId).length,
+      fingerprint: mergeFingerprint(snapshot),
+      canMerge: conflicts.length === 0,
+    };
+  }
+
+  async confirmAnimeMerge(preview: AnimeMergePreview): Promise<void> {
+    if (!preview.canMerge || preview.conflicts.length) {
+      throw new Error("Cannot apply a blocked anime merge preview");
+    }
+    await this.mergeAnimeRecords(preview.sourceId, preview.targetId, preview.fingerprint);
+  }
+
+  async mergeAnimeRecords(sourceId: string, targetId: string, expectedFingerprint?: string): Promise<void> {
+    if (sourceId === targetId) throw new Error("Cannot merge an anime record into itself");
+    const current = await this.snapshot();
+    if (expectedFingerprint && mergeFingerprint(current) !== expectedFingerprint) {
+      throw new Error("Library changed after preview. Create a new merge preview before confirming.");
+    }
+    const sourceAnime = current.anime.find((anime) => anime.id === sourceId);
+    const targetAnime = current.anime.find((anime) => anime.id === targetId);
+    if (!sourceAnime) throw new Error(`Source anime not found: ${sourceId}`);
+    if (!targetAnime) throw new Error(`Target anime not found: ${targetId}`);
+    const mergedAnime = mergeAnimeForAdapter(targetAnime, sourceAnime);
+
+    const affectedSources = current.sourceEntries.filter((entry) => entry.animeId === sourceId || entry.animeId === targetId);
+    const bySource = new Map<string, AnimeSourceEntry>();
+    for (const entry of affectedSources) {
+      const normalized = { ...structuredClone(entry), animeId: targetId };
+      const previous = bySource.get(entry.source);
+      if (previous && JSON.stringify(previous) !== JSON.stringify(normalized)) {
+        throw new Error(`Cannot merge ${sourceId} into ${targetId}: both records contain different ${entry.source} source entries.`);
+      }
+      bySource.set(entry.source, normalized);
+    }
+    const sourceEntries = [
+      ...current.sourceEntries.filter((entry) => entry.animeId !== sourceId && entry.animeId !== targetId),
+      ...bySource.values(),
+    ];
+
+    const localEntries = current.entries.filter((entry) => entry.animeId === sourceId || entry.animeId === targetId);
+    let mergedLocalEntry: AnimeListEntry | undefined;
+    if (localEntries.length) {
+      const normalized = localEntries.map((entry) => ({ ...structuredClone(entry), animeId: targetId }));
+      if (normalized.some((entry) => JSON.stringify(entry) !== JSON.stringify(normalized[0]))) {
+        throw new Error("Cannot merge different local library entries. Resolve the local values first.");
+      }
+      mergedLocalEntry = normalized[0];
+    }
+    const entries = [
+      ...current.entries.filter((entry) => entry.animeId !== sourceId && entry.animeId !== targetId),
+      ...(mergedLocalEntry ? [mergedLocalEntry] : []),
+    ];
+
+    const animeRelations = current.animeRelations
+      .map((relation) => ({
+        ...structuredClone(relation),
+        sourceAnimeId: relation.sourceAnimeId === sourceId ? targetId : relation.sourceAnimeId,
+        targetAnimeId: relation.targetAnimeId === sourceId ? targetId : relation.targetAnimeId,
+      }))
+      .filter((relation) => relation.sourceAnimeId !== relation.targetAnimeId);
+    const relationKeys = new Set<string>();
+    const uniqueRelations = animeRelations.filter((relation) => {
+      const key = JSON.stringify([relation.sourceAnimeId, relation.targetAnimeId, relation.type, relation.seasonNumber, relation.partNumber]);
+      if (relationKeys.has(key)) return false;
+      relationKeys.add(key);
+      return true;
+    });
+
+    const affectedResolutions = current.conflictResolutions
+      .filter((resolution) => resolution.animeId === sourceId || resolution.animeId === targetId)
+      .map((resolution) => ({ ...resolution, animeId: targetId }));
+    const unaffectedResolutions = current.conflictResolutions.filter((resolution) =>
+      resolution.animeId !== sourceId && resolution.animeId !== targetId);
+    const mergedGroup = sourceEntries.filter((entry) => entry.animeId === targetId);
+    const currentFingerprint = this.createSourceFingerprint(mergedGroup);
+    const currentResolution = affectedResolutions
+      .filter((resolution) => resolution.fingerprint === currentFingerprint)
+      .sort((a, b) => b.resolvedAt.localeCompare(a.resolvedAt))[0];
+    const conflictResolutions = [
+      ...unaffectedResolutions,
+      ...(currentResolution ? [currentResolution] : []),
+    ];
+
+    const operational = {
+      syncOperations: current.operational.syncOperations.map((operation) => operation.animeId !== sourceId
+        ? operation
+        : {
+            ...operation,
+            animeId: targetId,
+            entry: { ...operation.entry, animeId: targetId },
+            ...(operation.anime ? { anime: { ...operation.anime, id: targetId } } : {}),
+          }),
+      syncSessions: current.operational.syncSessions,
+    };
+    const mergedSnapshot = {
+      schemaVersion: 4 as const,
+      exportedAt: new Date().toISOString(),
+      anime: [
+        ...current.anime.filter((anime) => anime.id !== sourceId && anime.id !== targetId),
+        mergedAnime,
+      ],
+      entries,
+      sourceEntries,
+      conflictResolutions,
+      animeRelations: uniqueRelations,
+      // A deletion intent represents a remote action for the old identity.
+      // Keep its immutable source identity so restore validation can prove it.
+      deletionIntents: current.deletionIntents,
+      operational,
+    };
+    await this.applySnapshot(mergedSnapshot, false);
+  }
+
+  async reconcileExactIdentityDuplicates(): Promise<{ mergedPairs: number; skippedPairs: number }> {
+    const anime = (await this.getAll()).map((item) => item.anime);
+    const pairs = findExactIdentityDuplicatePairs(anime);
+    const pairCounts = new Map<string, number>();
+    for (const pair of pairs) {
+      pairCounts.set(pair.first.id, (pairCounts.get(pair.first.id) ?? 0) + 1);
+      pairCounts.set(pair.second.id, (pairCounts.get(pair.second.id) ?? 0) + 1);
+    }
+    let mergedPairs = 0;
+    let skippedPairs = 0;
+    for (const pair of pairs) {
+      if (pairCounts.get(pair.first.id) !== 1 || pairCounts.get(pair.second.id) !== 1 ||
+          getExactIdentityDuplicateConflicts(pair.first, pair.second).length) {
+        skippedPairs += 1;
+        continue;
+      }
+      const firstEntries = await this.getSourceEntries(pair.first.id);
+      const secondEntries = await this.getSourceEntries(pair.second.id);
+      if (secondEntries.some((entry) => firstEntries.some((candidate) => candidate.source === entry.source))) {
+        skippedPairs += 1;
+        continue;
+      }
+      const firstScore = Object.values(pair.first.externalIds).filter(Boolean).length;
+      const secondScore = Object.values(pair.second.externalIds).filter(Boolean).length;
+      const target = firstScore > secondScore ? pair.first
+        : secondScore > firstScore ? pair.second
+          : pair.first.id.localeCompare(pair.second.id) <= 0 ? pair.first : pair.second;
+      const source = target.id === pair.first.id ? pair.second : pair.first;
+      try {
+        await this.mergeAnimeRecords(source.id, target.id);
+        mergedPairs += 1;
+      } catch {
+        skippedPairs += 1;
+      }
+    }
+    return { mergedPairs, skippedPairs };
   }
 
   async resolveStatusConflict(animeId: string, status: AnimeStatus): Promise<void> {
