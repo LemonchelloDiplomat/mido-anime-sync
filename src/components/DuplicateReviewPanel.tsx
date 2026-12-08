@@ -193,6 +193,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     setMessage("");
     setPreview(null);
     setSelectedKey("");
+    setTargetId("");
     try {
       const matches = await discoverSharedCatalogueMatches(
         source,
