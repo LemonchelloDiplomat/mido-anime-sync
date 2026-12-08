@@ -848,6 +848,22 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       }))
       .filter((relation) => relation.sourceAnimeId !== relation.targetAnimeId);
 
+    const currentEntriesByAnime = new Map(current.entries.map((entry) => [entry.animeId, entry]));
+    for (const entry of entriesByAnime.values()) {
+      const existing = currentEntriesByAnime.get(entry.animeId);
+      if (existing && JSON.stringify(existing) !== JSON.stringify(entry)) {
+        throw new Error(`Mapped local entry conflicts with the existing target: ${entry.animeId}`);
+      }
+    }
+    const currentSourcesByKey = new Map(current.sourceEntries.map((entry) =>
+      [JSON.stringify([entry.animeId, entry.source]), entry]));
+    for (const entry of sourcesByKey.values()) {
+      const existing = currentSourcesByKey.get(JSON.stringify([entry.animeId, entry.source]));
+      if (existing && JSON.stringify(existing) !== JSON.stringify(entry)) {
+        throw new Error(`Mapped ${entry.source} baseline conflicts with the existing target: ${entry.animeId}`);
+      }
+    }
+
     const operational = {
       syncOperations: incomingOperationalOperations(value).map((operation) => {
         const animeId = remap(operation.animeId);
