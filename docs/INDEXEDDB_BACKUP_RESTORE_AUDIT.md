@@ -245,3 +245,32 @@ Mapper теперь консервативен: поле считается из
 Детерминированные ID создаются на основе SHA-256 и маркируются как UUIDv8-подобные пользовательские идентификаторы, а не UUIDv5. Это предотвращает некорректную маркировку алгоритма хеширования.
 
 Новые тесты: `tests/legacy-migration-validator.test.ts`. Перед следующим этапом нужно выполнить typecheck, тесты mapper/validator/preflight и production build локально.
+
+## 12. Изолированное тестовое применение mapping plan
+
+Добавлен `src/storage/legacy-migration-test-store.ts` и dev-инструмент `/__dev/legacy-migration-test-apply.html`.
+
+Этот этап впервые записывает mapping plan в IndexedDB, но только в новую базу с уникальным именем `midahoshi-anime-sync-test-migration-<uuid>`. Основная `midahoshi-anime-sync` не открывается, не обновляется и не изменяется. Существующая целевая база никогда не переиспользуется.
+
+Тестовая схема версии 1 содержит:
+- `catalog`;
+- `libraryEntries`;
+- `providerEntries`;
+- `relations`;
+- `conflictResolutions`;
+- `migrationSidecar` с локальными source rows, unresolved provider rows, deletion intents и всеми прочими legacy stores;
+- `migrationMetadata` с namespace, owner, counts и SHA-256 mapping plan.
+
+Все записи создаются одной readwrite-транзакцией. После записи инструмент читает каждый store обратно и сравнивает полное содержимое с mapping plan. При ошибке база, созданная этим запуском, закрывается и удаляется; уже существующая база не открывается и не удаляется. Успешная тестовая база остаётся для дальнейшей ручной проверки.
+
+Validator дополнительно проверяет уникальность relation IDs, уникальность conflict resolution на один catalog title и корректность relation references из catalog records. Это предотвращает ошибки primary key при записи тестовой схемы.
+
+### Запуск тестового применения
+
+1. Выполнить typecheck, targeted tests и production build.
+2. Запустить `npm run tauri:dev`.
+3. Сначала открыть `/__dev/legacy-migration-dry-run.html`, выбрать полный backup v1, построить и скачать прошедший validator mapping plan.
+4. Открыть `/__dev/legacy-migration-test-apply.html`, выбрать полученный plan и подтвердить создание отдельной тестовой базы.
+5. Сохранить имя тестовой базы, counts и SHA-256 plan digest. Проверить совпадение всех stores и записей в итоговой таблице.
+
+**Ограничение:** тестовая схема не подключена к `BrowserAnimeRepository` и не используется приложением. Не открывать Mido с параметром `?database=<test-name>`: текущий репозиторий рассчитан на legacy schema v10. Это проверка физической записи, сохранности sidecar и round-trip данных, а не переключение приложения на новую модель. Основная база остаётся единственным рабочим источником данных.
