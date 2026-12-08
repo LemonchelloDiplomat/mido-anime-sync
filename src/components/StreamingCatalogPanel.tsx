@@ -8,6 +8,7 @@ import { AnimeGoCatalogProvider } from "../services/animego.js";
 import { getYummyAnimeTitle, searchYummyAnime } from "../services/yummyanime-api.js";
 import type {
   StreamingProviderId,
+  StreamingStreamingCatalogProviderId,
   StreamingCatalogSort,
   StreamingSearchResult,
   StreamingTitle,
@@ -26,8 +27,6 @@ type Props = {
 };
 
 const animeGo = new AnimeGoCatalogProvider();
-
-type CatalogProviderId = Exclude<StreamingProviderId, "anixart">;
 
 const providerLabels: Record<CatalogProviderId, string> = {
   yummyanime: "YummyAnime",
