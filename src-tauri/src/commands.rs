@@ -237,6 +237,12 @@ fn allowed_provider_host(provider: &str, host: &str) -> bool {
     match provider {
         "animego" => host == "animego.me" || host.ends_with(".animego.me"),
         "anixart" => host == "anixart.site" || host.ends_with(".anixart.site") || host == "api-s.anixsekai.com",
+        // Public catalogue lookups use native HTTP to avoid WebView CORS failures.
+        // Keep this allowlist narrow; no arbitrary hosts or user-supplied origins.
+        "catalogue" => matches!(
+            host,
+            "graphql.anilist.co" | "api.tenrai.org" | "shikimori.one"
+        ),
         _ => false,
     }
 }
