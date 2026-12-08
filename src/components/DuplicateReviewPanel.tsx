@@ -26,17 +26,33 @@ function animeTitle(anime: AnimeIdentity): string {
   return anime.titles.english || anime.titles.romaji || anime.titles.native || anime.id;
 }
 
-function downloadMergeBackup(snapshot: Awaited<ReturnType<AnimeRepositoryPort["snapshot"]>>): void {
-  const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json" });
+async function downloadMergeBackup(snapshot: Awaited<ReturnType<AnimeRepositoryPort["snapshot"]>>): Promise<boolean> {
+  const json = JSON.stringify(snapshot, null, 2);
+  const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const fileName = `mido-anime-before-merge-${timestamp}.json`;
+  const host = window as Window & {
+    __TAURI__?: {
+      core?: {
+        invoke?: <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
+      };
+    };
+  };
+  const invoke = host.__TAURI__?.core?.invoke;
+  if (invoke) {
+    const saved = await invoke<string | null>("backup_save_json", { fileName, contents: json });
+    return saved !== null;
+  }
+
+  const blob = new Blob([json], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
-  const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
   link.href = url;
-  link.download = `mido-anime-before-merge-${timestamp}.json`;
+  link.download = fileName;
   document.body.appendChild(link);
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return true;
 }
 
 function candidateKey(candidate: DuplicateCandidate): string {
@@ -331,7 +347,11 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         return;
       }
 
-      downloadMergeBackup(await repository.snapshot());
+      const backupSaved = await downloadMergeBackup(await repository.snapshot());
+      if (!backupSaved) {
+        setMessage("Сохранение резервной копии отменено. Библиотека не изменена.");
+        return;
+      }
       let merged = 0;
       let blocked = 0;
       for (const plan of uniquePlans) {
@@ -409,7 +429,11 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     setMessage("");
     try {
       const backup = await repository.snapshot();
-      downloadMergeBackup(backup);
+      const backupSaved = await downloadMergeBackup(backup);
+      if (!backupSaved) {
+        setMessage("Сохранение резервной копии отменено. Объединение не выполнено.");
+        return;
+      }
       await repository.confirmAnimeMerge(preview);
       setPreview(null);
       setSelectedKey("");
