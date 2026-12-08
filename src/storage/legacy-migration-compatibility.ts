@@ -33,6 +33,8 @@ export interface LegacyMigrationCompatibilityReport {
   databaseName: string;
   schemaVersion: number;
   planDigest: string;
+  dataDigest: string;
+  storeDigests: Record<(typeof STORE_NAMES)[number], string>;
   counts: Record<(typeof STORE_NAMES)[number], number>;
   checked: {
     catalogReferences: number;
@@ -48,6 +50,33 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function stableStringify(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (isRecord(value)) {
+    return `{${Object.keys(value).sort().filter((key) => value[key] !== undefined)
+      .map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+async function sha256(value: unknown): Promise<string> {
+  if (!globalThis.crypto?.subtle) throw new Error("Web Crypto недоступен для проверки целостности.");
+  const bytes = new TextEncoder().encode(stableStringify(value));
+  const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function createStoreDigests(
+  records: Record<string, unknown[]>,
+): Promise<Record<(typeof STORE_NAMES)[number], string>> {
+  const digests = {} as Record<(typeof STORE_NAMES)[number], string>;
+  for (const name of STORE_NAMES) {
+    const canonicalRows = records[name].map(stableStringify).sort();
+    digests[name] = await sha256(canonicalRows);
+  }
+  return digests;
+}
+
 /**
  * Read-only compatibility inspection for the isolated migration schema.
  * It never opens the legacy application database and never writes to IndexedDB.
@@ -55,6 +84,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export async function inspectLegacyMigrationTestDatabase(
   databaseName: string,
   expectedPlanDigest?: string,
+  expectedDataDigest?: string,
 ): Promise<LegacyMigrationCompatibilityReport> {
   if (!DATABASE_PATTERN.test(databaseName)) {
     throw new Error("Разрешено проверять только базу в namespace midahoshi-anime-sync-test-migration-*.");
@@ -102,6 +132,11 @@ export async function inspectLegacyMigrationTestDatabase(
     const metadataRows = records.migrationMetadata as Array<{ key: string; value: unknown }>;
     const issues: string[] = [];
     const add = (message: string) => issues.push(message);
+    const storeDigests = await createStoreDigests(records);
+    const dataDigest = await sha256(storeDigests);
+    if (expectedDataDigest && dataDigest !== expectedDataDigest) {
+      add("SHA-256 содержимого тестовой базы не совпадает с контрольным отпечатком.");
+    }
 
     const metadata = metadataRows.find((record) => record.key === "migration")?.value;
     if (!isRecord(metadata)) {
@@ -214,6 +249,8 @@ export async function inspectLegacyMigrationTestDatabase(
       databaseName,
       schemaVersion: database.version,
       planDigest,
+      dataDigest,
+      storeDigests,
       counts,
       checked: {
         catalogReferences: libraryEntries.length,
