@@ -640,6 +640,39 @@ export class CatalogLibraryRepository {
       const [library, providers, relations, sidecars] = await Promise.all([
         libraryStore.getAll(), providerStore.getAll(), relationStore.getAll(), sidecarStore.getAll(),
       ]);
+      const operationCollection = sidecars.find(collection => collection.key === "otherStore:syncOperations");
+      const sessionCollection = sidecars.find(collection => collection.key === "otherStore:syncSessions");
+      const allOperations = (operationCollection?.records ?? []) as Array<Record<string, unknown>>;
+      const allSessions = (sessionCollection?.records ?? []) as Array<Record<string, unknown>>;
+      const interruptedSessionIds = new Set(allOperations
+        .filter(operation => operation.animeId === id &&
+          (operation.status === "pending" || operation.status === "in_progress"))
+        .map(operation => String(operation.sessionId)));
+      const deletedAt = new Date().toISOString();
+      const updatedOperations = allOperations.map(operation => {
+        if (!interruptedSessionIds.has(String(operation.sessionId)) ||
+            (operation.status !== "pending" && operation.status !== "in_progress")) return operation;
+        return {
+          ...operation,
+          status: "cancelled",
+          error: "Сеанс прерван удалением аниме из локальной библиотеки.",
+          updatedAt: deletedAt,
+        };
+      });
+      const updatedSessions = allSessions.map(session => {
+        if (!interruptedSessionIds.has(String(session.sessionId))) return session;
+        const sessionOperations = updatedOperations.filter(operation => operation.sessionId === session.sessionId);
+        return {
+          ...session,
+          status: "cancelled",
+          finishedAt: deletedAt,
+          operationCount: sessionOperations.length,
+          succeededCount: sessionOperations.filter(operation => operation.status === "succeeded").length,
+          failedCount: sessionOperations.filter(operation => operation.status === "failed").length,
+          pendingCount: 0,
+          error: "Сеанс прерван удалением аниме из локальной библиотеки.",
+        };
+      });
       await Promise.all([
         catalogStore.delete(id),
         resolutionStore.delete(id),
@@ -654,6 +687,10 @@ export class CatalogLibraryRepository {
           const byId = new Map(records.map(record => [String((record as Record<string, unknown>)?.id ?? ""), record]));
           for (const intent of deletionIntents) byId.set(intent.id, clone(intent));
           records = [...byId.values()];
+        } else if (collection.key === "otherStore:syncOperations") {
+          records = updatedOperations;
+        } else if (collection.key === "otherStore:syncSessions") {
+          records = updatedSessions;
         } else if (collection.key === "localSourceEntries" ||
                    collection.key === "unresolvedProviderEntries" ||
                    collection.key === "otherStore:libraryMembership") {
