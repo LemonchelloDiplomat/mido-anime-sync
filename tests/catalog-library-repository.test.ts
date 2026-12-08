@@ -437,4 +437,110 @@ describe("CatalogLibraryRepository", () => {
     }
   });
 
+
+  it("restores a complete validated snapshot atomically and preserves unrelated sidecar data", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      await storage.replaceSidecarCollection("otherStore:appMetadata", [{ key: "theme", value: "dark", updatedAt: "old" }]);
+      await storage.replaceSidecarCollection("otherStore:syncOperations", [
+        { id: "old-pending", sessionId: "old-session", provider: "mal", status: "pending", createdAt: "old", updatedAt: "old" },
+      ]);
+      const anime = {
+        id: "mido:restored" as CatalogAnimeId,
+        titles: { english: "Restored anime", synonyms: ["Alias"] },
+        externalIds: { myanimelist: "200" },
+        episodes: 24,
+      };
+      const localEntry = {
+        animeId: anime.id, source: "local" as const, status: "WATCHING" as const,
+        progress: 5, score: 90, favorite: true, updatedAt: "2026-12-08T10:00:00.000Z",
+      };
+      const providerEntry = {
+        animeId: anime.id, source: "myanimelist" as const, status: "WATCHING" as const,
+        progress: 4, score: 8, favorite: false, updatedAt: "2026-12-08T09:00:00.000Z",
+        sourceMetadata: { externalId: "200", providerEntryId: 987, scoreScale: 10 },
+      };
+      const operation = {
+        id: "restored-op", sessionId: "restored-session", provider: "mal" as const,
+        direction: "local" as const, kind: "update" as const, animeId: anime.id,
+        entry: localEntry, status: "pending" as const, attempts: 0,
+        createdAt: "2026-12-08T10:00:00.000Z", updatedAt: "2026-12-08T10:00:00.000Z",
+      };
+      const session = {
+        sessionId: "restored-session", provider: "mal" as const, status: "running" as const,
+        startedAt: "2026-12-08T10:00:00.000Z", operationCount: 1, succeededCount: 0,
+        failedCount: 0, pendingCount: 1, unchangedCount: 0, conflictCount: 0, recoveredCount: 0,
+      };
+      const snapshot = {
+        schemaVersion: 4,
+        exportedAt: "2026-12-08T10:00:00.000Z",
+        anime: [anime],
+        entries: [localEntry],
+        sourceEntries: [localEntry, providerEntry],
+        conflictResolutions: [{
+          animeId: anime.id, status: "WATCHING", fingerprint: "source-fingerprint",
+          resolvedAt: "2026-12-08T10:00:00.000Z",
+        }],
+        animeRelations: [],
+        deletionIntents: [],
+        operational: { syncOperations: [operation], syncSessions: [session] },
+      };
+      await adapter.restoreSnapshot(snapshot);
+
+      expect(await adapter.getAll()).toHaveLength(1);
+      expect(await adapter.getAnime(anime.id)).toMatchObject({ titles: anime.titles });
+      expect(await adapter.getEntry(anime.id)).toMatchObject({
+        status: "WATCHING", progress: 5, score: 90, favorite: true,
+      });
+      expect(await adapter.getSourceEntries(anime.id)).toHaveLength(2);
+      expect(await storage.listProviderEntries({ catalogAnimeId: anime.id })).toMatchObject([
+        { externalId: "200", providerEntryId: 987, progress: 4, score: 8 },
+      ]);
+      expect(await adapter.getConflictResolution(anime.id)).toMatchObject({
+        animeId: anime.id, status: "WATCHING", fingerprint: "source-fingerprint",
+      });
+      expect(await adapter.getSyncOperations()).toMatchObject([
+        { id: "restored-op", status: "cancelled" },
+      ]);
+      expect(await adapter.getSyncSessions()).toMatchObject([
+        { sessionId: "restored-session", status: "cancelled", pendingCount: 0 },
+      ]);
+      expect(await storage.getSidecarCollection("otherStore:appMetadata"))
+        .toEqual([{ key: "theme", value: "dark", updatedAt: "old" }]);
+    } finally {
+      adapter.close();
+    }
+  });
+
+  it("rejects invalid snapshots before changing any stored records", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      const before = await adapter.snapshot();
+      const invalid = {
+        schemaVersion: 4,
+        anime: [{ id: "mido:only", titles: { synonyms: [] }, externalIds: {} }],
+        entries: [],
+        sourceEntries: [],
+        conflictResolutions: [],
+        animeRelations: [{
+          id: "relation:broken", sourceAnimeId: "mido:only",
+          targetAnimeId: "mido:missing", type: "SEQUEL",
+        }],
+        deletionIntents: [],
+      };
+      await expect(adapter.restoreSnapshot(invalid)).rejects.toThrow(/references missing anime/);
+      expect(await adapter.snapshot()).toMatchObject({
+        anime: before.anime,
+        entries: before.entries,
+        sourceEntries: before.sourceEntries,
+      });
+    } finally {
+      adapter.close();
+    }
+  });
+
 });
