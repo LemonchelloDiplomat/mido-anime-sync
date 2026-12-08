@@ -43,11 +43,11 @@
 ### 2.1 Domain contract
 - [x] Зафиксировать архитектуру в `docs/CATALOG_LIBRARY_ARCHITECTURE.md`.
 - [x] Добавить type contract `src/core/catalog-library-model.ts` без подключения к storage.
-- [ ] Утвердить правила canonical CatalogAnimeId и provider identity links.
-- [ ] Утвердить multi-user ownership: local profile now, cloud userId later.
-- [ ] Определить поля, которые относятся к catalog, user library, provider state, playback history.
+- [x] Утвердить правила canonical CatalogAnimeId и provider identity links (Mido-owned UUID; provider IDs остаются namespace aliases).
+- [x] Утвердить multi-user ownership: persisted local profile ID now, authenticated cloud userId later.
+- [x] Определить поля, которые относятся к catalog, user library, provider state; playback history остаётся отдельным последующим доменом.
 
-### 2.2 Свести capability model
+- [x] Добавить storage-agnostic конструкторы и инварианты для CatalogAnimeRecord, UserLibraryEntry и ProviderLibraryEntry; покрыть unknown-field semantics тестами.\n\n### 2.2 Свести capability model
 - [ ] Составить единый AdapterCapabilities v2 с per-field read/write/import/export.
 - [ ] Удалить/адаптировать legacy `streaming-tracker-registry` после проверки всех call sites.
 - [ ] Добавить capability contract tests против runtime adapters и UI.
