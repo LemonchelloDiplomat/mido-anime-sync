@@ -24,6 +24,8 @@ import { detectMaxProgressStatusConflicts } from "../core/conflicts.js";
 import { CatalogLibraryRepository } from "./catalog-library-repository.js";
 import type { AnimeRepositoryPort } from "./anime-repository-port.js";
 import { CatalogLibraryOperationalSidecar } from "./catalog-library-operational-sidecar.js";
+import { validateSnapshot } from "./snapshot-validation.js";
+import type { LegacyMigrationPlan } from "./legacy-migration-mapper.js";
 
 /**
  * Compatibility facade for the legacy application repository contract.
@@ -87,7 +89,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       progress: knowledge.progress && entry.progress !== null ? entry.progress : 0,
       score: knowledge.score ? entry.score : null,
       favorite: knowledge.favorite && entry.favorite !== null ? entry.favorite : false,
-      updatedAt: entry.updatedAt ?? entry.fetchedAt ?? "",
+      updatedAt: entry.updatedAt ?? entry.fetchedAt ?? new Date(0).toISOString(),
       sourceMetadata: {
         ...structuredClone(entry.providerMetadata),
         externalId: entry.externalId,
@@ -106,7 +108,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
   }
 
   async getEntry(animeId: string): Promise<AnimeListEntry | undefined> {
-    const entry = await this.repository.getLibraryEntryByCatalogAnimeId(animeId);
+    const entry = await this.repository.getLibraryEntryByCatalogAnimeId(animeId, await this.getOwnerId());
     return entry ? this.toLibraryEntry(entry) : undefined;
   }
 
@@ -135,10 +137,14 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     const rows: AnimeSourceEntry[] = [];
     if (localEntry) rows.push(localEntry);
     for (const provider of providers) rows.push(await this.toProviderSourceEntry(provider));
+    const presentSources = new Set(rows.map((row) => row.source));
     for (const row of [...localRows, ...unresolvedRows]) {
       // Legacy preserved rows are included only when they already reference
-      // the canonical catalog ID. Unmapped legacy IDs remain audit-only.
-      if (row.animeId === animeId) rows.push(structuredClone(row));
+      // the canonical catalog ID. Prefer normalized rows when both exist.
+      if (row.animeId === animeId && !presentSources.has(row.source)) {
+        rows.push(structuredClone(row));
+        presentSources.add(row.source);
+      }
     }
     return rows;
   }
@@ -158,7 +164,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
 
   private async makeLibraryRecord(entry: AnimeListEntry): Promise<UserLibraryEntry> {
     const ownerId = await this.getOwnerId();
-    const existing = await this.repository.getLibraryEntryByCatalogAnimeId(entry.animeId);
+    const existing = await this.repository.getLibraryEntryByCatalogAnimeId(entry.animeId, ownerId);
     return {
       id: existing?.id ?? (`library-entry:${entry.animeId}` as UserLibraryEntryId),
       userId: ownerId,
@@ -450,9 +456,166 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     await this.mergeSnapshot(snapshot);
   }
 
-  async restoreSnapshot(_value: unknown): Promise<void> {
-    throw new Error("Destructive restore is intentionally disabled in the catalog/library adapter until the verified migration cutover.");
+  async restoreSnapshot(value: unknown): Promise<void> {
+    const snapshot = validateSnapshot(value);
+    const ownerId = await this.getOwnerId();
+    const exportedAt = snapshot.exportedAt || new Date().toISOString();
+
+    const relationIdsByAnime = new Map<string, string[]>();
+    for (const relation of snapshot.animeRelations) {
+      for (const animeId of [relation.sourceAnimeId, relation.targetAnimeId]) {
+        const ids = relationIdsByAnime.get(animeId) ?? [];
+        ids.push(relation.id);
+        relationIdsByAnime.set(animeId, ids);
+      }
+    }
+
+    const catalog: CatalogAnimeRecord[] = snapshot.anime.map((anime) => {
+      const { id, ...identity } = structuredClone(anime);
+      return {
+        id: id as CatalogAnimeId,
+        identity,
+        createdAt: exportedAt,
+        updatedAt: exportedAt,
+        metadataSources: [],
+        relationIds: relationIdsByAnime.get(id) ?? [],
+      };
+    });
+
+    const libraryEntries: UserLibraryEntry[] = snapshot.entries.map((entry) => ({
+      id: `library-entry:${entry.animeId}` as UserLibraryEntryId,
+      userId: ownerId,
+      catalogAnimeId: entry.animeId as CatalogAnimeId,
+      status: entry.status,
+      progress: entry.progress,
+      score: entry.score,
+      favorite: entry.favorite,
+      ...(entry.sharedMetadata ? { sharedMetadata: structuredClone(entry.sharedMetadata) } : {}),
+      createdAt: exportedAt,
+      updatedAt: entry.updatedAt,
+    }));
+
+    const animeById = new Map(snapshot.anime.map((anime) => [anime.id, anime]));
+    const providerEntries: ProviderLibraryEntry[] = [];
+    const unresolvedProviderEntries: AnimeSourceEntry[] = [];
+    for (const entry of snapshot.sourceEntries) {
+      if (entry.source === "local") continue;
+      const anime = animeById.get(entry.animeId);
+      const metadata = structuredClone(entry.sourceMetadata ?? {});
+      const rawExternalId = anime?.externalIds[entry.source] ?? metadata.externalId;
+      if (typeof rawExternalId !== "string" || !rawExternalId.trim()) {
+        unresolvedProviderEntries.push(structuredClone(entry));
+        continue;
+      }
+      const fieldKnowledge = {
+        status: metadata.statusKnown !== false,
+        progress: metadata.progressKnown !== false,
+        score: metadata.scoreKnown !== false,
+        favorite: metadata.favoriteKnown !== false,
+      };
+      const rawProviderEntryId = metadata.providerEntryId;
+      providerEntries.push({
+        id: `provider-entry:${entry.source}:${rawExternalId.trim()}` as ProviderEntryId,
+        userId: ownerId,
+        catalogAnimeId: entry.animeId as CatalogAnimeId,
+        provider: entry.source,
+        externalId: rawExternalId.trim(),
+        ...(typeof rawProviderEntryId === "string" || typeof rawProviderEntryId === "number"
+          ? { providerEntryId: rawProviderEntryId } : {}),
+        status: fieldKnowledge.status ? entry.status : null,
+        progress: fieldKnowledge.progress ? entry.progress : null,
+        score: fieldKnowledge.score ? entry.score : null,
+        favorite: fieldKnowledge.favorite ? entry.favorite : null,
+        updatedAt: entry.updatedAt || null,
+        fetchedAt: null,
+        fieldKnowledge,
+        providerMetadata: metadata,
+      });
+    }
+
+    const relations: LegacyMigrationPlan["relations"] = snapshot.animeRelations.map(
+      ({ sourceAnimeId, targetAnimeId, ...relation }) => ({
+        ...structuredClone(relation),
+        sourceCatalogAnimeId: sourceAnimeId as CatalogAnimeId,
+        targetCatalogAnimeId: targetAnimeId as CatalogAnimeId,
+      }),
+    );
+    const conflictResolutions: LegacyMigrationPlan["conflictResolutions"] =
+      snapshot.conflictResolutions.map(({ animeId, ...resolution }) => ({
+        ...structuredClone(resolution),
+        catalogAnimeId: animeId as CatalogAnimeId,
+      }));
+
+    const operational = (value && typeof value === "object"
+      ? (value as { operational?: unknown }).operational : undefined) as
+      | { syncOperations?: unknown; syncSessions?: unknown }
+      | undefined;
+    if (operational !== undefined &&
+        (!operational || !Array.isArray(operational.syncOperations) || !Array.isArray(operational.syncSessions))) {
+      throw new Error("Invalid operational snapshot: syncOperations and syncSessions must be arrays.");
+    }
+    const operations = operational
+      ? structuredClone(operational.syncOperations as SyncOperation[])
+      : await this.getSyncOperations();
+    const sessions = operational
+      ? structuredClone(operational.syncSessions as SyncSession[])
+      : await this.getSyncSessions();
+    for (const operation of operations) {
+      if (!operation || typeof operation.id !== "string" || typeof operation.sessionId !== "string" ||
+          !["pending", "in_progress", "succeeded", "failed", "cancelled"].includes(operation.status)) {
+        throw new Error("Invalid sync operation in snapshot.");
+      }
+    }
+    for (const session of sessions) {
+      if (!session || typeof session.sessionId !== "string" ||
+          !["running", "succeeded", "failed", "cancelled"].includes(session.status)) {
+        throw new Error("Invalid sync session in snapshot.");
+      }
+    }
+
+    const restoredAt = new Date().toISOString();
+    const interruptedSessionIds = new Set<string>();
+    const updatedOperations = operations.map((operation) => {
+      if (operation.status !== "pending" && operation.status !== "in_progress") return operation;
+      interruptedSessionIds.add(operation.sessionId);
+      return {
+        ...operation,
+        status: "cancelled" as const,
+        error: "Операция прервана восстановлением резервной копии. Запусти новую синхронизацию.",
+        updatedAt: restoredAt,
+      };
+    });
+    const updatedSessions = sessions.map((session) => {
+      if (session.status !== "running" && !interruptedSessionIds.has(session.sessionId)) return session;
+      const sessionOperations = updatedOperations.filter((operation) => operation.sessionId === session.sessionId);
+      return {
+        ...session,
+        status: "cancelled" as const,
+        finishedAt: restoredAt,
+        operationCount: sessionOperations.length,
+        succeededCount: sessionOperations.filter((operation) => operation.status === "succeeded").length,
+        failedCount: sessionOperations.filter((operation) => operation.status === "failed").length,
+        pendingCount: 0,
+        error: "Сессия прервана восстановлением резервной копии.",
+      };
+    });
+
+    await this.repository.replaceSnapshotData({
+      catalog,
+      libraryEntries,
+      providerEntries,
+      relations,
+      conflictResolutions,
+      sidecarCollections: [
+        { key: "otherStore:syncOperations", records: updatedOperations },
+        { key: "otherStore:syncSessions", records: updatedSessions },
+        { key: "deletionIntents", records: snapshot.deletionIntents },
+        { key: "localSourceEntries", records: snapshot.sourceEntries.filter((entry) => entry.source === "local") },
+        { key: "unresolvedProviderEntries", records: unresolvedProviderEntries },
+      ],
+    });
   }
+
 
   async deleteAnime(id: string, deletionIntents: SyncDeletionIntent[] = []): Promise<void> {
     await this.repository.deleteCatalogAnime(id, deletionIntents);
