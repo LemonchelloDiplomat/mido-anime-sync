@@ -134,6 +134,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
   const [selectedKey, setSelectedKey] = useState("");
 
   const [targetId, setTargetId] = useState("");
+  const [localEntryChoice, setLocalEntryChoice] = useState<"" | "target" | "source">("");
   const [preview, setPreview] = useState<AnimeMergePreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -145,6 +146,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     setScanning(false);
     setSelectedKey("");
     setTargetId("");
+    setLocalEntryChoice("");
     setPreview(null);
   }, [library.length]);
 
@@ -230,6 +232,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
   function selectCandidate(candidate: DuplicateCandidate) {
     setSelectedKey(candidateKey(candidate));
     setTargetId("");
+    setLocalEntryChoice("");
     setPreview(null);
     setError("");
     setMessage("");
@@ -242,7 +245,11 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     setMessage("");
     try {
       const sourceId = selected.first.id === targetId ? selected.second.id : selected.first.id;
-      const result = await repository.previewAnimeMerge(sourceId, targetId);
+      const result = await repository.previewAnimeMerge(
+        sourceId,
+        targetId,
+        localEntryChoice ? { localEntryChoice } : {},
+      );
       setPreview(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не удалось создать предварительный просмотр объединения.");
@@ -267,6 +274,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       setPreview(null);
       setSelectedKey("");
       setTargetId("");
+      setLocalEntryChoice("");
       await onMerged();
       setMessage("Объединение выполнено. Внешние ID и отдельные записи сервисов сохранены. Резервная копия скачана.");
     } catch (err) {
@@ -393,7 +401,49 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             <div className="duplicate-conflicts">
               <strong>Нельзя объединить без исправления конфликтов:</strong>
               {preview.conflicts.map((conflict, index) => <p key={index}>{conflict}</p>)}
+              {preview.conflicts.includes("Обе записи содержат разные исходные данные сервиса local.") && (
+                <div className="duplicate-local-conflict-resolution">
+                  <p>Выбери, какие локальные данные оставить в объединённой карточке. Данные внешних сервисов AnimeGO, Anixart и других будут перенесены отдельно.</p>
+                  <label>
+                    <input
+                      type="radio"
+                      name="local-merge-choice"
+                      value="target"
+                      checked={localEntryChoice === "target"}
+                      onChange={() => setLocalEntryChoice("target")}
+                    />
+                    Основная карточка: прогресс {preview.targetLocalEntry?.progress ?? "неизвестен"}
+                  </label>
+                  <label>
+                    <input
+                      type="radio"
+                      name="local-merge-choice"
+                      value="source"
+                      checked={localEntryChoice === "source"}
+                      onChange={() => setLocalEntryChoice("source")}
+                    />
+                    Переносимая карточка: прогресс {preview.sourceLocalEntry?.progress ?? "неизвестен"}
+                  </label>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => void createPreview()}
+                    disabled={!localEntryChoice || busy}
+                  >
+                    Пересчитать предпросмотр с выбранными данными
+                  </button>
+                </div>
+              )}
             </div>
+          )}
+          {preview.localEntryChoice && (
+            <p className="duplicate-preview-note">
+              Локальные данные: сохранится {preview.localEntryChoice === "target" ? "основная" : "переносимая"} карточка
+              {preview.localEntryChoice === "target"
+                ? ` (прогресс ${preview.targetLocalEntry?.progress ?? "неизвестен"})`
+                : ` (прогресс ${preview.sourceLocalEntry?.progress ?? "неизвестен"})`}.
+              Исходные записи внешних сервисов сохраняются независимо.
+            </p>
           )}
           <div className="duplicate-preview-actions">
             <button type="button" className="secondary-button" onClick={() => setPreview(null)} disabled={busy}>Изменить выбор</button>

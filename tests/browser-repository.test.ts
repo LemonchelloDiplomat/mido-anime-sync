@@ -3115,4 +3115,59 @@ describe("BrowserAnimeRepository merge preview", () => {
     expect(await repo.getAnime(source.id)).toEqual(source);
     expect(await repo.getAnime(target.id)).toEqual(target);
   });
+  it("resolves conflicting local entries only after an explicit choice and preserves external provider entries", async () => {
+    const repo = await createRepository();
+    const target = makeAnime("target-local-choice");
+    const source = makeAnime("source-local-choice");
+    await repo.saveAnime(target);
+    await repo.saveAnime(source);
+
+    const targetLocal = {
+      ...makeEntry(target.id, 0, "2026-11-18T10:00:00.000Z"),
+      source: "local" as const,
+      score: null,
+    };
+    const sourceLocal = {
+      ...makeEntry(source.id, 12, "2026-11-18T11:00:00.000Z"),
+      source: "local" as const,
+      score: null,
+    };
+    await repo.saveEntry(targetLocal);
+    await repo.saveEntry(sourceLocal);
+    await repo.saveSourceEntry({
+      ...makeEntry(target.id, 4, "2026-11-18T10:30:00.000Z"),
+      source: "animego",
+    });
+    await repo.saveSourceEntry({
+      ...makeEntry(source.id, 7, "2026-11-18T11:30:00.000Z"),
+      source: "anixart",
+    });
+
+    const blocked = await repo.previewAnimeMerge(source.id, target.id);
+    expect(blocked.canMerge).toBe(false);
+    expect(blocked.conflicts).toContain("Обе записи содержат разные исходные данные сервиса local.");
+
+    const resolved = await repo.previewAnimeMerge(source.id, target.id, {
+      localEntryChoice: "source",
+    });
+    expect(resolved.canMerge).toBe(true);
+    expect(resolved.localEntryChoice).toBe("source");
+
+    await repo.confirmAnimeMerge(resolved);
+
+    expect(await repo.getAnime(source.id)).toBeUndefined();
+    expect(await repo.getEntry(target.id)).toMatchObject({
+      animeId: target.id,
+      source: "local",
+      progress: 12,
+    });
+    const retainedSources = await repo.getSourceEntries(target.id);
+    expect(retainedSources).toEqual(expect.arrayContaining([
+      expect.objectContaining({ source: "animego", progress: 4 }),
+      expect.objectContaining({ source: "anixart", progress: 7 }),
+      expect.objectContaining({ source: "local", progress: 12 }),
+    ]));
+    expect(retainedSources.filter((entry) => entry.source === "local")).toHaveLength(1);
+  });
+
 });
