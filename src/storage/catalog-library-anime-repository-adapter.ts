@@ -618,11 +618,27 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
 
 
   async deleteAnime(id: string, deletionIntents: SyncDeletionIntent[] = []): Promise<void> {
+    if (deletionIntents.length) {
+      validateSnapshot({
+        schemaVersion: 4,
+        exportedAt: new Date().toISOString(),
+        anime: [],
+        entries: [],
+        sourceEntries: [],
+        conflictResolutions: [],
+        animeRelations: [],
+        deletionIntents,
+      });
+    }
     await this.repository.deleteCatalogAnime(id, deletionIntents);
   }
 
   async deleteSourceEntry(animeId: string, source: ServiceId): Promise<void> {
-    const entry = await this.repository.getProviderEntryByExternalId(source, (await this.getAnime(animeId))?.externalIds[source] ?? "", await this.getOwnerId());
-    if (entry) await this.repository.deleteProviderEntry(entry.id);
+    const entries = await this.repository.listProviderEntries({
+      catalogAnimeId: animeId,
+      provider: source,
+      userId: await this.getOwnerId(),
+    });
+    for (const entry of entries) await this.repository.deleteProviderEntry(entry.id);
   }
 }
