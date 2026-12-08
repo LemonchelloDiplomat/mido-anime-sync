@@ -19,6 +19,11 @@ describe("resolveLibraryDatabaseName", () => {
     ).toBe("midahoshi-anime-sync-test-pr36");
   });
 
+  it("accepts the exact prefix used by the full restore verifier", () => {
+    const name = "midahoshi-anime-sync-restore-test-b758dc26-4530-4a36-a67e-5a2fb56f3d21";
+    expect(resolveLibraryDatabaseName("?database=" + name, true)).toBe(name);
+  });
+
   it("rejects names outside the dedicated test database prefix", () => {
     expect(
       resolveLibraryDatabaseName("?database=midahoshi-anime-sync", true),
@@ -52,10 +57,10 @@ describe("resolveLibraryDatabaseName", () => {
     ).toBe(DEFAULT_DATABASE_NAME);
   });
 
-  it("always uses the original database in production", () => {
+  it("always uses the original database in production, including restore-test URLs", () => {
     expect(
       resolveLibraryDatabaseName(
-        "?database=midahoshi-anime-sync-test-pr36",
+        "?database=midahoshi-anime-sync-restore-test-b758dc26-4530-4a36-a67e-5a2fb56f3d21",
         false,
       ),
     ).toBe(DEFAULT_DATABASE_NAME);
