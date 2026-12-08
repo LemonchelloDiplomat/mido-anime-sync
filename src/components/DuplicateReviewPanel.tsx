@@ -288,27 +288,31 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         <span className="duplicate-count">{scanned ? candidates.length : "—"}</span>
       </div>
 
+      <div className="duplicate-scan-prompt">
+        <p className="duplicate-muted">Anixart-only карточек в библиотеке: {anixartOnlyCount}. Для названий с разной транслитерацией выбери запись и проверь её через общие каталоги AniList, MAL и Shikimori.</p>
+        <div className="duplicate-preview-actions">
+          <select
+            value={catalogueSourceId}
+            onChange={(event) => setCatalogueSourceId(event.target.value)}
+            disabled={scanning || busy || anixartOnlyItems.length === 0}
+            aria-label="Выбрать Anixart-запись для поиска"
+          >
+            <option value="">Выбрать Anixart-запись...</option>
+            {anixartOnlyItems.map((item) => (
+              <option key={item.id} value={item.id}>
+                {animeTitle(item)} · {item.year ?? "год неизвестен"} · ID {item.externalIds.anixart}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="primary-button" onClick={() => void searchAnixartCatalogueMatch()} disabled={!catalogueSourceId || scanning || busy}>
+            {scanning && scanMode === "catalogue" ? "Ищем общие каталоги..." : "Найти через AniList / MAL / Shikimori"}
+          </button>
+        </div>
+      </div>
+
       {!scanned ? (
         <div className="duplicate-scan-prompt">
-          <p className="duplicate-muted">Anixart-only карточек в библиотеке: {anixartOnlyCount}. Для названий с разной транслитерацией можно проверить одну запись через общие каталоги AniList, MAL и Shikimori.</p>
-          <div className="duplicate-preview-actions">
-            <select
-              value={catalogueSourceId}
-              onChange={(event) => setCatalogueSourceId(event.target.value)}
-              disabled={scanning || busy || anixartOnlyItems.length === 0}
-              aria-label="Выбрать Anixart-запись для поиска"
-            >
-              <option value="">Выбрать Anixart-запись...</option>
-              {anixartOnlyItems.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {animeTitle(item)} · {item.year ?? "год неизвестен"} · ID {item.externalIds.anixart}
-                </option>
-              ))}
-            </select>
-            <button type="button" className="primary-button" onClick={() => void searchAnixartCatalogueMatch()} disabled={!catalogueSourceId || scanning || busy}>
-              {scanning && scanMode === "catalogue" ? "Ищем общие каталоги..." : "Найти через AniList / MAL / Shikimori"}
-            </button>
-          </div>
+          <p className="duplicate-muted">Можно также выполнить локальный поиск по названию, году и формату.</p>
           <div className="duplicate-preview-actions">
             <button type="button" className="primary-button" onClick={() => scanCandidates("anixart-only")} disabled={scanning || anixartOnlyCount === 0}>
               {scanning && scanMode === "anixart-only" ? "Ищем Anixart-соответствия..." : "Найти соответствия Anixart-only"}
