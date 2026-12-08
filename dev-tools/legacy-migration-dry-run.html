@@ -163,15 +163,16 @@
             ["Результат сверки", reconciliation.valid ? "ПРОЙДЕНА" : "ОШИБКИ"],
             ["Ошибки сверки", reconciliation.issueCount],
           ]);
-          if (reconciliation.issues.length) {
-            table(document.querySelector("#issues"), ["Код сверки", "Описание", "Записи"], reconciliation.issues.map(issue => [issue.code, issue.message, issue.records.join(", ")]));
-          }
           downloadButton.disabled = !(validation.valid && reconciliation.valid);
         } else {
           document.querySelector("#mapping").textContent = "Mapping заблокирован. Исправь blocking issues в исходных данных.";
         }
-        if (preflight.issues.length) {
-          table(document.querySelector("#issues"), ["Уровень", "Код", "Описание", "Записи"], preflight.issues.map(issue => [issue.severity, issue.code, issue.message, issue.records.join(", ")]));
+        const issueRows = [
+          ...preflight.issues.map(issue => [issue.severity, issue.code, issue.message, issue.records.join(", ")]),
+          ...(reconciliation?.issues ?? []).map(issue => ["ошибка сверки", issue.code, issue.message, issue.records.join(", ")]),
+        ];
+        if (issueRows.length) {
+          table(document.querySelector("#issues"), ["Уровень", "Код", "Описание", "Записи"], issueRows);
         } else document.querySelector("#issues").textContent = "Проблем не обнаружено.";
         const preservedNames = plan ? Object.keys(plan.preserved.otherStores) : shape.names.filter(name => !analyzedStores.includes(name));
         table(document.querySelector("#preserved"), ["Store", "Записей", "Действие"], preservedNames.map(name => [name, stores[name].count, "Сохранён без изменений"]));
