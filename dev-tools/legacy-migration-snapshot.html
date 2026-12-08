@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mido · Снимок и восстановление миграции</title>
+  <style>
+    :root { color-scheme: light dark; font: 15px/1.55 system-ui, sans-serif; }
+    body { max-width: 920px; margin: 32px auto; padding: 0 20px 48px; }
+    h1 { line-height: 1.2; } code, pre { font-family: ui-monospace, monospace; }
+    input, button { padding: 10px 13px; font: inherit; max-width: 100%; }
+    button { border: 0; border-radius: 7px; font-weight: 650; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 15px; border-radius: 8px; background: color-mix(in srgb, CanvasText 7%, Canvas); }
+    .safe, .warning { padding: 12px 15px; margin: 14px 0; }
+    .safe { border-left: 4px solid #16803c; }
+    .warning { border-left: 4px solid #d97706; }
+    section { margin: 26px 0; padding-top: 8px; border-top: 1px solid color-mix(in srgb, CanvasText 18%, Canvas); }
+  </style>
+</head>
+<body>
+  <h1>Резервный снимок тестовой миграции</h1>
+  <p>Экспорт и восстановление проверенной тестовой базы. Снимок содержит все 7 хранилищ, количество записей, SHA-256 каждого хранилища и общий SHA-256 содержимого.</p>
+  <div class="safe"><strong>Изоляция:</strong> экспорт открывает только существующую базу <code>midahoshi-anime-sync-test-migration-*</code> в режиме read-only. Восстановление всегда создаёт новую базу с новым UUID и проверяет её содержимое.</div>
+  <div class="warning"><strong>Основная база не используется.</strong> Этот инструмент не открывает, не переключает, не изменяет и не удаляет <code>midahoshi-anime-sync</code>. Не вводи её имя.</div>
+
+  <section>
+    <h2>1. Создать резервный снимок</h2>
+    <p><label for="source">Имя существующей тестовой базы:</label><br><input id="source" size="64" autocomplete="off" spellcheck="false" placeholder="midahoshi-anime-sync-test-migration-..."></p>
+    <p><button id="export">Проверить и скачать JSON-снимок</button></p>
+    <p>Перед экспортом выполняется read-only проверка совместимости. При любой ошибке файл не создаётся.</p>
+  </section>
+
+  <section>
+    <h2>2. Восстановить снимок в новую тестовую базу</h2>
+    <p><label for="snapshot">JSON-снимок:</label><br><input id="snapshot" type="file" accept="application/json,.json"></p>
+    <p><button id="restore">Проверить снимок и восстановить в новую базу</button></p>
+    <p>Существующие базы не переиспользуются. При ошибке вновь созданная этой операцией база удаляется, а исходная тестовая база остаётся нетронутой.</p>
+  </section>
+
+  <h2>Результат</h2>
+  <pre id="status">Выбери действие. Пока IndexedDB не открывается.</pre>
+
+  <script type="module">
+    import {
+      createLegacyMigrationSnapshot,
+      restoreLegacyMigrationSnapshot,
+    } from "/src/storage/legacy-migration-snapshot.ts";
+
+    const source = document.querySelector("#source");
+    const snapshotFile = document.querySelector("#snapshot");
+    const exportButton = document.querySelector("#export");
+    const restoreButton = document.querySelector("#restore");
+    const status = document.querySelector("#status");
+
+    exportButton.addEventListener("click", async () => {
+      exportButton.disabled = true;
+      status.textContent = "Проверяю существующую тестовую базу и формирую снимок в режиме read-only…";
+      try {
+        if (location.hostname !== "127.0.0.1" || location.port !== "5173") {
+          throw new Error("Инструмент разрешён только на http://127.0.0.1:5173.");
+        }
+        const snapshot = await createLegacyMigrationSnapshot(source.value.trim());
+        const json = JSON.stringify(snapshot, null, 2);
+        const blob = new Blob([json], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "mido-legacy-migration-snapshot-" +
+          new Date().toISOString().replaceAll(":", "-") + ".json";
+        link.click();
+        URL.revokeObjectURL(url);
+        status.textContent =
+          "СНИМОК СОЗДАН И ПРОВЕРЕН\n" +
+          "Источник: " + snapshot.sourceDatabaseName + "\n" +
+          "SHA-256 mapping plan: " + snapshot.planDigest + "\n" +
+          "SHA-256 содержимого: " + snapshot.dataDigest + "\n" +
+          "Хранилищ: " + Object.keys(snapshot.stores).length + "\n" +
+          "Записей: " + Object.values(snapshot.counts).reduce((sum, count) => sum + count, 0) + "\n\n" +
+          "Экспорт выполнен только для чтения. Исходная база не изменялась.";
+      } catch (error) {
+        status.textContent = "ЭКСПОРТ ОСТАНОВЛЕН: " +
+          (error instanceof Error ? error.message : String(error)) +
+          "\nИсходная база не изменялась.";
+      } finally {
+        exportButton.disabled = false;
+      }
+    });
+
+    restoreButton.addEventListener("click", async () => {
+      restoreButton.disabled = true;
+      status.textContent = "Читаю JSON и проверяю контрольные суммы. До успешной проверки база не создаётся…";
+      try {
+        if (location.hostname !== "127.0.0.1" || location.port !== "5173") {
+          throw new Error("Инструмент разрешён только на http://127.0.0.1:5173.");
+        }
+        const file = snapshotFile.files?.[0];
+        if (!file) throw new Error("Сначала выбери JSON-снимок.");
+        const parsed = JSON.parse(await file.text());
+        const result = await restoreLegacyMigrationSnapshot(parsed);
+        status.textContent =
+          "ВОССТАНОВЛЕНИЕ УСПЕШНО\n" +
+          "Новая тестовая база: " + result.databaseName + "\n" +
+          "Версия схемы: " + result.schemaVersion + "\n" +
+          "SHA-256 mapping plan: " + result.planDigest + "\n" +
+          "SHA-256 содержимого: " + result.dataDigest + "\n" +
+          "Проверено хранилищ: " + result.verifiedStores.length + "\n" +
+          "Совместимость: " + (result.compatibilityValid ? "ПРОЙДЕНА" : "НЕ ПРОЙДЕНА") + "\n" +
+          JSON.stringify(result.counts, null, 2) + "\n\n" +
+          "Исходная тестовая база и основная библиотека не изменялись. Новая база создана отдельно.";
+      } catch (error) {
+        status.textContent = "ВОССТАНОВЛЕНИЕ ОСТАНОВЛЕНО: " +
+          (error instanceof Error ? error.message : String(error)) +
+          "\nСуществующие базы не изменялись.";
+      } finally {
+        restoreButton.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
