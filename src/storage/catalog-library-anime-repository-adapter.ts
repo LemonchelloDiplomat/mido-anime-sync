@@ -745,15 +745,19 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
 
     const resolutionByAnime = new Map(current.conflictResolutions.map((item) =>
       [item.animeId, structuredClone(item)]));
-    for (const item of incoming.conflictResolutions) resolutionByAnime.set(item.animeId, structuredClone(item));
+    for (const item of incoming.conflictResolutions) resolutionByAnime.set(item.animeId as CatalogAnimeId, structuredClone(item));
 
     const relationById = new Map(current.animeRelations.map((item) => [item.id, structuredClone(item)]));
-    for (const item of incoming.animeRelations) relationById.set(item.id, structuredClone(item));
+    for (const item of incoming.animeRelations) relationById.set(item.id, {
+      ...structuredClone(item),
+      sourceAnimeId: item.sourceAnimeId as CatalogAnimeId,
+      targetAnimeId: item.targetAnimeId as CatalogAnimeId,
+    });
 
     const providerService = (provider: SyncDeletionIntent["provider"]): ServiceId =>
       provider === "mal" ? "myanimelist" : provider;
     const deletionById = new Map(current.deletionIntents.map((item) => [item.id, structuredClone(item)]));
-    for (const item of incoming.deletionIntents) deletionById.set(item.id, structuredClone(item));
+    for (const item of incoming.deletionIntents ?? []) deletionById.set(item.id, structuredClone(item));
     const deletionIntents = [...deletionById.values()].filter((intent) =>
       !anime.some((item) => item.externalIds[providerService(intent.provider)] === intent.externalId));
 
