@@ -11,6 +11,9 @@ import type {
   SyncOperation,
   SyncSession,
 } from "../core/types.js";
+import { mergeAnimeMetadata } from "../core/anime-metadata.js";
+import { findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts } from "../core/identity-reconciliation.js";
+import type { AnimeMergePreview } from "./browser-repository.js";
 import type {
   CatalogAnimeId,
   CatalogAnimeRecord,
@@ -456,7 +459,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     await this.mergeSnapshot(snapshot);
   }
 
-  async restoreSnapshot(value: unknown): Promise<void> {
+  private async applySnapshot(value: unknown, cancelPendingOperations: boolean): Promise<void> {
     const snapshot = validateSnapshot(value);
     const ownerId = await this.getOwnerId();
     const exportedAt = snapshot.exportedAt || new Date().toISOString();
@@ -575,30 +578,34 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
 
     const restoredAt = new Date().toISOString();
     const interruptedSessionIds = new Set<string>();
-    const updatedOperations = operations.map((operation) => {
-      if (operation.status !== "pending" && operation.status !== "in_progress") return operation;
-      interruptedSessionIds.add(operation.sessionId);
-      return {
-        ...operation,
-        status: "cancelled" as const,
-        error: "Операция прервана восстановлением резервной копии. Запусти новую синхронизацию.",
-        updatedAt: restoredAt,
-      };
-    });
-    const updatedSessions = sessions.map((session) => {
-      if (session.status !== "running" && !interruptedSessionIds.has(session.sessionId)) return session;
-      const sessionOperations = updatedOperations.filter((operation) => operation.sessionId === session.sessionId);
-      return {
-        ...session,
-        status: "cancelled" as const,
-        finishedAt: restoredAt,
-        operationCount: sessionOperations.length,
-        succeededCount: sessionOperations.filter((operation) => operation.status === "succeeded").length,
-        failedCount: sessionOperations.filter((operation) => operation.status === "failed").length,
-        pendingCount: 0,
-        error: "Сессия прервана восстановлением резервной копии.",
-      };
-    });
+    const updatedOperations = cancelPendingOperations
+      ? operations.map((operation) => {
+          if (operation.status !== "pending" && operation.status !== "in_progress") return operation;
+          interruptedSessionIds.add(operation.sessionId);
+          return {
+            ...operation,
+            status: "cancelled" as const,
+            error: "Операция прервана восстановлением резервной копии. Запусти новую синхронизацию.",
+            updatedAt: restoredAt,
+          };
+        })
+      : operations;
+    const updatedSessions = cancelPendingOperations
+      ? sessions.map((session) => {
+          if (session.status !== "running" && !interruptedSessionIds.has(session.sessionId)) return session;
+          const sessionOperations = updatedOperations.filter((operation) => operation.sessionId === session.sessionId);
+          return {
+            ...session,
+            status: "cancelled" as const,
+            finishedAt: restoredAt,
+            operationCount: sessionOperations.length,
+            succeededCount: sessionOperations.filter((operation) => operation.status === "succeeded").length,
+            failedCount: sessionOperations.filter((operation) => operation.status === "failed").length,
+            pendingCount: 0,
+            error: "Сессия прервана восстановлением резервной копии.",
+          };
+        })
+      : sessions;
 
     await this.repository.replaceSnapshotData({
       catalog,
@@ -616,6 +623,10 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     });
   }
 
+
+  async restoreSnapshot(value: unknown): Promise<void> {
+    await this.applySnapshot(value, true);
+  }
 
   async deleteAnime(id: string, deletionIntents: SyncDeletionIntent[] = []): Promise<void> {
     if (deletionIntents.length) {
