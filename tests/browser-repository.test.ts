@@ -3171,3 +3171,77 @@ describe("BrowserAnimeRepository merge preview", () => {
   });
 
 });
+
+describe("automatic merge local baseline selection", () => {
+  it("keeps the non-Anixart local baseline and ignores Anixart's unknown zero progress", async () => {
+    const repo = await createRepository();
+    const target = makeAnime("animego:1290");
+    target.externalIds = { animego: "1290", myanimelist: "37972", anilist: "104052" };
+    const source = makeAnime("anixart:2891");
+    source.externalIds = { anixart: "2891" };
+    await repo.saveAnime(target);
+    await repo.saveAnime(source);
+    await repo.saveSourceEntries([
+      {
+        animeId: target.id, source: "local", status: "COMPLETED", progress: 12,
+        score: null, favorite: false, updatedAt: "2026-12-01T00:00:00.000Z",
+      },
+      {
+        animeId: target.id, source: "animego", status: "COMPLETED", progress: 12,
+        score: null, favorite: false, updatedAt: "2026-12-01T00:00:00.000Z",
+      },
+      {
+        animeId: source.id, source: "local", status: "PLANNING", progress: 0,
+        score: null, favorite: false, updatedAt: "2026-12-02T00:00:00.000Z",
+      },
+      {
+        animeId: source.id, source: "anixart", status: "PLANNING", progress: 0,
+        score: null, favorite: false, updatedAt: "2026-12-02T00:00:00.000Z",
+        sourceMetadata: { progressKnown: false, statusKnown: true, scoreKnown: false, favoriteKnown: false },
+      },
+    ]);
+
+    const preview = await repo.previewAnimeMerge(source.id, target.id, { localEntryChoice: "target" });
+    expect(preview.canMerge).toBe(true);
+    await repo.confirmAnimeMerge(preview);
+
+    expect(await repo.getEntry(target.id)).toMatchObject({ progress: 12, status: "COMPLETED" });
+    const mergedSources = await repo.getSourceEntries(target.id);
+    expect(mergedSources).toEqual(expect.arrayContaining([
+      expect.objectContaining({ source: "animego", progress: 12 }),
+      expect.objectContaining({ source: "anixart", progress: 0, sourceMetadata: { progressKnown: false, statusKnown: true, scoreKnown: false, favoriteKnown: false } }),
+      expect.objectContaining({ source: "local", progress: 12 }),
+    ]));
+    expect(mergedSources).toHaveLength(3);
+  });
+
+  it("drops an Anixart-derived local placeholder when the canonical record has no local baseline", async () => {
+    const repo = await createRepository();
+    const target = makeAnime("catalogue:target");
+    target.externalIds = { myanimelist: "37972" };
+    const source = makeAnime("anixart:only");
+    source.externalIds = { anixart: "2891" };
+    await repo.saveAnime(target);
+    await repo.saveAnime(source);
+    await repo.saveSourceEntries([
+      {
+        animeId: source.id, source: "local", status: "PLANNING", progress: 0,
+        score: null, favorite: false, updatedAt: "2026-12-02T00:00:00.000Z",
+      },
+      {
+        animeId: source.id, source: "anixart", status: "PLANNING", progress: 0,
+        score: null, favorite: false, updatedAt: "2026-12-02T00:00:00.000Z",
+        sourceMetadata: { progressKnown: false, statusKnown: true, scoreKnown: false, favoriteKnown: false },
+      },
+    ]);
+
+    const preview = await repo.previewAnimeMerge(source.id, target.id, { localEntryChoice: "none" });
+    expect(preview.canMerge).toBe(true);
+    await repo.confirmAnimeMerge(preview);
+
+    const mergedSources = await repo.getSourceEntries(target.id);
+    expect(mergedSources.map((entry) => entry.source)).toEqual(["anixart"]);
+    expect(await repo.getSourceEntries(source.id)).toHaveLength(0);
+  });
+});
+
