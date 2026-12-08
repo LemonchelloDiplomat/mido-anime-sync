@@ -543,4 +543,50 @@ describe("CatalogLibraryRepository", () => {
     }
   });
 
+
+  it("cancels the full affected sync session when deleting an anime and deletes provider baselines by catalog ID", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      const baseEntry = {
+        animeId: catalogId, source: "local" as const, status: "WATCHING" as const,
+        progress: 3, score: null, favorite: false, updatedAt: "2026-12-01T00:00:00.000Z",
+      };
+      const operations = [
+        { id: "delete-op-1", sessionId: "delete-session", provider: "mal" as const, direction: "local" as const,
+          kind: "update" as const, animeId: catalogId, entry: baseEntry, status: "pending" as const,
+          attempts: 0, createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z" },
+        { id: "delete-op-2", sessionId: "delete-session", provider: "mal" as const, direction: "local" as const,
+          kind: "update" as const, animeId: "mido:other", entry: { ...baseEntry, animeId: "mido:other" },
+          status: "in_progress" as const, attempts: 1, createdAt: "2026-12-01T00:00:00.000Z",
+          updatedAt: "2026-12-01T00:00:00.000Z" },
+      ];
+      await adapter.saveSyncOperations(operations);
+      await adapter.saveSyncSession({
+        sessionId: "delete-session", provider: "mal", status: "running",
+        startedAt: "2026-12-01T00:00:00.000Z", operationCount: 2, succeededCount: 0,
+        failedCount: 0, pendingCount: 2, unchangedCount: 0, conflictCount: 0, recoveredCount: 0,
+      });
+
+      await adapter.deleteSourceEntry(catalogId, "myanimelist");
+      expect(await storage.listProviderEntries({ catalogAnimeId: catalogId })).toEqual([]);
+      expect(await adapter.getAnime(catalogId)).toBeDefined();
+      expect(await adapter.getEntry(catalogId)).toBeDefined();
+
+      await adapter.deleteAnime(catalogId);
+      expect(await adapter.getAnime(catalogId)).toBeUndefined();
+      expect(await adapter.getEntry(catalogId)).toBeUndefined();
+      expect(await adapter.getSyncOperations()).toMatchObject([
+        { id: "delete-op-1", status: "cancelled" },
+        { id: "delete-op-2", status: "cancelled" },
+      ]);
+      expect(await adapter.getSyncSessions()).toMatchObject([
+        { sessionId: "delete-session", status: "cancelled", pendingCount: 0 },
+      ]);
+    } finally {
+      adapter.close();
+    }
+  });
+
 });
