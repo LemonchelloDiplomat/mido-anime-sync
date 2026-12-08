@@ -12,6 +12,46 @@ const MAX_SECRET_BYTES: usize = 128 * 1024;
 const MAX_HTTP_BODY_BYTES: usize = 1024 * 1024;
 const MAX_HTTP_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
 
+const MAX_BACKUP_JSON_BYTES: usize = 64 * 1024 * 1024;
+
+/// Opens the operating-system Save dialog and writes a complete JSON backup.
+/// The backup is passed as data only; this command never reads or mutates IndexedDB.
+#[tauri::command]
+pub async fn backup_save_json(file_name: String, contents: String) -> Result<Option<String>, String> {
+    if contents.is_empty() {
+        return Err("Резервная копия пуста.".to_string());
+    }
+    if contents.len() > MAX_BACKUP_JSON_BYTES {
+        return Err("Размер резервной копии превышает допустимые 64 МБ.".to_string());
+    }
+
+    let mut safe_name: String = file_name
+        .chars()
+        .filter(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.'))
+        .take(120)
+        .collect();
+    if safe_name.is_empty() {
+        safe_name = "midahoshi-backup.json".to_string();
+    } else if !safe_name.to_ascii_lowercase().ends_with(".json") {
+        safe_name.push_str(".json");
+    }
+
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .add_filter("JSON backup", &["json"])
+        .set_file_name(&safe_name)
+        .save_file()
+        .await
+    else {
+        return Ok(None);
+    };
+
+    std::fs::write(file.path(), contents.as_bytes())
+        .map_err(|error| format!("Не удалось сохранить резервную копию: {error}"))?;
+
+    Ok(Some(file.path().display().to_string()))
+}
+
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SecretManifest {
