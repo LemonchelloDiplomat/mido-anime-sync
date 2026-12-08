@@ -14,6 +14,7 @@ import type {
 } from "../src/core/catalog-library-model.js";
 import type { LegacyMigrationPlan } from "../src/storage/legacy-migration-mapper.js";
 import { CatalogLibraryRepository } from "../src/storage/catalog-library-repository.js";
+import { CatalogLibraryAnimeRepositoryAdapter } from "../src/storage/catalog-library-anime-repository-adapter.js";
 
 type RelationRecord = LegacyMigrationPlan["relations"][number];
 type ConflictResolutionRecord = LegacyMigrationPlan["conflictResolutions"][number];
@@ -273,6 +274,58 @@ describe("CatalogLibraryRepository", () => {
       expect(await repository.findCatalogAnimeByExternalId("myanimelist", "100")).toEqual(makeCatalog());
     } finally {
       repository.close();
+    }
+  });
+
+
+  it("adapts catalog cards, personal library, provider baselines and sync journal to the app contract", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      const all = await adapter.getAll();
+      expect(all).toHaveLength(1);
+      expect(all[0]?.anime).toMatchObject({
+        id: catalogId,
+        titles: { english: "Test anime" },
+        externalIds: { myanimelist: "100" },
+      });
+      expect(all[0]?.entry).toMatchObject({
+        animeId: catalogId, source: "local", status: "WATCHING", progress: 3,
+      });
+
+      const sources = await adapter.getSourceEntries(catalogId);
+      expect(sources).toHaveLength(1);
+      expect(sources[0]).toMatchObject({
+        animeId: catalogId, source: "myanimelist", progress: 3,
+        sourceMetadata: { externalId: "100", progressKnown: true },
+      });
+
+      await adapter.saveEntry({
+        animeId: catalogId, source: "local", status: "COMPLETED",
+        progress: 12, score: 90, favorite: true,
+        updatedAt: "2026-12-09T10:00:00.000Z",
+      });
+      expect(await adapter.getEntry(catalogId)).toMatchObject({
+        status: "COMPLETED", progress: 12, score: 90, favorite: true,
+      });
+
+      const operation = {
+        id: "adapter-operation", sessionId: "adapter-session", provider: "mal" as const,
+        direction: "local" as const, kind: "update" as const, animeId: catalogId,
+        entry: {
+          animeId: catalogId, source: "local" as const, status: "COMPLETED" as const,
+          progress: 12, score: 90, favorite: true, updatedAt: "2026-12-09T10:00:00.000Z",
+        },
+        status: "pending" as const, attempts: 0,
+        createdAt: "2026-12-09T10:00:00.000Z", updatedAt: "2026-12-09T10:00:00.000Z",
+      };
+      await adapter.saveSyncOperations([operation]);
+      expect(await adapter.getSyncOperations()).toEqual([operation]);
+      await adapter.updateSyncOperation(operation.id, { status: "succeeded" });
+      expect((await adapter.getSyncOperations())[0]?.status).toBe("succeeded");
+    } finally {
+      adapter.close();
     }
   });
 
