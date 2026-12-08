@@ -221,3 +221,27 @@ Blocking issues запрещают переход к этапу mapping. Пре�
 Mapping plan можно скачать как `mido-legacy-migration-plan-v1.json`. В нём находятся новые сущности, sidecar-данные и все остальные stores (включая appMetadata, importHistory, libraryMembership, syncOperations и syncSessions), сохранённые без преобразования.
 
 **Граница безопасности:** mapper работает только в памяти браузера. Он не открывает IndexedDB и не записывает данные. Скачанный plan не является командой restore/migration. Версия основной базы остаётся 10, старые stores остаются единственным источником истины. Применение плана к новой схеме намеренно не включено: перед ним нужно проверить фактические counts/содержимое скачанного plan на backup и затем отдельно реализовать атомарное применение с rollback/сохранением исходных stores.
+
+
+## 11. Проверка целостности mapping plan
+
+После построения плана dev-инструмент дополнительно запускает `src/storage/legacy-migration-validator.ts`. Проверка работает только в памяти и не открывает IndexedDB.
+
+Проверяются:
+- уникальность Mido ID каталога, библиотеки и провайдерских записей;
+- существование catalog-ссылок у всех library/provider entries, relations и conflict resolutions;
+- единый owner ID;
+- уникальность пары provider + externalId;
+- явные boolean-флаги знания каждого provider-поля;
+- правило: если поле неизвестно, его значение должно быть null;
+- корректность fetchedAt;
+- соответствие фактических размеров массивов счётчикам mapping plan;
+- равенство исходного числа provider rows сумме mapped и unresolved rows.
+
+Скачать plan можно только если preflight не содержит блокирующих ошибок и validator не нашёл проблем.
+
+Mapper теперь консервативен: поле считается известным только при явном `<field>Known: true`. Отсутствующий флаг не трактуется как подтверждение значения. Если в `sourceMetadata.providerEntryId` есть строковый или числовой ID записи провайдера, он переносится в отдельное поле `ProviderLibraryEntry.providerEntryId`; исходное значение также остаётся внутри providerMetadata для обратной совместимости.
+
+Детерминированные ID создаются на основе SHA-256 и маркируются как UUIDv8-подобные пользовательские идентификаторы, а не UUIDv5. Это предотвращает некорректную маркировку алгоритма хеширования.
+
+Новые тесты: `tests/legacy-migration-validator.test.ts`. Перед следующим этапом нужно выполнить typecheck, тесты mapper/validator/preflight и production build локально.
