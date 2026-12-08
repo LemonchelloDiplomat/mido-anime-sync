@@ -677,4 +677,66 @@ export class CatalogLibraryRepository {
     }
   }
 
+
+  /**
+   * Mirrors the legacy clear-library operation while retaining audit history.
+   * All catalog/list data is cleared atomically; unfinished sync work is
+   * cancelled so no queued operation can resume against an empty catalog.
+   */
+  async clearAllLibraryData(): Promise<void> {
+    const transaction = this.db.transaction(STORE_NAMES, "readwrite");
+    const done = transaction.done;
+    try {
+      const sidecarStore = transaction.objectStore("migrationSidecar");
+      const collections = await sidecarStore.getAll();
+      const now = new Date().toISOString();
+      const updatedCollections = collections.map(collection => {
+        let records = collection.records;
+        if (collection.key === "otherStore:syncOperations") {
+          records = records.map(raw => {
+            const operation = raw as Record<string, unknown>;
+            if (operation.status !== "pending" && operation.status !== "in_progress") return raw;
+            return {
+              ...operation,
+              status: "cancelled",
+              error: "Операция прервана очисткой библиотеки. Запусти новую синхронизацию.",
+              updatedAt: now,
+            };
+          });
+        } else if (collection.key === "otherStore:syncSessions") {
+          records = records.map(raw => {
+            const session = raw as Record<string, unknown>;
+            if (session.status !== "running") return raw;
+            return {
+              ...session,
+              status: "cancelled",
+              finishedAt: now,
+              pendingCount: 0,
+              error: "Сессия прервана очисткой библиотеки.",
+            };
+          });
+        } else if (collection.key === "deletionIntents" ||
+                   collection.key === "localSourceEntries" ||
+                   collection.key === "unresolvedProviderEntries" ||
+                   collection.key === "otherStore:libraryMembership") {
+          records = [];
+        }
+        return { key: collection.key, records };
+      });
+      await Promise.all([
+        transaction.objectStore("catalog").clear(),
+        transaction.objectStore("libraryEntries").clear(),
+        transaction.objectStore("providerEntries").clear(),
+        transaction.objectStore("relations").clear(),
+        transaction.objectStore("conflictResolutions").clear(),
+        ...updatedCollections.map(collection => sidecarStore.put(collection)),
+      ]);
+      await done;
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
 }
