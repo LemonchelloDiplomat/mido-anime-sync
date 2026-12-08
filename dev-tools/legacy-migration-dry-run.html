@@ -3,188 +3,156 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Mido · Legacy migration dry-run</title>
+  <title>Mido · Legacy migration plan</title>
   <style>
     :root { color-scheme: light dark; font: 15px/1.55 system-ui, sans-serif; }
     body { max-width: 1000px; margin: 32px auto; padding: 0 20px 48px; }
-    h1 { line-height: 1.2; }
     code, pre { font-family: ui-monospace, monospace; }
-    code { padding: 2px 5px; border-radius: 5px; background: color-mix(in srgb, CanvasText 10%, Canvas); }
-    .safe, .warning { padding: 12px 15px; border-radius: 6px; margin: 14px 0; }
-    .safe { border-left: 4px solid #16803c; background: color-mix(in srgb, #16803c 9%, Canvas); }
-    .warning { border-left: 4px solid #d97706; background: color-mix(in srgb, #d97706 10%, Canvas); }
     button, input { padding: 10px 13px; font: inherit; }
     button { border: 0; border-radius: 7px; font-weight: 650; cursor: pointer; }
     button:disabled { opacity: .5; cursor: not-allowed; }
     pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 15px; border-radius: 8px; background: color-mix(in srgb, CanvasText 7%, Canvas); }
     table { width: 100%; border-collapse: collapse; margin: 16px 0; }
     th, td { padding: 8px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid color-mix(in srgb, CanvasText 18%, Canvas); }
+    .safe { padding: 12px 15px; border-left: 4px solid #16803c; margin: 14px 0; }
     .muted { opacity: .75; } .ok { color: #16803c; } .bad { color: #c2410c; }
-    .issue { overflow-wrap: anywhere; }
   </style>
 </head>
 <body>
-  <h1>Пробный анализ миграции старых данных</h1>
-  <p>Инструмент читает полный JSON backup v1, проверяет legacy V4 и строит детерминированный mapping plan в памяти. Он не выполняет миграцию и не меняет данные.</p>
-  <div class="safe">
-    <strong>Безопасность:</strong> экран не обращается к IndexedDB. Он не открывает, не создаёт, не обновляет и не удаляет базы. Mapping plan можно скачать отдельным JSON; исходный backup не изменяется.
-  </div>
-  <div class="warning">
-    Это только подготовка и проверка преобразования. План не применяется к IndexedDB. Основная база остаётся нетронутой.
-  </div>
-  <p class="muted">Открой в dev WebView: <code>http://127.0.0.1:5173/__dev/legacy-migration-dry-run.html</code></p>
+  <h1>Подготовка безопасной миграции</h1>
+  <p>Загрузи полный JSON backup v1. Инструмент проверит legacy V4 и построит детерминированный mapping plan.</p>
+  <div class="safe"><strong>Важно:</strong> инструмент вообще не обращается к IndexedDB. Он не меняет исходный backup или основную базу. План формируется в памяти и скачивается отдельным JSON. Это ещё не применение миграции.</div>
+  <p class="muted">Dev WebView: <code>http://127.0.0.1:5173/__dev/legacy-migration-dry-run.html</code></p>
   <p><label for="backup">Полный backup JSON v1:</label><br><input id="backup" type="file" accept=".json,application/json"></p>
-  <p><button id="analyze" disabled>Выполнить read-only анализ</button></p>
-  <h2>Результат</h2>
-  <pre id="status">Выбери локальный JSON backup. До нажатия кнопки файл не читается.</pre>
+  <p><button id="analyze" disabled>Проверить и построить mapping plan</button> <button id="download" disabled>Скачать mapping plan JSON</button></p>
+  <pre id="status">Выбери локальный JSON backup.</pre>
   <section id="report" hidden>
-    <h3>Количество записей в backup</h3>
-    <div id="store-summary"></div>
-    <h3>Preflight legacy V4</h3>
-    <div id="preflight-summary"></div>
-    <h3>Результат mapping</h3>\n    <div id="mapping-summary"></div>\n    <p><button id="download-plan" disabled>Скачать mapping plan JSON</button></p>\n    <h3>Проблемы и предупреждения</h3>
-    <div id="issues"></div>
-    <h3>Stores, сохраняемые без преобразования на этом этапе</h3>
-    <p class="muted">Эти данные не участвуют в legacy V4 analyzer, но должны быть сохранены будущей миграцией.</p>
-    <div id="preserved"></div>
+    <h2>Backup и preflight</h2><div id="summary"></div>
+    <h2>Результат преобразования</h2><div id="mapping"></div>
+    <h2>Проблемы и предупреждения</h2><div id="issues"></div>
+    <h2>Сохранённые без преобразования stores</h2><div id="preserved"></div>
   </section>
   <script type="module">
-    import { analyzeLegacyMigration } from "/src/storage/legacy-migration-preflight.ts";\n    import { buildLegacyMigrationPlan } from "/src/storage/legacy-migration-mapper.ts";
+    import { analyzeLegacyMigration } from "/src/storage/legacy-migration-preflight.ts";
+    import { buildLegacyMigrationPlan } from "/src/storage/legacy-migration-mapper.ts";
 
-    const EXPECTED_FORMAT = "mido-indexeddb-full-backup-v1";
-    const EXPECTED_DATABASE = "midahoshi-anime-sync";
-    const REQUIRED_STORES = ["anime", "entries", "sourceEntries"];
     const fileInput = document.querySelector("#backup");
-    const button = document.querySelector("#analyze");
+    const analyzeButton = document.querySelector("#analyze");
+    const downloadButton = document.querySelector("#download");
     const status = document.querySelector("#status");
-    const report = document.querySelector("#report");\n    const downloadButton = document.querySelector("#download-plan");\n    let currentPlan = null;
+    const report = document.querySelector("#report");
+    let plan = null;
 
-    function setStatus(message) { status.textContent = message; }
-    function fail(message) { throw new Error(message); }
-    function addCell(row, value, className) {
-      const cell = document.createElement("td");
-      cell.textContent = String(value);
-      if (className) cell.className = className;
-      row.append(cell);
-    }
-    function renderTable(target, headers, rows) {
-      const table = document.createElement("table");
-      const head = document.createElement("thead");
-      const headerRow = document.createElement("tr");
-      for (const header of headers) {
-        const cell = document.createElement("th");
-        cell.textContent = header;
-        headerRow.append(cell);
-      }
-      head.append(headerRow);
-      table.append(head);
-      const body = document.createElement("tbody");
+    function table(target, headers, rows) {
+      const t = document.createElement("table");
+      const head = document.createElement("tr");
+      for (const value of headers) { const th = document.createElement("th"); th.textContent = value; head.append(th); }
+      const thead = document.createElement("thead"); thead.append(head); t.append(thead);
+      const tbody = document.createElement("tbody");
       for (const values of rows) {
-        const row = document.createElement("tr");
-        for (const value of values) {
-          if (Array.isArray(value)) addCell(row, value[0], value[1]);
-          else addCell(row, value);
-        }
-        body.append(row);
+        const tr = document.createElement("tr");
+        for (const value of values) { const td = document.createElement("td"); td.textContent = String(value); tr.append(td); }
+        tbody.append(tr);
       }
-      table.append(body);
-      target.replaceChildren(table);
+      t.append(tbody); target.replaceChildren(t);
     }
-    function readBackupShape(backup) {
-      if (!backup || backup.format !== EXPECTED_FORMAT) fail("Поддерживается только полный backup mido-indexeddb-full-backup-v1.");
-      if (backup.databaseName !== EXPECTED_DATABASE) fail("Неожиданное имя базы в backup.");
-      if (backup.databaseVersion !== 10) fail("Ожидалась версия IndexedDB 10.");
-      if (!backup.stores || typeof backup.stores !== "object" || Array.isArray(backup.stores)) fail("В backup отсутствует корректная карта stores.");
+    function validateBackup(backup) {
+      if (!backup || backup.format !== "mido-indexeddb-full-backup-v1") throw new Error("Неподдерживаемый формат backup.");
+      if (backup.databaseName !== "midahoshi-anime-sync" || backup.databaseVersion !== 10) throw new Error("Ожидалась база midahoshi-anime-sync версии 10.");
+      if (!backup.stores || typeof backup.stores !== "object" || Array.isArray(backup.stores)) throw new Error("Некорректная карта stores.");
       const names = Object.keys(backup.stores).sort();
-      if (names.length !== backup.storeCount || names.length === 0) fail("Количество stores не совпадает с storeCount.");
+      if (names.length !== backup.storeCount) throw new Error("Количество stores не совпадает.");
       let total = 0;
       for (const name of names) {
         const store = backup.stores[name];
-        if (!store || !Array.isArray(store.records) || !Array.isArray(store.indexes)) fail("Некорректная структура store: " + name);
-        if (store.count !== store.records.length) fail("Количество записей не совпадает в store: " + name);
+        if (!store || !Array.isArray(store.records) || !Array.isArray(store.indexes) || store.count !== store.records.length) throw new Error("Некорректные записи store: " + name);
         total += store.count;
       }
-      if (total !== backup.totalRecordCount) fail("Сумма записей не совпадает с totalRecordCount.");
-      for (const name of REQUIRED_STORES) {
-        if (!backup.stores[name]) fail("В backup отсутствует обязательный store: " + name);
-      }
+      if (total !== backup.totalRecordCount) throw new Error("Общее количество записей не совпадает.");
+      for (const name of ["anime", "entries", "sourceEntries"]) if (!backup.stores[name]) throw new Error("Отсутствует store " + name);
       return { names, total };
     }
 
     fileInput.addEventListener("change", () => {
-      button.disabled = !fileInput.files?.length;
+      analyzeButton.disabled = !fileInput.files?.length;
+      downloadButton.disabled = true;
+      plan = null;
       report.hidden = true;
-      setStatus(fileInput.files?.length ? "Файл выбран. Нажми кнопку для анализа. IndexedDB не используется." : "Выбери локальный JSON backup.");
+      status.textContent = fileInput.files?.length ? "Файл выбран. Нажми кнопку для read-only проверки." : "Выбери локальный JSON backup.";
     });
 
-    button.addEventListener("click", async () => {
-      button.disabled = true;
+    analyzeButton.addEventListener("click", async () => {
+      analyzeButton.disabled = true;
+      downloadButton.disabled = true;
       report.hidden = true;
+      plan = null;
       try {
         const file = fileInput.files?.[0];
-        if (!file) fail("Сначала выбери backup JSON.");
-        setStatus("Читаю JSON-файл и проверяю его структуру…");
+        if (!file) throw new Error("Сначала выбери backup.");
+        status.textContent = "Проверка backup и построение mapping plan…";
         const backup = JSON.parse(await file.text());
-        const shape = readBackupShape(backup);
+        const shape = validateBackup(backup);
         const stores = backup.stores;
-        const migrationInput = {
+        const analyzedStores = ["anime", "entries", "sourceEntries", "conflictResolutions", "animeRelations", "deletionIntents"];
+        const input = {
           anime: stores.anime.records,
           entries: stores.entries.records,
           sourceEntries: stores.sourceEntries.records,
           conflictResolutions: stores.conflictResolutions?.records ?? [],
           animeRelations: stores.animeRelations?.records ?? [],
           deletionIntents: stores.deletionIntents?.records ?? [],
-        });
-
-        renderTable(document.querySelector("#store-summary"), ["Store", "Записей"], shape.names.map(name => [name, stores[name].count]));
-        renderTable(document.querySelector("#preflight-summary"), ["Показатель", "Результат"], [
-          ["Статус", [result.status === "ready_for_mapping" ? "Готов к этапу mapping" : "Заблокирован", result.status === "ready_for_mapping" ? "ok" : "bad"]],
-          ["Anime identities", result.sourceCounts.anime],
-          ["Aggregate entries", result.sourceCounts.aggregateEntries],
-          ["Source entries", result.sourceCounts.sourceEntries],
-          ["Локальные source entries", result.sourceCounts.localEntries],
-          ["Provider source entries", result.sourceCounts.providerEntries],
-          ["Уникальные anime IDs", result.uniqueCounts.anime],
-          ["Уникальные составные source keys", result.uniqueCounts.sourceEntryKeys],
-          ["Блокирующие проблемы", [result.blockingIssueCount, result.blockingIssueCount ? "bad" : "ok"]],
-          ["Предупреждения", result.warningCount],
-        ]);
-
-        if (plan) {\n          renderTable(document.querySelector("#mapping-summary"), ["Новая сущность", "Создано", "Правило"], [\n            ["CatalogAnimeRecord", plan.counts.catalog, "1:1 с legacy anime, без автоматического объединения"],\n            ["UserLibraryEntry", plan.counts.libraryEntries, "Из legacy aggregate entries"],\n            ["ProviderLibraryEntry", plan.counts.providerEntries, "Отдельная строка на провайдера"],\n            ["Локальные sourceEntries сохранены", plan.counts.localSourceEntriesPreserved, "Без потери, отдельно от provider rows"],\n            ["Provider rows без external ID", plan.counts.unresolvedProviderEntriesPreserved, "Сохранены для ручного сопоставления"],\n            ["Relations", plan.counts.relations, "Ссылки переведены на новые catalog IDs"],\n            ["Conflict resolutions", plan.counts.conflictResolutions, "Ссылки переведены на новые catalog IDs"],\n            ["Deletion intents", plan.counts.deletionIntentsPreserved, "Сохранены без преобразования"],\n            ["Дополнительные stores", Object.keys(plan.preserved.otherStores).length, "Записи целиком сохранены без преобразования"],\n          ]);\n        } else {\n          document.querySelector("#mapping-summary").textContent = "Mapping заблокирован: сначала устранить blocking issues.";\n        }\n\n        const issueRows = result.issues.map(issue => [
-          issue.severity === "blocking" ? "BLOCKING" : "WARNING",
-          issue.code,
-          issue.message,
-          issue.records.join(", "),
-        ]);
-        if (issueRows.length) {
-          renderTable(document.querySelector("#issues"), ["Уровень", "Код", "Описание", "Записи"], issueRows);
-        } else {
-          document.querySelector("#issues").textContent = "Проблем не обнаружено.";
+        };
+        const preflight = analyzeLegacyMigration(input);
+        if (preflight.status === "ready_for_mapping") {
+          const preservedStores = Object.fromEntries(shape.names.filter(name => !analyzedStores.includes(name)).map(name => [name, stores[name].records]));
+          plan = await buildLegacyMigrationPlan({ ...input, migratedAt: new Date().toISOString(), preservedStores });
         }
 
-        const analyzed = new Set(["anime", "entries", "sourceEntries", "conflictResolutions", "animeRelations", "deletionIntents"]);
-        const preservedRows = shape.names.filter(name => !analyzed.has(name)).map(name => [name, stores[name].count, "Не изменяется; требуется включить в план сохранения"]);
-        if (preservedRows.length) {
-          renderTable(document.querySelector("#preserved"), ["Store", "Записей", "Статус"], preservedRows);
+        table(document.querySelector("#summary"), ["Показатель", "Значение"], [
+          ["Backup stores", shape.names.length], ["Всего записей", shape.total],
+          ["Anime identities", preflight.sourceCounts.anime], ["Aggregate entries", preflight.sourceCounts.aggregateEntries],
+          ["Source entries", preflight.sourceCounts.sourceEntries], ["Local source entries", preflight.sourceCounts.localEntries],
+          ["Provider source entries", preflight.sourceCounts.providerEntries],
+          ["Preflight", preflight.status], ["Блокирующие проблемы", preflight.blockingIssueCount], ["Предупреждения", preflight.warningCount],
+        ]);
+        if (plan) {
+          table(document.querySelector("#mapping"), ["Сущность", "Количество", "Правило"], [
+            ["CatalogAnimeRecord", plan.counts.catalog, "1:1 с anime, без автоматического объединения"],
+            ["UserLibraryEntry", plan.counts.libraryEntries, "Из агрегированных entries, не из local sourceEntries"],
+            ["ProviderLibraryEntry", plan.counts.providerEntries, "Отдельные provider sourceEntries с external ID"],
+            ["Local sourceEntries сохранены", plan.counts.localSourceEntriesPreserved, "Без потери, как legacy sidecar"],
+            ["Provider rows без external ID", plan.counts.unresolvedProviderEntriesPreserved, "Сохранены для ручного сопоставления"],
+            ["Relations", plan.counts.relations, "Ссылки перенесены на новые catalog IDs"],
+            ["Conflict resolutions", plan.counts.conflictResolutions, "Ссылки перенесены на новые catalog IDs"],
+            ["Deletion intents", plan.counts.deletionIntentsPreserved, "Сохранены как legacy sidecar"],
+            ["Остальные stores", Object.keys(plan.preserved.otherStores).length, "Записи сохранены без преобразования"],
+          ]);
+          downloadButton.disabled = false;
         } else {
-          document.querySelector("#preserved").textContent = "Дополнительных stores нет.";
+          document.querySelector("#mapping").textContent = "Mapping заблокирован. Исправь blocking issues в исходных данных.";
         }
-
+        if (preflight.issues.length) {
+          table(document.querySelector("#issues"), ["Уровень", "Код", "Описание", "Записи"], preflight.issues.map(issue => [issue.severity, issue.code, issue.message, issue.records.join(", ")]));
+        } else document.querySelector("#issues").textContent = "Проблем не обнаружено.";
+        const preservedNames = plan ? Object.keys(plan.preserved.otherStores) : shape.names.filter(name => !analyzedStores.includes(name));
+        table(document.querySelector("#preserved"), ["Store", "Записей", "Действие"], preservedNames.map(name => [name, stores[name].count, "Сохранён без изменений"]));
         report.hidden = false;
-        setStatus(
-          "Анализ завершён без обращения к IndexedDB.\n" +
-          "Файл: " + file.name + "\n" +
-          "Размер: " + file.size.toLocaleString() + " байт\n" +
-          "Stores: " + shape.names.length + "\n" +
-          "Всего записей: " + shape.total.toLocaleString() + "\n" +
-          "Preflight: " + result.status + "\n\n" +
-          "Это отчёт готовности к mapping, не выполнение миграции."
-        );
+        status.textContent = "Готово. " + (plan ? "Mapping plan построен, можно скачать." : "Mapping заблокирован.") + "\nBackup: " + file.name + "\nIndexedDB не открывалась и не изменялась.";
       } catch (error) {
-        setStatus("АНАЛИЗ ОСТАНОВЛЕН.\n" + (error instanceof Error ? error.message : String(error)) + "\n\nIndexedDB не использовалась; файл не изменён.");
+        status.textContent = "ОСТАНОВЛЕНО: " + (error instanceof Error ? error.message : String(error)) + "\nIndexedDB не использовалась.";
       } finally {
-        button.disabled = !fileInput.files?.length;
+        analyzeButton.disabled = !fileInput.files?.length;
       }
+    });
+
+    downloadButton.addEventListener("click", () => {
+      if (!plan) return;
+      const url = URL.createObjectURL(new Blob([JSON.stringify(plan, null, 2)], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "mido-legacy-migration-plan-v1.json";
+      link.click();
+      URL.revokeObjectURL(url);
     });
   </script>
 </body>
