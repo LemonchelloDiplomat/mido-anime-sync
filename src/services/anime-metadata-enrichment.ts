@@ -319,7 +319,7 @@ const ANILIST_IDENTITY_SEARCH_QUERY = `
 function mapAniListLookupRow(row: Record<string, unknown>): AnimeIdentity | null {
   const rawId = row.id;
   const id = typeof rawId === "number" || typeof rawId === "string" ? String(rawId).trim() : "";
-  if (!/^\\d+$/.test(id) || Number(id) <= 0) return null;
+  if (!/^\d+$/.test(id) || Number(id) <= 0) return null;
   const title = row.title && typeof row.title === "object"
     ? row.title as Record<string, unknown>
     : {};
