@@ -25,12 +25,12 @@
 </head>
 <body>
   <h1>Пробный анализ миграции старых данных</h1>
-  <p>Инструмент читает полный JSON backup v1 с диска и запускает read-only preflight legacy V4. Он не выполняет миграцию и не меняет данные.</p>
+  <p>Инструмент читает полный JSON backup v1, проверяет legacy V4 и строит детерминированный mapping plan в памяти. Он не выполняет миграцию и не меняет данные.</p>
   <div class="safe">
-    <strong>Безопасность:</strong> этот экран не обращается к IndexedDB вообще. Он не открывает, не создаёт, не обновляет и не удаляет базы. Исходный JSON-файл также не изменяется.
+    <strong>Безопасность:</strong> экран не обращается к IndexedDB. Он не открывает, не создаёт, не обновляет и не удаляет базы. Mapping plan можно скачать отдельным JSON; исходный backup не изменяется.
   </div>
   <div class="warning">
-    Пока это только проверка целостности и готовности к mapping. Статус «готов» не означает, что преобразование данных уже реализовано или что можно запускать миграцию основной библиотеки.
+    Это только подготовка и проверка преобразования. План не применяется к IndexedDB. Основная база остаётся нетронутой.
   </div>
   <p class="muted">Открой в dev WebView: <code>http://127.0.0.1:5173/__dev/legacy-migration-dry-run.html</code></p>
   <p><label for="backup">Полный backup JSON v1:</label><br><input id="backup" type="file" accept=".json,application/json"></p>
@@ -42,14 +42,14 @@
     <div id="store-summary"></div>
     <h3>Preflight legacy V4</h3>
     <div id="preflight-summary"></div>
-    <h3>Проблемы и предупреждения</h3>
+    <h3>Результат mapping</h3>\n    <div id="mapping-summary"></div>\n    <p><button id="download-plan" disabled>Скачать mapping plan JSON</button></p>\n    <h3>Проблемы и предупреждения</h3>
     <div id="issues"></div>
     <h3>Stores, сохраняемые без преобразования на этом этапе</h3>
     <p class="muted">Эти данные не участвуют в legacy V4 analyzer, но должны быть сохранены будущей миграцией.</p>
     <div id="preserved"></div>
   </section>
   <script type="module">
-    import { analyzeLegacyMigration } from "/src/storage/legacy-migration-preflight.ts";
+    import { analyzeLegacyMigration } from "/src/storage/legacy-migration-preflight.ts";\n    import { buildLegacyMigrationPlan } from "/src/storage/legacy-migration-mapper.ts";
 
     const EXPECTED_FORMAT = "mido-indexeddb-full-backup-v1";
     const EXPECTED_DATABASE = "midahoshi-anime-sync";
@@ -57,7 +57,7 @@
     const fileInput = document.querySelector("#backup");
     const button = document.querySelector("#analyze");
     const status = document.querySelector("#status");
-    const report = document.querySelector("#report");
+    const report = document.querySelector("#report");\n    const downloadButton = document.querySelector("#download-plan");\n    let currentPlan = null;
 
     function setStatus(message) { status.textContent = message; }
     function fail(message) { throw new Error(message); }
@@ -127,7 +127,7 @@
         const backup = JSON.parse(await file.text());
         const shape = readBackupShape(backup);
         const stores = backup.stores;
-        const result = analyzeLegacyMigration({
+        const migrationInput = {
           anime: stores.anime.records,
           entries: stores.entries.records,
           sourceEntries: stores.sourceEntries.records,
@@ -150,7 +150,7 @@
           ["Предупреждения", result.warningCount],
         ]);
 
-        const issueRows = result.issues.map(issue => [
+        if (plan) {\n          renderTable(document.querySelector("#mapping-summary"), ["Новая сущность", "Создано", "Правило"], [\n            ["CatalogAnimeRecord", plan.counts.catalog, "1:1 с legacy anime, без автоматического объединения"],\n            ["UserLibraryEntry", plan.counts.libraryEntries, "Из legacy aggregate entries"],\n            ["ProviderLibraryEntry", plan.counts.providerEntries, "Отдельная строка на провайдера"],\n            ["Локальные sourceEntries сохранены", plan.counts.localSourceEntriesPreserved, "Без потери, отдельно от provider rows"],\n            ["Provider rows без external ID", plan.counts.unresolvedProviderEntriesPreserved, "Сохранены для ручного сопоставления"],\n            ["Relations", plan.counts.relations, "Ссылки переведены на новые catalog IDs"],\n            ["Conflict resolutions", plan.counts.conflictResolutions, "Ссылки переведены на новые catalog IDs"],\n            ["Deletion intents", plan.counts.deletionIntentsPreserved, "Сохранены без преобразования"],\n          ]);\n        } else {\n          document.querySelector("#mapping-summary").textContent = "Mapping заблокирован: сначала устранить blocking issues.";\n        }\n\n        const issueRows = result.issues.map(issue => [
           issue.severity === "blocking" ? "BLOCKING" : "WARNING",
           issue.code,
           issue.message,
