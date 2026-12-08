@@ -840,7 +840,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       const mapped = { ...structuredClone(entry), animeId: remap(entry.animeId) };
       const key = JSON.stringify([mapped.animeId, mapped.source]);
       const previous = sourcesByKey.get(key);
-      if (previous && JSON.stringify(previous) !== JSON.stringify(mapped)) {
+      if (previous && stableSerialize(previous) !== stableSerialize(mapped)) {
         throw new Error(`Imported ${mapped.source} entries conflict after mapping: ${mapped.animeId}`);
       }
       sourcesByKey.set(key, mapped);
@@ -864,7 +864,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     const currentEntriesByAnime = new Map(current.entries.map((entry) => [entry.animeId, entry]));
     for (const entry of entriesByAnime.values()) {
       const existing = currentEntriesByAnime.get(entry.animeId);
-      if (existing && JSON.stringify(existing) !== JSON.stringify(entry)) {
+      if (existing && stableSerialize(existing) !== stableSerialize(entry)) {
         throw new Error(`Mapped local entry conflicts with the existing target: ${entry.animeId}`);
       }
     }
