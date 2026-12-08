@@ -282,6 +282,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [watchEventSaving, setWatchEventSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [backupExporting, setBackupExporting] = useState(false);
+  const [backupExportStatus, setBackupExportStatus] = useState("");
 
   const [filters, setFilters] = useState<LibraryFilters>(DEFAULT_LIBRARY_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -1143,28 +1145,36 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     }
   }
 
-  function downloadSnapshot(snapshot: AnimeSnapshot) {
+  async function downloadSnapshot(snapshot: AnimeSnapshot): Promise<string | null> {
     const json = JSON.stringify(snapshot, null, 2);
+    const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const fileName = `midahoshi-backup-${timestamp}.json`;
+    const host = window as Window & {
+      __TAURI__?: {
+        core?: {
+          invoke?: <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
+        };
+      };
+    };
+    const invoke = host.__TAURI__?.core?.invoke;
 
-    const blob = new Blob([json], {
-      type: "application/json",
-    });
+    // Native Save dialog avoids WebView downloads losing the user gesture
+    // after the asynchronous IndexedDB snapshot has been collected.
+    if (invoke) {
+      return invoke<string | null>("backup_save_json", { fileName, contents: json });
+    }
 
+    // Browser fallback for web builds and local development.
+    const blob = new Blob([json], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-
-    const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-
     link.href = url;
-    link.download = `midahoshi-backup-${timestamp}.json`;
-
+    link.download = fileName;
     document.body.appendChild(link);
     link.click();
     link.remove();
-
-    window.setTimeout(() => {
-      URL.revokeObjectURL(url);
-    }, 1000);
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    return "browser-download";
   }
 
   function downloadSyncHistory(sessions: SyncSession[], operations: SyncOperation[]) {
@@ -1192,20 +1202,26 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   }
 
   async function handleExport() {
-    if (!repository) return;
+    if (!repository || backupExporting) return;
 
+    setBackupExporting(true);
+    setBackupExportStatus("");
     try {
       const snapshot = await repository.snapshot();
-
-      downloadSnapshot(snapshot);
-
+      const result = await downloadSnapshot(snapshot);
       setError("");
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Не удалось создать резервную копию.",
+      setBackupExportStatus(
+        result === null
+          ? "Сохранение резервной копии отменено."
+          : result === "browser-download"
+            ? "Резервная копия подготовлена для скачивания."
+            : "Резервная копия сохранена: " + result,
       );
+    } catch (err) {
+      setBackupExportStatus("");
+      setError(err instanceof Error ? err.message : "Не удалось создать резервную копию.");
+    } finally {
+      setBackupExporting(false);
     }
   }
 
@@ -2546,16 +2562,16 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       operationsBySession.set(operation.sessionId, current);
     }
 
-    const knownSessionIds = new Set(historySessionRecords.map((session) => session.sessionId));
+    const knownSessionIds = new Set(historySessionRecords.filter(Boolean).map((session) => session.sessionId));
     const sessions = historySessionRecords
-      .filter((session) => historyProviderFilter === "all" || session.provider === historyProviderFilter)
+      .filter((session) => session && (historyProviderFilter === "all" || session.provider === historyProviderFilter))
       .map((session) => {
         const operations = (operationsBySession.get(session.sessionId) ?? [])
-          .filter((operation) => historyStatusFilter === "all" || operation.status === historyStatusFilter)
-          .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+          .filter((operation) => operation && (historyStatusFilter === "all" || operation.status === historyStatusFilter))
+          .sort((a, b) => String(a.createdAt ?? "").localeCompare(String(b.createdAt ?? "")));
         return {
           ...session,
-          createdAt: session.startedAt,
+          createdAt: typeof session.startedAt === "string" ? session.startedAt : "",
           operations,
         };
       })
@@ -2592,10 +2608,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         operations,
       });
     }
-    return sessions.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return sessions.sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")));
   }, [historyOperations, historySessionRecords, filteredHistoryOperations, historyProviderFilter, historyStatusFilter]);
 
-  function formatHistoryDate(value: string) {
+  function formatHistoryDate(value: string | undefined) {
+    if (typeof value !== "string" || !value) return "Дата неизвестна";
     const date = new Date(value);
     return Number.isNaN(date.getTime())
       ? value
@@ -2609,7 +2626,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       succeeded: "Успешно",
       failed: "Ошибка",
       cancelled: "Прервана",
-    })[status];
+    })[status] ?? "Неизвестный статус";
   }
 
   function historyAnimeTitle(operation: SyncOperation) {
@@ -2623,8 +2640,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     setHistoryError("");
     void Promise.all([repository.getSyncOperations(), repository.getSyncSessions()])
       .then(([operations, sessions]) => {
-        setHistoryOperations(operations);
-        setHistorySessionRecords(sessions);
+        setHistoryOperations(Array.isArray(operations)
+          ? operations.filter((operation): operation is SyncOperation =>
+              Boolean(operation && typeof operation.id === "string" && operation.id.length > 0))
+          : []);
+        setHistorySessionRecords(Array.isArray(sessions)
+          ? sessions.filter((session): session is SyncSession =>
+              Boolean(session && typeof session.sessionId === "string" && session.sessionId.length > 0))
+          : []);
       })
       .catch((err: unknown) => setHistoryError(err instanceof Error ? err.message : "Не удалось обновить историю."))
       .finally(() => setHistoryLoading(false));
@@ -3100,12 +3123,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                                 <span className="history-operation-time">{formatHistoryDate(operation.updatedAt)}</span>
                               </summary>
                               <div className="history-operation-details">
-                                <div><span>Статус просмотра</span><strong>{statusLabels[operation.entry.status]}</strong></div>
-                                <div><span>Прогресс</span><strong>{operation.entry.progress} эп.</strong></div>
-                                <div><span>Оценка</span><strong>{operation.entry.score == null || operation.entry.score === 0 ? "Не оценено" : operation.entry.score + " / 100"}</strong></div>
-                                {operation.provider === "anilist" && <div><span>Избранное</span><strong>{operation.entry.favorite ? "Да" : "Нет"}</strong></div>}
+                                <div><span>Статус просмотра</span><strong>{operation.entry?.status ? statusLabels[operation.entry.status] ?? "Неизвестно" : "Нет данных"}</strong></div>
+                                <div><span>Прогресс</span><strong>{operation.entry?.progress ?? "—"}{operation.entry?.progress != null ? " эп." : ""}</strong></div>
+                                <div><span>Оценка</span><strong>{operation.entry?.score == null || operation.entry.score === 0 ? "Не оценено" : operation.entry.score + " / 100"}</strong></div>
+                                {operation.provider === "anilist" && <div><span>Избранное</span><strong>{operation.entry?.favorite == null ? "Нет данных" : operation.entry.favorite ? "Да" : "Нет"}</strong></div>}
                                 {operation.externalId && <div><span>Внешний ID</span><strong>{operation.externalId}</strong></div>}
-                                <div><span>Попыток</span><strong>{operation.attempts}</strong></div>
+                                <div><span>Попыток</span><strong>{operation.attempts ?? 0}</strong></div>
                                 {operation.error && <div className="history-operation-error"><span>Ошибка</span><strong>{operation.error}</strong></div>}
                               </div>
                             </details>
@@ -3201,10 +3224,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             <button
               className="secondary-button"
               onClick={() => void handleExport()}
-              disabled={loading || !repository}
+              disabled={loading || !repository || backupExporting}
             >
-              ↓ Экспорт JSON
+              {backupExporting ? "Подготавливаем JSON..." : "↓ Экспорт JSON"}
             </button>
+            {backupExportStatus && <p className="backup-export-status" role="status">{backupExportStatus}</p>}
 
             <button
               className="secondary-button"

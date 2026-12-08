@@ -18,6 +18,7 @@ pub fn run() {
             commands::streaming_secret_get,
             commands::streaming_secret_set,
             commands::streaming_secret_remove,
+            commands::backup_save_json,
             commands::streaming_http_request,
             commands::animego_auth_open,
             commands::animego_auth_complete,

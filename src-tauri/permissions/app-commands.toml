@@ -5,6 +5,7 @@ commands.allow = [
   "streaming_secret_get",
   "streaming_secret_set",
   "streaming_secret_remove",
+  "backup_save_json",
   "streaming_http_request",
   "animego_auth_open",
   "animego_auth_complete",
