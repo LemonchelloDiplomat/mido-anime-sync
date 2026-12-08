@@ -588,10 +588,12 @@ export async function discoverSharedCatalogueMatches(
         addCatalogueProviderEvidence(existing, provider.service, sharedExternalIds, matchScore);
         continue;
       }
-      const reasons = ["Обе записи связаны с одной записью внешнего каталога"];
+      const reasons = [
+        "Обе записи связаны с одной записью внешнего каталога",
+        "Сопоставление требует ручной проверки",
+      ];
       if (source.year != null && candidate.year != null) reasons.push("Год выхода совместим");
       if (source.format && candidate.format && source.format !== "UNKNOWN" && candidate.format !== "UNKNOWN") reasons.push("Формат совпадает");
-      if (evidenceScore < 90) reasons.push("Сопоставление требует ручной проверки");
       reasons.push(episodeMatchReason(source, candidate));
       results.push({ anime: candidate, score: matchScore, providers: [provider.service], sharedExternalIds, reasons });
     }
