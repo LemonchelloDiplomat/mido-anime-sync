@@ -41,7 +41,7 @@ export interface CatalogAnimeRecord {
 export interface CatalogMetadataSource {
   provider: ServiceId;
   externalId: string;
-  fetchedAt: string | null;
+  fetchedAt: string;
   /** Field names that this source actually supplied, not inferred coverage. */
   suppliedFields: string[];
 }
@@ -77,7 +77,7 @@ export interface ProviderLibraryEntry {
   score: number | null;
   favorite: boolean | null;
   updatedAt: string | null;
-  fetchedAt: string;
+  fetchedAt: string | null;
   fieldKnowledge: {
     status: boolean;
     progress: boolean;
