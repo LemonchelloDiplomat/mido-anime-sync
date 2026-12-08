@@ -1,11 +1,11 @@
 # Streaming provider integrations
 
-Catalog providers (MAL, AniList, Shikimori) and streaming websites (YummyAnime, AnimeGO, AnixART) are separate integration families. The account-connections screen uses the same row layout for all six services, but only displays actions that have a working implementation.
+Catalog providers (MAL, AniList, Shikimori) and streaming websites (YummyAnime, AnimeGO) are separate integration families. Anixart is supported as a native mobile-account import provider, not as a website catalog.
 
 ## App architecture
 
 - `src/services/streaming-provider.ts` defines provider-neutral catalog/account contracts.
-- `src/services/yummyanime.ts`, `animego.ts`, and `anixart.ts` implement catalog clients.
+- `src/services/yummyanime.ts` and `animego.ts` implement streaming catalog clients. Anixart account access is isolated in `anixart-mobile-api.ts`.
 - Local-server routes proxy website requests and keep account tokens away from browser UI.
 - The Streaming catalogs panel is integrated into the app search screen.
 - Streaming progress is mapped to the existing source-entry model using the provider's `ServiceId`. It does not overwrite MAL, AniList, Shikimori, or local entries.
@@ -18,7 +18,7 @@ Catalog providers (MAL, AniList, Shikimori) and streaming websites (YummyAnime, 
 | --- | --- | --- | --- | --- | --- |
 | YummyAnime | Yes | Yes | Account list import via API | Explicit status-list mapping and favorite write | List progress and score read; playback history is separate |
 | AnimeGO | Yes | Yes | Authenticated account list import | Status, episode progress, score and delete operations are implemented in the account manager; verify each write with read-back | Account progress read/write in episodes |
-| AnixART | Yes | Yes | Native mobile API sign-in and list import | Status, score and favorite writes are not implemented | Not imported as confirmed progress |
+| Anixart account | No website catalog | No | Native mobile API sign-in and list import | Status, score, favorite and delete writes are not implemented | Not imported as confirmed progress |
 
 ## YummyAnime
 
@@ -30,7 +30,7 @@ The current account manager uses an authenticated website session and local serv
 
 ## AnixART
 
-The public desktop website at https://anixart.site/ provides catalog and playback. Native Windows/Android runtimes additionally restore the mobile account adapter recovered from the user-supplied APK (API host https://api-s.anixsekai.com/, version code 50160248). It supports sign-in, secure session restoration, fetching all five personal bookmark lists, and explicit import of list statuses and available personal votes into the local library. Passwords are not persisted; session tokens use OS-backed secure storage.
+Native Windows/Android runtimes use the mobile account adapter recovered from the user-supplied APK (API host https://api-s.anixsekai.com/, version code 50160248). The legacy public website scraper, CVH catalog/playback proxy and browser-extension website bridge have been removed. It supports sign-in, secure session restoration, fetching all five personal bookmark lists, and explicit import of list statuses and available personal votes into the local library. Passwords are not persisted; session tokens use OS-backed secure storage.
 
 This is an undocumented mobile protocol, not an official third-party API contract, and may change with app updates. Remote status/rating/favorite writes and confirmed episode-progress synchronization are not implemented. Browser-local mode does not register the native account adapter.
 
