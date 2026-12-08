@@ -1,7 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { detectMaxProgressStatusConflicts } from "../core/conflicts.js";
 import { getProviderServiceId } from "../core/provider-capabilities.js";
-import { findExactIdentityDuplicatePairs } from "../core/identity-reconciliation.js";
+import { findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts } from "../core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 
 import type {
@@ -1201,6 +1201,13 @@ export class BrowserAnimeRepository {
 
     for (const pair of pairs) {
       if (pairCounts.get(pair.first.id) !== 1 || pairCounts.get(pair.second.id) !== 1) {
+        skippedPairs += 1;
+        continue;
+      }
+
+      // An exact provider ID collision is not enough to merge records when
+      // titles, years, formats, seasons or another provider ID contradict it.
+      if (getExactIdentityDuplicateConflicts(pair.first, pair.second).length > 0) {
         skippedPairs += 1;
         continue;
       }
