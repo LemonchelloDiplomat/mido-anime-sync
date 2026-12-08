@@ -479,6 +479,7 @@ export async function discoverSharedCatalogueMatches(
     if (getAnimeSeasonEvidence(source, candidate).ambiguous) {
       reasons.push("Номер сезона подтверждён не для обеих записей");
     }
+    reasons.push("Сопоставление требует ручной проверки");
     reasons.push("Требуется ручная проверка; автоматическое объединение запрещено");
     return { score: 70, reasons };
   };
