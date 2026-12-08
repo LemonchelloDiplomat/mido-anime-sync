@@ -1225,7 +1225,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       );
     } catch (err) {
       setBackupExportStatus("");
-      setError(err instanceof Error ? err.message : "Не удалось создать резервную копию.");
+      const message = err instanceof Error
+        ? err.message
+        : typeof err === "string"
+          ? err
+          : err && typeof err === "object" && "message" in err
+            ? String((err as { message?: unknown }).message ?? "")
+            : String(err ?? "");
+      setError(message || "Не удалось создать резервную копию.");
     } finally {
       setBackupExporting(false);
     }
