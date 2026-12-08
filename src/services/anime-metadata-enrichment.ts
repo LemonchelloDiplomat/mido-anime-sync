@@ -208,7 +208,8 @@ function mapLookupRow(service: "myanimelist" | "shikimori", row: Record<string, 
   if (!id || !/^\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0) return null;
   const titleValue = row.title ?? row.name;
   const romaji = typeof titleValue === "string" ? titleValue : undefined;
-  const english = typeof row.english === "string" ? row.english : undefined;
+  const englishValue = row.english ?? row.title_english;
+  const english = typeof englishValue === "string" ? englishValue : undefined;
   const nativeValue = row.title_japanese ?? row.japanese;
   const native = typeof nativeValue === "string" ? nativeValue : undefined;
   if (!romaji && !english && !native) return null;
@@ -297,23 +298,56 @@ export async function discoverSharedCatalogueMatches(
 ): Promise<CatalogueIdentityMatch[]> {
   const sourceTitles = catalogueTitles(source);
   if (sourceTitles.length === 0 || providers.length === 0) return [];
-  const possible = localCandidates.map(candidate => {
-    if (candidate.id === source.id) return { candidate, similarity: 0 };
-    if (source.year != null && candidate.year != null && Math.abs(source.year - candidate.year) > 1) return { candidate, similarity: 0 };
-    if (source.format && candidate.format && source.format !== "UNKNOWN" && candidate.format !== "UNKNOWN" && source.format !== candidate.format) return { candidate, similarity: 0 };
-    const seasonEvidence = getAnimeSeasonEvidence(source, candidate);
-    // Do not bridge two streaming records when only one side exposes a sequel
-    // marker. The catalogue result is not enough to guess which season it is.
-    if (seasonEvidence.conflict || seasonEvidence.ambiguous) return { candidate, similarity: 0 };
-    const titles = catalogueTitles(candidate);
-    const similarity = Math.max(0, ...sourceTitles.flatMap(a => titles.map(b => titleSimilarity(a, b))));
-    return { candidate, similarity };
-  }).filter(item => item.similarity >= 0.2)
-    .sort((a, b) => b.similarity - a.similarity)
-    .slice(0, options.candidateLimit ?? 5)
-    .map(item => item.candidate);
+
+  const compatibleIdentities = (first: AnimeIdentity, second: AnimeIdentity) => {
+    if (first.year != null && second.year != null && Math.abs(first.year - second.year) > 1) return false;
+    if (first.format && second.format && first.format !== "UNKNOWN" &&
+        second.format !== "UNKNOWN" && first.format !== second.format) return false;
+    return !getAnimeSeasonEvidence(first, second).conflict;
+  };
+
+  // A catalogue search result is already ranked by the provider for the exact
+  // source title query. When localized titles differ, matching year and
+  // compatible format provide a review-only bridge instead of silently
+  // discarding the result. Explicit season/year/format conflicts still block it.
+  const evaluateSourceSearchHit = (candidate: AnimeIdentity) => {
+    if (!compatibleIdentities(source, candidate)) return null;
+    const strict = evaluateCandidate(source, candidate);
+    if (strict) return strict;
+    if (source.year == null || candidate.year == null || Math.abs(source.year - candidate.year) > 1) return null;
+    const reasons = [
+      "Запись найдена каталогом по названию Anixart при различающихся локализованных названиях",
+      "Год выхода совпадает или отличается не более чем на год",
+    ];
+    if (source.format && candidate.format && source.format !== "UNKNOWN" &&
+        candidate.format !== "UNKNOWN") {
+      reasons.push("Формат совпадает");
+    } else {
+      reasons.push("Формат не удалось полностью проверить");
+    }
+    if (getAnimeSeasonEvidence(source, candidate).ambiguous) {
+      reasons.push("Номер сезона подтверждён не для обеих записей");
+    }
+    reasons.push("Требуется ручная проверка; автоматическое объединение запрещено");
+    return { score: 70, reasons };
+  };
+
+  const canonicalServices: ServiceId[] = ["anilist", "myanimelist", "shikimori"];
+  const searchableCandidates = localCandidates
+    .filter(candidate => candidate.id !== source.id && compatibleIdentities(source, candidate))
+    .map(candidate => ({
+      candidate,
+      similarity: Math.max(0, ...sourceTitles.flatMap(left =>
+        catalogueTitles(candidate).map(right => titleSimilarity(left, right)))),
+      hasCanonicalId: canonicalServices.some(service => Boolean(candidate.externalIds[service]?.trim())),
+    }))
+    .filter(item => item.hasCanonicalId || item.similarity >= 0.2)
+    .sort((a, b) => Number(b.hasCanonicalId) - Number(a.hasCanonicalId) || b.similarity - a.similarity);
 
   const results: CatalogueIdentityMatch[] = [];
+  const providerErrors: Array<{ provider: ServiceId; message: string }> = [];
+  let successfulProviderQueries = 0;
+
   for (const provider of providers) {
     const queryCache = new Map<string, AnimeIdentity[]>();
     const search = async (title: string) => {
@@ -322,24 +356,65 @@ export async function discoverSharedCatalogueMatches(
       if (cached) return cached;
       try {
         const rows = await provider.searchByTitle(title);
+        successfulProviderQueries += 1;
         queryCache.set(key, rows);
         return rows;
-      } catch {
+      } catch (error) {
+        providerErrors.push({
+          provider: provider.service,
+          message: error instanceof Error ? error.message : "Неизвестная ошибка поиска",
+        });
         queryCache.set(key, []);
         return [];
       }
     };
+
     const sourceIds = new Map<string, number>();
     for (const title of sourceTitles) {
       for (const row of await search(title)) {
         const id = row.externalIds[provider.service]?.trim();
-        const evaluation = evaluateCandidate(source, row);
+        const evaluation = evaluateSourceSearchHit(row);
         if (id && evaluation) sourceIds.set(id, Math.max(sourceIds.get(id) ?? 0, evaluation.score));
       }
     }
     if (sourceIds.size === 0) continue;
 
-    for (const candidate of possible) {
+    const fallbackCandidates = searchableCandidates
+      .filter(item => !item.candidate.externalIds[provider.service]?.trim())
+      .slice(0, options.candidateLimit ?? 12);
+
+    for (const { candidate } of searchableCandidates) {
+      if (!compatibleIdentities(source, candidate)) continue;
+      const knownId = candidate.externalIds[provider.service]?.trim();
+      if (knownId) {
+        if (!sourceIds.has(knownId)) continue;
+        const existing = results.find(result => result.anime.id === candidate.id);
+        const sharedExternalId = { service: provider.service, id: knownId };
+        if (existing) {
+          if (!existing.providers.includes(provider.service)) existing.providers.push(provider.service);
+          if (!existing.sharedExternalIds.some(item => item.service === provider.service && item.id === knownId)) {
+            existing.sharedExternalIds.push(sharedExternalId);
+          }
+          existing.score = Math.max(existing.score, Math.min(95, sourceIds.get(knownId) ?? 70));
+        } else {
+          const reasons = [
+            "Совпадает точный ID записи в общем каталоге",
+            "Год, формат и номер сезона не содержат явных противоречий",
+            "Количество эпизодов не учитывалось",
+            "Объединение требует ручного подтверждения",
+          ];
+          results.push({
+            anime: candidate,
+            score: Math.min(95, sourceIds.get(knownId) ?? 70),
+            providers: [provider.service],
+            sharedExternalIds: [sharedExternalId],
+            reasons,
+          });
+        }
+        continue;
+      }
+
+      if (!fallbackCandidates.some(item => item.candidate.id === candidate.id)) continue;
       const candidateIds = new Map<string, number>();
       for (const title of catalogueTitles(candidate)) {
         for (const row of await search(title)) {
@@ -373,5 +448,15 @@ export async function discoverSharedCatalogueMatches(
       results.push({ anime: candidate, score: matchScore, providers: [provider.service], sharedExternalIds, reasons });
     }
   }
+
+  if (results.length === 0 && successfulProviderQueries === 0 && providerErrors.length > 0) {
+    const details = [...new Set(providerErrors.map(error => `${error.provider}: ${error.message}`))].join("; ");
+    throw new Error("Не удалось связаться с каталогами AniList, MAL и Shikimori. " + details);
+  }
+  if (results.length === 0 && providerErrors.length > 0) {
+    const failed = [...new Set(providerErrors.map(error => error.provider))].join(", ");
+    throw new Error("Совпадения не подтверждены: часть каталогов недоступна (" + failed + "). Повтори поиск позже.");
+  }
+
   return results.sort((a, b) => b.score - a.score).slice(0, options.limit ?? 5);
 }
