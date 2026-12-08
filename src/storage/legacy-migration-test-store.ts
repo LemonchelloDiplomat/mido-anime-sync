@@ -73,7 +73,7 @@ export function createLegacyMigrationTestDatabaseName(): string {
 }
 
 function buildSidecar(plan: LegacyMigrationPlan): Array<{ key: string; records: unknown[] }> {
-  const sidecar = [
+  const sidecar: Array<{ key: string; records: unknown[] }> = [
     { key: "localSourceEntries", records: plan.preserved.localSourceEntries },
     { key: "unresolvedProviderEntries", records: plan.preserved.unresolvedProviderEntries },
     { key: "deletionIntents", records: plan.preserved.deletionIntents },
