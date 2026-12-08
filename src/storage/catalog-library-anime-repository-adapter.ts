@@ -45,6 +45,11 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     this.repository.close();
   }
 
+  async clearLibrary(): Promise<void> {
+    await this.repository.clearAllLibraryData();
+    this.ownerId = null;
+  }
+
   private async getOwnerId(): Promise<LibraryOwnerId> {
     if (this.ownerId) return this.ownerId;
     const metadata = await this.repository.getMigrationMetadata();
