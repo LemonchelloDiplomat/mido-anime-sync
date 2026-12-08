@@ -338,7 +338,10 @@ describe("CatalogLibraryRepository", () => {
     const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
     try {
       const batchCatalogId = "mido:batch" as CatalogAnimeId;
-      const batchCatalog = makeCatalog(batchCatalogId);
+      const batchCatalog = {
+        ...makeCatalog(batchCatalogId),
+        identity: { ...makeCatalog().identity, externalIds: { myanimelist: "101" } },
+      };
       const goodProvider = {
         ...makeProviderEntry(), id: "provider-entry:batch-good" as ProviderEntryId,
         catalogAnimeId: batchCatalogId, externalId: "101",
