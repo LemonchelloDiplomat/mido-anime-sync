@@ -11,7 +11,7 @@ const anime: AnimeIdentity = {
 const localEntry: AnimeSourceEntry = {
   animeId: anime.id,
   source: "local",
-  status: "watching",
+  status: "WATCHING",
   progress: 2,
   score: null,
   favorite: false,
@@ -21,7 +21,7 @@ const localEntry: AnimeSourceEntry = {
 const providerEntry: AnimeSourceEntry = {
   ...localEntry,
   source: "animego",
-  status: "completed",
+  status: "COMPLETED",
   progress: 12,
 };
 
@@ -120,7 +120,7 @@ describe("legacy migration preflight", () => {
       animeRelations: [relation],
       deletionIntents: [{
         id: "delete:1",
-        provider: "animego",
+        provider: "mal",
         animeId: "missing:delete",
         externalId: "55",
         anime,
