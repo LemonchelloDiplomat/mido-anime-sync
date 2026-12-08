@@ -29,9 +29,7 @@ export class CatalogLibraryOperationalSidecar {
   }
 
   async saveSyncOperations(operations: SyncOperation[]): Promise<void> {
-    for (const operation of operations) {
-      await this.repository.upsertSidecarRecord(SIDEcar_KEYS.syncOperations, operation, "id");
-    }
+    await this.repository.upsertSidecarRecords(SIDEcar_KEYS.syncOperations, operations, "id");
   }
 
   async updateSyncOperation(
@@ -88,9 +86,7 @@ export class CatalogLibraryOperationalSidecar {
   }
 
   async saveDeletionIntents(intents: SyncDeletionIntent[]): Promise<void> {
-    for (const intent of intents) {
-      await this.repository.upsertSidecarRecord(SIDEcar_KEYS.deletionIntents, intent, "id");
-    }
+    await this.repository.upsertSidecarRecords(SIDEcar_KEYS.deletionIntents, intents, "id");
   }
 
   async deleteDeletionIntent(id: string): Promise<void> {
