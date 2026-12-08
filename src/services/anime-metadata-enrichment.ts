@@ -2,7 +2,6 @@ import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 import { attachResolvedExternalIds } from "../core/external-id-resolver.js";
 import { getAnimeSeasonEvidence, normalizeAnimeTitle } from "../core/matching.js";
 import type { AnimeFormat, AnimeIdentity, ServiceId } from "../core/types.js";
-import { searchAniListAnime } from "./anilist.js";
 
 export interface AnimeMetadataLookupProvider {
   service: ServiceId;
