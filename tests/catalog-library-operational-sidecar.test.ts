@@ -141,4 +141,56 @@ describe("CatalogLibraryOperationalSidecar", () => {
       repository.close();
     }
   });
+
+  it("preserves app metadata, import history and legacy membership sidecar records", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const sidecar = new CatalogLibraryOperationalSidecar(repository);
+    try {
+      await sidecar.saveAppMetadata([
+        { key: "lastImport", value: "2026-12-08T10:00:00.000Z", updatedAt: "2026-12-08T10:00:00.000Z", legacyFlag: "keep-me" },
+        { key: "libraryOwner", value: "local-user:test", updatedAt: "2026-12-08T10:00:00.000Z" },
+      ]);
+      expect(await sidecar.getAppMetadata()).toEqual([
+        { key: "lastImport", value: "2026-12-08T10:00:00.000Z", updatedAt: "2026-12-08T10:00:00.000Z", legacyFlag: "keep-me" },
+        { key: "libraryOwner", value: "local-user:test", updatedAt: "2026-12-08T10:00:00.000Z" },
+      ]);
+      await sidecar.deleteAppMetadata("libraryOwner");
+      expect((await sidecar.getAppMetadata()).map((item) => item.key)).toEqual(["lastImport"]);
+
+      await sidecar.saveImportHistory([
+        {
+          id: "import-old", provider: "animego", kind: "account_list_import",
+          status: "succeeded", importedCount: 4, skippedCount: 1,
+          startedAt: "2026-12-07T10:00:00.000Z", finishedAt: "2026-12-07T10:01:00.000Z",
+          providerSpecific: { cursor: "abc" },
+        },
+        {
+          id: "import-new", provider: "yummyanime", kind: "account_list_import",
+          status: "failed", importedCount: 0, skippedCount: 0,
+          startedAt: "2026-12-08T10:00:00.000Z", finishedAt: "2026-12-08T10:01:00.000Z",
+          error: "temporary failure",
+        },
+      ]);
+      const history = await sidecar.getImportHistory();
+      expect(history.map((item) => item.id)).toEqual(["import-new", "import-old"]);
+      expect(history[1]).toMatchObject({ providerSpecific: { cursor: "abc" }, importedCount: 4 });
+      await sidecar.deleteImportHistory("import-old");
+      expect((await sidecar.getImportHistory()).map((item) => item.id)).toEqual(["import-new"]);
+
+      await sidecar.saveLibraryMembership([
+        { animeId: "anime-2", pinned: true, customGroup: "later" },
+        { animeId: "anime-1", pinned: false },
+      ]);
+      expect(await sidecar.getLibraryMembership()).toEqual([
+        { animeId: "anime-1", pinned: false },
+        { animeId: "anime-2", pinned: true, customGroup: "later" },
+      ]);
+      await sidecar.deleteLibraryMembership("anime-2");
+      expect((await sidecar.getLibraryMembership()).map((item) => item.animeId)).toEqual(["anime-1"]);
+    } finally {
+      repository.close();
+    }
+  });
+
 });
