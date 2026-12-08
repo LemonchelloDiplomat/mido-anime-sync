@@ -15,6 +15,7 @@ export default defineConfig({
             "/__dev/indexeddb-restore-verify.html": "./dev-tools/indexeddb-restore-verify.html",
             "/__dev/legacy-migration-dry-run.html": "./dev-tools/legacy-migration-dry-run.html",
             "/__dev/legacy-migration-test-apply.html": "./dev-tools/legacy-migration-test-apply.html",
+            "/__dev/legacy-migration-compatibility.html": "./dev-tools/legacy-migration-compatibility.html",
           };
           const toolFile = pathname ? toolFiles[pathname] : undefined;
           if (request.method !== "GET" || !toolFile) {
