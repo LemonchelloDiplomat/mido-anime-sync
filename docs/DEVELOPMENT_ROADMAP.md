@@ -50,10 +50,10 @@
 - [x] Добавить storage-agnostic конструкторы и инварианты для CatalogAnimeRecord, UserLibraryEntry и ProviderLibraryEntry; покрыть unknown-field semantics тестами.
 
 ### 2.2 Свести capability model
-- [ ] Составить единый AdapterCapabilities v2 с per-field read/write/import/export.
-- [ ] Удалить/адаптировать legacy `streaming-tracker-registry` после проверки всех call sites.
-- [ ] Добавить capability contract tests против runtime adapters и UI.
-- [ ] Зафиксировать score scale, progress unit, favorite semantics и unknown-field behavior на каждом provider.
+- [x] Составить единый AdapterCapabilities v2 с per-field read/write/import/export в `src/core/adapter-capabilities-v2.ts` для всех шести сервисов.
+- [x] Проверить call sites: legacy `streaming-tracker-registry` не имел runtime imports; удалить его, сохранив account lifecycle в `StreamingAccountManager`.
+- [x] Добавить capability contract tests для шести провайдеров и backward-compatible sync projection. Runtime adapter/UI enforcement остаётся отдельной задачей.
+- [x] Зафиксировать score scale, progress unit и favorite semantics по подтверждённой реализации; неподтверждённые поля объявлены unsupported.
 
 **Готово, когда:** архитектурные границы подтверждены тестами типов/контрактов, все provider capabilities выводятся из одного реестра, документация совпадает с кодом.
 
