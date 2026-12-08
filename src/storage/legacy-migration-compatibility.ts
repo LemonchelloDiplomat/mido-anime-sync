@@ -71,7 +71,7 @@ async function createStoreDigests(
 ): Promise<Record<(typeof STORE_NAMES)[number], string>> {
   const digests = {} as Record<(typeof STORE_NAMES)[number], string>;
   for (const name of STORE_NAMES) {
-    const canonicalRows = records[name].map(stableStringify).sort();
+    const canonicalRows = (records[name] ?? []).map(stableStringify).sort();
     digests[name] = await sha256(canonicalRows);
   }
   return digests;
