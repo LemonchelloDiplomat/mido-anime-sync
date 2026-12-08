@@ -1,4 +1,5 @@
 import type {
+  AnimeSourceEntry,
   SyncDeletionIntent,
   SyncOperation,
   SyncSession,
@@ -12,6 +13,8 @@ const SIDEcar_KEYS = {
   appMetadata: "otherStore:appMetadata",
   importHistory: "otherStore:importHistory",
   libraryMembership: "otherStore:libraryMembership",
+  localSourceEntries: "localSourceEntries",
+  unresolvedProviderEntries: "unresolvedProviderEntries",
 } as const;
 
 export interface PreservedAppMetadataRecord {
@@ -187,6 +190,49 @@ export class CatalogLibraryOperationalSidecar {
 
   async deleteLibraryMembership(animeId: string): Promise<void> {
     await this.repository.deleteSidecarRecord(SIDEcar_KEYS.libraryMembership, animeId, "animeId");
+  }
+
+
+  async getPreservedLocalSourceEntries(): Promise<AnimeSourceEntry[]> {
+    return (await this.repository.getSidecarCollection(SIDEcar_KEYS.localSourceEntries))
+      .map((record) => structuredClone(record as AnimeSourceEntry));
+  }
+
+  /** Replaces the complete preserved-local collection after validating composite keys. */
+  async replacePreservedLocalSourceEntries(entries: AnimeSourceEntry[]): Promise<void> {
+    this.assertUniqueSourceEntryKeys(entries);
+    if (entries.some((entry) => entry.source !== "local")) {
+      throw new Error("Preserved local source entries must use source=local.");
+    }
+    await this.repository.replaceSidecarCollection(SIDEcar_KEYS.localSourceEntries, entries);
+  }
+
+  async getUnresolvedProviderEntries(): Promise<AnimeSourceEntry[]> {
+    return (await this.repository.getSidecarCollection(SIDEcar_KEYS.unresolvedProviderEntries))
+      .map((record) => structuredClone(record as AnimeSourceEntry));
+  }
+
+  /** Replaces the complete unresolved collection after validating composite keys. */
+  async replaceUnresolvedProviderEntries(entries: AnimeSourceEntry[]): Promise<void> {
+    this.assertUniqueSourceEntryKeys(entries);
+    if (entries.some((entry) => entry.source === "local")) {
+      throw new Error("Unresolved provider entries cannot use source=local.");
+    }
+    await this.repository.replaceSidecarCollection(SIDEcar_KEYS.unresolvedProviderEntries, entries);
+  }
+
+  private assertUniqueSourceEntryKeys(entries: AnimeSourceEntry[]): void {
+    if (!Array.isArray(entries)) throw new Error("Source entry collection must be an array.");
+    const keys = new Set<string>();
+    for (const entry of entries) {
+      if (!entry || typeof entry.animeId !== "string" || !entry.animeId.trim() ||
+          typeof entry.source !== "string" || !entry.source.trim()) {
+        throw new Error("Source entries require animeId and source.");
+      }
+      const key = JSON.stringify([entry.animeId, entry.source]);
+      if (keys.has(key)) throw new Error(`Duplicate source entry key: ${key}`);
+      keys.add(key);
+    }
   }
 
 }
