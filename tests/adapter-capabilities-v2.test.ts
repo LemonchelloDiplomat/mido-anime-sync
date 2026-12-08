@@ -37,6 +37,7 @@ describe("AdapterCapabilities v2", () => {
     expect(ADAPTER_CAPABILITIES_V2.animego.fields.score).toMatchObject({
       read: true, write: true, scoreScale: 10,
     });
+    expect(ADAPTER_CAPABILITIES_V2.anixart.catalog).toEqual({ search: false, details: false, episodes: false, voiceTracks: false });
     expect(ADAPTER_CAPABILITIES_V2.anixart.fields).toMatchObject({
       status: { read: true, write: false, import: true, export: false },
       progress: { read: false, write: false, import: false, export: false },
