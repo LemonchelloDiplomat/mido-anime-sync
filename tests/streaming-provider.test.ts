@@ -10,7 +10,7 @@ import {
 } from "../src/services/streaming-provider.js";
 
 describe("streaming provider contracts", () => {
-  it("registers the three intended streaming websites without changing catalog sync providers", () => {
+  it("registers streaming account providers without confusing them with searchable catalogs", () => {
     expect(STREAMING_PROVIDER_IDS).toEqual(["animego", "yummyanime", "anixart"]);
     expect(isStreamingProviderId("animego")).toBe(true);
     expect(isStreamingProviderId("yummyanime")).toBe(true);
