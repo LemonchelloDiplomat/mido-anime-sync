@@ -60,7 +60,11 @@
 ## Этап 3. Подготовить безопасную миграцию старых данных
 
 ### 3.1 Инвентаризация и backup
-- [ ] Снять полный snapshot и посчитать anime, entries, sourceEntries, relations, conflicts, deletion intents, sync sessions/operations.
+- [x] Проверить IndexedDB schema/version в коде: база `midahoshi-anime-sync`, версия 10, 11 ожидаемых object stores.
+- [x] Разделить Library snapshot V4 и полный backup всех object stores; документировать, что V4 не содержит служебные stores и sync journal.
+- [x] Добавить read-only аудит/экспорт полного IndexedDB JSON backup: `dev-tools/indexeddb-audit.html`.
+- [x] Отключить устаревший dev endpoint клонирования, рассчитанный на IndexedDB v7.
+- [ ] Запустить аудит на том же origin, получить фактические counts и скачать полный snapshot.
 - [ ] Экспортировать backup и проверить его повторный import в отдельную тестовую базу.
 - [ ] Зафиксировать контрольные суммы/количества и sample records для каждого source.
 - [ ] Не менять исходную базу до успешного restore теста.
