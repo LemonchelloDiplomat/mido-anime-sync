@@ -19,6 +19,12 @@ describe("resolveLibraryDatabaseName", () => {
     ).toBe("midahoshi-anime-sync-test-pr36");
   });
 
+  it("accepts isolated migration sandbox names only in development", () => {
+    const name = "midahoshi-anime-sync-test-migration-12345678-1234-4234-8234-123456789abc";
+    expect(resolveLibraryDatabaseName("?database=" + name, true)).toBe(name);
+    expect(resolveLibraryDatabaseName("?database=" + name, false)).toBe(DEFAULT_DATABASE_NAME);
+  });
+
   it("accepts the exact prefix used by the full restore verifier", () => {
     const name = "midahoshi-anime-sync-restore-test-b758dc26-4530-4a36-a67e-5a2fb56f3d21";
     expect(resolveLibraryDatabaseName("?database=" + name, true)).toBe(name);
