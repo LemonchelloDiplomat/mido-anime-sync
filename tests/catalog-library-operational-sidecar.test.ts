@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { openDB, type DBSchema } from "idb";
 import type { CatalogAnimeRecord } from "../src/core/catalog-library-model.js";
+import type { AnimeSourceEntry } from "../src/core/types.js";
 import type { LegacyMigrationPlan } from "../src/storage/legacy-migration-mapper.js";
 import { CatalogLibraryOperationalSidecar } from "../src/storage/catalog-library-operational-sidecar.js";
 import { CatalogLibraryRepository } from "../src/storage/catalog-library-repository.js";
@@ -188,6 +189,36 @@ describe("CatalogLibraryOperationalSidecar", () => {
       ]);
       await sidecar.deleteLibraryMembership("anime-2");
       expect((await sidecar.getLibraryMembership()).map((item) => item.animeId)).toEqual(["anime-1"]);
+    } finally {
+      repository.close();
+    }
+  });
+
+
+  it("keeps preserved local and unresolved provider source rows addressable", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const sidecar = new CatalogLibraryOperationalSidecar(repository);
+    const base = {
+      animeId: "anime-1", status: "WATCHING" as const, progress: 2,
+      score: null, favorite: false, updatedAt: "2026-12-08T10:00:00.000Z",
+    };
+    const localEntry: AnimeSourceEntry = {
+      ...base, source: "local", sourceMetadata: { legacyMarker: "keep" },
+    };
+    const unresolvedEntry: AnimeSourceEntry = {
+      ...base, source: "animego", sourceMetadata: { externalId: null, customFlag: true },
+    };
+    try {
+      await sidecar.replacePreservedLocalSourceEntries([localEntry]);
+      await sidecar.replaceUnresolvedProviderEntries([unresolvedEntry]);
+      expect(await sidecar.getPreservedLocalSourceEntries()).toEqual([localEntry]);
+      expect(await sidecar.getUnresolvedProviderEntries()).toEqual([unresolvedEntry]);
+      await expect(sidecar.replacePreservedLocalSourceEntries([
+        localEntry, { ...localEntry, sourceMetadata: { duplicate: true } },
+      ])).rejects.toThrow("Duplicate source entry key");
+      await expect(sidecar.replacePreservedLocalSourceEntries([unresolvedEntry]))
+        .rejects.toThrow("source=local");
     } finally {
       repository.close();
     }
