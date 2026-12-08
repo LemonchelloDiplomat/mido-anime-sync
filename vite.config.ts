@@ -13,6 +13,7 @@ export default defineConfig({
           const toolFiles: Record<string, string> = {
             "/__dev/indexeddb-audit.html": "./dev-tools/indexeddb-audit.html",
             "/__dev/indexeddb-restore-verify.html": "./dev-tools/indexeddb-restore-verify.html",
+            "/__dev/legacy-migration-dry-run.html": "./dev-tools/legacy-migration-dry-run.html",
           };
           const toolFile = pathname ? toolFiles[pathname] : undefined;
           if (request.method !== "GET" || !toolFile) {
