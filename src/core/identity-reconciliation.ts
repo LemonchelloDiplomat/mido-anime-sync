@@ -208,7 +208,9 @@ export function findAnixartOnlyDuplicateCandidates(
     // Require corroboration from both release year and format (score >= 90).
     // Exact provider-ID collisions are retained even when metadata conflicts,
     // because they need explicit human investigation rather than silent hiding.
-    if (candidate.classification === "confirmed") return true;
+    // Keep exact-ID collisions visible even when contradictory metadata
+    // downgrades them to manual review.
+    if (candidate.sharedServices.length > 0) return true;
     if (candidate.confidence < 90) return false;
 
     const firstYear = candidate.first.year;
