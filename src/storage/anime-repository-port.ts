@@ -8,6 +8,7 @@ import type { BrowserAnimeRepository } from "./browser-repository.js";
 export type AnimeRepositoryPort = Pick<
   BrowserAnimeRepository,
   | "close"
+  | "clearLibrary"
   | "getAll"
   | "getAnime"
   | "getEntry"
