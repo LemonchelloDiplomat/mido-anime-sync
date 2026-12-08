@@ -1513,9 +1513,8 @@ export class BrowserAnimeRepository {
       ];
       const localRecords = allAffectedEntries.filter((entry) => entry.source === "local");
       if (
-        localEntryChoice &&
-        (!localRecords.some((entry) => entry.animeId === sourceId) ||
-          !localRecords.some((entry) => entry.animeId === targetId))
+        (localEntryChoice === "target" && !localRecords.some((entry) => entry.animeId === targetId)) ||
+        (localEntryChoice === "source" && !localRecords.some((entry) => entry.animeId === sourceId))
       ) {
         throw new Error("Local merge choice is no longer valid. Create a new merge preview.");
       }
@@ -1525,8 +1524,8 @@ export class BrowserAnimeRepository {
           ? sourceId
           : undefined;
       const affectedEntries = allAffectedEntries.filter((entry) =>
-        entry.source !== "local" && entry.source !== "local" ||
-        (entry.source === "local" && localEntryChoice !== "none" &&
+        entry.source !== "local" ||
+        (localEntryChoice !== "none" &&
           (!chosenLocalAnimeId || entry.animeId === chosenLocalAnimeId))
       );
 
