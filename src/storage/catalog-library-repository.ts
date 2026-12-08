@@ -4,7 +4,7 @@ import type {
   ProviderLibraryEntry,
   UserLibraryEntry,
 } from "../core/catalog-library-model.js";
-import type { ServiceId } from "../core/types.js";
+import type { ServiceId, SyncDeletionIntent } from "../core/types.js";
 import type { LegacyMigrationPlan } from "./legacy-migration-mapper.js";
 
 type RelationRecord = LegacyMigrationPlan["relations"][number];
@@ -492,4 +492,189 @@ export class CatalogLibraryRepository {
     const values = await Promise.all(STORE_NAMES.map(async (name) => [name, await this.db.count(name)] as const));
     return Object.fromEntries(values) as Record<(typeof STORE_NAMES)[number], number>;
   }
+
+  /**
+   * Writes catalog, personal-library and provider rows in one transaction.
+   * Every reference and provider identity is validated before the transaction
+   * is allowed to commit. Empty arrays are valid no-ops.
+   */
+  async saveBatch(input: {
+    catalog?: CatalogAnimeRecord[];
+    libraryEntries?: UserLibraryEntry[];
+    providerEntries?: ProviderLibraryEntry[];
+  }): Promise<void> {
+    const catalog = (input.catalog ?? []).map(clone);
+    const library = (input.libraryEntries ?? []).map(clone);
+    const providers = (input.providerEntries ?? []).map(clone);
+    if (!Array.isArray(input.catalog ?? []) || !Array.isArray(input.libraryEntries ?? []) ||
+        !Array.isArray(input.providerEntries ?? [])) {
+      throw new Error("Batch records must be arrays.");
+    }
+    const unique = <T>(items: T[], key: (item: T) => string, label: string) => {
+      const seen = new Set<string>();
+      for (const item of items) {
+        const value = key(item);
+        if (seen.has(value)) throw new Error(`Duplicate ${label}: ${value}`);
+        seen.add(value);
+      }
+    };
+    unique(catalog, item => item.id, "catalog ID");
+    unique(library, item => item.id, "library entry ID");
+    unique(providers, item => item.id, "provider entry ID");
+    for (const record of catalog) {
+      assertRecordId(record.id, "Catalog record");
+      if (!record.identity || !Array.isArray(record.metadataSources) || !Array.isArray(record.relationIds)) {
+        throw new Error("Catalog record is missing required identity or relationship metadata.");
+      }
+    }
+    for (const entry of library) {
+      assertRecordId(entry.id, "Library entry");
+      assertRecordId(entry.userId, "Library owner");
+      assertRecordId(entry.catalogAnimeId, "Library catalog reference");
+      if (!Number.isInteger(entry.progress) || entry.progress < 0) throw new Error("Library progress must be a non-negative whole number.");
+      if (entry.score !== null && (!Number.isFinite(entry.score) || entry.score < 0 || entry.score > 100)) {
+        throw new Error("Library score must be between 0 and 100, or null.");
+      }
+    }
+    for (const entry of providers) {
+      assertRecordId(entry.id, "Provider entry");
+      assertRecordId(entry.userId, "Provider owner");
+      assertRecordId(entry.catalogAnimeId, "Provider catalog reference");
+      assertRecordId(entry.externalId, "Provider external ID");
+      for (const field of ["status", "progress", "score", "favorite"] as const) {
+        if (typeof entry.fieldKnowledge?.[field] !== "boolean") throw new Error(`Provider field knowledge is required for ${field}.`);
+        if (!entry.fieldKnowledge[field] && entry[field] !== null) throw new Error(`Unknown provider field ${field} must be null.`);
+      }
+    }
+    if (catalog.length + library.length + providers.length === 0) return;
+
+    const transaction = this.db.transaction(["catalog", "libraryEntries", "providerEntries"], "readwrite");
+    const done = transaction.done;
+    try {
+      const catalogStore = transaction.objectStore("catalog");
+      const libraryStore = transaction.objectStore("libraryEntries");
+      const providerStore = transaction.objectStore("providerEntries");
+      const [existingCatalog, existingProviders] = await Promise.all([
+        catalogStore.getAll(), providerStore.getAll(),
+      ]);
+      const allCatalog = [...existingCatalog.filter(row => !catalog.some(next => next.id === row.id)), ...catalog];
+      const catalogIds = new Set(allCatalog.map(row => row.id));
+      const externalOwners = new Map<string, string>();
+      for (const record of allCatalog) {
+        for (const [provider, rawId] of Object.entries(record.identity.externalIds)) {
+          const externalId = rawId?.trim();
+          if (!externalId) continue;
+          const key = JSON.stringify([provider, externalId]);
+          const owner = externalOwners.get(key);
+          if (owner && owner !== record.id) throw new Error(`External ID conflict for ${provider}: "${externalId}" is assigned to multiple catalog records.`);
+          externalOwners.set(key, record.id);
+        }
+      }
+      for (const entry of library) {
+        if (!catalogIds.has(entry.catalogAnimeId)) throw new Error(`Unknown catalogAnimeId: ${entry.catalogAnimeId}`);
+      }
+      const allProviderEntries = [
+        ...existingProviders.filter(row => !providers.some(next => next.id === row.id)),
+        ...providers,
+      ];
+      const providerOwners = new Map<string, string>();
+      for (const entry of allProviderEntries) {
+        if (!catalogIds.has(entry.catalogAnimeId)) throw new Error(`Unknown catalogAnimeId: ${entry.catalogAnimeId}`);
+        const key = JSON.stringify([entry.userId, entry.provider, entry.externalId.trim()]);
+        const owner = providerOwners.get(key);
+        if (owner && owner !== entry.id) throw new Error(`Provider external ID conflict for ${entry.provider}: "${entry.externalId}" is assigned more than once.`);
+        providerOwners.set(key, entry.id);
+      }
+      await Promise.all([
+        ...catalog.map(record => catalogStore.put(record)),
+        ...library.map(entry => libraryStore.put(entry)),
+        ...providers.map(entry => providerStore.put(entry)),
+      ]);
+      await done;
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /** Clears only personal entries belonging to one owner. Catalog/provider data survives. */
+  async clearLibrary(userId: string): Promise<void> {
+    assertRecordId(userId, "Library owner");
+    const transaction = this.db.transaction("libraryEntries", "readwrite");
+    const done = transaction.done;
+    try {
+      const store = transaction.objectStore("libraryEntries");
+      const entries = await store.getAll();
+      await Promise.all(entries.filter(entry => entry.userId === userId).map(entry => store.delete(entry.id)));
+      await done;
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /**
+   * Cascades deletion across catalog-owned rows and preserves remote deletion
+   * intents in the same transaction. This method is sandbox-only by construction.
+   */
+  async deleteCatalogAnime(id: string, deletionIntents: SyncDeletionIntent[] = []): Promise<void> {
+    assertRecordId(id, "Catalog anime ID");
+    if (deletionIntents.some(intent => intent.animeId !== id)) {
+      throw new Error("Deletion intents must belong to the anime being deleted.");
+    }
+    const transaction = this.db.transaction(
+      ["catalog", "libraryEntries", "providerEntries", "relations", "conflictResolutions", "migrationSidecar"],
+      "readwrite",
+    );
+    const done = transaction.done;
+    try {
+      const catalogStore = transaction.objectStore("catalog");
+      const libraryStore = transaction.objectStore("libraryEntries");
+      const providerStore = transaction.objectStore("providerEntries");
+      const relationStore = transaction.objectStore("relations");
+      const resolutionStore = transaction.objectStore("conflictResolutions");
+      const sidecarStore = transaction.objectStore("migrationSidecar");
+      const [library, providers, relations, sidecars] = await Promise.all([
+        libraryStore.getAll(), providerStore.getAll(), relationStore.getAll(), sidecarStore.getAll(),
+      ]);
+      await Promise.all([
+        catalogStore.delete(id),
+        resolutionStore.delete(id),
+        ...library.filter(entry => entry.catalogAnimeId === id).map(entry => libraryStore.delete(entry.id)),
+        ...providers.filter(entry => entry.catalogAnimeId === id).map(entry => providerStore.delete(entry.id)),
+        ...relations.filter(relation => relation.sourceCatalogAnimeId === id || relation.targetCatalogAnimeId === id)
+          .map(relation => relationStore.delete(relation.id)),
+      ]);
+      const sidecarUpdates = sidecars.map(collection => {
+        let records = collection.records;
+        if (collection.key === "deletionIntents") {
+          const byId = new Map(records.map(record => [String((record as Record<string, unknown>)?.id ?? ""), record]));
+          for (const intent of deletionIntents) byId.set(intent.id, clone(intent));
+          records = [...byId.values()];
+        } else if (collection.key === "localSourceEntries" ||
+                   collection.key === "unresolvedProviderEntries" ||
+                   collection.key === "otherStore:libraryMembership") {
+          records = records.filter(record => {
+            if (!record || typeof record !== "object") return true;
+            const row = record as Record<string, unknown>;
+            return row.animeId !== id;
+          });
+        }
+        return { key: collection.key, records };
+      });
+      const knownSidecarKeys = new Set(sidecars.map(collection => collection.key));
+      if (deletionIntents.length && !knownSidecarKeys.has("deletionIntents")) {
+        sidecarUpdates.push({ key: "deletionIntents", records: clone(deletionIntents) });
+      }
+      await Promise.all(sidecarUpdates.map(collection => sidecarStore.put(collection)));
+      await done;
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
 }
