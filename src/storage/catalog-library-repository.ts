@@ -739,4 +739,127 @@ export class CatalogLibraryRepository {
     }
   }
 
+
+  /**
+   * Atomically replaces the catalog/library snapshot in the isolated schema.
+   * Operational sidecar collections not named by the caller are preserved.
+   * Migration metadata is deliberately never cleared or rewritten.
+   */
+  async replaceSnapshotData(input: {
+    catalog: CatalogAnimeRecord[];
+    libraryEntries: UserLibraryEntry[];
+    providerEntries: ProviderLibraryEntry[];
+    relations: RelationRecord[];
+    conflictResolutions: ConflictResolutionRecord[];
+    sidecarCollections: SidecarRecord[];
+  }): Promise<void> {
+    for (const [name, value] of Object.entries(input)) {
+      if (!Array.isArray(value)) throw new Error(`Snapshot ${name} must be an array.`);
+    }
+    const catalog = input.catalog.map(clone);
+    const library = input.libraryEntries.map(clone);
+    const providers = input.providerEntries.map(clone);
+    const relations = input.relations.map(clone);
+    const resolutions = input.conflictResolutions.map(clone);
+    const sidecars = input.sidecarCollections.map(clone);
+    const assertUnique = <T>(items: T[], key: (item: T) => string, label: string) => {
+      const ids = new Set<string>();
+      for (const item of items) {
+        const id = key(item);
+        assertRecordId(id, label);
+        if (ids.has(id)) throw new Error(`Duplicate ${label}: ${id}`);
+        ids.add(id);
+      }
+    };
+    assertUnique(catalog, row => row.id, "catalog ID");
+    assertUnique(library, row => row.id, "library entry ID");
+    assertUnique(providers, row => row.id, "provider entry ID");
+    assertUnique(relations, row => row.id, "relation ID");
+    assertUnique(resolutions, row => row.catalogAnimeId, "conflict resolution catalog ID");
+    assertUnique(sidecars, row => row.key, "sidecar collection key");
+
+    const catalogIds = new Set(catalog.map(row => row.id));
+    const externalIds = new Set<string>();
+    for (const row of catalog) {
+      if (!row.identity || !Array.isArray(row.metadataSources) || !Array.isArray(row.relationIds)) {
+        throw new Error(`Invalid catalog record: ${row.id}`);
+      }
+      for (const [provider, rawId] of Object.entries(row.identity.externalIds)) {
+        const externalId = rawId?.trim();
+        if (!externalId) continue;
+        const key = JSON.stringify([provider, externalId]);
+        if (externalIds.has(key)) throw new Error(`Duplicate catalog external ID: ${provider}:${externalId}`);
+        externalIds.add(key);
+      }
+    }
+    for (const row of library) {
+      assertRecordId(row.userId, "Library owner");
+      if (!catalogIds.has(row.catalogAnimeId)) throw new Error(`Unknown catalogAnimeId: ${row.catalogAnimeId}`);
+      if (!Number.isInteger(row.progress) || row.progress < 0) throw new Error("Invalid library progress.");
+      if (row.score !== null && (!Number.isFinite(row.score) || row.score < 0 || row.score > 100)) throw new Error("Invalid library score.");
+    }
+    const providerKeys = new Set<string>();
+    for (const row of providers) {
+      assertRecordId(row.userId, "Provider owner");
+      assertRecordId(row.externalId, "Provider external ID");
+      if (!catalogIds.has(row.catalogAnimeId)) throw new Error(`Unknown catalogAnimeId: ${row.catalogAnimeId}`);
+      for (const field of ["status", "progress", "score", "favorite"] as const) {
+        if (typeof row.fieldKnowledge?.[field] !== "boolean") throw new Error(`Missing provider field knowledge: ${field}`);
+        if (!row.fieldKnowledge[field] && row[field] !== null) throw new Error(`Unknown provider field ${field} must be null.`);
+      }
+      const key = JSON.stringify([row.userId, row.provider, row.externalId.trim()]);
+      if (providerKeys.has(key)) throw new Error(`Duplicate provider entry identity: ${row.provider}:${row.externalId}`);
+      providerKeys.add(key);
+    }
+    for (const relation of relations) {
+      if (!catalogIds.has(relation.sourceCatalogAnimeId) || !catalogIds.has(relation.targetCatalogAnimeId)) {
+        throw new Error("Relation references a missing catalog record.");
+      }
+      if (relation.sourceCatalogAnimeId === relation.targetCatalogAnimeId) throw new Error("Relation cannot reference itself.");
+    }
+    for (const resolution of resolutions) {
+      if (!catalogIds.has(resolution.catalogAnimeId)) throw new Error(`Conflict resolution references missing catalog record: ${resolution.catalogAnimeId}`);
+    }
+    for (const collection of sidecars) {
+      if (!Array.isArray(collection.records)) throw new Error(`Invalid sidecar collection: ${collection.key}`);
+    }
+
+    const transaction = this.db.transaction([
+      "catalog", "libraryEntries", "providerEntries", "relations",
+      "conflictResolutions", "migrationSidecar",
+    ], "readwrite");
+    const done = transaction.done;
+    try {
+      const stores = {
+        catalog: transaction.objectStore("catalog"),
+        libraryEntries: transaction.objectStore("libraryEntries"),
+        providerEntries: transaction.objectStore("providerEntries"),
+        relations: transaction.objectStore("relations"),
+        conflictResolutions: transaction.objectStore("conflictResolutions"),
+        migrationSidecar: transaction.objectStore("migrationSidecar"),
+      };
+      const existingSidecars = await stores.migrationSidecar.getAll();
+      const sidecarsByKey = new Map(existingSidecars.map(row => [row.key, row]));
+      for (const collection of sidecars) sidecarsByKey.set(collection.key, collection);
+      await Promise.all([
+        stores.catalog.clear(),
+        stores.libraryEntries.clear(),
+        stores.providerEntries.clear(),
+        stores.relations.clear(),
+        stores.conflictResolutions.clear(),
+        ...catalog.map(row => stores.catalog.put(row)),
+        ...library.map(row => stores.libraryEntries.put(row)),
+        ...providers.map(row => stores.providerEntries.put(row)),
+        ...relations.map(row => stores.relations.put(row)),
+        ...resolutions.map(row => stores.conflictResolutions.put(row)),
+        ...[...sidecarsByKey.values()].map(row => stores.migrationSidecar.put(row)),
+      ]);
+      await done;
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
 }
