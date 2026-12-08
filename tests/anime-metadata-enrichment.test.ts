@@ -86,7 +86,7 @@ describe("external ID metadata enrichment", () => {
     expect(report.candidates).toHaveLength(1);
     expect(report.candidates[0]).toMatchObject({
       externalId: "999",
-      score: 85,
+      score: 90,
       status: "review",
     });
     expect(report.candidates[0]?.reasons).toContain("Совпадает точный MyAnimeList ID при разных названиях");
@@ -280,7 +280,7 @@ describe("external ID metadata enrichment", () => {
     const { discoverSharedCatalogueMatches } = await import("../src/services/anime-metadata-enrichment.js");
     const matches = await discoverSharedCatalogueMatches(source, [local], [provider]);
     expect(matches).toHaveLength(1);
-    expect(matches[0]).toMatchObject({ anime: { id: "anixart:1952" }, score: 85 });
+    expect(matches[0]).toMatchObject({ anime: { id: "anixart:1952" }, score: 90 });
     expect(matches[0]?.reasons).toContain("Сопоставление требует ручной проверки");
   });
 
