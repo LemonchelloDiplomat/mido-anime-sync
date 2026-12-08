@@ -125,7 +125,18 @@ export async function createLegacyMigrationTestDatabase(
       planDigest,
     },
   }];
-  const expected: Record<string, unknown[]> = {
+  const storeNames = [
+    "catalog",
+    "libraryEntries",
+    "providerEntries",
+    "relations",
+    "conflictResolutions",
+    "migrationSidecar",
+    "migrationMetadata",
+  ] as const;
+  type MigrationSandboxStoreName = (typeof storeNames)[number];
+
+  const expected: Record<MigrationSandboxStoreName, unknown[]> = {
     catalog: plan.catalog,
     libraryEntries: plan.libraryEntries,
     providerEntries: plan.providerEntries,
@@ -161,7 +172,6 @@ export async function createLegacyMigrationTestDatabase(
       throw new Error("Target database existed before this run. It was not modified.");
     }
 
-    const storeNames = Object.keys(expected) as Array<keyof MigrationSandboxDB>;
     const writeTransaction = database.transaction(storeNames, "readwrite");
     const writeDone = writeTransaction.done;
     const writeRequests = Promise.all(storeNames.flatMap((name) =>
