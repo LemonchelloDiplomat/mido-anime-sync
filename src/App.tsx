@@ -20,7 +20,6 @@ import type {
 } from "./core/types.js";
 
 import { BrowserAnimeRepository } from "./storage/browser-repository.js";
-import type { AnimeRepositoryPort } from "./storage/anime-repository-port.js";
 import { DEFAULT_DATABASE_NAME, isIsolatedTestDatabaseName, resolveLibraryDatabaseName } from "./storage/database-name.js";
 import { validateSnapshot } from "./storage/snapshot-validation.js";
 import { DEFAULT_LIBRARY_FILTERS, filterLibrary, type LibraryFilters } from "./core/library-filter.js";
@@ -268,7 +267,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       setRuntimeRefreshing(false);
     }
   }
-  const [repository, setRepository] = useState<AnimeRepositoryPort | null>(
+  const [repository, setRepository] = useState<BrowserAnimeRepository | null>(
     null,
   );
 
@@ -421,7 +420,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
   useEffect(() => {
     let cancelled = false;
-    let openedRepository: AnimeRepositoryPort | null = null;
+    let openedRepository: BrowserAnimeRepository | null = null;
 
     async function initialize() {
       try {
