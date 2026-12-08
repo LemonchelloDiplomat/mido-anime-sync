@@ -5,7 +5,6 @@ import type { AnimeIdentity, AnimeSnapshotV4 } from "../core/types.js";
 import { parseYummyAccountSnapshot } from "../services/yummyanime.js";
 import { fetchYummyAnimeHistory, fetchYummyAnimeLists, getYummyAnimeStatus, loginYummyAnime, logoutYummyAnime, type YummyAnimeConnectionStatus } from "../services/yummyanime-api.js";
 import { AnimeGoCatalogProvider } from "../services/animego.js";
-import { AnixArtCatalogProvider } from "../services/anixart.js";
 import { getYummyAnimeTitle, searchYummyAnime } from "../services/yummyanime-api.js";
 import type {
   StreamingProviderId,
@@ -27,28 +26,26 @@ type Props = {
 };
 
 const animeGo = new AnimeGoCatalogProvider();
-const anixArt = new AnixArtCatalogProvider();
 
-const providerLabels: Record<StreamingProviderId, string> = {
+type CatalogProviderId = Exclude<StreamingProviderId, "anixart">;
+
+const providerLabels: Record<CatalogProviderId, string> = {
   yummyanime: "YummyAnime",
   animego: "AnimeGO",
-  anixart: "AnixART",
 };
 
-const providerNotes: Record<StreamingProviderId, string> = {
+const providerNotes: Record<CatalogProviderId, string> = {
   yummyanime: "Каталог, карточки, серии, озвучки и API аккаунта. Для входа нужен личный X-Application token.",
   animego: "Каталог, карточки, серии и озвучки AnimeGO. При подключённом аккаунте можно записывать личную оценку.",
-  anixart: "Каталог и озвучки загружаются сервером AnixART; видео воспроизводится во встроенном плеере через локальный потоковый прокси.",
 };
 
-async function searchProvider(provider: StreamingProviderId, query: string, signal: AbortSignal): Promise<StreamingSearchResult> {
+async function searchProvider(provider: CatalogProviderId, query: string, signal: AbortSignal): Promise<StreamingSearchResult> {
   // A provider that stalls must never leave the catalog in its permanent loading state.
   const timeout = AbortSignal.timeout(25_000);
   const requestSignal = AbortSignal.any([signal, timeout]);
   try {
     if (provider === "yummyanime") return await searchYummyAnime(query, 1, requestSignal);
-    if (provider === "animego") return await animeGo.search({ query, page: 1, signal: requestSignal });
-    return await anixArt.search({ query, page: 1, signal: requestSignal });
+    return await animeGo.search({ query, page: 1, signal: requestSignal });
   } catch (error) {
     if (timeout.aborted && !signal.aborted) {
       throw new Error(providerLabels[provider] + ": поиск не ответил за 25 секунд. Проверь соединение с сайтом и попробуй ещё раз.");
@@ -57,14 +54,13 @@ async function searchProvider(provider: StreamingProviderId, query: string, sign
   }
 }
 
-async function loadDetails(provider: StreamingProviderId, title: StreamingTitle, signal: AbortSignal): Promise<StreamingTitleDetails> {
+async function loadDetails(provider: CatalogProviderId, title: StreamingTitle, signal: AbortSignal): Promise<StreamingTitleDetails> {
   if (provider === "yummyanime") return getYummyAnimeTitle(title.externalId, signal);
-  if (provider === "animego") return animeGo.getTitle(title.externalId, signal);
-  return anixArt.getTitle(title.externalId, signal);
+  return animeGo.getTitle(title.externalId, signal);
 }
 
 export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, locale = "ru", accountManager }: Props) {
-  const [provider, setProvider] = useState<StreamingProviderId>("yummyanime");
+  const [provider, setProvider] = useState<CatalogProviderId>("yummyanime");
   const [sort, setSort] = useState<StreamingCatalogSort>("source");
   const [results, setResults] = useState<StreamingTitle[]>([]);
   const [selected, setSelected] = useState<StreamingTitle | null>(null);
@@ -73,7 +69,7 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
   const [episodeTracks, setEpisodeTracks] = useState<Record<string, StreamingVoice[]>>({});
   const [episodeTracksLoading, setEpisodeTracksLoading] = useState<Record<string, boolean>>({});
   const [episodeTracksError, setEpisodeTracksError] = useState<Record<string, string>>({});
-  const [activePlayer, setActivePlayer] = useState<{ name: string; url: string; kind: "embed" | "video" } | null>(null);
+  const [activePlayer, setActivePlayer] = useState<{ name: string; url: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState("");
@@ -289,7 +285,7 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
           <p>{t(locale, "streamingDescription")}</p>
         </div>
         <select aria-label={t(locale, "providerLabel")} value={provider} onChange={(event) => {
-          const nextProvider = event.target.value as StreamingProviderId;
+          const nextProvider = event.target.value as CatalogProviderId;
           setProvider(nextProvider);
           setResults([]);
           setSelected(null);
@@ -303,7 +299,6 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
         }}>
           <option value="yummyanime">YummyAnime</option>
           <option value="animego">AnimeGO</option>
-          <option value="anixart">AnixART</option>
         </select>
       </div>
       <p className="streaming-provider-note">{providerNotes[provider]}</p>
@@ -366,7 +361,7 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
               <>
                 <h3>{details.title}</h3>
                 {details.description && <p>{details.description}</p>}
-                <p className="streaming-detail-meta">{details.year || t(locale, "yearUnknown")}{provider !== "anixart" && details.episodeCount ? " · " + details.episodeCount + " эп." : provider === "anixart" && details.episodeCount ? " · " + details.episodeCount + " эп." : ""}</p>
+                <p className="streaming-detail-meta">{details.year || t(locale, "yearUnknown")}{details.episodeCount ? " · " + details.episodeCount + " эп." : ""}</p>
                 {details.seasons.length > 0 ? <div className="streaming-season-list">
                   <strong>{t(locale, "episodes")}</strong>
                   {details.seasons.map((season) => <section className="streaming-season" key={season.number}>
@@ -385,8 +380,8 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
                           {isExpanded && <div className="streaming-episode-voices">
                             <strong>{t(locale, "voices")}</strong>
                             {tracksLoading ? <p>{t(locale, "loadingVoices")}</p> : episodeTracksError[episodeKey] ? <p className="catalog-error" role="alert">{episodeTracksError[episodeKey]}</p> : tracks.length ? <ul>{tracks.map((track) => <li key={track.externalId}>
-                              <span className="streaming-voice-info"><strong>{track.name}</strong><small>{provider === "anixart" ? (track.playerName || "Тип озвучки не указан") : (track.playerName || "Плеер не указан") + " · ID " + track.externalId}</small></span>
-                              {track.playerUrl ? <button type="button" className="secondary streaming-play-button" onClick={() => { setPlayerError(""); setPlayerLoaded(false); setActivePlayer({ name: "Серия " + episode.number + " · " + track.name, url: track.playerUrl!, kind: provider === "anixart" ? "video" : "embed" }); }}>{t(locale, "watch")}</button> : <a href={details.url} target="_blank" rel="noreferrer">{t(locale, "openOnProvider")}</a>}
+                              <span className="streaming-voice-info"><strong>{track.name}</strong><small>{(track.playerName || "Плеер не указан") + " · ID " + track.externalId}</small></span>
+                              {track.playerUrl ? <button type="button" className="secondary streaming-play-button" onClick={() => { setPlayerError(""); setPlayerLoaded(false); setActivePlayer({ name: "Серия " + episode.number + " · " + track.name, url: track.playerUrl!,  }); }}>{t(locale, "watch")}</button> : <a href={details.url} target="_blank" rel="noreferrer">{t(locale, "openOnProvider")}</a>}
                             </li>)}</ul> : <p>{t(locale, "noVoices")}</p>}
                             <p className="streaming-limitation">Плеер открывается во встроенном окне, если источник разрешает встраивание. Некоторые сайты могут блокировать воспроизведение.</p>
                           </div>}
@@ -417,19 +412,13 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
       {activePlayer && <div className="streaming-player-backdrop" role="presentation" onClick={() => setActivePlayer(null)}>
         <section className="streaming-player-dialog" role="dialog" aria-modal="true" aria-label={activePlayer.name} onClick={(event) => event.stopPropagation()}>
           <header><strong>{activePlayer.name}</strong><button type="button" className="secondary" onClick={() => setActivePlayer(null)}>{t(locale, "close")}</button></header>
-          {activePlayer.kind === "video" ? (
-            <video key={activePlayer.url} src={activePlayer.url} controls autoPlay playsInline preload="metadata"
-              onLoadedMetadata={() => setPlayerLoaded(true)}
-              onError={() => setPlayerError("Не удалось загрузить видео. Источник недоступен или не поддерживает MP4.")} />
-          ) : (
-            <iframe key={activePlayer.url} src={activePlayer.url} title={activePlayer.name} referrerPolicy="strict-origin-when-cross-origin" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowFullScreen
-              onLoad={() => setPlayerLoaded(true)}
-              onError={() => setPlayerError("Встроенный плеер не загрузился. Попробуй открыть его отдельно.")} />
-          )}
+          <iframe key={activePlayer.url} src={activePlayer.url} title={activePlayer.name} referrerPolicy="strict-origin-when-cross-origin" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowFullScreen
+            onLoad={() => setPlayerLoaded(true)}
+            onError={() => setPlayerError("Встроенный плеер не загрузился. Попробуй открыть его отдельно.")} />
           {playerError && <p className="catalog-error" role="alert">{playerError}</p>}
           {!playerLoaded && !playerError && <p role="status">{t(locale, "playerConnecting")}</p>}
-          <p>{activePlayer.kind === "video" ? "Видео передаётся локальным сервером. Если источник не отвечает, открой тайтл на сайте сервиса." : "Некоторые сайты запрещают встраивание плеера. В таком случае открой его отдельно."}</p>
-          {activePlayer.kind === "embed" && <a href={activePlayer.url} target="_blank" rel="noreferrer">Открыть плеер отдельно ↗</a>}
+          <p>Некоторые сайты запрещают встраивание плеера. В таком случае открой его отдельно.</p>
+          <a href={activePlayer.url} target="_blank" rel="noreferrer">Открыть плеер отдельно ↗</a>
         </section>
       </div>}
     </section>
