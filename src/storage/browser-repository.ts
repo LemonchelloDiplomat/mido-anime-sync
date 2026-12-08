@@ -1634,7 +1634,7 @@ export class BrowserAnimeRepository {
         entriesStore.delete(targetId),
         resolutionStore.delete(sourceId),
         resolutionStore.delete(targetId),
-        ...affectedEntries.map((entry) =>
+        ...allAffectedEntries.map((entry) =>
           sourceStore.delete([entry.animeId, entry.source]),
         ),
         ...remappedOperations.map((operation) => operationsStore.put(operation)),
