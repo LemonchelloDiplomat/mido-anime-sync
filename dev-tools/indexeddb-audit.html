@@ -59,6 +59,11 @@
       if (storeNames.length === 0) throw new Error("В базе нет object stores. Экспорт остановлен.");
 
       const transaction = db.transaction(storeNames, "readonly");
+      const transactionDone = new Promise((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error || new Error("Ошибка readonly-транзакции."));
+        transaction.onabort = () => reject(transaction.error || new Error("Readonly-транзакция отменена."));
+      });
       const storeData = {};
       for (const name of storeNames) {
         const store = transaction.objectStore(name);
@@ -85,7 +90,7 @@
           records,
         };
       }
-      await transaction.done;
+      await transactionDone;
       return storeData;
     }
 
