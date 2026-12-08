@@ -794,4 +794,108 @@ describe("CatalogLibraryRepository", () => {
     }
   });
 
+
+  it("covers remaining repository-port operations: metadata, relations, conflicts, sessions and deletion intents", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      const relatedId = "mido:related" as CatalogAnimeId;
+      await adapter.saveAnime({
+        id: relatedId,
+        titles: { english: "Related anime", synonyms: [] },
+        externalIds: {},
+      });
+      await adapter.saveAnimeRelation({
+        id: "relation:sequel",
+        sourceAnimeId: catalogId,
+        targetAnimeId: relatedId,
+        type: "SEQUEL",
+      });
+      expect(await adapter.getAnimeRelations(catalogId)).toMatchObject([
+        { id: "relation:sequel", sourceAnimeId: catalogId, targetAnimeId: relatedId, type: "SEQUEL" },
+      ]);
+
+      const anime = await adapter.getAnime(catalogId);
+      await adapter.updateAnimeMetadata(catalogId, {
+        ...anime!,
+        titles: { english: "Updated test anime", synonyms: ["Updated alias"] },
+      });
+      expect(await adapter.getAnime(catalogId)).toMatchObject({
+        titles: { english: "Updated test anime", synonyms: ["Updated alias"] },
+      });
+
+      await adapter.saveSourceEntries([
+        {
+          animeId: catalogId, source: "myanimelist", status: "WATCHING",
+          progress: 3, score: 8, favorite: false, updatedAt: "2026-12-08T09:00:00.000Z",
+          sourceMetadata: { externalId: "100" },
+        },
+        {
+          animeId: catalogId, source: "anilist", status: "COMPLETED",
+          progress: 3, score: 9, favorite: false, updatedAt: "2026-12-08T10:00:00.000Z",
+          sourceMetadata: { externalId: "200" },
+        },
+      ]);
+      expect(await adapter.getConflicts(catalogId)).not.toHaveLength(0);
+      await adapter.resolveStatusConflict(catalogId, "COMPLETED");
+      expect(await adapter.getEntry(catalogId)).toMatchObject({ status: "COMPLETED" });
+      expect(await adapter.getConflictResolution(catalogId)).toMatchObject({
+        animeId: catalogId, status: "COMPLETED",
+      });
+      expect(await adapter.getConflicts(catalogId)).toEqual([]);
+
+      const session = {
+        sessionId: "contract-session", provider: "mal" as const, status: "running" as const,
+        startedAt: "2026-12-08T10:00:00.000Z", operationCount: 0, succeededCount: 0,
+        failedCount: 0, pendingCount: 0, unchangedCount: 0, conflictCount: 0, recoveredCount: 0,
+      };
+      await adapter.saveSyncSession(session);
+      await adapter.updateSyncSession(session.sessionId, {
+        status: "succeeded", finishedAt: "2026-12-08T10:01:00.000Z",
+      });
+      expect(await adapter.getSyncSessions()).toMatchObject([
+        { sessionId: session.sessionId, status: "succeeded" },
+      ]);
+
+      const deletedAnimeId = "mido:pending-delete";
+      const deletionIntent = {
+        id: "contract-deletion-intent",
+        provider: "mal" as const,
+        animeId: deletedAnimeId,
+        externalId: "555",
+        anime: {
+          id: deletedAnimeId,
+          titles: { english: "Pending delete", synonyms: [] },
+          externalIds: { myanimelist: "555" },
+        },
+        entry: {
+          animeId: deletedAnimeId, source: "myanimelist" as const, status: "WATCHING" as const,
+          progress: 2, score: null, favorite: false, updatedAt: "2026-12-08T10:00:00.000Z",
+        },
+        createdAt: "2026-12-08T10:00:00.000Z",
+      };
+      await adapter.saveDeletionIntents([deletionIntent]);
+      expect(await adapter.getDeletionIntents("mal")).toEqual([deletionIntent]);
+      await adapter.deleteDeletionIntent(deletionIntent.id);
+      expect(await adapter.getDeletionIntents("mal")).toEqual([]);
+
+      const newAnimeId = "mido:created-with-provider" as CatalogAnimeId;
+      await adapter.saveAnimeWithEntry({
+        id: newAnimeId,
+        titles: { english: "Created with provider", synonyms: [] },
+        externalIds: { myanimelist: "700" },
+      }, {
+        animeId: newAnimeId, source: "myanimelist", status: "PLANNING",
+        progress: 0, score: null, favorite: false,
+        updatedAt: "2026-12-08T11:00:00.000Z",
+        sourceMetadata: { externalId: "700" },
+      });
+      expect(await adapter.getAnime(newAnimeId)).toBeDefined();
+      expect(await storage.listProviderEntries({ catalogAnimeId: newAnimeId })).toHaveLength(1);
+    } finally {
+      adapter.close();
+    }
+  });
+
 });
