@@ -27,7 +27,7 @@ import { detectMaxProgressStatusConflicts } from "../core/conflicts.js";
 import { CatalogLibraryRepository } from "./catalog-library-repository.js";
 import type { AnimeRepositoryPort } from "./anime-repository-port.js";
 import { CatalogLibraryOperationalSidecar } from "./catalog-library-operational-sidecar.js";
-import { validateSnapshot } from "./snapshot-validation.js";
+import { validateEntry, validateSnapshot } from "./snapshot-validation.js";
 import type { LegacyMigrationPlan } from "./legacy-migration-mapper.js";
 
 
@@ -907,6 +907,8 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     const snapshot = validateSnapshot(value);
     const ownerId = await this.getOwnerId();
     const exportedAt = snapshot.exportedAt || new Date().toISOString();
+    const existingCatalog = await this.repository.listCatalogAnime();
+    const existingCatalogById = new Map(existingCatalog.map((record) => [record.id, record]));
 
     const relationIdsByAnime = new Map<string, string[]>();
     for (const relation of snapshot.animeRelations) {
@@ -919,12 +921,13 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
 
     const catalog: CatalogAnimeRecord[] = snapshot.anime.map((anime) => {
       const { id, ...identity } = structuredClone(anime);
+      const existing = existingCatalogById.get(id as CatalogAnimeId);
       return {
         id: id as CatalogAnimeId,
         identity,
-        createdAt: exportedAt,
+        createdAt: existing?.createdAt ?? exportedAt,
         updatedAt: exportedAt,
-        metadataSources: [],
+        metadataSources: existing?.metadataSources ?? [],
         relationIds: relationIdsByAnime.get(id) ?? [],
       };
     });
@@ -1007,17 +1010,39 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     const sessions = operational
       ? structuredClone(operational.syncSessions as SyncSession[])
       : await this.getSyncSessions();
+    const operationIds = new Set<string>();
     for (const operation of operations) {
-      if (!operation || typeof operation.id !== "string" || typeof operation.sessionId !== "string" ||
-          !["pending", "in_progress", "succeeded", "failed", "cancelled"].includes(operation.status)) {
+      if (!operation || typeof operation.id !== "string" || !operation.id.trim() ||
+          typeof operation.sessionId !== "string" || !operation.sessionId.trim() ||
+          !["mal", "anilist", "shikimori"].includes(operation.provider) ||
+          !["local", "remote"].includes(operation.direction) ||
+          !["create", "update", "delete"].includes(operation.kind) ||
+          !["pending", "in_progress", "succeeded", "failed", "cancelled"].includes(operation.status) ||
+          !Number.isSafeInteger(operation.attempts) || operation.attempts < 0 ||
+          !Number.isFinite(Date.parse(operation.createdAt)) ||
+          !Number.isFinite(Date.parse(operation.updatedAt))) {
         throw new Error("Invalid sync operation in snapshot.");
       }
+      validateEntry(operation.entry);
+      if (operationIds.has(operation.id)) throw new Error(`Duplicate sync operation ID: ${operation.id}`);
+      operationIds.add(operation.id);
     }
+    const sessionIds = new Set<string>();
     for (const session of sessions) {
-      if (!session || typeof session.sessionId !== "string" ||
-          !["running", "succeeded", "failed", "cancelled"].includes(session.status)) {
+      if (!session || typeof session.sessionId !== "string" || !session.sessionId.trim() ||
+          !["mal", "anilist", "shikimori"].includes(session.provider) ||
+          !["running", "succeeded", "failed", "cancelled"].includes(session.status) ||
+          !Number.isFinite(Date.parse(session.startedAt)) ||
+          !["operationCount", "succeededCount", "failedCount", "pendingCount", "unchangedCount", "conflictCount", "recoveredCount"]
+            .every((key) => Number.isSafeInteger(session[key as keyof SyncSession]) &&
+              Number(session[key as keyof SyncSession]) >= 0)) {
         throw new Error("Invalid sync session in snapshot.");
       }
+      if (session.finishedAt !== undefined && !Number.isFinite(Date.parse(session.finishedAt))) {
+        throw new Error("Invalid sync session finish date in snapshot.");
+      }
+      if (sessionIds.has(session.sessionId)) throw new Error(`Duplicate sync session ID: ${session.sessionId}`);
+      sessionIds.add(session.sessionId);
     }
 
     const restoredAt = new Date().toISOString();
