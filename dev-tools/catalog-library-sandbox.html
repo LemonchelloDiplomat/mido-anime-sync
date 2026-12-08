@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mido · Catalog/library sandbox</title>
+  <style>
+    :root { color-scheme: light dark; font: 14px/1.5 system-ui, sans-serif; }
+    body { max-width: 1180px; margin: 28px auto; padding: 0 18px 48px; }
+    h1 { margin-bottom: 4px; } .muted { opacity: .72; }
+    .warning { border: 1px solid #b7791f; border-radius: 9px; padding: 12px 14px; margin: 16px 0; }
+    .toolbar { display:flex; flex-wrap:wrap; gap:9px; align-items:center; margin:16px 0; }
+    input,select,button { font:inherit; padding:8px 10px; border-radius:7px; border:1px solid color-mix(in srgb, CanvasText 24%, Canvas); }
+    button { cursor:pointer; } button:disabled { opacity:.5; cursor:not-allowed; }
+    #database { min-width:390px; flex:1; } #search { min-width:240px; flex:1; }
+    #status { white-space:pre-wrap; padding:12px; border-radius:8px; background:color-mix(in srgb, CanvasText 7%, Canvas); }
+    .summary { display:flex; flex-wrap:wrap; gap:10px; margin:14px 0; }
+    .metric { padding:9px 12px; border:1px solid color-mix(in srgb, CanvasText 17%, Canvas); border-radius:8px; }
+    .cards { display:grid; gap:12px; }
+    .anime { display:grid; grid-template-columns:88px minmax(0,1fr); gap:14px; padding:14px; border:1px solid color-mix(in srgb, CanvasText 18%, Canvas); border-radius:10px; }
+    .poster { width:88px; height:124px; object-fit:cover; border-radius:6px; background:color-mix(in srgb, CanvasText 9%, Canvas); }
+    .details { min-width:0; } .title { font-size:16px; font-weight:700; margin:0 0 4px; }
+    .controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0; }
+    .controls label { display:flex; align-items:center; gap:5px; }
+    .controls input[type=number] { width:78px; } .controls select { min-width:150px; }
+    .providers { font-size:12px; opacity:.86; margin-top:8px; }
+    .provider { display:inline-block; margin:3px 6px 3px 0; padding:3px 7px; border-radius:5px; background:color-mix(in srgb, CanvasText 8%, Canvas); }
+    .danger { border-color:#b45309; } .empty { padding:22px; text-align:center; opacity:.7; }
+    @media(max-width:600px) { .anime { grid-template-columns:64px minmax(0,1fr); gap:10px; } .poster { width:64px;height:94px; } #database { min-width:0; } }
+  </style>
+</head>
+<body>
+  <h1>Mido · Новая библиотека</h1>
+  <p class="muted">Изолированный интерфейс проверки новой схемы Catalog / Library / Provider. Не переключает основное приложение и не открывает production-БД.</p>
+  <div class="warning"><strong>Только тестовая база.</strong> Здесь разрешено открывать исключительно уже существующую базу <code>midahoshi-anime-sync-test-migration-UUID</code>. Изменения касаются только выбранной тестовой базы. Основная библиотека не затрагивается.</div>
+  <div class="toolbar">
+    <input id="database" autocomplete="off" spellcheck="false" placeholder="midahoshi-anime-sync-test-migration-UUID">
+    <button id="load">Открыть тестовую библиотеку</button>
+  </div>
+  <div class="toolbar">
+    <input id="search" placeholder="Поиск по названию или внешнему ID" disabled>
+    <select id="filter" disabled><option value="all">Все тайтлы</option><option value="listed">В моей библиотеке</option><option value="unlisted">Не добавлены</option></select>
+    <button id="previous" disabled>Назад</button><span id="page">Страница 0 / 0</span><button id="next" disabled>Далее</button>
+  </div>
+  <div id="status">Введи имя уже существующей тестовой базы и открой её.</div>
+  <div id="summary" class="summary"></div>
+  <main id="cards" class="cards"></main>
+  <script type="module" src="/src/dev-tools/catalog-library-sandbox.ts"></script>
+</body>
+</html>
