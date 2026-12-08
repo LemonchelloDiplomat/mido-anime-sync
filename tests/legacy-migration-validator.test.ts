@@ -77,6 +77,36 @@ describe("legacy migration plan validator", () => {
     ]));
   });
 
+  it("rejects duplicate relation IDs and multiple conflict resolutions for one title", async () => {
+    const plan = await buildLegacyMigrationPlan({
+      anime: [anime],
+      entries: [aggregate],
+      sourceEntries: [provider],
+      migratedAt: "2026-12-08T00:00:00.000Z",
+    });
+    const relation = {
+      id: "relation:duplicate",
+      sourceCatalogAnimeId: plan.catalog[0]!.id,
+      targetCatalogAnimeId: plan.catalog[0]!.id,
+      type: "SEQUEL" as const,
+    };
+    plan.relations.push(relation, { ...relation });
+    const resolution = {
+      catalogAnimeId: plan.catalog[0]!.id,
+      status: "WATCHING" as const,
+      fingerprint: "legacy",
+      resolvedAt: "2026-12-08T00:00:00.000Z",
+    };
+    plan.conflictResolutions.push(resolution, { ...resolution });
+
+    const report = validateLegacyMigrationPlan(plan);
+    expect(report.valid).toBe(false);
+    expect(report.issues.map(issue => issue.code)).toEqual(expect.arrayContaining([
+      "duplicate_target_id",
+      "duplicate_conflict_resolution",
+    ]));
+  });
+
   it("rejects missing knowledge flags instead of assuming fields are known", async () => {
     const row: AnimeSourceEntry = {
       ...provider,
