@@ -295,10 +295,13 @@ describe("CatalogLibraryRepository", () => {
       });
 
       const sources = await adapter.getSourceEntries(catalogId);
-      expect(sources).toHaveLength(1);
-      expect(sources[0]).toMatchObject({
+      expect(sources).toHaveLength(2);
+      expect(sources.find((entry) => entry.source === "myanimelist")).toMatchObject({
         animeId: catalogId, source: "myanimelist", progress: 3,
         sourceMetadata: { externalId: "100", progressKnown: true },
+      });
+      expect(sources.find((entry) => entry.source === "local")).toMatchObject({
+        animeId: catalogId, status: "WATCHING", progress: 3,
       });
 
       await adapter.saveEntry({
