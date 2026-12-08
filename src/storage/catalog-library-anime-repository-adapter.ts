@@ -12,9 +12,11 @@ import type {
 import type {
   CatalogAnimeId,
   CatalogAnimeRecord,
+  ProviderEntryId,
   LibraryOwnerId,
   ProviderLibraryEntry,
   UserLibraryEntry,
+  UserLibraryEntryId,
 } from "../core/catalog-library-model.js";
 import { CatalogLibraryRepository } from "./catalog-library-repository.js";
 import { CatalogLibraryOperationalSidecar } from "./catalog-library-operational-sidecar.js";
@@ -166,7 +168,7 @@ export class CatalogLibraryAnimeRepositoryAdapter {
     const ownerId = await this.getOwnerId();
     const existing = await this.repository.getLibraryEntryByCatalogAnimeId(entry.animeId);
     const next: UserLibraryEntry = {
-      id: existing?.id ?? `library-entry:${entry.animeId}`,
+      id: existing?.id ?? (`library-entry:${entry.animeId}` as UserLibraryEntryId),
       userId: ownerId,
       catalogAnimeId: entry.animeId as CatalogAnimeId,
       status: entry.status,
@@ -198,7 +200,7 @@ export class CatalogLibraryAnimeRepositoryAdapter {
     const known = (field: "status" | "progress" | "score" | "favorite") =>
       metadata[`${field}Known`] !== false;
     const next: ProviderLibraryEntry = {
-      id: existing?.id ?? `provider-entry:${entry.source}:${externalId}`,
+      id: existing?.id ?? (`provider-entry:${entry.source}:${externalId}` as ProviderEntryId),
       userId: ownerId,
       catalogAnimeId: entry.animeId as CatalogAnimeId,
       provider: entry.source,
@@ -348,7 +350,6 @@ export class CatalogLibraryAnimeRepositoryAdapter {
   }
 
   async deleteSourceEntry(animeId: string, source: ServiceId): Promise<void> {
-    if (source === "local") throw new Error("Use personal-library removal for local entries.");
     const entry = await this.repository.getProviderEntryByExternalId(source, (await this.getAnime(animeId))?.externalIds[source] ?? "", await this.getOwnerId());
     if (entry) await this.repository.deleteProviderEntry(entry.id);
   }
