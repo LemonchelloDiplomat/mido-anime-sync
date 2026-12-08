@@ -56,8 +56,8 @@ function readPreservedSnapshot(value: unknown): PreservedSnapshotRows | undefine
   }
   const localSourceEntries = structuredClone((preserved as PreservedSnapshotRows).localSourceEntries);
   const unresolvedProviderEntries = structuredClone((preserved as PreservedSnapshotRows).unresolvedProviderEntries);
-  if (localSourceEntries.some((entry) => !entry || entry.source !== "local" || typeof entry.animeId !== "string") ||
-      unresolvedProviderEntries.some((entry) => !entry || entry.source === "local" || typeof entry.animeId !== "string")) {
+  if (localSourceEntries.some((entry) => !entry || typeof entry !== "object" || entry.source !== "local") ||
+      unresolvedProviderEntries.some((entry) => !entry || typeof entry !== "object" || entry.source === "local")) {
     throw new Error("Preserved snapshot rows have invalid source identities.");
   }
   return { localSourceEntries, unresolvedProviderEntries };
@@ -964,7 +964,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       deletionIntents: incoming.deletionIntents,
       preserved: {
         localSourceEntries: (incomingPreserved?.localSourceEntries ?? []).map((entry) => ({
-          ...entry, animeId: remap(entry.animeId),
+          ...entry, ...(typeof entry.animeId === "string" ? { animeId: remap(entry.animeId) } : {}),
         })),
         unresolvedProviderEntries: (incomingPreserved?.unresolvedProviderEntries ?? []).map((entry) => ({
           ...entry, animeId: remap(entry.animeId),
