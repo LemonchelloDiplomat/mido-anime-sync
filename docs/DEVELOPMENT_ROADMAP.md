@@ -27,11 +27,14 @@
 - [ ] `npm run check:server`.
 
 ### 1.2 Duplicate quality gate
-- [ ] Проверить exact external ID collisions, shared titles, fuzzy title, adjacent transpositions.
-- [ ] Проверить сезонные конфликты, разные форматы, год, remakes/alternative works.
-- [ ] Проверить что synopsis/genres/studios являются только supporting evidence.
-- [ ] Прогнать реальные проблемные пары пользователя и убедиться, что не объединяются разные сезоны/версии.
-- [ ] Проверить что scan действительно проходит по всей библиотеке, а не только Anixart subset.
+
+Текущий важный safety fix: совпадение внешнего ID одного сервиса больше не приводит к автоматическому слиянию, если обнаружено противоречие названий, года, формата, сезона или ID другого сервиса. Такие пары остаются в очереди как `manual_review`. Обычный exact-ID pair без известных противоречий может быть обработан существующим безопасным reconciliation при отсутствии competing pairs и provider-entry collisions.
+- [x] Проверить exact external ID collisions, shared titles, fuzzy title, adjacent transpositions.
+- [x] Добавить защиту exact-ID reconciliation от конфликтов названий, года, формата, сезона и других ID.
+- [x] Проверить что synopsis/genres/studios являются только supporting evidence.
+- [x] Добавить регрессионные сценарии разных сезонов и форматов; Kuroko's Basketball 2 / Kuroko no Basuke TV-2 остаются совместимыми при разном количестве эпизодов.
+- [x] Подтвердить что общий scan получает всю библиотеку; Anixart-only режим использует тот же скан и фильтрует его результаты.
+- [ ] Повторно прогнать полный regression suite после последних изменений.
 
 **Готово, когда:** полный CI набор зелёный; нет автоматического merge без достаточного identity evidence; ручная проверка доступна для неоднозначных кандидатов.
 
