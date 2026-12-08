@@ -281,13 +281,24 @@ export class CatalogLibraryRepository {
    * belong to older or newer service versions.
    */
   async upsertSidecarRecord(key: string, record: unknown, idField: string): Promise<void> {
+    await this.upsertSidecarRecords(key, [record], idField);
+  }
+
+  /** Atomically upserts a batch, matching the legacy sync journal's batch semantics. */
+  async upsertSidecarRecords(key: string, incoming: unknown[], idField: string): Promise<void> {
     assertRecordId(key, "Sidecar collection key");
     assertRecordId(idField, "Sidecar record ID field");
-    if (!record || typeof record !== "object" || Array.isArray(record)) {
-      throw new Error("Sidecar record must be an object.");
+    if (!Array.isArray(incoming)) throw new Error("Sidecar records must be an array.");
+    const incomingById = new Map<string, unknown>();
+    for (const record of incoming) {
+      if (!record || typeof record !== "object" || Array.isArray(record)) {
+        throw new Error("Sidecar record must be an object.");
+      }
+      const recordId = (record as Record<string, unknown>)[idField];
+      assertRecordId(recordId, `Sidecar record ${idField}`);
+      incomingById.set(recordId, clone(record));
     }
-    const recordId = (record as Record<string, unknown>)[idField];
-    assertRecordId(recordId, `Sidecar record ${idField}`);
+    if (incomingById.size === 0) return;
 
     const transaction = this.db.transaction("migrationSidecar", "readwrite");
     const done = transaction.done;
@@ -295,12 +306,22 @@ export class CatalogLibraryRepository {
       const store = transaction.objectStore("migrationSidecar");
       const collection = await store.get(key);
       const records = collection ? clone(collection.records) : [];
-      const index = records.findIndex((item) =>
-        !!item && typeof item === "object" && !Array.isArray(item) &&
-        (item as Record<string, unknown>)[idField] === recordId
-      );
-      if (index < 0) records.push(clone(record));
-      else records[index] = clone(record);
+      const indexById = new Map<string, number>();
+      records.forEach((record, index) => {
+        if (record && typeof record === "object" && !Array.isArray(record)) {
+          const recordId = (record as Record<string, unknown>)[idField];
+          if (typeof recordId === "string") indexById.set(recordId, index);
+        }
+      });
+      for (const [recordId, record] of incomingById) {
+        const index = indexById.get(recordId);
+        if (index === undefined) {
+          indexById.set(recordId, records.length);
+          records.push(record);
+        } else {
+          records[index] = record;
+        }
+      }
       await store.put({ key, records });
       await done;
     } catch (error) {
