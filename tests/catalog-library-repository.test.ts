@@ -332,4 +332,76 @@ describe("CatalogLibraryRepository", () => {
     }
   });
 
+
+  it("writes catalog, library and provider batches atomically and rejects dangling references", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      const goodProvider = { ...makeProviderEntry(), id: "provider-entry:batch-good" as ProviderEntryId, externalId: "101" };
+      const badProvider = {
+        ...makeProviderEntry(), id: "provider-entry:batch-bad" as ProviderEntryId,
+        catalogAnimeId: "mido:missing" as CatalogAnimeId, externalId: "102",
+      };
+      const goodLibrary = { ...makeLibraryEntry(), id: "library-entry:batch" as UserLibraryEntryId };
+      await expect(repository.saveBatch({
+        libraryEntries: [goodLibrary],
+        providerEntries: [goodProvider, badProvider],
+      })).rejects.toThrow("Unknown catalogAnimeId: mido:missing");
+      expect(await repository.getLibraryEntry(goodLibrary.id)).toBeUndefined();
+      expect(await repository.getProviderEntry(goodProvider.id)).toBeUndefined();
+
+      await repository.saveBatch({ libraryEntries: [goodLibrary], providerEntries: [goodProvider] });
+      expect(await repository.getLibraryEntry(goodLibrary.id)).toEqual(goodLibrary);
+      expect(await repository.getProviderEntry(goodProvider.id)).toEqual(goodProvider);
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("clears only the selected owner's personal library entries", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      const otherOwner = "local-user:other" as LibraryOwnerId;
+      const otherEntry = { ...makeLibraryEntry("library-entry:other" as UserLibraryEntryId), userId: otherOwner };
+      await repository.saveLibraryEntry(otherEntry);
+      await repository.clearLibrary(ownerId);
+      expect(await repository.listLibraryEntries()).toEqual([otherEntry]);
+      expect(await repository.getCatalogAnime(catalogId)).toEqual(makeCatalog());
+      expect(await repository.getProviderEntry("provider-entry:1")).toEqual(makeProviderEntry());
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("cascades catalog deletion and persists only matching remote deletion intents", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      const intent = {
+        id: "deletion-intent:1", provider: "mal" as const, animeId: catalogId,
+        externalId: "100", anime: { id: catalogId, ...makeCatalog().identity },
+        entry: { animeId: catalogId, source: "local" as const, status: "WATCHING" as const,
+          progress: 3, score: null, favorite: false, updatedAt: "2026-12-01T00:00:00.000Z" },
+        createdAt: "2026-12-09T00:00:00.000Z",
+      };
+      await repository.replaceSidecarCollection("localSourceEntries", [
+        { animeId: catalogId, source: "local" }, { animeId: "mido:keep", source: "local" },
+      ]);
+      await repository.deleteCatalogAnime(catalogId, [intent]);
+      expect(await repository.getCatalogAnime(catalogId)).toBeUndefined();
+      expect(await repository.listLibraryEntries(ownerId)).toEqual([]);
+      expect(await repository.listProviderEntries()).toEqual([]);
+      expect(await repository.getConflictResolution(catalogId)).toBeUndefined();
+      expect(await repository.getSidecarCollection("localSourceEntries"))
+        .toEqual([{ animeId: "mido:keep", source: "local" }]);
+      expect(await repository.getSidecarCollection("deletionIntents")).toEqual([intent]);
+      await expect(repository.deleteCatalogAnime("mido:missing", [{
+        ...intent, id: "deletion-intent:wrong", animeId: "mido:someone-else",
+      }])).rejects.toThrow(/must belong to the anime/);
+    } finally {
+      repository.close();
+    }
+  });
+
 });
