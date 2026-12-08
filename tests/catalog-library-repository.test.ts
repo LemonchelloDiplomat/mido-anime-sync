@@ -658,4 +658,94 @@ describe("CatalogLibraryRepository", () => {
     }
   });
 
+
+  it("merges imported snapshots atomically without dropping existing provider or operational data", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      const incomingAnime = {
+        id: "mido:imported",
+        titles: { english: "Imported title", synonyms: [] },
+        externalIds: { anilist: "501" },
+      };
+      await adapter.mergeSnapshot({
+        schemaVersion: 4,
+        exportedAt: "2026-12-09T12:00:00.000Z",
+        anime: [incomingAnime],
+        entries: [],
+        sourceEntries: [],
+        conflictResolutions: [],
+        animeRelations: [],
+        deletionIntents: [],
+      });
+      expect(await adapter.getAnime(catalogId)).toBeDefined();
+      expect(await adapter.getAnime("mido:imported")).toMatchObject({
+        titles: { english: "Imported title" }, externalIds: { anilist: "501" },
+      });
+      expect(await storage.listProviderEntries({ catalogAnimeId: catalogId })).toEqual([makeProviderEntry()]);
+      expect(await adapter.getEntry(catalogId)).toMatchObject({ progress: 3, status: "WATCHING" });
+    } finally {
+      adapter.close();
+    }
+  });
+
+  it("rejects snapshot imports with external ID collisions without partial writes", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      const before = await adapter.snapshot();
+      await expect(adapter.mergeSnapshot({
+        schemaVersion: 4,
+        anime: [{
+          id: "mido:external-collision",
+          titles: { english: "Collision", synonyms: [] },
+          externalIds: { myanimelist: "100" },
+        }],
+        entries: [],
+        sourceEntries: [],
+        conflictResolutions: [],
+        animeRelations: [],
+        deletionIntents: [],
+      })).rejects.toThrow(/External ID conflict/);
+      expect((await adapter.snapshot()).anime).toEqual(before.anime);
+      expect((await adapter.snapshot()).entries).toEqual(before.entries);
+    } finally {
+      adapter.close();
+    }
+  });
+
+  it("maps an imported card to an existing target without overwriting different local values", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      const importedId = "mido:import-mapped";
+      const sameLocal = {
+        animeId: importedId, source: "local" as const, status: "WATCHING" as const,
+        progress: 3, score: null, favorite: false, updatedAt: "2026-12-01T00:00:00.000Z",
+      };
+      await adapter.mergeSnapshotWithMappings({
+        schemaVersion: 4,
+        anime: [{
+          id: importedId, titles: { english: "Mapped title", synonyms: [] },
+          externalIds: { anilist: "777" },
+        }],
+        entries: [sameLocal],
+        sourceEntries: [sameLocal],
+        conflictResolutions: [],
+        animeRelations: [],
+        deletionIntents: [],
+      }, { [importedId]: catalogId });
+      expect(await adapter.getAnime(importedId)).toBeUndefined();
+      expect(await adapter.getAnime(catalogId)).toMatchObject({
+        externalIds: { myanimelist: "100", anilist: "777" },
+      });
+      expect(await adapter.getEntry(catalogId)).toMatchObject({ progress: 3, status: "WATCHING" });
+    } finally {
+      adapter.close();
+    }
+  });
+
 });
