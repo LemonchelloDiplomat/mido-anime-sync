@@ -154,9 +154,10 @@ export class CatalogLibraryRepository {
     return value ? clone(value) : undefined;
   }
 
-  async getLibraryEntryByCatalogAnimeId(catalogAnimeId: string): Promise<UserLibraryEntry | undefined> {
+  async getLibraryEntryByCatalogAnimeId(catalogAnimeId: string, userId?: string): Promise<UserLibraryEntry | undefined> {
     const entries = await this.db.getAll("libraryEntries");
-    const value = entries.find((entry) => entry.catalogAnimeId === catalogAnimeId);
+    const value = entries.find((entry) => entry.catalogAnimeId === catalogAnimeId &&
+      (userId === undefined || entry.userId === userId));
     return value ? clone(value) : undefined;
   }
 
