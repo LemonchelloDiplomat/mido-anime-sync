@@ -113,6 +113,7 @@ export async function createLegacyMigrationTestDatabase(
   }
 
   const sidecar = buildSidecar(plan);
+  const planDigest = await sha256(plan);
   const metadata = [{
     key: "migration",
     value: {
@@ -121,6 +122,7 @@ export async function createLegacyMigrationTestDatabase(
       migratedAt: plan.migratedAt,
       ownerId: plan.ownerId,
       counts: structuredClone(plan.counts),
+      planDigest,
     },
   }];
   const expected: Record<string, unknown[]> = {
@@ -132,7 +134,6 @@ export async function createLegacyMigrationTestDatabase(
     migrationSidecar: sidecar,
     migrationMetadata: metadata,
   };
-  const planDigest = await sha256(plan);
   let database: IDBPDatabase<MigrationSandboxDB> | undefined;
   let createdByThisRun = false;
 
