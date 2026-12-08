@@ -11,7 +11,6 @@ export default defineConfig({
         server.middlewares.use(async (request, response, next) => {
           const pathname = request.url?.split("?")[0];
           const toolFiles: Record<string, string> = {
-            "/__dev/clone-indexeddb.html": "./dev-tools/clone-indexeddb.html",
             "/__dev/indexeddb-audit.html": "./dev-tools/indexeddb-audit.html",
           };
           const toolFile = pathname ? toolFiles[pathname] : undefined;
