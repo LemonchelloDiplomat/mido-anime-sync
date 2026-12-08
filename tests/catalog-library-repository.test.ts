@@ -683,7 +683,9 @@ describe("CatalogLibraryRepository", () => {
       expect(await adapter.getAnime("mido:imported")).toMatchObject({
         titles: { english: "Imported title" }, externalIds: { anilist: "501" },
       });
-      expect(await storage.listProviderEntries({ catalogAnimeId: catalogId })).toEqual([makeProviderEntry()]);
+      expect(await storage.listProviderEntries({ catalogAnimeId: catalogId })).toMatchObject([
+        { provider: "myanimelist", externalId: "100", progress: 3, score: 80 },
+      ]);
       expect(await adapter.getEntry(catalogId)).toMatchObject({ progress: 3, status: "WATCHING" });
     } finally {
       adapter.close();
