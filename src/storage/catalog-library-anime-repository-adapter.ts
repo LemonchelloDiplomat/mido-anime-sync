@@ -40,6 +40,37 @@ function stableSerialize(value: unknown): string {
   return JSON.stringify(value) ?? "undefined";
 }
 
+
+type PreservedSnapshotRows = {
+  localSourceEntries: AnimeSourceEntry[];
+  unresolvedProviderEntries: AnimeSourceEntry[];
+};
+
+function readPreservedSnapshot(value: unknown): PreservedSnapshotRows | undefined {
+  if (!value || typeof value !== "object" || !("preserved" in value)) return undefined;
+  const preserved = (value as { preserved?: unknown }).preserved;
+  if (!preserved || typeof preserved !== "object" ||
+      !Array.isArray((preserved as Record<string, unknown>).localSourceEntries) ||
+      !Array.isArray((preserved as Record<string, unknown>).unresolvedProviderEntries)) {
+    throw new Error("Invalid preserved snapshot collections.");
+  }
+  const localSourceEntries = structuredClone((preserved as PreservedSnapshotRows).localSourceEntries);
+  const unresolvedProviderEntries = structuredClone((preserved as PreservedSnapshotRows).unresolvedProviderEntries);
+  if (localSourceEntries.some((entry) => !entry || entry.source !== "local" || typeof entry.animeId !== "string") ||
+      unresolvedProviderEntries.some((entry) => !entry || entry.source === "local" || typeof entry.animeId !== "string")) {
+    throw new Error("Preserved snapshot rows have invalid source identities.");
+  }
+  return { localSourceEntries, unresolvedProviderEntries };
+}
+
+function mergePreservedRows(...groups: AnimeSourceEntry[][]): AnimeSourceEntry[] {
+  const rows = new Map<string, AnimeSourceEntry>();
+  for (const group of groups) {
+    for (const entry of group) rows.set(stableSerialize([entry.animeId, entry.source]), structuredClone(entry));
+  }
+  return [...rows.values()];
+}
+
 function incomingOperationalOperations(value: unknown): SyncOperation[] {
   if (!value || typeof value !== "object") return [];
   const operational = (value as { operational?: { syncOperations?: unknown } }).operational;
@@ -63,6 +94,7 @@ function mergeFingerprint(snapshot: {
   conflictResolutions: ConflictResolution[];
   animeRelations: AnimeRelation[];
   deletionIntents: SyncDeletionIntent[];
+  preserved?: PreservedSnapshotRows;
   operational?: { syncOperations: SyncOperation[]; syncSessions: SyncSession[] };
 }): string {
   const stable = <T>(items: T[]) =>
@@ -74,6 +106,10 @@ function mergeFingerprint(snapshot: {
     conflictResolutions: stable(snapshot.conflictResolutions),
     animeRelations: stable(snapshot.animeRelations),
     deletionIntents: stable(snapshot.deletionIntents),
+    preserved: {
+      localSourceEntries: stable(snapshot.preserved?.localSourceEntries ?? []),
+      unresolvedProviderEntries: stable(snapshot.preserved?.unresolvedProviderEntries ?? []),
+    },
     syncOperations: stable(snapshot.operational?.syncOperations ?? []),
     syncSessions: stable(snapshot.operational?.syncSessions ?? []),
   });
