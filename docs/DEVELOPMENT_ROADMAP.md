@@ -81,6 +81,15 @@
 - [ ] Не менять исходную базу до успешного restore теста.
 
 ### 3.2 Migration design
+
+- [x] Добавить read-only preflight analyzer для legacy V4 model: counts, duplicate IDs, duplicate source keys, orphan references, provider external-ID collisions и строки без явного provider ID.
+- [x] Preflight не создаёт новые IDs, не меняет входные данные и не пишет в IndexedDB; blocking issues останавливают переход к mapping.
+- [ ] Проверить preflight на fixtures из реального backup (без публикации персональных записей).
+- [ ] Зафиксировать mapping старый AnimeIdentity.id → новый CatalogAnimeId.
+- [ ] Определить преобразование source=`local` в UserLibraryEntry.
+- [ ] Преобразовать provider sourceEntries в ProviderLibraryEntry.
+- [ ] Сохранить sourceMetadata, known flags, baselines, external IDs, identity relations, conflict resolutions, deletion intents и audit history.
+- [ ] Добавить migration version, dry-run report и duplicate/orphan report.
 - [ ] Определить mapping старый AnimeIdentity.id → новый CatalogAnimeId.
 - [ ] Определить преобразование source=`local` в UserLibraryEntry.
 - [ ] Преобразовать provider sourceEntries в ProviderLibraryEntry.
