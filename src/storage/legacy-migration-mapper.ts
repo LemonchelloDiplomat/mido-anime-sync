@@ -30,9 +30,10 @@ async function stableUuid(kind: string, legacyKey: string): Promise<string> {
   const bytes = new TextEncoder().encode(`${ID_NAMESPACE}:${kind}:${legacyKey}`);
   const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", bytes));
   const hex = Array.from(digest.slice(0, 16), (value) => value.toString(16).padStart(2, "0")).join("");
-  const versioned = hex.slice(0, 12) + "5" + hex.slice(13, 16);
-  const variant = ((parseInt(versioned[16]!, 16) & 0x3) | 0x8).toString(16);
-  const finalHex = versioned.slice(0, 16) + variant + versioned.slice(17);
+  const uuidChars = hex.split("");
+  uuidChars[12] = "5";
+  uuidChars[16] = ((parseInt(uuidChars[16]!, 16) & 0x3) | 0x8).toString(16);
+  const finalHex = uuidChars.join("");
   return `${finalHex.slice(0, 8)}-${finalHex.slice(8, 12)}-${finalHex.slice(12, 16)}-${finalHex.slice(16, 20)}-${finalHex.slice(20)}`;
 }
 
