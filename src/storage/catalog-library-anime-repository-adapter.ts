@@ -314,7 +314,7 @@ export class CatalogLibraryAnimeRepositoryAdapter {
     const resolutions = await this.repository.listConflictResolutions();
     const resolutionByAnimeId = new Map(resolutions.map((item) => [item.catalogAnimeId, item]));
     return [...groups.entries()].flatMap(([id, group]) => {
-      const resolution = resolutionByAnimeId.get(id);
+      const resolution = resolutionByAnimeId.get(id as CatalogAnimeId);
       if (resolution && resolution.fingerprint === this.createSourceFingerprint(group)) return [];
       return detectMaxProgressStatusConflicts(group);
     });
