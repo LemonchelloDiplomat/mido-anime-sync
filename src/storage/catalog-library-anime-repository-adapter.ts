@@ -170,6 +170,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
   }
 
   private async makeProviderRecord(entry: AnimeSourceEntry): Promise<ProviderLibraryEntry> {
+    if (entry.source === "local") throw new Error("Local entries cannot be converted to provider records.");
     const catalog = await this.repository.getCatalogAnime(entry.animeId);
     if (!catalog) throw new Error(`Unknown animeId: ${entry.animeId}`);
     const externalId = catalog.identity.externalIds[entry.source] ?? entry.sourceMetadata?.externalId;
