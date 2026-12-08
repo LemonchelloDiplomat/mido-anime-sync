@@ -1,0 +1,276 @@
+import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import type {
+  CatalogAnimeRecord,
+  ProviderLibraryEntry,
+  UserLibraryEntry,
+} from "../core/catalog-library-model.js";
+import type { LegacyMigrationPlan } from "./legacy-migration-mapper.js";
+
+type RelationRecord = LegacyMigrationPlan["relations"][number];
+type ConflictResolutionRecord = LegacyMigrationPlan["conflictResolutions"][number];
+type SidecarRecord = { key: string; records: unknown[] };
+type MetadataRecord = { key: string; value: unknown };
+
+interface CatalogLibraryDatabase extends DBSchema {
+  catalog: { key: string; value: CatalogAnimeRecord };
+  libraryEntries: { key: string; value: UserLibraryEntry };
+  providerEntries: { key: string; value: ProviderLibraryEntry };
+  relations: { key: string; value: RelationRecord };
+  conflictResolutions: { key: string; value: ConflictResolutionRecord };
+  migrationSidecar: { key: string; value: SidecarRecord };
+  migrationMetadata: { key: string; value: MetadataRecord };
+}
+
+const STORE_NAMES = [
+  "catalog",
+  "libraryEntries",
+  "providerEntries",
+  "relations",
+  "conflictResolutions",
+  "migrationSidecar",
+  "migrationMetadata",
+] as const;
+
+const TEST_DATABASE_PATTERN =
+  /^midahoshi-anime-sync-test-migration-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function clone<T>(value: T): T {
+  return structuredClone(value);
+}
+
+function assertRecordId(value: unknown, label: string): asserts value is string {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(`${label} must have a non-empty ID.`);
+  }
+}
+
+/**
+ * Repository for the new catalog/library split.
+ *
+ * This first implementation is deliberately restricted to an already-created
+ * migration sandbox database. It cannot create, upgrade, or open the production
+ * legacy database. Runtime cutover is a later, separately gated stage.
+ */
+export class CatalogLibraryRepository {
+  private constructor(private readonly db: IDBPDatabase<CatalogLibraryDatabase>) {}
+
+  static async openExistingMigrationSandbox(databaseName: string): Promise<CatalogLibraryRepository> {
+    if (!TEST_DATABASE_PATTERN.test(databaseName)) {
+      throw new Error("Only an existing isolated migration test database can be opened.");
+    }
+    if (typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function") {
+      throw new Error("Safe IndexedDB database enumeration is unavailable.");
+    }
+
+    const existing = await indexedDB.databases();
+    if (!existing.some((database) => database.name === databaseName)) {
+      throw new Error("Migration sandbox database does not exist. No database was created.");
+    }
+
+    let db: IDBPDatabase<CatalogLibraryDatabase> | undefined;
+    try {
+      db = await openDB<CatalogLibraryDatabase>(databaseName, undefined, {
+        upgrade(_database, oldVersion, _newVersion, transaction) {
+          if (oldVersion === 0) transaction.abort();
+          else transaction.abort();
+        },
+      });
+      const actualStores = Array.from(db.objectStoreNames).sort();
+      const expectedStores = [...STORE_NAMES].sort();
+      if (db.version !== 1 || JSON.stringify(actualStores) !== JSON.stringify(expectedStores)) {
+        throw new Error("Migration sandbox schema does not match catalog/library schema v1.");
+      }
+      return new CatalogLibraryRepository(db);
+    } catch (error) {
+      db?.close();
+      throw error;
+    }
+  }
+
+  close(): void {
+    this.db.close();
+  }
+
+  async getCatalogAnime(id: string): Promise<CatalogAnimeRecord | undefined> {
+    const value = await this.db.get("catalog", id);
+    return value ? clone(value) : undefined;
+  }
+
+  async listCatalogAnime(): Promise<CatalogAnimeRecord[]> {
+    return (await this.db.getAll("catalog")).map(clone);
+  }
+
+  async saveCatalogAnime(record: CatalogAnimeRecord): Promise<void> {
+    assertRecordId(record.id, "Catalog record");
+    if (!record.identity || !Array.isArray(record.metadataSources) || !Array.isArray(record.relationIds)) {
+      throw new Error("Catalog record is missing required identity or relationship metadata.");
+    }
+    await this.db.put("catalog", clone(record));
+  }
+
+  async getLibraryEntry(id: string): Promise<UserLibraryEntry | undefined> {
+    const value = await this.db.get("libraryEntries", id);
+    return value ? clone(value) : undefined;
+  }
+
+  async getLibraryEntryByCatalogAnimeId(catalogAnimeId: string): Promise<UserLibraryEntry | undefined> {
+    const entries = await this.db.getAll("libraryEntries");
+    const value = entries.find((entry) => entry.catalogAnimeId === catalogAnimeId);
+    return value ? clone(value) : undefined;
+  }
+
+  async listLibraryEntries(userId?: string): Promise<UserLibraryEntry[]> {
+    const entries = await this.db.getAll("libraryEntries");
+    return entries.filter((entry) => userId === undefined || entry.userId === userId).map(clone);
+  }
+
+  async saveLibraryEntry(entry: UserLibraryEntry): Promise<void> {
+    assertRecordId(entry.id, "Library entry");
+    assertRecordId(entry.userId, "Library owner");
+    assertRecordId(entry.catalogAnimeId, "Library catalog reference");
+    if (!Number.isInteger(entry.progress) || entry.progress < 0) {
+      throw new Error("Library progress must be a non-negative whole number.");
+    }
+    if (entry.score !== null && (!Number.isFinite(entry.score) || entry.score < 0 || entry.score > 100)) {
+      throw new Error("Library score must be between 0 and 100, or null.");
+    }
+
+    const transaction = this.db.transaction(["catalog", "libraryEntries"], "readwrite");
+    const done = transaction.done;
+    try {
+      const catalogRecord = await transaction.objectStore("catalog").get(entry.catalogAnimeId);
+      if (!catalogRecord) throw new Error(`Unknown catalogAnimeId: ${entry.catalogAnimeId}`);
+      await transaction.objectStore("libraryEntries").put(clone(entry));
+      await done;
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /** Removes only the user's list row. The catalog and provider rows remain. */
+  async deleteLibraryEntry(id: string): Promise<void> {
+    await this.db.delete("libraryEntries", id);
+  }
+
+  async getProviderEntry(id: string): Promise<ProviderLibraryEntry | undefined> {
+    const value = await this.db.get("providerEntries", id);
+    return value ? clone(value) : undefined;
+  }
+
+  async listProviderEntries(filters: {
+    catalogAnimeId?: string;
+    provider?: ProviderLibraryEntry["provider"];
+    userId?: string;
+  } = {}): Promise<ProviderLibraryEntry[]> {
+    const entries = await this.db.getAll("providerEntries");
+    return entries.filter((entry) =>
+      (filters.catalogAnimeId === undefined || entry.catalogAnimeId === filters.catalogAnimeId) &&
+      (filters.provider === undefined || entry.provider === filters.provider) &&
+      (filters.userId === undefined || entry.userId === filters.userId)
+    ).map(clone);
+  }
+
+  async saveProviderEntry(entry: ProviderLibraryEntry): Promise<void> {
+    assertRecordId(entry.id, "Provider entry");
+    assertRecordId(entry.userId, "Provider owner");
+    assertRecordId(entry.catalogAnimeId, "Provider catalog reference");
+    assertRecordId(entry.externalId, "Provider external ID");
+    for (const field of ["status", "progress", "score", "favorite"] as const) {
+      if (typeof entry.fieldKnowledge?.[field] !== "boolean") {
+        throw new Error(`Provider field knowledge is required for ${field}.`);
+      }
+      if (!entry.fieldKnowledge[field] && entry[field] !== null) {
+        throw new Error(`Unknown provider field ${field} must be null.`);
+      }
+    }
+
+    const transaction = this.db.transaction(["catalog", "providerEntries"], "readwrite");
+    const done = transaction.done;
+    try {
+      const catalogRecord = await transaction.objectStore("catalog").get(entry.catalogAnimeId);
+      if (!catalogRecord) throw new Error(`Unknown catalogAnimeId: ${entry.catalogAnimeId}`);
+      await transaction.objectStore("providerEntries").put(clone(entry));
+      await done;
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async deleteProviderEntry(id: string): Promise<void> {
+    await this.db.delete("providerEntries", id);
+  }
+
+  async getRelation(id: string): Promise<RelationRecord | undefined> {
+    const value = await this.db.get("relations", id);
+    return value ? clone(value) : undefined;
+  }
+
+  async listRelations(catalogAnimeId?: string): Promise<RelationRecord[]> {
+    const relations = await this.db.getAll("relations");
+    return relations.filter((relation) => catalogAnimeId === undefined ||
+      relation.sourceCatalogAnimeId === catalogAnimeId ||
+      relation.targetCatalogAnimeId === catalogAnimeId
+    ).map(clone);
+  }
+
+  async saveRelation(relation: RelationRecord): Promise<void> {
+    const transaction = this.db.transaction(["catalog", "relations"], "readwrite");
+    const done = transaction.done;
+    try {
+      const [source, target] = await Promise.all([
+        transaction.objectStore("catalog").get(relation.sourceCatalogAnimeId),
+        transaction.objectStore("catalog").get(relation.targetCatalogAnimeId),
+      ]);
+      if (!source || !target) throw new Error("Relation references a missing catalog record.");
+      await transaction.objectStore("relations").put(clone(relation));
+      await done;
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async deleteRelation(id: string): Promise<void> {
+    await this.db.delete("relations", id);
+  }
+
+  async listConflictResolutions(): Promise<ConflictResolutionRecord[]> {
+    return (await this.db.getAll("conflictResolutions")).map(clone);
+  }
+
+  async getConflictResolution(catalogAnimeId: string): Promise<ConflictResolutionRecord | undefined> {
+    const value = await this.db.get("conflictResolutions", catalogAnimeId);
+    return value ? clone(value) : undefined;
+  }
+
+  async saveConflictResolution(record: ConflictResolutionRecord): Promise<void> {
+    if (!(await this.db.get("catalog", record.catalogAnimeId))) {
+      throw new Error(`Unknown catalogAnimeId: ${record.catalogAnimeId}`);
+    }
+    await this.db.put("conflictResolutions", clone(record));
+  }
+
+  async deleteConflictResolution(catalogAnimeId: string): Promise<void> {
+    await this.db.delete("conflictResolutions", catalogAnimeId);
+  }
+
+  async getSidecarCollection(key: string): Promise<unknown[]> {
+    const value = await this.db.get("migrationSidecar", key);
+    return value ? clone(value.records) : [];
+  }
+
+  async getMigrationMetadata(): Promise<MetadataRecord | undefined> {
+    const value = await this.db.get("migrationMetadata", "migration");
+    return value ? clone(value) : undefined;
+  }
+
+  async getCounts(): Promise<Record<(typeof STORE_NAMES)[number], number>> {
+    const values = await Promise.all(STORE_NAMES.map(async (name) => [name, await this.db.count(name)] as const));
+    return Object.fromEntries(values) as Record<(typeof STORE_NAMES)[number], number>;
+  }
+}
