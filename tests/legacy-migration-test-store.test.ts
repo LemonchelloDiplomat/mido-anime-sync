@@ -90,6 +90,9 @@ describe("isolated legacy migration test store", () => {
       expect(await database.get("migrationSidecar", "otherStore:syncSessions")).toMatchObject({
         records: [{ sessionId: "session-1", provider: "animego" }],
       });
+      expect(await database.get("migrationMetadata", "migration")).toMatchObject({
+        value: { planDigest: result.planDigest, schemaVersion: 1 },
+      });
     } finally {
       database.close();
     }
