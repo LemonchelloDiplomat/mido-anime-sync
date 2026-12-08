@@ -1,6 +1,6 @@
 # Anixart integration
 
-Mido integrates Anixart through its native mobile-account API adapter only. The legacy public website scraper, desktop catalog mirror, CVH playlist parser, local MP4 proxy, and browser-extension website playback bridge have been removed.
+Mido integrates Anixart through its native mobile-account API adapter only. The legacy public website scraper, desktop catalog mirror, Anixart-specific CVH playlist parser and local MP4 proxy, and browser-extension website playback bridge have been removed.
 
 ## Supported capabilities
 
@@ -18,7 +18,7 @@ The native account adapter uses the HTTPS host `api-s.anixsekai.com`, restored f
 - Remote status changes, rating writes, favorite writes, and list deletion are not implemented.
 - Episode progress is not imported as a confirmed numeric value and is not written.
 - Browser/local web mode does not register the native Anixart account adapter. Direct account access is available only in native Windows Tauri and Android Capacitor runtimes.
-- The removed public website scraper and CVH playback proxy are not part of the supported integration.
+- The removed public website scraper and Anixart-specific CVH playback proxy are not part of the supported integration.
 
 ## Data safety
 
