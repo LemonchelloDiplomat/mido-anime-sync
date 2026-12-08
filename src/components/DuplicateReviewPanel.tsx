@@ -238,7 +238,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
   }
 
   function isSafeAutomaticMatch(source: AnimeIdentity, candidate: AnimeIdentity, match: Awaited<ReturnType<typeof discoverSharedCatalogueMatches>>[number]): boolean {
-    const catalogueProviders = new Set(match.providers.filter((provider) =>
+    const catalogueProviders = new Set<string>(match.providers.filter((provider) =>
       provider === "anilist" || provider === "myanimelist" || provider === "shikimori"
     ));
     const sharedIdServices = new Set(match.sharedExternalIds
