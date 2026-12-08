@@ -714,7 +714,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     for (const anime of incoming.anime) {
       const existing = animeById.get(anime.id);
       animeById.set(anime.id, existing
-        ? mergeAnimeMetadata(existing, anime)
+        ? mergeAnimeForAdapter(existing, anime)
         : structuredClone(anime));
     }
     const anime = [...animeById.values()];
@@ -779,16 +779,99 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
   }
 
   async mergeSnapshotWithMappings(value: unknown, mappings: Record<string, string>): Promise<void> {
-    const snapshot = structuredClone(value) as { anime?: AnimeIdentity[]; entries?: AnimeListEntry[]; sourceEntries?: AnimeSourceEntry[]; animeRelations?: AnimeRelation[] };
-    if (!Array.isArray(snapshot.anime)) throw new Error("Invalid snapshot for mapped import.");
+    const incoming = validateSnapshot(value);
+    if (!mappings || typeof mappings !== "object" || Array.isArray(mappings)) {
+      throw new Error("Invalid anime mappings");
+    }
+    const current = await this.snapshot();
+    const incomingIds = new Set(incoming.anime.map((anime) => anime.id));
+    const sourceIds = new Set<string>();
+    const targetIds = new Set<string>();
+    for (const [sourceId, targetId] of Object.entries(mappings)) {
+      if (!incomingIds.has(sourceId) || typeof targetId !== "string" || !targetId.trim()) {
+        throw new Error(`Invalid import mapping: ${sourceId}`);
+      }
+      if (sourceId === targetId) throw new Error("Unnecessary self mapping");
+      if (sourceIds.has(sourceId) || targetIds.has(targetId)) throw new Error("Duplicate anime mapping detected");
+      if (!current.anime.some((anime) => anime.id === targetId)) {
+        throw new Error(`Mapping target not found: ${targetId}`);
+      }
+      sourceIds.add(sourceId);
+      targetIds.add(targetId);
+    }
+    for (const targetId of targetIds) {
+      if (sourceIds.has(targetId)) throw new Error("Chained anime mappings are not allowed");
+    }
     const remap = (id: string) => mappings[id] ?? id;
-    snapshot.anime = snapshot.anime.map((anime) => ({ ...anime, id: remap(anime.id) }));
-    snapshot.entries = (snapshot.entries ?? []).map((entry) => ({ ...entry, animeId: remap(entry.animeId) }));
-    snapshot.sourceEntries = (snapshot.sourceEntries ?? []).map((entry) => ({ ...entry, animeId: remap(entry.animeId) }));
-    snapshot.animeRelations = (snapshot.animeRelations ?? []).map((relation) => ({
-      ...relation, sourceAnimeId: remap(relation.sourceAnimeId), targetAnimeId: remap(relation.targetAnimeId),
-    }));
-    await this.mergeSnapshot(snapshot);
+
+    const animeById = new Map<string, AnimeIdentity>();
+    for (const item of incoming.anime) {
+      const id = remap(item.id);
+      const mapped = { ...structuredClone(item), id };
+      const previous = animeById.get(id);
+      animeById.set(id, previous ? mergeAnimeForAdapter(previous, mapped) : mapped);
+    }
+
+    const entriesByAnime = new Map<string, AnimeListEntry>();
+    for (const entry of incoming.entries) {
+      const mapped = { ...structuredClone(entry), animeId: remap(entry.animeId) };
+      const previous = entriesByAnime.get(mapped.animeId);
+      if (previous && JSON.stringify(previous) !== JSON.stringify(mapped)) {
+        throw new Error(`Imported local entries conflict after mapping: ${mapped.animeId}`);
+      }
+      entriesByAnime.set(mapped.animeId, mapped);
+    }
+
+    const sourcesByKey = new Map<string, AnimeSourceEntry>();
+    for (const entry of incoming.sourceEntries) {
+      const mapped = { ...structuredClone(entry), animeId: remap(entry.animeId) };
+      const key = JSON.stringify([mapped.animeId, mapped.source]);
+      const previous = sourcesByKey.get(key);
+      if (previous && JSON.stringify(previous) !== JSON.stringify(mapped)) {
+        throw new Error(`Imported ${mapped.source} entries conflict after mapping: ${mapped.animeId}`);
+      }
+      sourcesByKey.set(key, mapped);
+    }
+
+    const resolutionByAnime = new Map<string, ConflictResolution>();
+    for (const resolution of incoming.conflictResolutions) {
+      const mapped = { ...structuredClone(resolution), animeId: remap(resolution.animeId) };
+      const previous = resolutionByAnime.get(mapped.animeId);
+      if (!previous || mapped.resolvedAt > previous.resolvedAt) resolutionByAnime.set(mapped.animeId, mapped);
+    }
+
+    const animeRelations = incoming.animeRelations
+      .map((relation) => ({
+        ...structuredClone(relation),
+        sourceAnimeId: remap(relation.sourceAnimeId),
+        targetAnimeId: remap(relation.targetAnimeId),
+      }))
+      .filter((relation) => relation.sourceAnimeId !== relation.targetAnimeId);
+
+    const operational = {
+      syncOperations: incomingOperationalOperations(value).map((operation) => {
+        const animeId = remap(operation.animeId);
+        return {
+          ...operation,
+          animeId,
+          entry: { ...operation.entry, animeId: remap(operation.entry.animeId) },
+          ...(operation.anime ? { anime: { ...operation.anime, id: remap(operation.anime.id) } } : {}),
+        };
+      }),
+      syncSessions: incomingOperationalSessions(value),
+    };
+
+    await this.mergeSnapshot({
+      schemaVersion: 4,
+      exportedAt: incoming.exportedAt,
+      anime: [...animeById.values()],
+      entries: [...entriesByAnime.values()],
+      sourceEntries: [...sourcesByKey.values()],
+      conflictResolutions: [...resolutionByAnime.values()],
+      animeRelations,
+      deletionIntents: incoming.deletionIntents,
+      operational,
+    });
   }
 
   private async applySnapshot(value: unknown, cancelPendingOperations: boolean): Promise<void> {
