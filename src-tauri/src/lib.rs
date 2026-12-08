@@ -15,6 +15,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            commands::backup_save_json,
             commands::streaming_secret_get,
             commands::streaming_secret_set,
             commands::streaming_secret_remove,
