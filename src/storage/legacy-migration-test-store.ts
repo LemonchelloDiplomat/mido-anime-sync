@@ -163,20 +163,21 @@ export async function createLegacyMigrationTestDatabase(
     const storeNames = Object.keys(expected) as Array<keyof MigrationSandboxDB>;
     const writeTransaction = database.transaction(storeNames, "readwrite");
     const writeDone = writeTransaction.done;
-    await Promise.all(storeNames.flatMap((name) =>
+    const writeRequests = Promise.all(storeNames.flatMap((name) =>
       expected[name].map((record) =>
         writeTransaction.objectStore(name).add(structuredClone(record) as never),
       ),
     ));
-    await writeDone;
+    await Promise.all([writeRequests, writeDone]);
 
     const readTransaction = database.transaction(storeNames, "readonly");
     const readDone = readTransaction.done;
-    const actual = Object.fromEntries(await Promise.all(storeNames.map(async (name) => [
+    const readRequests = Promise.all(storeNames.map(async (name) => [
       name,
       await readTransaction.objectStore(name).getAll(),
-    ]))) as Record<string, unknown[]>;
-    await readDone;
+    ] as const));
+    const [readRows] = await Promise.all([readRequests, readDone]);
+    const actual = Object.fromEntries(readRows) as Record<string, unknown[]>;
 
     for (const name of storeNames) {
       assertSameRecords(name, expected[name], actual[name] ?? []);
