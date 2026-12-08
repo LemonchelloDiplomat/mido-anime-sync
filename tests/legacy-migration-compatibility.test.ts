@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it } from "vitest";
-import { deleteDB } from "idb";
+import { deleteDB, openDB } from "idb";
 import type { AnimeIdentity, AnimeListEntry, AnimeSourceEntry } from "../src/core/types.js";
 import {
   createLegacyMigrationTestDatabase,
@@ -59,6 +59,9 @@ describe("legacy migration compatibility inspector", () => {
     const first = await inspectLegacyMigrationTestDatabase(name, digest);
     const second = await inspectLegacyMigrationTestDatabase(name, digest);
     expect(first.valid).toBe(true);
+    expect(first.dataDigest).toMatch(/^[a-f0-9]{64}$/);
+    expect(Object.values(first.storeDigests)).toHaveLength(7);
+    expect(Object.values(first.storeDigests).every((digest) => /^[a-f0-9]{64}$/.test(digest))).toBe(true);
     expect(first.counts).toMatchObject({
       catalog: 1,
       libraryEntries: 1,
@@ -74,6 +77,22 @@ describe("legacy migration compatibility inspector", () => {
       sidecarCollections: 4,
     });
     expect(second).toEqual(first);
+  });
+
+  it("detects content changes using a previously captured read-only fingerprint", async () => {
+    const { name, digest } = await createTestDatabase();
+    const baseline = await inspectLegacyMigrationTestDatabase(name, digest);
+    const database = await openDB(name, 1);
+    try {
+      const catalog = await database.get("catalog", (await database.getAll("catalog"))[0]!.id);
+      await database.put("catalog", { ...catalog!, titles: { ...catalog!.titles, english: "Tampered title" } });
+    } finally {
+      database.close();
+    }
+    const changed = await inspectLegacyMigrationTestDatabase(name, digest, baseline.dataDigest);
+    expect(changed.valid).toBe(false);
+    expect(changed.dataDigest).not.toBe(baseline.dataDigest);
+    expect(changed.issues).toContain("SHA-256 содержимого тестовой базы не совпадает с контрольным отпечатком.");
   });
 
   it("rejects a mismatched plan digest", async () => {
