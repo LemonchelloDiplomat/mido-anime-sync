@@ -66,11 +66,13 @@ export interface LegacyMigrationReport {
 export function analyzeLegacyMigration(input: LegacyMigrationInput): LegacyMigrationReport {
   const issues: LegacyMigrationIssue[] = [];
   const animeIds = new Set<string>();
+  const animeById = new Map<string, AnimeIdentity>();
   const duplicateAnimeIds = new Set<string>();
 
   for (const anime of input.anime) {
     if (animeIds.has(anime.id)) duplicateAnimeIds.add(anime.id);
     animeIds.add(anime.id);
+    animeById.set(anime.id, anime);
   }
   for (const id of duplicateAnimeIds) {
     issues.push({
@@ -107,7 +109,7 @@ export function analyzeLegacyMigration(input: LegacyMigrationInput): LegacyMigra
     }
 
     providerEntries += 1;
-    const externalId = entry.sourceMetadata?.externalId;
+    const externalId = animeById.get(entry.animeId)?.externalIds[entry.source] ?? entry.sourceMetadata?.externalId;
     if (typeof externalId !== "string" || !externalId.trim()) {
       issues.push({
         code: "missing_provider_external_id",
