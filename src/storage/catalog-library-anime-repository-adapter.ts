@@ -612,9 +612,10 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       animeRelations: uniqueRelations,
       // A deletion intent represents a remote action for the old identity.
       // Keep its immutable source identity so restore validation can prove it.
-      deletionIntents: current.deletionIntents.filter((intent) =>
-        ![mergedAnime.externalIds.myAnimelist, mergedAnime.externalIds.anilist, mergedAnime.externalIds.shikimori]
-          .includes(intent.externalId)),
+      deletionIntents: current.deletionIntents.filter((intent) => {
+        const service: ServiceId = intent.provider === "mal" ? "myanimelist" : intent.provider;
+        return mergedAnime.externalIds[service] !== intent.externalId;
+      }),
       operational,
     };
     await this.applySnapshot(mergedSnapshot, false);
