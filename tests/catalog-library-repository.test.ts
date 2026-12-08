@@ -589,4 +589,73 @@ describe("CatalogLibraryRepository", () => {
     }
   });
 
+
+  it("previews and confirms a safe cross-provider duplicate merge through the app repository port", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      const secondId = "mido:catalog-2" as CatalogAnimeId;
+      await storage.saveCatalogAnime({
+        ...makeCatalog(secondId),
+        identity: {
+          ...makeCatalog().identity,
+          titles: { english: "Test anime alternate", synonyms: ["Alternate title"] },
+          externalIds: { anilist: "999" },
+        },
+      });
+      await storage.saveLibraryEntry({
+        ...makeLibraryEntry("library-entry:2" as UserLibraryEntryId),
+        catalogAnimeId: secondId,
+      });
+      await storage.saveProviderEntry({
+        ...makeProviderEntry(),
+        id: "provider-entry:anilist-999" as ProviderEntryId,
+        catalogAnimeId: secondId,
+        provider: "anilist",
+        externalId: "999",
+      });
+      const preview = await adapter.previewAnimeMerge(secondId, catalogId);
+      expect(preview.canMerge).toBe(true);
+      expect(preview.sourceId).toBe(secondId);
+      expect(preview.targetId).toBe(catalogId);
+      expect(preview.mergedAnime?.externalIds).toMatchObject({
+        myanimelist: "100", anilist: "999",
+      });
+
+      await adapter.confirmAnimeMerge(preview);
+      expect(await adapter.getAnime(secondId)).toBeUndefined();
+      expect(await adapter.getAnime(catalogId)).toMatchObject({
+        externalIds: { myanimelist: "100", anilist: "999" },
+      });
+      expect(await storage.listProviderEntries({ catalogAnimeId: catalogId })).toHaveLength(2);
+      expect(await storage.listProviderEntries({ catalogAnimeId: secondId })).toHaveLength(0);
+      expect(await adapter.getEntry(catalogId)).toMatchObject({ progress: 3, status: "WATCHING" });
+    } finally {
+      adapter.close();
+    }
+  });
+
+  it("rejects a duplicate merge preview after the library changes", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      const secondId = "mido:catalog-stale" as CatalogAnimeId;
+      await storage.saveCatalogAnime({
+        ...makeCatalog(secondId),
+        identity: { ...makeCatalog().identity, externalIds: { anilist: "998" } },
+      });
+      const preview = await adapter.previewAnimeMerge(secondId, catalogId);
+      await adapter.saveEntry({
+        animeId: catalogId, source: "local", status: "COMPLETED",
+        progress: 12, score: 90, favorite: true, updatedAt: "2026-12-09T12:00:00.000Z",
+      });
+      await expect(adapter.confirmAnimeMerge(preview)).rejects.toThrow(/Library changed after preview/);
+      expect(await adapter.getAnime(secondId)).toBeDefined();
+    } finally {
+      adapter.close();
+    }
+  });
+
 });
