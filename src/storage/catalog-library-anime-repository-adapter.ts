@@ -724,7 +724,8 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
   }
 
   async snapshot() {
-    const [items, catalog, library, providers, relations, resolutions, operations, sessions, deletions] =
+    const [items, catalog, library, providers, relations, resolutions, operations, sessions, deletions,
+      preservedLocalRows, unresolvedProviderRows] =
       await Promise.all([
         this.getAll(),
         this.repository.listCatalogAnime(),
@@ -735,6 +736,8 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         this.getSyncOperations(),
         this.getSyncSessions(),
         this.getDeletionIntents(),
+        this.sidecar.getPreservedLocalSourceEntries(),
+        this.sidecar.getUnresolvedProviderEntries(),
       ]);
     const sourceEntries: AnimeSourceEntry[] = [];
     for (const item of items) sourceEntries.push(...await this.getSourceEntries(item.anime.id));
@@ -750,6 +753,10 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       conflictResolutions: resolutions.map(({ catalogAnimeId, ...rest }) => ({ ...rest, animeId: catalogAnimeId })),
       animeRelations,
       deletionIntents: deletions,
+      preserved: {
+        localSourceEntries: preservedLocalRows,
+        unresolvedProviderEntries: unresolvedProviderRows,
+      },
       operational: { syncOperations: operations, syncSessions: sessions },
     };
   }
