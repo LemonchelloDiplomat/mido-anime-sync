@@ -6,7 +6,6 @@ import { toMyAnimeListScore } from "./mal-score.mjs";
 import { handleMalDelete } from "./mal-delete-route.mjs";
 import { handleYummyAnimeRequest } from "./yummyanime-routes.mjs";
 import { handleAnimeGoRequest } from "./animego-routes.mjs";
-import { handleAnixArtRequest } from "./anixart-routes.mjs";
 import { handleStreamingAccountRequest } from "./streaming-account-routes.mjs";
 import { fetchAniListAnimeList } from "./anilist-list.mjs";
 import { fetchShikimoriAnimeRates, getShikimoriIdentityCoverage } from "./shikimori-enrichment.mjs";
@@ -332,9 +331,6 @@ async function handleRequest(request, response) {
   }
   if (url.pathname.startsWith("/api/animego/")) {
     return handleAnimeGoRequest(request, response, url, { sendJson });
-  }
-  if (url.pathname.startsWith("/api/anixart/")) {
-    return handleAnixArtRequest(request, response, url, { sendJson, readJson });
   }
 
   if (method === "GET" && url.pathname === "/api/health") {
