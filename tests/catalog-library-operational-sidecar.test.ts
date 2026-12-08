@@ -82,7 +82,7 @@ describe("CatalogLibraryOperationalSidecar", () => {
     const sidecar = new CatalogLibraryOperationalSidecar(repository);
     try {
       const operation = {
-        id: "operation-concurrent", sessionId: "session-concurrent", provider: "mal",
+        id: "operation-concurrent", sessionId: "session-concurrent", provider: "mal" as const,
         direction: "local" as const, kind: "update" as const, animeId: "anime-1",
         entry: {} as never, status: "pending" as const, attempts: 0,
         createdAt: "2026-12-08T10:00:00.000Z", updatedAt: "2026-12-08T10:00:00.000Z",
