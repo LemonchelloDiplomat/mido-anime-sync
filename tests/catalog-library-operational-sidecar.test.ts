@@ -54,7 +54,7 @@ describe("CatalogLibraryOperationalSidecar", () => {
     const sidecar = new CatalogLibraryOperationalSidecar(repository);
     try {
       await sidecar.saveSyncSession({
-        sessionId: "session-1", provider: "animego", status: "running",
+        sessionId: "session-1", provider: "mal", status: "running",
         startedAt: "2026-12-08T10:00:00.000Z", operationCount: 3,
         succeededCount: 1, failedCount: 0, pendingCount: 2,
         unchangedCount: 0, conflictCount: 0, recoveredCount: 0,
@@ -64,7 +64,7 @@ describe("CatalogLibraryOperationalSidecar", () => {
         succeededCount: 3, pendingCount: 0,
       });
       expect(await sidecar.getSyncSessions()).toEqual([{
-        sessionId: "session-1", provider: "animego", status: "succeeded",
+        sessionId: "session-1", provider: "mal", status: "succeeded",
         startedAt: "2026-12-08T10:00:00.000Z", finishedAt: "2026-12-08T10:01:00.000Z",
         operationCount: 3, succeededCount: 3, failedCount: 0, pendingCount: 0,
         unchangedCount: 0, conflictCount: 0, recoveredCount: 0,
@@ -81,18 +81,18 @@ describe("CatalogLibraryOperationalSidecar", () => {
     const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
     const sidecar = new CatalogLibraryOperationalSidecar(repository);
     try {
-      const operation = (id: string, provider: "animego" | "anilist", status: "pending" | "succeeded") => ({
+      const operation = (id: string, provider: "mal" | "anilist", status: "pending" | "succeeded") => ({
         id, sessionId: "session-1", provider, direction: "local_to_remote", kind: "progress",
         animeId: "anime-1", entry: {}, status, attempts: 0,
         createdAt: "2026-12-08T10:00:00.000Z", updatedAt: "2026-12-08T10:00:00.000Z",
         preservedLegacyFlag: true,
       });
       await sidecar.saveSyncOperations([
-        operation("operation-1", "animego", "pending"),
+        operation("operation-1", "mal", "pending"),
         operation("operation-2", "anilist", "succeeded"),
       ] as never);
       expect((await sidecar.getUnfinishedSyncOperations()).map((item) => item.id)).toEqual(["operation-1"]);
-      expect((await sidecar.getUnfinishedSyncOperations("animego")).map((item) => item.id)).toEqual(["operation-1"]);
+      expect((await sidecar.getUnfinishedSyncOperations("mal")).map((item) => item.id)).toEqual(["operation-1"]);
       await sidecar.updateSyncOperation("operation-1", { status: "succeeded", attempts: 1 });
       const updated = (await sidecar.getSyncOperations())[0]!;
       expect(updated).toMatchObject({ id: "operation-1", status: "succeeded", attempts: 1, preservedLegacyFlag: true });
