@@ -4,6 +4,7 @@ import type {
   ProviderLibraryEntry,
   UserLibraryEntry,
 } from "../core/catalog-library-model.js";
+import type { ServiceId } from "../core/types.js";
 import type { LegacyMigrationPlan } from "./legacy-migration-mapper.js";
 
 type RelationRecord = LegacyMigrationPlan["relations"][number];
@@ -105,7 +106,47 @@ export class CatalogLibraryRepository {
     if (!record.identity || !Array.isArray(record.metadataSources) || !Array.isArray(record.relationIds)) {
       throw new Error("Catalog record is missing required identity or relationship metadata.");
     }
-    await this.db.put("catalog", clone(record));
+
+    // Provider IDs are unique aliases, not catalog primary keys. Enforce that
+    // invariant in the same readwrite transaction as the catalog write.
+    const transaction = this.db.transaction("catalog", "readwrite");
+    const done = transaction.done;
+    try {
+      const store = transaction.objectStore("catalog");
+      const existing = await store.getAll();
+      for (const [provider, rawExternalId] of Object.entries(record.identity.externalIds)) {
+        const externalId = rawExternalId?.trim();
+        if (!externalId) continue;
+        const owner = existing.find((candidate) =>
+          candidate.id !== record.id &&
+          candidate.identity.externalIds[provider as ServiceId]?.trim() === externalId
+        );
+        if (owner) {
+          throw new Error(`External ID conflict for ${provider}: "${externalId}" is already assigned to catalog record "${owner.id}".`);
+        }
+      }
+      await store.put(clone(record));
+      await done;
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /** Finds a canonical catalog record by an exact provider ID. Ambiguity is an error. */
+  async findCatalogAnimeByExternalId(
+    provider: ServiceId,
+    externalId: string,
+  ): Promise<CatalogAnimeRecord | undefined> {
+    assertRecordId(externalId, "Provider external ID");
+    const matches = (await this.db.getAll("catalog")).filter(
+      (record) => record.identity.externalIds[provider]?.trim() === externalId.trim(),
+    );
+    if (matches.length > 1) {
+      throw new Error(`Ambiguous catalog identity for ${provider} external ID "${externalId}".`);
+    }
+    return matches[0] ? clone(matches[0]) : undefined;
   }
 
   async getLibraryEntry(id: string): Promise<UserLibraryEntry | undefined> {
@@ -162,14 +203,30 @@ export class CatalogLibraryRepository {
   async listProviderEntries(filters: {
     catalogAnimeId?: string;
     provider?: ProviderLibraryEntry["provider"];
+    externalId?: string;
     userId?: string;
   } = {}): Promise<ProviderLibraryEntry[]> {
     const entries = await this.db.getAll("providerEntries");
     return entries.filter((entry) =>
       (filters.catalogAnimeId === undefined || entry.catalogAnimeId === filters.catalogAnimeId) &&
       (filters.provider === undefined || entry.provider === filters.provider) &&
+      (filters.externalId === undefined || entry.externalId === filters.externalId) &&
       (filters.userId === undefined || entry.userId === filters.userId)
     ).map(clone);
+  }
+
+
+  async getProviderEntryByExternalId(
+    provider: ProviderLibraryEntry["provider"],
+    externalId: string,
+    userId?: string,
+  ): Promise<ProviderLibraryEntry | undefined> {
+    assertRecordId(externalId, "Provider external ID");
+    const matches = await this.listProviderEntries({ provider, externalId: externalId.trim(), userId });
+    if (matches.length > 1) {
+      throw new Error(`Ambiguous provider entry for ${provider} external ID "${externalId}".`);
+    }
+    return matches[0] ? clone(matches[0]) : undefined;
   }
 
   async saveProviderEntry(entry: ProviderLibraryEntry): Promise<void> {
