@@ -144,6 +144,9 @@ describe("CatalogLibraryRepository", () => {
       const provider = { ...makeProviderEntry(), progress: 7, providerMetadata: { listStatus: "watching", marker: 2 } };
       await repository.saveProviderEntry(provider);
       expect(await repository.getProviderEntry(provider.id)).toEqual(provider);
+      await expect(repository.saveProviderEntry({
+        ...provider, id: "provider-entry:duplicate" as ProviderEntryId,
+      })).rejects.toThrow(/Provider external ID conflict for myanimelist/);
 
       await expect(repository.saveLibraryEntry({
         ...updated, id: "library-entry:missing" as UserLibraryEntryId, catalogAnimeId: "mido:missing" as CatalogAnimeId,
