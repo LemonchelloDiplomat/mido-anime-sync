@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mido · Проверка совместимости миграции</title>
+  <style>
+    :root { color-scheme: light dark; font: 15px/1.55 system-ui, sans-serif; }
+    body { max-width: 1000px; margin: 32px auto; padding: 0 20px 48px; }
+    h1 { line-height: 1.2; } code, pre { font-family: ui-monospace, monospace; }
+    input, button { padding: 10px 13px; font: inherit; max-width: 100%; }
+    button { border: 0; border-radius: 7px; font-weight: 650; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 15px; border-radius: 8px; background: color-mix(in srgb, CanvasText 7%, Canvas); }
+    table { width: 100%; border-collapse: collapse; margin: 16px 0; }
+    th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid color-mix(in srgb, CanvasText 18%, Canvas); }
+    .safe, .warning { padding: 12px 15px; margin: 14px 0; }
+    .safe { border-left: 4px solid #16803c; } .warning { border-left: 4px solid #d97706; }
+  </style>
+</head>
+<body>
+  <h1>Проверка совместимости тестовой миграции</h1>
+  <p>Read-only проверка новой схемы: ссылки, владельцы, provider IDs, неизвестные поля, связи, metadata и сохранённые legacy-коллекции.</p>
+  <div class="safe"><strong>Только чтение:</strong> страница открывает только существующую базу с зарезервированным именем <code>midahoshi-anime-sync-test-migration-*</code>. Она не создаёт, не изменяет и не удаляет базы.</div>
+  <div class="warning"><strong>Основное приложение не переключается.</strong> Не вводи имя <code>midahoshi-anime-sync</code>. Проверяется только тестовая база из предыдущего этапа.</div>
+  <p><label for="database">Имя тестовой базы:</label><br><input id="database" size="64" autocomplete="off" spellcheck="false" placeholder="midahoshi-anime-sync-test-migration-..."></p>
+  <p><label for="digest">SHA-256 mapping plan:</label><br><input id="digest" size="64" autocomplete="off" spellcheck="false" placeholder="0ba572..."></p>
+  <p><button id="inspect">Проверить совместимость (только чтение)</button></p>
+  <h2>Результат</h2>
+  <pre id="status">Вставь имя базы и SHA-256 из отчёта предыдущего этапа. IndexedDB пока не открывается.</pre>
+  <div id="details" hidden>
+    <h2>Проверенные хранилища</h2><table><thead><tr><th>Store</th><th>Записей</th></tr></thead><tbody id="counts"></tbody></table>
+    <h2>Проверки ссылок</h2><pre id="checks"></pre>
+    <h2>Замечания</h2><pre id="issues"></pre>
+  </div>
+  <script type="module">
+    import { inspectLegacyMigrationTestDatabase } from "/src/storage/legacy-migration-compatibility.ts";
+    const databaseInput = document.querySelector("#database");
+    const digestInput = document.querySelector("#digest");
+    const inspectButton = document.querySelector("#inspect");
+    const status = document.querySelector("#status");
+    const details = document.querySelector("#details");
+    const countsBody = document.querySelector("#counts");
+    const checks = document.querySelector("#checks");
+    const issues = document.querySelector("#issues");
+    inspectButton.addEventListener("click", async () => {
+      inspectButton.disabled = true;
+      details.hidden = true;
+      status.textContent = "Проверяю существующую тестовую базу в режиме read-only…";
+      try {
+        const result = await inspectLegacyMigrationTestDatabase(
+          databaseInput.value.trim(),
+          digestInput.value.trim() || undefined,
+        );
+        countsBody.replaceChildren();
+        for (const [name, count] of Object.entries(result.counts)) {
+          const row = document.createElement("tr");
+          const nameCell = document.createElement("td");
+          const countCell = document.createElement("td");
+          nameCell.textContent = name;
+          countCell.textContent = String(count);
+          row.append(nameCell, countCell);
+          countsBody.append(row);
+        }
+        checks.textContent = JSON.stringify(result.checked, null, 2);
+        issues.textContent = result.issues.length ? result.issues.join("\n") : "Проблем не обнаружено.";
+        details.hidden = false;
+        status.textContent = (result.valid ? "УСПЕШНО: совместимость схемы подтверждена." : "ПРОВЕРКА НЕ ПРОЙДЕНА.") +
+          "\nБаза: " + result.databaseName +
+          "\nВерсия схемы: " + result.schemaVersion +
+          "\nSHA-256: " + result.planDigest +
+          "\nВсе операции выполнены только для чтения.";
+      } catch (error) {
+        status.textContent = "ПРОВЕРКА НЕ ВЫПОЛНЕНА: " + (error instanceof Error ? error.message : String(error)) +
+          "\nНовая база не создавалась. Данные не изменялись.";
+      } finally {
+        inspectButton.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
