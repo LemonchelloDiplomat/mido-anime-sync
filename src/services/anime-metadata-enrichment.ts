@@ -104,9 +104,18 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
     reasons.push("Совпадает номер сезона");
   }
 
-  // Episode totals intentionally do not participate: providers may count
-  // split shorts, recap episodes or alternate cuts differently.
-  return { score, reasons };
+  // Matching episode totals are a small supporting signal only. A mismatch
+  // never rejects a candidate because providers may count shorts, recaps and
+  // alternate cuts differently.
+  if (source.episodes != null && candidate.episodes != null) {
+    if (source.episodes === candidate.episodes) {
+      score += 5;
+      reasons.push("Совпадает количество эпизодов (+5)");
+    } else {
+      reasons.push("Количество эпизодов различается и не снижает оценку");
+    }
+  }
+  return { score: Math.min(100, score), reasons };
 }
 
 /**
@@ -404,6 +413,34 @@ function catalogueTitles(anime: AnimeIdentity): string[] {
 }
 
 /** Resolves differently named records only through a shared external catalogue ID. */
+function addCatalogueProviderEvidence(
+  existing: CatalogueIdentityMatch,
+  provider: ServiceId,
+  sharedExternalIds: Array<{ service: ServiceId; id: string }>,
+  evidenceScore: number,
+): void {
+  const isAdditionalProvider = !existing.providers.includes(provider);
+  if (isAdditionalProvider) existing.providers.push(provider);
+  for (const sharedId of sharedExternalIds) {
+    if (!existing.sharedExternalIds.some(item => item.service === sharedId.service && item.id === sharedId.id)) {
+      existing.sharedExternalIds.push(sharedId);
+    }
+  }
+  existing.score = Math.min(95, Math.max(existing.score, evidenceScore) + (isAdditionalProvider ? 15 : 0));
+  if (isAdditionalProvider && !existing.reasons.includes("Совпадение дополнительно подтверждено другим каталогом (+15)")) {
+    existing.reasons.push("Совпадение дополнительно подтверждено другим каталогом (+15)");
+  }
+}
+
+function episodeMatchReason(first: AnimeIdentity, second: AnimeIdentity): string {
+  if (first.episodes == null || second.episodes == null) {
+    return "Количество эпизодов не учитывалось: данные отсутствуют или неполные";
+  }
+  return first.episodes === second.episodes
+    ? "Количество эпизодов совпадает и служит дополнительным слабым подтверждением"
+    : "Количество эпизодов различается, но это не опровергает совпадение: сервисы могут считать серии по-разному";
+}
+
 export async function discoverSharedCatalogueMatches(
   source: AnimeIdentity,
   localCandidates: readonly AnimeIdentity[],
@@ -505,16 +542,17 @@ export async function discoverSharedCatalogueMatches(
         const existing = results.find(result => result.anime.id === candidate.id);
         const sharedExternalId = { service: provider.service, id: knownId };
         if (existing) {
-          if (!existing.providers.includes(provider.service)) existing.providers.push(provider.service);
-          if (!existing.sharedExternalIds.some(item => item.service === provider.service && item.id === knownId)) {
-            existing.sharedExternalIds.push(sharedExternalId);
-          }
-          existing.score = Math.max(existing.score, Math.min(95, sourceIds.get(knownId) ?? 70));
+          addCatalogueProviderEvidence(
+            existing,
+            provider.service,
+            [sharedExternalId],
+            Math.min(95, sourceIds.get(knownId) ?? 70),
+          );
         } else {
           const reasons = [
             "Совпадает точный ID записи в общем каталоге",
             "Год, формат и номер сезона не содержат явных противоречий",
-            "Количество эпизодов не учитывалось",
+            episodeMatchReason(source, candidate),
             "Объединение требует ручного подтверждения",
           ];
           results.push({
@@ -545,20 +583,14 @@ export async function discoverSharedCatalogueMatches(
       const sharedExternalIds = sharedCatalogueIds.map(id => ({ service: provider.service, id }));
       const existing = results.find(result => result.anime.id === candidate.id);
       if (existing) {
-        if (!existing.providers.includes(provider.service)) existing.providers.push(provider.service);
-        for (const sharedId of sharedExternalIds) {
-          if (!existing.sharedExternalIds.some(item => item.service === sharedId.service && item.id === sharedId.id)) {
-            existing.sharedExternalIds.push(sharedId);
-          }
-        }
-        existing.score = Math.max(existing.score, matchScore);
+        addCatalogueProviderEvidence(existing, provider.service, sharedExternalIds, matchScore);
         continue;
       }
       const reasons = ["Обе записи связаны с одной записью внешнего каталога"];
       if (source.year != null && candidate.year != null) reasons.push("Год выхода совместим");
       if (source.format && candidate.format && source.format !== "UNKNOWN" && candidate.format !== "UNKNOWN") reasons.push("Формат совпадает");
       if (evidenceScore < 90) reasons.push("Сопоставление требует ручной проверки");
-      reasons.push("Количество эпизодов не учитывалось");
+      reasons.push(episodeMatchReason(source, candidate));
       results.push({ anime: candidate, score: matchScore, providers: [provider.service], sharedExternalIds, reasons });
     }
   }

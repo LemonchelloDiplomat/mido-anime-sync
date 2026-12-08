@@ -260,7 +260,7 @@ describe("external ID metadata enrichment", () => {
     const matches = await discoverSharedCatalogueMatches(source, [local], [provider]);
     expect(matches).toHaveLength(1);
     expect(matches[0]).toMatchObject({ anime: { id: "anixart:1952" }, providers: ["anilist"] });
-    expect(matches[0]?.reasons).toContain("Количество эпизодов не учитывалось");
+    expect(matches[0]?.reasons).toContain("Количество эпизодов различается, но это не опровергает совпадение: сервисы могут считать серии по-разному");
   });
 
   it("uses fuzzy title evidence only when a canonical catalogue search independently finds the same record", async () => {
@@ -347,7 +347,68 @@ describe("external ID metadata enrichment", () => {
     expect(matches).toHaveLength(1);
     expect(matches[0]?.anime.id).toBe("anixart:1952");
     expect(matches[0]?.sharedExternalIds).toEqual([{ service: "anilist", id: "999" }]);
-    expect(matches[0]?.reasons).toContain("Количество эпизодов не учитывалось");
+    expect(matches[0]?.reasons).toContain("Количество эпизодов различается, но это не опровергает совпадение: сервисы могут считать серии по-разному");
+  });
+
+  it("adds only a small bonus for matching episode totals and never penalizes different totals", async () => {
+    const source = anime("animego:episode-source", "animego", "episode-source", {
+      episodes: 12, year: null, format: "UNKNOWN",
+    });
+    const sameCount = anime("anilist:episode-same", "anilist", "episode-same", {
+      episodes: 12, year: null, format: "UNKNOWN",
+    });
+    const differentCount = anime("anilist:episode-different", "anilist", "episode-different", {
+      episodes: 24, year: null, format: "UNKNOWN",
+    });
+    const sameReport = await discoverExternalIdEnrichment(source, [{
+      service: "anilist", searchByTitle: async () => [sameCount],
+    }]);
+    const differentReport = await discoverExternalIdEnrichment(source, [{
+      service: "anilist", searchByTitle: async () => [differentCount],
+    }]);
+    expect(sameReport.candidates[0]?.score).toBe(65);
+    expect(sameReport.candidates[0]?.reasons).toContain("Совпадает количество эпизодов (+5)");
+    expect(differentReport.candidates[0]?.score).toBe(60);
+    expect(differentReport.candidates[0]?.reasons).toContain("Количество эпизодов различается и не снижает оценку");
+  });
+
+  it("raises confidence when an exact title and episode count are corroborated by a second catalogue", async () => {
+    const source = anime("anixart:2891", "anixart", "2891", {
+      titles: { english: "Небо, где встретились звёзды", synonyms: [] },
+      year: 2019, format: "TV", episodes: 12,
+    });
+    const local = anime("animego:1290", "animego", "1290", {
+      titles: { english: "Небо, где встретились звёзды", synonyms: [] },
+      year: null, format: "UNKNOWN", episodes: 12,
+    });
+    const aniListRow = anime("metadata:anilist:104052", "anilist", "104052", {
+      titles: { english: "Небо, где встретились звёзды", synonyms: [] },
+      externalIds: { anilist: "104052", myanimelist: "37972" },
+      year: 2019, format: "TV", episodes: 12,
+    });
+    const malRow = anime("metadata:myanimelist:37972", "myanimelist", "37972", {
+      titles: { english: "Небо, где встретились звёзды", synonyms: [] },
+      externalIds: { myanimelist: "37972" },
+      year: 2019, format: "TV", episodes: 12,
+    });
+    const providers: AnimeMetadataLookupProvider[] = [
+      { service: "anilist", searchByTitle: async () => [aniListRow] },
+      { service: "myanimelist", searchByTitle: async () => [malRow] },
+    ];
+    const { discoverSharedCatalogueMatches } = await import("../src/services/anime-metadata-enrichment.js");
+    const matches = await discoverSharedCatalogueMatches(source, [local], providers);
+    expect(matches).toHaveLength(1);
+    expect(matches[0]).toMatchObject({
+      anime: { id: "animego:1290" },
+      providers: ["anilist", "myanimelist"],
+      score: 80,
+    });
+    expect(matches[0]?.sharedExternalIds).toEqual(expect.arrayContaining([
+      { service: "anilist", id: "104052" },
+      { service: "myanimelist", id: "37972" },
+    ]));
+    expect(matches[0]?.reasons).toContain("Совпадение дополнительно подтверждено другим каталогом (+15)");
+    expect(matches[0]?.reasons).toContain("Количество эпизодов совпадает и служит дополнительным слабым подтверждением");
   });
 
   it("rejects shared-catalogue candidates with a conflicting year", async () => {
