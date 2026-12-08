@@ -153,3 +153,22 @@ Object stores, объявленные текущей схемой:
 2. Сверить видимое количество тайтлов, карточки и доступность чтения с результатами backup.
 3. Подготовить serializer contract и round-trip тесты для поддерживаемых типов.
 4. Только после успешного smoke test спроектировать migration dry-run на отдельной копии. Основную базу не менять.
+
+## 8. Read-only preflight перед миграцией legacy V4
+
+Добавлен модуль `src/storage/legacy-migration-preflight.ts` и тесты `tests/legacy-migration-preflight.test.ts`.
+
+Preflight принимает библиотечную модель старого формата (anime, entries, sourceEntries и optional stores) и формирует отчёт без изменения входных данных и без записи в IndexedDB.
+
+Он проверяет:
+- повторяющиеся legacy anime IDs;
+- повторяющиеся составные ключи sourceEntries (animeId + source);
+- sourceEntries и агрегированные entries без соответствующей anime identity;
+- provider external ID, присвоенный нескольким разным anime identities;
+- provider rows, для которых нельзя найти внешний ID в anime.externalIds или sourceMetadata.externalId;
+- потерянные conflict resolutions, anime relations и deletion intents;
+- self-relations.
+
+Blocking issues запрещают переход к этапу mapping. Предупреждения не удаляют данные: например, provider row без external ID остаётся кандидатом на ручное сопоставление и не должен теряться при последующей миграции.
+
+**Граница текущей реализации:** это только аналитический preflight. Он не создаёт CatalogAnimeId, не преобразует stores, не меняет IndexedDB version и не запускается автоматически при старте приложения. Старые stores остаются единственным источником истины. Следующий шаг после локального прогона тестов — подключить analyzer к dry-run отчёту на отдельной копии backup, а затем спроектировать устойчивый ID mapping.
