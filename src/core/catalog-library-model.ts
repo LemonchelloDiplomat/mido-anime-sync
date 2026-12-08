@@ -41,7 +41,7 @@ export interface CatalogAnimeRecord {
 export interface CatalogMetadataSource {
   provider: ServiceId;
   externalId: string;
-  fetchedAt: string;
+  fetchedAt: string | null;
   /** Field names that this source actually supplied, not inferred coverage. */
   suppliedFields: string[];
 }
