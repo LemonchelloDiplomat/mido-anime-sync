@@ -85,7 +85,7 @@ describe("legacy migration compatibility inspector", () => {
     const database = await openDB(name, 1);
     try {
       const catalog = await database.get("catalog", (await database.getAll("catalog"))[0]!.id);
-      await database.put("catalog", { ...catalog!, titles: { ...catalog!.titles, english: "Tampered title" } });
+      await database.put("catalog", { ...catalog!, identity: { ...catalog!.identity, titles: { ...catalog!.identity.titles, english: "Tampered title" } } });
     } finally {
       database.close();
     }
