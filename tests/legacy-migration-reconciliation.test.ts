@@ -17,7 +17,15 @@ const aggregate: AnimeListEntry = {
   score: 8,
   favorite: true,
   updatedAt: "2026-12-01T10:00:00.000Z",
-  sourceMetadata: { progressKnown: true, listType: "watching" },
+  sourceMetadata: {
+    statusKnown: true,
+    progressKnown: true,
+    scoreKnown: false,
+    favoriteKnown: true,
+    providerEntryId: "remote-row-9",
+    providerListId: "list-3",
+    scoreScale: 10,
+  },
 };
 const provider: AnimeSourceEntry = {
   ...aggregate,
