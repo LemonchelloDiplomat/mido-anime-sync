@@ -809,7 +809,9 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
 
     const resolutionByAnime = new Map(current.conflictResolutions.map((item) =>
       [item.animeId, structuredClone(item)]));
-    for (const item of incoming.conflictResolutions) resolutionByAnime.set(item.animeId as CatalogAnimeId, structuredClone(item));
+    for (const item of incoming.conflictResolutions) resolutionByAnime.set(item.animeId as CatalogAnimeId, {
+      ...structuredClone(item), animeId: item.animeId as CatalogAnimeId,
+    });
 
     const relationById = new Map(current.animeRelations.map((item) => [item.id, structuredClone(item)]));
     for (const item of incoming.animeRelations) relationById.set(item.id, {
