@@ -520,7 +520,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   }, [settingsOpen]);
 
   useEffect(() => {
-    if (!searchPageOpen) return;
+    if (!searchPageOpen && !selectedAnime) return;
 
     function handleSearchKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
@@ -3949,11 +3949,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       <div><dt>Студия</dt><dd>{(animeDetails?.studios ?? selectedDisplayAnime.studios?.map((studio) => studio.name) ?? []).join(", ") || "Не указана"}</dd></div>
                     </dl>
                   </section>
-                  {animeDetails.relations.length > 0 && (
+                  {(animeDetails?.relations.length ?? 0) > 0 && (
                     <section>
                       <h2>Связанные произведения</h2>
                       <div className="anime-relations-grid">
-                        {animeDetails.relations.map(({ relationType, anime }) => (
+                        {(animeDetails?.relations ?? []).map(({ relationType, anime }) => (
                           <button type="button" className="anime-relation-card" key={`${relationType}-${anime.id}`} onClick={() => openAnimeDetails(anime)}>
                             {anime.posterUrl ? <img src={anime.posterUrl} alt="" loading="lazy" /> : <span className="anime-relation-placeholder">✦</span>}
                             <span><small>{relationType.replaceAll("_", " ")}</small><strong>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? "Без названия"}</strong><small>{anime.format ?? "Аниме"}{anime.year ? ` · ${anime.year}` : ""}</small></span>
