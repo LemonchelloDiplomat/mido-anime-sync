@@ -36,15 +36,25 @@ export class CatalogLibraryOperationalSidecar {
     id: string,
     changes: Partial<Pick<SyncOperation, "status" | "attempts" | "error">>,
   ): Promise<void> {
-    const existing = (await this.getSyncOperations()).find((operation) => operation.id === id);
-    if (!existing) throw new Error(`Unknown sync operation: ${id}`);
-    const updated: SyncOperation = {
-      ...existing,
-      ...changes,
-      updatedAt: new Date().toISOString(),
-    };
-    if (changes.error === undefined && changes.status !== "failed") delete updated.error;
-    await this.repository.upsertSidecarRecord(SIDEcar_KEYS.syncOperations, updated, "id");
+    await this.repository.updateSidecarRecord(
+      SIDEcar_KEYS.syncOperations,
+      id,
+      "id",
+      (record) => {
+        const updated: SyncOperation = {
+          ...record as unknown as SyncOperation,
+          ...changes,
+          updatedAt: new Date().toISOString(),
+        };
+        if (changes.error === undefined && changes.status !== "failed") delete updated.error;
+        return updated as unknown as Record<string, unknown>;
+      },
+    ).catch((error: unknown) => {
+      if (error instanceof Error && error.message === `Unknown sidecar record: ${id}`) {
+        throw new Error(`Unknown sync operation: ${id}`);
+      }
+      throw error;
+    });
   }
 
   async getUnfinishedSyncOperations(provider?: SyncOperation["provider"]): Promise<SyncOperation[]> {
@@ -69,12 +79,23 @@ export class CatalogLibraryOperationalSidecar {
     sessionId: string,
     changes: Partial<Omit<SyncSession, "sessionId" | "provider" | "startedAt">>,
   ): Promise<void> {
-    const existing = (await this.getSyncSessions()).find((session) => session.sessionId === sessionId);
-    if (!existing) throw new Error(`Unknown sync session: ${sessionId}`);
-    await this.repository.upsertSidecarRecord(SIDEcar_KEYS.syncSessions, {
-      ...existing,
-      ...changes,
-    }, "sessionId");
+    await this.repository.updateSidecarRecord(
+      SIDEcar_KEYS.syncSessions,
+      sessionId,
+      "sessionId",
+      (record) => ({
+        ...record,
+        ...changes,
+        sessionId,
+        provider: record.provider,
+        startedAt: record.startedAt,
+      }),
+    ).catch((error: unknown) => {
+      if (error instanceof Error && error.message === `Unknown sidecar record: ${sessionId}`) {
+        throw new Error(`Unknown sync session: ${sessionId}`);
+      }
+      throw error;
+    });
   }
 
   async getDeletionIntents(provider?: SyncDeletionIntent["provider"]): Promise<SyncDeletionIntent[]> {
