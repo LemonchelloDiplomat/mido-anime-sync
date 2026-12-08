@@ -201,3 +201,23 @@ Blocking issues запрещают переход к этапу mapping. Пре�
 5. Сохрани итоговый статус, counts и список issues. Сам backup не отправляй в чат или репозиторий.
 
 Следующий этап после проверки на реальном backup: построить явный mapping report и правила преобразования, включая сохранение всех не-library stores. Запись в IndexedDB и изменение версии базы по-прежнему запрещены.
+
+
+## 10. Детерминированный mapping plan legacy V4
+
+В `src/storage/legacy-migration-mapper.ts` добавлен read-only mapper, подключённый к dev-инструменту `/__dev/legacy-migration-dry-run.html`.
+
+Правила преобразования:
+- Каждая legacy `anime` identity становится отдельной `CatalogAnimeRecord`. Автоматического объединения тайтлов между разными legacy IDs нет.
+- Каждая агрегированная запись из `entries` становится `UserLibraryEntry`. Это принципиально: `entries` содержит каноническое состояние библиотеки, тогда как `sourceEntries` содержит отдельные локальные/провайдерские записи.
+- Каждая `sourceEntries` запись провайдера с явным external ID становится отдельной `ProviderLibraryEntry`.
+- Локальные `sourceEntries` сохраняются отдельно в migration plan, не теряются и не превращаются в provider.
+- Provider rows без external ID сохраняются как unresolved legacy rows для ручного сопоставления.
+- Значения с флагом `*Known: false` переводятся в `null`, а флаг знания остаётся false.
+- Legacy `updatedAt` не подменяет неизвестный момент получения данных: `ProviderLibraryEntry.fetchedAt` допускает `null`.
+- Relations и conflict resolutions переводятся на новые CatalogAnimeId. Deletion intents и stores, не относящиеся к преобразуемой библиотечной модели, сохраняются в plan без изменения.
+- Для owner/catalog/library/provider IDs используется детерминированный Mido namespace. Повторный dry-run одного backup выдаёт те же ID.
+
+Mapping plan можно скачать как `mido-legacy-migration-plan-v1.json`. В нём находятся новые сущности, sidecar-данные и все остальные stores (включая appMetadata, importHistory, libraryMembership, syncOperations и syncSessions), сохранённые без преобразования.
+
+**Граница безопасности:** mapper работает только в памяти браузера. Он не открывает IndexedDB и не записывает данные. Скачанный plan не является командой restore/migration. Версия основной базы остаётся 10, старые stores остаются единственным источником истины. Применение плана к новой схеме намеренно не включено: перед ним нужно проверить фактические counts/содержимое скачанного plan на backup и затем отдельно реализовать атомарное применение с rollback/сохранением исходных stores.
