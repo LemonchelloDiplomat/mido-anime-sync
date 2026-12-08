@@ -609,7 +609,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       sidecarCollections: [
         { key: "otherStore:syncOperations", records: updatedOperations },
         { key: "otherStore:syncSessions", records: updatedSessions },
-        { key: "deletionIntents", records: snapshot.deletionIntents },
+        { key: "deletionIntents", records: snapshot.deletionIntents ?? [] },
         { key: "localSourceEntries", records: snapshot.sourceEntries.filter((entry) => entry.source === "local") },
         { key: "unresolvedProviderEntries", records: unresolvedProviderEntries },
       ],
