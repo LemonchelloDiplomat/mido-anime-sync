@@ -99,12 +99,17 @@ function AnimeFacts({ anime }: { anime: AnimeIdentity }) {
   );
 }
 
+function localProgressLabel(entry?: AnimeSourceEntry): string {
+  if (!entry || entry.sourceMetadata?.progressKnown === false) return "неизвестен";
+  return String(entry.progress);
+}
+
 function LocalEntrySummary({ entry }: { entry: AnimeSourceEntry }) {
   return (
     <div className="duplicate-local-entry">
       <strong>Локальная запись</strong>
       <span>Статус: {formatStatus(entry.status)}</span>
-      <span>Прогресс: {entry.progress}</span>
+      <span>Прогресс: {localProgressLabel(entry)}</span>
       <span>Оценка: {entry.score ?? "нет"}</span>
       <span>Избранное: {entry.favorite ? "да" : "нет"}</span>
     </div>
@@ -349,10 +354,10 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
                   </div>
                   <div className="duplicate-target-choice">
                     <p>Какую карточку оставить основной?</p>
-                    <button type="button" className={targetId === candidate.first.id ? "secondary-button is-active" : "secondary-button"} onClick={() => { setTargetId(candidate.first.id); setPreview(null); }}>
+                    <button type="button" className={targetId === candidate.first.id ? "secondary-button is-active" : "secondary-button"} onClick={() => { setTargetId(candidate.first.id); setLocalEntryChoice(""); setPreview(null); }}>
                       Оставить: {animeTitle(candidate.first)}
                     </button>
-                    <button type="button" className={targetId === candidate.second.id ? "secondary-button is-active" : "secondary-button"} onClick={() => { setTargetId(candidate.second.id); setPreview(null); }}>
+                    <button type="button" className={targetId === candidate.second.id ? "secondary-button is-active" : "secondary-button"} onClick={() => { setTargetId(candidate.second.id); setLocalEntryChoice(""); setPreview(null); }}>
                       Оставить: {animeTitle(candidate.second)}
                     </button>
                   </div>
@@ -412,7 +417,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
                       checked={localEntryChoice === "target"}
                       onChange={() => setLocalEntryChoice("target")}
                     />
-                    Основная карточка: прогресс {preview.targetLocalEntry?.progress ?? "неизвестен"}
+                    Основная карточка: прогресс {localProgressLabel(preview.targetLocalEntry)}
                   </label>
                   <label>
                     <input
@@ -422,7 +427,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
                       checked={localEntryChoice === "source"}
                       onChange={() => setLocalEntryChoice("source")}
                     />
-                    Переносимая карточка: прогресс {preview.sourceLocalEntry?.progress ?? "неизвестен"}
+                    Переносимая карточка: прогресс {localProgressLabel(preview.sourceLocalEntry)}
                   </label>
                   <button
                     type="button"
@@ -440,8 +445,8 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             <p className="duplicate-preview-note">
               Локальные данные: сохранится {preview.localEntryChoice === "target" ? "основная" : "переносимая"} карточка
               {preview.localEntryChoice === "target"
-                ? ` (прогресс ${preview.targetLocalEntry?.progress ?? "неизвестен"})`
-                : ` (прогресс ${preview.sourceLocalEntry?.progress ?? "неизвестен"})`}.
+                ? ` (прогресс ${localProgressLabel(preview.targetLocalEntry)})`
+                : ` (прогресс ${localProgressLabel(preview.sourceLocalEntry)})`}.
               Исходные записи внешних сервисов сохраняются независимо.
             </p>
           )}
