@@ -1,5 +1,5 @@
 import type { AnimeIdentity } from "./types.js";
-import { findAnimeMatches, getAnimeSeasonEvidence, type AnimeMatch } from "./matching.js";
+import { findAnimeMatches, getAnimeSeasonEvidence, normalizeAnimeTitle, type AnimeMatch } from "./matching.js";
 
 export interface ExactIdentityDuplicatePair {
   first: AnimeIdentity;
@@ -16,6 +16,50 @@ export interface DuplicateCandidate {
   confidence: number;
   evidence: string[];
   sharedServices: string[];
+}
+
+/**
+ * Exact provider IDs are strong evidence, but they are not permission to merge
+ * records when other identity fields contradict one another.
+ */
+export function getExactIdentityDuplicateConflicts(
+  first: AnimeIdentity,
+  second: AnimeIdentity,
+): string[] {
+  const conflicts: string[] = [];
+  const firstTitles = new Set([
+    first.titles.english, first.titles.romaji, first.titles.native, ...first.titles.synonyms,
+  ].filter((value): value is string => Boolean(value?.trim())).map(normalizeAnimeTitle).filter(Boolean));
+  const secondTitles = new Set([
+    second.titles.english, second.titles.romaji, second.titles.native, ...second.titles.synonyms,
+  ].filter((value): value is string => Boolean(value?.trim())).map(normalizeAnimeTitle).filter(Boolean));
+
+  if (firstTitles.size > 0 && secondTitles.size > 0 &&
+      ![...firstTitles].some((title) => secondTitles.has(title))) {
+    conflicts.push("Названия различаются");
+  }
+  if (first.year != null && second.year != null && first.year !== second.year) {
+    conflicts.push("Годы выхода различаются");
+  }
+  if (first.format && first.format !== "UNKNOWN" &&
+      second.format && second.format !== "UNKNOWN" && first.format !== second.format) {
+    conflicts.push("Форматы различаются");
+  }
+  const season = getAnimeSeasonEvidence(first, second);
+  if (season.conflict) conflicts.push("Номера сезонов различаются");
+
+  const services = new Set([
+    ...Object.keys(first.externalIds),
+    ...Object.keys(second.externalIds),
+  ] as Array<keyof AnimeIdentity["externalIds"]>);
+  for (const service of services) {
+    const firstId = first.externalIds[service]?.trim();
+    const secondId = second.externalIds[service]?.trim();
+    if (firstId && secondId && firstId !== secondId) {
+      conflicts.push(`Внешние ID различаются: ${service}`);
+    }
+  }
+  return [...new Set(conflicts)];
 }
 
 /**
@@ -68,17 +112,23 @@ export function findDuplicateCandidates(
   const exactKeys = new Set(
     exactPairs.map(({ first, second }) => pairKey(first.id, second.id)),
   );
-  const candidates: DuplicateCandidate[] = exactPairs.map((pair) => ({
-    first: pair.first,
-    second: pair.second,
-    classification: "confirmed",
-    confidence: 100,
-    sharedServices: pair.sharedServices,
-    evidence: [
-      `Совпадает внешний ID: ${pair.sharedServices.join(", ")}`,
-      "Совпадение идентификатора требует проверки остальных противоречий перед объединением",
-    ],
-  }));
+  const candidates: DuplicateCandidate[] = exactPairs.map((pair) => {
+    const conflicts = getExactIdentityDuplicateConflicts(pair.first, pair.second);
+    return {
+      first: pair.first,
+      second: pair.second,
+      classification: conflicts.length > 0 ? "manual_review" : "confirmed",
+      confidence: conflicts.length > 0 ? 70 : 100,
+      sharedServices: pair.sharedServices,
+      evidence: [
+        `Совпадает внешний ID: ${pair.sharedServices.join(", ")}`,
+        ...conflicts,
+        ...(conflicts.length > 0
+          ? ["Автоматическое объединение запрещено до ручной проверки"]
+          : ["Совпадение ID не имеет известных противоречий"]),
+      ],
+    };
+  });
 
   for (let index = 0; index < anime.length; index += 1) {
     const first = anime[index];
@@ -121,7 +171,7 @@ export function findDuplicateCandidates(
   // mode, not only the Anixart-only queue.
   return candidates
     .filter((candidate) =>
-      candidate.classification === "confirmed" || isSafeTitleSuggestion(candidate),
+      candidate.sharedServices.length > 0 || isSafeTitleSuggestion(candidate),
     )
     .sort((a, b) =>
       rank[a.classification] - rank[b.classification] ||
