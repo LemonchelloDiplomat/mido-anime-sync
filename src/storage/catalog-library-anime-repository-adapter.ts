@@ -138,10 +138,10 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     return rows;
   }
 
-  async saveAnime(anime: AnimeIdentity): Promise<void> {
+  private async makeCatalogRecord(anime: AnimeIdentity): Promise<CatalogAnimeRecord> {
     const { id, ...identity } = structuredClone(anime);
     const existing = await this.repository.getCatalogAnime(id);
-    const record: CatalogAnimeRecord = {
+    return {
       id: id as CatalogAnimeId,
       identity,
       createdAt: existing?.createdAt ?? new Date().toISOString(),
@@ -149,29 +149,12 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       metadataSources: existing?.metadataSources ?? [],
       relationIds: existing?.relationIds ?? [],
     };
-    await this.repository.saveCatalogAnime(record);
   }
 
-  async updateAnimeMetadata(animeId: string, metadata: AnimeIdentity): Promise<void> {
-    const existing = await this.repository.getCatalogAnime(animeId);
-    if (!existing) throw new Error(`Unknown animeId: ${animeId}`);
-    const { id: _id, ...incoming } = structuredClone(metadata);
-    const merged = { ...existing.identity, ...incoming, externalIds: { ...existing.identity.externalIds, ...incoming.externalIds } };
-    await this.repository.saveCatalogAnime({
-      ...existing,
-      identity: merged,
-      updatedAt: new Date().toISOString(),
-    });
-  }
-
-  async saveEntry(entry: AnimeListEntry): Promise<void> {
-    if (entry.source !== "local") {
-      await this.saveSourceEntry(entry);
-      return;
-    }
+  private async makeLibraryRecord(entry: AnimeListEntry): Promise<UserLibraryEntry> {
     const ownerId = await this.getOwnerId();
     const existing = await this.repository.getLibraryEntryByCatalogAnimeId(entry.animeId);
-    const next: UserLibraryEntry = {
+    return {
       id: existing?.id ?? (`library-entry:${entry.animeId}` as UserLibraryEntryId),
       userId: ownerId,
       catalogAnimeId: entry.animeId as CatalogAnimeId,
@@ -184,14 +167,9 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       createdAt: existing?.createdAt ?? new Date().toISOString(),
       updatedAt: entry.updatedAt || new Date().toISOString(),
     };
-    await this.repository.saveLibraryEntry(next);
   }
 
-  async saveSourceEntry(entry: AnimeSourceEntry): Promise<void> {
-    if (entry.source === "local") {
-      await this.saveEntry({ ...entry, source: "local" });
-      return;
-    }
+  private async makeProviderRecord(entry: AnimeSourceEntry): Promise<ProviderLibraryEntry> {
     const catalog = await this.repository.getCatalogAnime(entry.animeId);
     if (!catalog) throw new Error(`Unknown animeId: ${entry.animeId}`);
     const externalId = catalog.identity.externalIds[entry.source] ?? entry.sourceMetadata?.externalId;
@@ -201,17 +179,15 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     const ownerId = await this.getOwnerId();
     const existing = await this.repository.getProviderEntryByExternalId(entry.source, externalId, ownerId);
     const metadata = structuredClone(entry.sourceMetadata ?? {});
-    const known = (field: "status" | "progress" | "score" | "favorite") =>
-      metadata[`${field}Known`] !== false;
-    const next: ProviderLibraryEntry = {
+    const known = (field: "status" | "progress" | "score" | "favorite") => metadata[`${field}Known`] !== false;
+    return {
       id: existing?.id ?? (`provider-entry:${entry.source}:${externalId}` as ProviderEntryId),
       userId: ownerId,
       catalogAnimeId: entry.animeId as CatalogAnimeId,
       provider: entry.source,
       externalId: externalId.trim(),
       ...(typeof metadata.providerEntryId === "string" || typeof metadata.providerEntryId === "number"
-        ? { providerEntryId: metadata.providerEntryId }
-        : {}),
+        ? { providerEntryId: metadata.providerEntryId } : {}),
       status: known("status") ? entry.status : null,
       progress: known("progress") ? entry.progress : null,
       score: known("score") ? entry.score : null,
@@ -219,23 +195,87 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       updatedAt: entry.updatedAt || null,
       fetchedAt: existing?.fetchedAt ?? null,
       fieldKnowledge: {
-        status: known("status"),
-        progress: known("progress"),
-        score: known("score"),
-        favorite: known("favorite"),
+        status: known("status"), progress: known("progress"),
+        score: known("score"), favorite: known("favorite"),
       },
       providerMetadata: metadata,
     };
-    await this.repository.saveProviderEntry(next);
+  }
+
+  async saveAnime(anime: AnimeIdentity): Promise<void> {
+    await this.repository.saveBatch({ catalog: [await this.makeCatalogRecord(anime)] });
+  }
+
+  async updateAnimeMetadata(animeId: string, metadata: AnimeIdentity): Promise<void> {
+    const existing = await this.repository.getCatalogAnime(animeId);
+    if (!existing) throw new Error(`Unknown animeId: ${animeId}`);
+    const { id: _id, ...incoming } = structuredClone(metadata);
+    const merged = { ...existing.identity, ...incoming, externalIds: { ...existing.identity.externalIds, ...incoming.externalIds } };
+    await this.repository.saveCatalogAnime({ ...existing, identity: merged, updatedAt: new Date().toISOString() });
+  }
+
+  async saveEntry(entry: AnimeListEntry): Promise<void> {
+    if (entry.source !== "local") {
+      await this.saveSourceEntry(entry);
+      return;
+    }
+    await this.repository.saveBatch({ libraryEntries: [await this.makeLibraryRecord(entry)] });
+  }
+
+  async saveSourceEntry(entry: AnimeSourceEntry): Promise<void> {
+    if (entry.source === "local") {
+      await this.saveEntry({ ...entry, source: "local" });
+      return;
+    }
+    await this.repository.saveBatch({ providerEntries: [await this.makeProviderRecord(entry)] });
   }
 
   async saveSourceEntries(entries: AnimeSourceEntry[]): Promise<void> {
-    for (const entry of entries) await this.saveSourceEntry(entry);
+    const libraryEntries: UserLibraryEntry[] = [];
+    const providerEntries: ProviderLibraryEntry[] = [];
+    for (const entry of entries) {
+      if (entry.source === "local") {
+        libraryEntries.push(await this.makeLibraryRecord({ ...entry, source: "local" }));
+      } else {
+        providerEntries.push(await this.makeProviderRecord(entry));
+      }
+    }
+    await this.repository.saveBatch({ libraryEntries, providerEntries });
   }
 
   async saveAnimeWithEntry(anime: AnimeIdentity, entry: AnimeSourceEntry): Promise<void> {
-    await this.saveAnime(anime);
-    await this.saveSourceEntry(entry);
+    const catalog = await this.makeCatalogRecord(anime);
+    if (entry.animeId !== anime.id) throw new Error("Anime and entry IDs must match.");
+    if (entry.source === "local") {
+      await this.repository.saveBatch({
+        catalog: [catalog],
+        libraryEntries: [await this.makeLibraryRecord({ ...entry, source: "local" })],
+      });
+    } else {
+      // The provider row may refer to the catalog record being created in this same transaction.
+      const ownerId = await this.getOwnerId();
+      const metadata = structuredClone(entry.sourceMetadata ?? {});
+      const externalId = catalog.identity.externalIds[entry.source] ?? metadata.externalId;
+      if (typeof externalId !== "string" || !externalId.trim()) {
+        throw new Error(`Cannot save ${entry.source} baseline without an exact external ID.`);
+      }
+      const known = (field: "status" | "progress" | "score" | "favorite") => metadata[`${field}Known`] !== false;
+      const existing = await this.repository.getProviderEntryByExternalId(entry.source, externalId, ownerId);
+      const provider: ProviderLibraryEntry = {
+        id: existing?.id ?? (`provider-entry:${entry.source}:${externalId}` as ProviderEntryId),
+        userId: ownerId, catalogAnimeId: anime.id as CatalogAnimeId,
+        provider: entry.source, externalId: externalId.trim(),
+        ...(typeof metadata.providerEntryId === "string" || typeof metadata.providerEntryId === "number" ? { providerEntryId: metadata.providerEntryId } : {}),
+        status: known("status") ? entry.status : null,
+        progress: known("progress") ? entry.progress : null,
+        score: known("score") ? entry.score : null,
+        favorite: known("favorite") ? entry.favorite : null,
+        updatedAt: entry.updatedAt || null, fetchedAt: existing?.fetchedAt ?? null,
+        fieldKnowledge: { status: known("status"), progress: known("progress"), score: known("score"), favorite: known("favorite") },
+        providerMetadata: metadata,
+      };
+      await this.repository.saveBatch({ catalog: [catalog], providerEntries: [provider] });
+    }
   }
 
   async getAnimeRelations(animeId?: string): Promise<AnimeRelation[]> {
@@ -408,8 +448,8 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     throw new Error("Destructive restore is intentionally disabled in the catalog/library adapter until the verified migration cutover.");
   }
 
-  async deleteAnime(_id: string, _deletionIntents: SyncDeletionIntent[] = []): Promise<void> {
-    throw new Error("Catalog deletion is intentionally disabled until cascading deletion is implemented and tested.");
+  async deleteAnime(id: string, deletionIntents: SyncDeletionIntent[] = []): Promise<void> {
+    await this.repository.deleteCatalogAnime(id, deletionIntents);
   }
 
   async deleteSourceEntry(animeId: string, source: ServiceId): Promise<void> {
