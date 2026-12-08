@@ -243,7 +243,7 @@
     };
     let title = titleCandidates.find(isUsableAnimeTitle) || "";
     title = title
-      .replace(/\s*[|·-]\s*(смотреть аниме онлайн).*$/i, "")
+      .replace(/\s*[|·-]\s*(AnimeGO|YummyAnime|смотреть аниме онлайн).*$/i, "")
       .replace(/\s*(?:сер(?:ия|ии|ию)|эпизод|episode|ep\.?)[\s:#№-]*\d{1,4}.*$/i, "")
       .trim();
 
