@@ -168,6 +168,7 @@ describe("CatalogLibraryRepository", () => {
       const unknown = {
         ...makeProviderEntry(),
         id: "provider-entry:unknown" as ProviderEntryId,
+        externalId: "101",
         progress: null,
         fieldKnowledge: { status: true, progress: false, score: true, favorite: true },
       };
