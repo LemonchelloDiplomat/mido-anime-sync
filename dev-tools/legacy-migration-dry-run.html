@@ -30,6 +30,7 @@
     <h2>Backup и preflight</h2><div id="summary"></div>
     <h2>Результат преобразования</h2><div id="mapping"></div>
     <h2>Проверка целостности mapping plan</h2><div id="validation"></div>
+    <h2>Сверка исходных и целевых значений</h2><div id="reconciliation"></div>
     <h2>Проблемы и предупреждения</h2><div id="issues"></div>
     <h2>Сохранённые без преобразования stores</h2><div id="preserved"></div>
   </section>
@@ -37,6 +38,7 @@
     import { analyzeLegacyMigration } from "/src/storage/legacy-migration-preflight.ts";
     import { buildLegacyMigrationPlan } from "/src/storage/legacy-migration-mapper.ts";
     import { validateLegacyMigrationPlan } from "/src/storage/legacy-migration-validator.ts";
+    import { reconcileLegacyMigrationSource } from "/src/storage/legacy-migration-reconciliation.ts";
 
     const fileInput = document.querySelector("#backup");
     const analyzeButton = document.querySelector("#analyze");
@@ -45,6 +47,7 @@
     const report = document.querySelector("#report");
     let plan = null;
     let validation = null;
+    let reconciliation = null;
 
     function table(target, headers, rows) {
       const t = document.createElement("table");
@@ -81,6 +84,7 @@
       downloadButton.disabled = true;
       plan = null;
       validation = null;
+      reconciliation = null;
       report.hidden = true;
       status.textContent = fileInput.files?.length ? "Файл выбран. Нажми кнопку для read-only проверки." : "Выбери локальный JSON backup.";
     });
@@ -111,6 +115,7 @@
           const preservedStores = Object.fromEntries(shape.names.filter(name => !analyzedStores.includes(name)).map(name => [name, stores[name].records]));
           plan = await buildLegacyMigrationPlan({ ...input, migratedAt: new Date().toISOString(), preservedStores });
           validation = validateLegacyMigrationPlan(plan);
+          reconciliation = reconcileLegacyMigrationSource({ source: input, plan, preservedStores });
         }
 
         table(document.querySelector("#summary"), ["Показатель", "Значение"], [
@@ -145,7 +150,23 @@
             const issueRows = validation.issues.map(issue => [issue.code, issue.message, issue.records.join(", ")]);
             table(document.querySelector("#issues"), ["Код проверки", "Описание", "Записи"], issueRows);
           }
-          downloadButton.disabled = !validation.valid;
+          table(document.querySelector("#reconciliation"), ["Проверка", "Количество"], [
+            ["Сверено идентичностей каталога", reconciliation.checked.catalogIdentities],
+            ["Сверено значений библиотеки", reconciliation.checked.libraryValues],
+            ["Проверено sourceMetadata агрегированных записей", reconciliation.checked.aggregateSourceMetadata],
+            ["Сверено записей провайдеров", reconciliation.checked.providerValues],
+            ["Сохранённые local sourceEntries", reconciliation.checked.preservedLocalRows],
+            ["Сохранённые provider rows без ID", reconciliation.checked.preservedUnresolvedProviderRows],
+            ["Сохранённые остальные stores", reconciliation.checked.preservedOtherStores],
+            ["Записей в остальных stores", reconciliation.checked.preservedOtherStoreRecords],
+            ["Relations / conflicts / deletion intents", reconciliation.checked.relations + " / " + reconciliation.checked.conflictResolutions + " / " + reconciliation.checked.deletionIntents],
+            ["Результат сверки", reconciliation.valid ? "ПРОЙДЕНА" : "ОШИБКИ"],
+            ["Ошибки сверки", reconciliation.issueCount],
+          ]);
+          if (reconciliation.issues.length) {
+            table(document.querySelector("#issues"), ["Код сверки", "Описание", "Записи"], reconciliation.issues.map(issue => [issue.code, issue.message, issue.records.join(", ")]));
+          }
+          downloadButton.disabled = !(validation.valid && reconciliation.valid);
         } else {
           document.querySelector("#mapping").textContent = "Mapping заблокирован. Исправь blocking issues в исходных данных.";
         }
@@ -155,7 +176,7 @@
         const preservedNames = plan ? Object.keys(plan.preserved.otherStores) : shape.names.filter(name => !analyzedStores.includes(name));
         table(document.querySelector("#preserved"), ["Store", "Записей", "Действие"], preservedNames.map(name => [name, stores[name].count, "Сохранён без изменений"]));
         report.hidden = false;
-        status.textContent = "Готово. " + (plan && validation?.valid ? "Mapping plan построен и прошёл проверку целостности, можно скачать." : plan ? "Mapping plan построен, но проверка целостности не пройдена." : "Mapping заблокирован.") + "\nBackup: " + file.name + "\nIndexedDB не открывалась и не изменялась.";
+        status.textContent = "Готово. " + (plan && validation?.valid && reconciliation?.valid ? "Mapping plan прошёл структурную проверку и сверку исходных значений, можно скачать." : plan ? "Mapping plan построен, но одна из проверок не пройдена." : "Mapping заблокирован.") + "\nBackup: " + file.name + "\nIndexedDB не открывалась и не изменялась.";
       } catch (error) {
         status.textContent = "ОСТАНОВЛЕНО: " + (error instanceof Error ? error.message : String(error)) + "\nIndexedDB не использовалась.";
       } finally {
