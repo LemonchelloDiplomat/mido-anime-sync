@@ -31,6 +31,22 @@ import { validateSnapshot } from "./snapshot-validation.js";
 import type { LegacyMigrationPlan } from "./legacy-migration-mapper.js";
 
 
+function incomingOperationalOperations(value: unknown): SyncOperation[] {
+  if (!value || typeof value !== "object") return [];
+  const operational = (value as { operational?: { syncOperations?: unknown } }).operational;
+  if (operational === undefined) return [];
+  if (!Array.isArray(operational.syncOperations)) throw new Error("Invalid operational snapshot syncOperations.");
+  return structuredClone(operational.syncOperations as SyncOperation[]);
+}
+
+function incomingOperationalSessions(value: unknown): SyncSession[] {
+  if (!value || typeof value !== "object") return [];
+  const operational = (value as { operational?: { syncSessions?: unknown } }).operational;
+  if (operational === undefined) return [];
+  if (!Array.isArray(operational.syncSessions)) throw new Error("Invalid operational snapshot syncSessions.");
+  return structuredClone(operational.syncSessions as SyncSession[]);
+}
+
 function mergeFingerprint(snapshot: {
   anime: AnimeIdentity[];
   entries: AnimeListEntry[];
@@ -691,14 +707,75 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
   }
 
   async mergeSnapshot(value: unknown): Promise<void> {
-    const snapshot = value as { anime?: AnimeIdentity[]; entries?: AnimeListEntry[]; sourceEntries?: AnimeSourceEntry[]; animeRelations?: AnimeRelation[] };
-    if (!snapshot || !Array.isArray(snapshot.anime) || !Array.isArray(snapshot.entries) || !Array.isArray(snapshot.sourceEntries)) {
-      throw new Error("Invalid snapshot for catalog/library adapter.");
+    const incoming = validateSnapshot(value);
+    const current = await this.snapshot();
+
+    const animeById = new Map(current.anime.map((anime) => [anime.id, structuredClone(anime)]));
+    for (const anime of incoming.anime) {
+      const existing = animeById.get(anime.id);
+      animeById.set(anime.id, existing
+        ? mergeAnimeMetadata(existing, anime)
+        : structuredClone(anime));
     }
-    for (const anime of snapshot.anime) await this.saveAnime(anime);
-    for (const entry of snapshot.entries) await this.saveEntry(entry);
-    await this.saveSourceEntries(snapshot.sourceEntries);
-    for (const relation of snapshot.animeRelations ?? []) await this.saveAnimeRelation(relation);
+    const anime = [...animeById.values()];
+    const externalOwners = new Map<string, string>();
+    for (const item of anime) {
+      for (const [service, rawId] of Object.entries(item.externalIds)) {
+        const externalId = rawId?.trim();
+        if (!externalId) continue;
+        const key = JSON.stringify([service, externalId]);
+        const owner = externalOwners.get(key);
+        if (owner && owner !== item.id) {
+          throw new Error(`External ID conflict for ${service}: "${externalId}" is assigned to multiple catalog records.`);
+        }
+        externalOwners.set(key, item.id);
+      }
+    }
+
+    const entryByAnime = new Map(current.entries.map((entry) => [entry.animeId, structuredClone(entry)]));
+    for (const entry of incoming.entries) entryByAnime.set(entry.animeId, structuredClone(entry));
+    const entries = [...entryByAnime.values()];
+
+    const sourceByKey = new Map(current.sourceEntries.map((entry) =>
+      [JSON.stringify([entry.animeId, entry.source]), structuredClone(entry)]));
+    for (const entry of incoming.sourceEntries) {
+      sourceByKey.set(JSON.stringify([entry.animeId, entry.source]), structuredClone(entry));
+    }
+    const sourceEntries = [...sourceByKey.values()];
+
+    const resolutionByAnime = new Map(current.conflictResolutions.map((item) =>
+      [item.animeId, structuredClone(item)]));
+    for (const item of incoming.conflictResolutions) resolutionByAnime.set(item.animeId, structuredClone(item));
+
+    const relationById = new Map(current.animeRelations.map((item) => [item.id, structuredClone(item)]));
+    for (const item of incoming.animeRelations) relationById.set(item.id, structuredClone(item));
+
+    const providerService = (provider: SyncDeletionIntent["provider"]): ServiceId =>
+      provider === "mal" ? "myanimelist" : provider;
+    const deletionById = new Map(current.deletionIntents.map((item) => [item.id, structuredClone(item)]));
+    for (const item of incoming.deletionIntents) deletionById.set(item.id, structuredClone(item));
+    const deletionIntents = [...deletionById.values()].filter((intent) =>
+      !anime.some((item) => item.externalIds[providerService(intent.provider)] === intent.externalId));
+
+    const operationById = new Map(current.operational.syncOperations.map((item) => [item.id, structuredClone(item)]));
+    for (const item of incomingOperationalOperations(value)) operationById.set(item.id, structuredClone(item));
+    const sessionById = new Map(current.operational.syncSessions.map((item) => [item.sessionId, structuredClone(item)]));
+    for (const item of incomingOperationalSessions(value)) sessionById.set(item.sessionId, structuredClone(item));
+
+    await this.applySnapshot({
+      schemaVersion: 4,
+      exportedAt: new Date().toISOString(),
+      anime,
+      entries,
+      sourceEntries,
+      conflictResolutions: [...resolutionByAnime.values()],
+      animeRelations: [...relationById.values()],
+      deletionIntents,
+      operational: {
+        syncOperations: [...operationById.values()],
+        syncSessions: [...sessionById.values()],
+      },
+    }, false);
   }
 
   async mergeSnapshotWithMappings(value: unknown, mappings: Record<string, string>): Promise<void> {
