@@ -68,7 +68,8 @@ describe("isolated legacy migration test store", () => {
         providerEntries: 1,
         relations: 0,
         conflictResolutions: 0,
-        migrationSidecar: 1,
+        // Three reserved legacy collections plus the preserved syncSessions store.
+        migrationSidecar: 4,
         migrationMetadata: 1,
       },
     });
@@ -87,7 +88,20 @@ describe("isolated legacy migration test store", () => {
         score: null,
         fieldKnowledge: { score: false },
       });
+      expect(await database.get("migrationSidecar", "localSourceEntries")).toEqual({
+        key: "localSourceEntries",
+        records: [],
+      });
+      expect(await database.get("migrationSidecar", "unresolvedProviderEntries")).toEqual({
+        key: "unresolvedProviderEntries",
+        records: [],
+      });
+      expect(await database.get("migrationSidecar", "deletionIntents")).toEqual({
+        key: "deletionIntents",
+        records: [],
+      });
       expect(await database.get("migrationSidecar", "otherStore:syncSessions")).toMatchObject({
+        key: "otherStore:syncSessions",
         records: [{ sessionId: "session-1", provider: "animego" }],
       });
       expect(await database.get("migrationMetadata", "migration")).toMatchObject({
