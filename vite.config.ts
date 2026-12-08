@@ -12,6 +12,7 @@ export default defineConfig({
           const pathname = request.url?.split("?")[0];
           const toolFiles: Record<string, string> = {
             "/__dev/indexeddb-audit.html": "./dev-tools/indexeddb-audit.html",
+            "/__dev/indexeddb-restore-verify.html": "./dev-tools/indexeddb-restore-verify.html",
           };
           const toolFile = pathname ? toolFiles[pathname] : undefined;
           if (request.method !== "GET" || !toolFile) {
