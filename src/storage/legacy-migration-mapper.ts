@@ -63,6 +63,7 @@ export interface LegacyMigrationPlan {
     localSourceEntries: AnimeSourceEntry[];
     unresolvedProviderEntries: AnimeSourceEntry[];
     deletionIntents: SyncDeletionIntent[];
+    otherStores: Record<string, unknown[]>;
   };
   counts: {
     legacyAnime: number;
@@ -81,6 +82,7 @@ export interface LegacyMigrationPlan {
 
 export interface BuildLegacyMigrationPlanInput extends LegacyMigrationInput {
   migratedAt: string;
+  preservedStores?: Record<string, unknown[]>;
 }
 
 /**
@@ -198,6 +200,7 @@ export async function buildLegacyMigrationPlan(
       localSourceEntries: structuredClone(localSourceEntries),
       unresolvedProviderEntries,
       deletionIntents: structuredClone(input.deletionIntents ?? []),
+      otherStores: structuredClone(input.preservedStores ?? {}),
     },
     counts: {
       legacyAnime: input.anime.length,
