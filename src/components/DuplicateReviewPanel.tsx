@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { AnimeIdentity, AnimeSourceEntry } from "../core/types.js";
 import { findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, type DuplicateCandidate } from "../core/identity-reconciliation.js";
+import { getAnimeSeasonEvidence } from "../core/matching.js";
 import type { AnimeMergePreview } from "../storage/browser-repository.js";
 import type { AnimeRepositoryPort } from "../storage/anime-repository-port.js";
 import { createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "../services/anime-metadata-enrichment.js";
@@ -142,6 +143,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
   const [localEntryChoice, setLocalEntryChoice] = useState<"" | "target" | "source">("");
   const [preview, setPreview] = useState<AnimeMergePreview | null>(null);
   const [busy, setBusy] = useState(false);
+  const [autoMigrationProgress, setAutoMigrationProgress] = useState<{ completed: number; total: number } | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -235,6 +237,138 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     }
   }
 
+  function isSafeAutomaticMatch(source: AnimeIdentity, candidate: AnimeIdentity, match: Awaited<ReturnType<typeof discoverSharedCatalogueMatches>>[number]): boolean {
+    const catalogueProviders = new Set(match.providers.filter((provider) =>
+      provider === "anilist" || provider === "myanimelist" || provider === "shikimori"
+    ));
+    const sharedIdServices = new Set(match.sharedExternalIds
+      .filter((item) => catalogueProviders.has(item.service))
+      .map((item) => item.service));
+    if (match.score < 75 || catalogueProviders.size < 2 || sharedIdServices.size < 2) return false;
+
+    if (source.year != null && candidate.year != null && Math.abs(source.year - candidate.year) > 1) return false;
+    if (source.format && source.format !== "UNKNOWN" && candidate.format &&
+        candidate.format !== "UNKNOWN" && source.format !== candidate.format) return false;
+    const season = getAnimeSeasonEvidence(source, candidate);
+    if (season.conflict || season.ambiguous) return false;
+
+    for (const service of Object.keys(source.externalIds) as Array<keyof AnimeIdentity["externalIds"]>) {
+      const sourceId = source.externalIds[service]?.trim();
+      const candidateId = candidate.externalIds[service]?.trim();
+      if (sourceId && candidateId && sourceId !== candidateId) return false;
+    }
+    return true;
+  }
+
+  async function runAutomaticAnixartMigration() {
+    if (scanning || busy || anixartOnlyItems.length === 0) return;
+    const sources = [...anixartOnlyItems];
+    const localCandidates = library.filter((item) => !sources.some((source) => source.id === item.id));
+    const providers = createDefaultMetadataLookupProviders();
+    setScanning(true);
+    setScanMode("catalogue");
+    setError("");
+    setMessage("");
+    setAutoMigrationProgress({ completed: 0, total: sources.length });
+
+    let completed = 0;
+    let unmatched = 0;
+    let ambiguous = 0;
+    let lookupFailed = 0;
+    const proposed: Array<{ source: AnimeIdentity; target: AnimeIdentity }> = [];
+    let cursor = 0;
+
+    const worker = async () => {
+      while (true) {
+        const index = cursor++;
+        if (index >= sources.length) return;
+        const source = sources[index]!;
+        try {
+          const matches = await discoverSharedCatalogueMatches(
+            source,
+            localCandidates,
+            providers,
+            { limit: 8, candidateLimit: 16 },
+          );
+          const safe = matches.filter((match) => isSafeAutomaticMatch(source, match.anime, match));
+          const top = safe[0];
+          const hasCloseAlternative = Boolean(top && matches.some((match) =>
+            match.anime.id !== top.anime.id &&
+            match.providers.length > 0 &&
+            match.score >= top.score - 10
+          ));
+          if (!top) unmatched += 1;
+          else if (safe.length !== 1 || hasCloseAlternative) ambiguous += 1;
+          else proposed.push({ source, target: top.anime });
+        } catch {
+          lookupFailed += 1;
+        } finally {
+          completed += 1;
+          setAutoMigrationProgress({ completed, total: sources.length });
+        }
+      }
+    };
+
+    try {
+      await Promise.all([worker(), worker()]);
+      const targetUseCount = new Map<string, number>();
+      for (const plan of proposed) {
+        targetUseCount.set(plan.target.id, (targetUseCount.get(plan.target.id) ?? 0) + 1);
+      }
+      const uniquePlans = proposed.filter((plan) => targetUseCount.get(plan.target.id) === 1);
+      ambiguous += proposed.length - uniquePlans.length;
+
+      if (uniquePlans.length === 0) {
+        setMessage(`Автоматическое сопоставление завершено. Безопасных объединений: 0. Не найдено: ${unmatched}. Неоднозначных: ${ambiguous}. Ошибок каталогов: ${lookupFailed}. Библиотека не изменена.`);
+        return;
+      }
+
+      const confirmed = window.confirm(
+        `Найдено ${uniquePlans.length} безопасных совпадений из ${sources.length} Anixart-only карточек. Они подтверждены минимум двумя общими каталогами и не имеют противоречий по году, формату или сезону. Остальные записи останутся отдельными. Создать резервную копию и автоматически объединить найденные совпадения?`
+      );
+      if (!confirmed) {
+        setMessage(`Проверка завершена без изменений. Подготовлено безопасных объединений: ${uniquePlans.length}. Библиотека не изменена.`);
+        return;
+      }
+
+      downloadMergeBackup(await repository.snapshot());
+      let merged = 0;
+      let blocked = 0;
+      for (const plan of uniquePlans) {
+        try {
+          const targetSourceEntries = await repository.getSourceEntries(plan.target.id);
+          const localEntryChoice = targetSourceEntries.some((entry) => entry.source === "local")
+            ? "target" as const
+            : "none" as const;
+          const preview = await repository.previewAnimeMerge(
+            plan.source.id,
+            plan.target.id,
+            { localEntryChoice },
+          );
+          if (!preview.canMerge) {
+            blocked += 1;
+            continue;
+          }
+          await repository.confirmAnimeMerge(preview);
+          merged += 1;
+        } catch {
+          blocked += 1;
+        }
+      }
+      if (merged > 0) await onMerged();
+      setMessage(`Автоматическое объединение завершено. Объединено: ${merged}. Оставлено без изменений: ${sources.length - merged}. Не найдено: ${unmatched}. Неоднозначных: ${ambiguous}. Заблокировано конфликтами: ${blocked}. Ошибок каталогов: ${lookupFailed}. Резервная копия создана до изменений.`);
+      setCandidates([]);
+      setScanned(false);
+      setPreview(null);
+      setSelectedKey("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось выполнить автоматическое объединение Anixart.");
+    } finally {
+      setScanning(false);
+      setAutoMigrationProgress(null);
+    }
+  }
+
   function selectCandidate(candidate: DuplicateCandidate) {
     setSelectedKey(candidateKey(candidate));
     setTargetId("");
@@ -304,7 +438,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       </div>
 
       <div className="duplicate-scan-prompt">
-        <p className="duplicate-muted">Anixart-only карточек в библиотеке: {anixartOnlyCount}. Для названий с разной транслитерацией выбери запись и проверь её через общие каталоги AniList, MAL и Shikimori.</p>
+        <p className="duplicate-muted">Anixart-only карточек в библиотеке: {anixartOnlyCount}. Автоматическое объединение использует подтверждение минимум двух общих каталогов, а неизвестный прогресс Anixart не заменяет данные AnimeGO или Shikimori.</p>
         <div className="duplicate-preview-actions">
           <select
             value={catalogueSourceId}
@@ -319,11 +453,14 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
               </option>
             ))}
           </select>
+          <button type="button" className="primary-button" onClick={() => void runAutomaticAnixartMigration()} disabled={scanning || busy || anixartOnlyCount === 0}>{scanning && autoMigrationProgress ? `Проверяем ${autoMigrationProgress.completed}/${autoMigrationProgress.total}...` : "Автоматически объединить безопасные совпадения"}</button>
           <button type="button" className="primary-button" onClick={() => void searchAnixartCatalogueMatch()} disabled={!catalogueSourceId || scanning || busy}>
             {scanning && scanMode === "catalogue" ? "Ищем общие каталоги..." : "Найти через AniList / MAL / Shikimori"}
           </button>
         </div>
       </div>
+
+      {autoMigrationProgress && <p className="duplicate-muted" role="status">Проверено Anixart-карточек: {autoMigrationProgress.completed} из {autoMigrationProgress.total}.</p>}
 
       {!scanned ? (
         <div className="duplicate-scan-prompt">
