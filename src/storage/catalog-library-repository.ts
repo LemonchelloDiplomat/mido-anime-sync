@@ -222,7 +222,11 @@ export class CatalogLibraryRepository {
     userId?: string,
   ): Promise<ProviderLibraryEntry | undefined> {
     assertRecordId(externalId, "Provider external ID");
-    const matches = await this.listProviderEntries({ provider, externalId: externalId.trim(), userId });
+    const matches = await this.listProviderEntries({
+      provider,
+      externalId: externalId.trim(),
+      ...(userId !== undefined ? { userId } : {}),
+    });
     if (matches.length > 1) {
       throw new Error(`Ambiguous provider entry for ${provider} external ID "${externalId}".`);
     }
