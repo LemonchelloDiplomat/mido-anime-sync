@@ -652,6 +652,14 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         const service: ServiceId = intent.provider === "mal" ? "myanimelist" : intent.provider;
         return mergedAnime.externalIds[service] !== intent.externalId;
       }),
+      preserved: {
+        localSourceEntries: current.preserved.localSourceEntries.map((entry) => ({
+          ...entry, animeId: entry.animeId === sourceId ? targetId : entry.animeId,
+        })),
+        unresolvedProviderEntries: current.preserved.unresolvedProviderEntries.map((entry) => ({
+          ...entry, animeId: entry.animeId === sourceId ? targetId : entry.animeId,
+        })),
+      },
       operational,
     };
     await this.applySnapshot(mergedSnapshot, false);
@@ -844,6 +852,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
 
   async mergeSnapshotWithMappings(value: unknown, mappings: Record<string, string>): Promise<void> {
     const incoming = validateSnapshot(value);
+    const incomingPreserved = readPreservedSnapshot(value);
     if (!mappings || typeof mappings !== "object" || Array.isArray(mappings)) {
       throw new Error("Invalid anime mappings");
     }
@@ -953,6 +962,14 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       conflictResolutions: [...resolutionByAnime.values()],
       animeRelations,
       deletionIntents: incoming.deletionIntents,
+      preserved: {
+        localSourceEntries: (incomingPreserved?.localSourceEntries ?? []).map((entry) => ({
+          ...entry, animeId: remap(entry.animeId),
+        })),
+        unresolvedProviderEntries: (incomingPreserved?.unresolvedProviderEntries ?? []).map((entry) => ({
+          ...entry, animeId: remap(entry.animeId),
+        })),
+      },
       operational,
     });
   }
