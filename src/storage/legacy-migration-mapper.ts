@@ -31,7 +31,7 @@ async function stableUuid(kind: string, legacyKey: string): Promise<string> {
   const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", bytes));
   const hex = Array.from(digest.slice(0, 16), (value) => value.toString(16).padStart(2, "0")).join("");
   const uuidChars = hex.split("");
-  uuidChars[12] = "5";
+  uuidChars[12] = "8";
   uuidChars[16] = ((parseInt(uuidChars[16]!, 16) & 0x3) | 0x8).toString(16);
   const finalHex = uuidChars.join("");
   return `${finalHex.slice(0, 8)}-${finalHex.slice(8, 12)}-${finalHex.slice(12, 16)}-${finalHex.slice(16, 20)}-${finalHex.slice(20)}`;
@@ -42,8 +42,9 @@ function identityWithoutId(anime: AnimeIdentity): Omit<AnimeIdentity, "id"> {
   return structuredClone(identity);
 }
 
-function known<T>(entry: AnimeSourceEntry, field: "status" | "progress" | "score" | "favorite"): boolean {
-  return entry.sourceMetadata?.[`${field}Known`] !== false;
+function known(entry: AnimeSourceEntry, field: "status" | "progress" | "score" | "favorite"): boolean {
+  // Migration is conservative: a field is known only when the legacy row explicitly says so.
+  return entry.sourceMetadata?.[`${field}Known`] === true;
 }
 
 export interface LegacyMigrationPlan {
@@ -154,7 +155,12 @@ export async function buildLegacyMigrationPlan(
       score: known(entry, "score"),
       favorite: known(entry, "favorite"),
     };
+    const rawProviderEntryId = entry.sourceMetadata?.providerEntryId;
+    const providerEntryId = typeof rawProviderEntryId === "string" || typeof rawProviderEntryId === "number"
+      ? rawProviderEntryId
+      : undefined;
     providerEntries.push({
+      ...(providerEntryId !== undefined ? { providerEntryId } : {}),
       id: `provider-entry:${await stableUuid("provider-entry", JSON.stringify([entry.animeId, entry.source]))}` as ProviderEntryId,
       userId: ownerId,
       catalogAnimeId: catalogIdByLegacyId.get(entry.animeId)!,
