@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mido · Изолированное тестовое применение миграции</title>
+  <style>
+    :root { color-scheme: light dark; font: 15px/1.55 system-ui, sans-serif; }
+    body { max-width: 1000px; margin: 32px auto; padding: 0 20px 48px; }
+    h1 { line-height: 1.2; }
+    code, pre { font-family: ui-monospace, monospace; }
+    button, input { padding: 10px 13px; font: inherit; }
+    button { border: 0; border-radius: 7px; font-weight: 650; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 15px; border-radius: 8px; background: color-mix(in srgb, CanvasText 7%, Canvas); }
+    table { width: 100%; border-collapse: collapse; margin: 16px 0; }
+    th, td { padding: 8px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid color-mix(in srgb, CanvasText 18%, Canvas); }
+    .safe { padding: 12px 15px; border-left: 4px solid #16803c; margin: 14px 0; }
+    .warning { padding: 12px 15px; border-left: 4px solid #d97706; margin: 14px 0; }
+    .muted { opacity: .75; } .ok { color: #16803c; } .bad { color: #c2410c; }
+  </style>
+</head>
+<body>
+  <h1>Изолированное тестовое применение миграции</h1>
+  <p>Загрузи JSON mapping plan, который прошёл preflight и validator. Инструмент создаст отдельную IndexedDB с новой схемой и проверит все записи после обратного чтения.</p>
+  <div class="safe"><strong>Защита исходной библиотеки:</strong> инструмент не открывает <code>midahoshi-anime-sync</code>, не обновляет её версию, не удаляет и не изменяет её stores. Запись разрешена только в новое имя <code>midahoshi-anime-sync-test-migration-*</code>.</div>
+  <div class="warning"><strong>Это не переключение приложения на новую схему.</strong> Тестовая база останется отдельно в браузере. Не открывай приложение с этой базой и не удаляй её до завершения проверки.</div>
+  <p class="muted">Запускай только на <code>http://127.0.0.1:5173/__dev/legacy-migration-test-apply.html</code>.</p>
+  <p><label for="plan">Mapping plan JSON:</label><br><input id="plan" type="file" accept=".json,application/json"></p>
+  <p><button id="apply" disabled>Проверить план и создать тестовую базу</button></p>
+  <h2>Состояние</h2>
+  <pre id="status">Выбери mapping plan. До нажатия кнопки IndexedDB не открывается.</pre>
+  <section id="report" hidden>
+    <h2>Содержимое плана</h2><div id="plan-summary"></div>
+    <h2>Проверка тестовой базы</h2><div id="database-summary"></div>
+  </section>
+  <script type="module">
+    import { validateLegacyMigrationPlan } from "/src/storage/legacy-migration-validator.ts";
+    import {
+      createLegacyMigrationTestDatabase,
+      createLegacyMigrationTestDatabaseName,
+    } from "/src/storage/legacy-migration-test-store.ts";
+
+    const fileInput = document.querySelector("#plan");
+    const applyButton = document.querySelector("#apply");
+    const status = document.querySelector("#status");
+    const report = document.querySelector("#report");
+    const planSummary = document.querySelector("#plan-summary");
+    const databaseSummary = document.querySelector("#database-summary");
+    let selectedPlan = null;
+    let selectedValidation = null;
+
+    function makeTable(target, headers, rows) {
+      const table = document.createElement("table");
+      const head = document.createElement("tr");
+      for (const value of headers) {
+        const cell = document.createElement("th");
+        cell.textContent = value;
+        head.append(cell);
+      }
+      const thead = document.createElement("thead");
+      thead.append(head);
+      table.append(thead);
+      const body = document.createElement("tbody");
+      for (const values of rows) {
+        const row = document.createElement("tr");
+        for (const value of values) {
+          const cell = document.createElement("td");
+          cell.textContent = String(value);
+          row.append(cell);
+        }
+        body.append(row);
+      }
+      table.append(body);
+      target.replaceChildren(table);
+    }
+
+    fileInput.addEventListener("change", async () => {
+      selectedPlan = null;
+      selectedValidation = null;
+      applyButton.disabled = true;
+      report.hidden = true;
+      const file = fileInput.files?.[0];
+      if (!file) {
+        status.textContent = "Выбери mapping plan JSON.";
+        return;
+      }
+      try {
+        const parsed = JSON.parse(await file.text());
+        const validation = validateLegacyMigrationPlan(parsed);
+        selectedPlan = parsed;
+        selectedValidation = validation;
+        makeTable(planSummary, ["Показатель", "Количество"], [
+          ["Catalog", parsed.catalog?.length ?? 0],
+          ["Library entries", parsed.libraryEntries?.length ?? 0],
+          ["Provider entries", parsed.providerEntries?.length ?? 0],
+          ["Relations", parsed.relations?.length ?? 0],
+          ["Conflict resolutions", parsed.conflictResolutions?.length ?? 0],
+          ["Local source rows preserved", parsed.preserved?.localSourceEntries?.length ?? 0],
+          ["Unresolved provider rows preserved", parsed.preserved?.unresolvedProviderEntries?.length ?? 0],
+          ["Preserved legacy stores", Object.keys(parsed.preserved?.otherStores ?? {}).length],
+          ["Validator", validation.valid ? "ПРОЙДЕН" : "ОШИБКИ: " + validation.issueCount],
+        ]);
+        report.hidden = false;
+        if (validation.valid) {
+          applyButton.disabled = false;
+          status.textContent = "Mapping plan прошёл проверку. Можно создать отдельную тестовую базу.";
+        } else {
+          status.textContent = "ОСТАНОВЛЕНО: план не прошёл validator. Тестовая IndexedDB не создавалась.\n" +
+            validation.issues.map((issue) => issue.code + ": " + issue.message).join("\n");
+        }
+      } catch (error) {
+        status.textContent = "Не удалось прочитать или проверить plan: " + (error instanceof Error ? error.message : String(error));
+      }
+    });
+
+    applyButton.addEventListener("click", async () => {
+      applyButton.disabled = true;
+      databaseSummary.replaceChildren();
+      try {
+        if (location.hostname !== "127.0.0.1" || location.port !== "5173") {
+          throw new Error("Инструмент разрешён только на http://127.0.0.1:5173.");
+        }
+        if (!selectedPlan || !selectedValidation?.valid) {
+          throw new Error("Сначала выбери корректный mapping plan.");
+        }
+        const databaseName = createLegacyMigrationTestDatabaseName();
+        const counts = selectedPlan.counts;
+        const details = [
+          "Целевая база: " + databaseName,
+          "Catalog: " + counts.catalog,
+          "Library entries: " + counts.libraryEntries,
+          "Provider entries: " + counts.providerEntries,
+          "Relations: " + counts.relations,
+          "Conflict resolutions: " + counts.conflictResolutions,
+          "Локальные source rows: " + counts.localSourceEntriesPreserved,
+          "Unresolved provider rows: " + counts.unresolvedProviderEntriesPreserved,
+          "Другие legacy stores: " + Object.keys(selectedPlan.preserved.otherStores).length,
+          "",
+          "Исходная база midahoshi-anime-sync не будет открыта или изменена.",
+        ].join("\n");
+        if (!confirm("Создать новую изолированную IndexedDB?\n\n" + details)) {
+          status.textContent = "Отменено. Изменений нет.";
+          applyButton.disabled = false;
+          return;
+        }
+
+        status.textContent = "Создаю новую тестовую базу. Исходная библиотека не открывается…";
+        const result = await createLegacyMigrationTestDatabase(selectedPlan, databaseName);
+        makeTable(databaseSummary, ["Store", "Проверено записей", "Результат"], result.verifiedStores.map((name) => [
+          name, result.counts[name] ?? 0, "Содержимое совпадает",
+        ]));
+        report.hidden = false;
+        status.textContent =
+          "УСПЕШНО: тестовая миграция создана и проверена.\n\n" +
+          "База: " + result.databaseName + "\n" +
+          "Версия тестовой схемы: " + result.schemaVersion + "\n" +
+          "SHA-256 mapping plan: " + result.planDigest + "\n" +
+          "Проверено stores: " + result.verifiedStores.length + "\n\n" +
+          "Все записи прочитаны обратно и совпали с mapping plan.\n" +
+          "Тестовая база оставлена в IndexedDB. Исходная база midahoshi-anime-sync не открывалась и не изменялась.";
+        applyButton.disabled = true;
+      } catch (error) {
+        status.textContent = "ПРОВЕРКА НЕ ПРОЙДЕНА: " + (error instanceof Error ? error.message : String(error)) +
+          "\n\nИсходная база midahoshi-anime-sync не изменялась.";
+        applyButton.disabled = !selectedPlan || !selectedValidation?.valid;
+      }
+    });
+  </script>
+</body>
+</html>
