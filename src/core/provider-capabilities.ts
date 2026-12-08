@@ -1,4 +1,8 @@
 import type { AdapterCapabilities, ServiceId, SyncProvider } from "./types.js";
+import {
+  ADAPTER_CAPABILITIES_V2,
+  SYNC_PROVIDER_TO_SERVICE,
+} from "./adapter-capabilities-v2.js";
 
 export interface SyncProviderDefinition {
   service: ServiceId;
@@ -7,58 +11,34 @@ export interface SyncProviderDefinition {
 }
 
 /**
- * One capability registry for account providers. UI and sync logic must not
- * assume that every service supports every field or operation.
+ * Backward-compatible view for the existing MAL/AniList/Shikimori sync UI.
+ * The canonical source of truth is ADAPTER_CAPABILITIES_V2.
  */
-export const SYNC_PROVIDER_DEFINITIONS: Record<SyncProvider, SyncProviderDefinition> = {
-  mal: {
-    service: "myanimelist",
-    label: "MyAnimeList",
-    capabilities: {
-      read: true,
-      create: true,
-      updateStatus: true,
-      updateProgress: true,
-      updateScore: true,
-      updateFavorite: false,
-      delete: true,
-      importFile: true,
-      exportFile: true,
-      notes: "Scores are stored as integer values from 1 to 10.",
-    },
-  },
-  anilist: {
-    service: "anilist",
-    label: "AniList",
-    capabilities: {
-      read: true,
-      create: true,
-      updateStatus: true,
-      updateProgress: true,
-      updateScore: true,
-      updateFavorite: true,
-      delete: true,
-      importFile: true,
-      exportFile: true,
-    },
-  },
-  shikimori: {
-    service: "shikimori",
-    label: "Shikimori",
-    capabilities: {
-      read: true,
-      create: true,
-      updateStatus: true,
-      updateProgress: true,
-      updateScore: true,
-      updateFavorite: false,
-      delete: true,
-      importFile: false,
-      exportFile: false,
-      notes: "Uses the Shikimori 10-point score scale. Favorites are not synchronized.",
-    },
-  },
-};
+export const SYNC_PROVIDER_DEFINITIONS: Record<SyncProvider, SyncProviderDefinition> =
+  Object.fromEntries(
+    (Object.keys(SYNC_PROVIDER_TO_SERVICE) as SyncProvider[]).map((provider) => {
+      const service = SYNC_PROVIDER_TO_SERVICE[provider];
+      const definition = ADAPTER_CAPABILITIES_V2[service];
+      return [provider, {
+        service,
+        label: definition.label,
+        capabilities: {
+          read: definition.fields.status.read,
+          create: definition.account.listCreate,
+          updateStatus: definition.fields.status.write,
+          updateProgress: definition.fields.progress.write,
+          updateScore: definition.fields.score.write,
+          updateFavorite: definition.fields.favorite.write,
+          delete: definition.account.listDelete,
+          importFile: definition.account.fileImport,
+          exportFile: definition.account.fileExport,
+          ...(definition.limitations.length
+            ? { notes: definition.limitations.join(" ") }
+            : {}),
+        },
+      }];
+    }),
+  ) as Record<SyncProvider, SyncProviderDefinition>;
 
 export function getProviderServiceId(provider: SyncProvider): ServiceId {
   return SYNC_PROVIDER_DEFINITIONS[provider].service;
@@ -73,5 +53,5 @@ export function providerSupportsFavorite(provider: SyncProvider): boolean {
 }
 
 export function providerUsesTenPointScore(provider: SyncProvider): boolean {
-  return provider === "mal" || provider === "shikimori";
+  return ADAPTER_CAPABILITIES_V2[SYNC_PROVIDER_TO_SERVICE[provider]].fields.score.scoreScale === 10;
 }
