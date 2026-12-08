@@ -31,6 +31,15 @@ import { validateSnapshot } from "./snapshot-validation.js";
 import type { LegacyMigrationPlan } from "./legacy-migration-mapper.js";
 
 
+function stableSerialize(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableSerialize).join(",")}]`;
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${stableSerialize(record[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "undefined";
+}
+
 function incomingOperationalOperations(value: unknown): SyncOperation[] {
   if (!value || typeof value !== "object") return [];
   const operational = (value as { operational?: { syncOperations?: unknown } }).operational;
@@ -57,8 +66,8 @@ function mergeFingerprint(snapshot: {
   operational?: { syncOperations: SyncOperation[]; syncSessions: SyncSession[] };
 }): string {
   const stable = <T>(items: T[]) =>
-    [...items].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
-  return JSON.stringify({
+    [...items].sort((a, b) => stableSerialize(a).localeCompare(stableSerialize(b)));
+  return stableSerialize({
     anime: stable(snapshot.anime),
     entries: stable(snapshot.entries),
     sourceEntries: stable(snapshot.sourceEntries),
@@ -452,7 +461,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       if (records.length > 1 && records.some((entry) => {
         const first = { ...records[0]!, animeId: targetId };
         const current = { ...entry, animeId: targetId };
-        return JSON.stringify(current) !== JSON.stringify(first);
+        return stableSerialize(current) !== stableSerialize(first);
       })) {
         conflicts.push(`Обе записи содержат разные исходные данные сервиса ${provider}.`);
       }
@@ -475,7 +484,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     if (sourceLocalEntry && targetLocalEntry) {
       const left = { ...sourceLocalEntry, animeId: targetId };
       const right = { ...targetLocalEntry, animeId: targetId };
-      if (JSON.stringify(left) !== JSON.stringify(right)) {
+      if (stableSerialize(left) !== stableSerialize(right)) {
         conflicts.push("Обе карточки содержат разные локальные записи. Сначала разреши конфликт локальных данных.");
       }
     }
@@ -525,7 +534,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     for (const entry of affectedSources) {
       const normalized = { ...structuredClone(entry), animeId: targetId };
       const previous = bySource.get(entry.source);
-      if (previous && JSON.stringify(previous) !== JSON.stringify(normalized)) {
+      if (previous && stableSerialize(previous) !== stableSerialize(normalized)) {
         throw new Error(`Cannot merge ${sourceId} into ${targetId}: both records contain different ${entry.source} source entries.`);
       }
       bySource.set(entry.source, normalized);
@@ -539,7 +548,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     let mergedLocalEntry: AnimeListEntry | undefined;
     if (localEntries.length) {
       const normalized = localEntries.map((entry) => ({ ...structuredClone(entry), animeId: targetId }));
-      if (normalized.some((entry) => JSON.stringify(entry) !== JSON.stringify(normalized[0]))) {
+      if (normalized.some((entry) => stableSerialize(entry) !== stableSerialize(normalized[0]))) {
         throw new Error("Cannot merge different local library entries. Resolve the local values first.");
       }
       mergedLocalEntry = normalized[0];
@@ -820,7 +829,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     for (const entry of incoming.entries) {
       const mapped = { ...structuredClone(entry), animeId: remap(entry.animeId) };
       const previous = entriesByAnime.get(mapped.animeId);
-      if (previous && JSON.stringify(previous) !== JSON.stringify(mapped)) {
+      if (previous && stableSerialize(previous) !== stableSerialize(mapped)) {
         throw new Error(`Imported local entries conflict after mapping: ${mapped.animeId}`);
       }
       entriesByAnime.set(mapped.animeId, mapped);
