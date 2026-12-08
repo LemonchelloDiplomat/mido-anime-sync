@@ -42,12 +42,12 @@ export const STREAMING_PROVIDER_CAPABILITIES: Record<StreamingProviderId, Stream
     ],
   },
   anixart: {
-    catalogSearch: true, titleDetails: true, seasonsAndEpisodes: true, voiceTracks: true,
+    catalogSearch: false, titleDetails: false, seasonsAndEpisodes: false, voiceTracks: false,
     accountConnection: true, listImport: true, listWrite: false,
-    watchProgressRead: true, watchProgressWrite: false,
+    watchProgressRead: false, watchProgressWrite: false,
     limitations: [
-      "Вход и чтение личных списков используют мобильный API, восстановленный по APK Anixart; это недокументированный протокол, который может измениться.",
-      "Импорт статусов и доступных личных оценок поддерживается. Обратная запись статусов и оценок пока не реализована.",
+      "Anixart доступен только как нативный мобильный аккаунт; веб-каталог и CVH-плеер удалены.",
+      "Импорт статусов и доступных личных оценок поддерживается. Обратная запись статусов, оценок, избранного и удаление пока не реализованы.",
       "Прогресс просмотра пока не импортируется как подтверждённое значение.",
     ],
   },
