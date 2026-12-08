@@ -337,20 +337,30 @@ describe("CatalogLibraryRepository", () => {
     const name = await createSandbox();
     const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
     try {
-      const goodProvider = { ...makeProviderEntry(), id: "provider-entry:batch-good" as ProviderEntryId, externalId: "101" };
+      const batchCatalogId = "mido:batch" as CatalogAnimeId;
+      const batchCatalog = makeCatalog(batchCatalogId);
+      const goodProvider = {
+        ...makeProviderEntry(), id: "provider-entry:batch-good" as ProviderEntryId,
+        catalogAnimeId: batchCatalogId, externalId: "101",
+      };
       const badProvider = {
         ...makeProviderEntry(), id: "provider-entry:batch-bad" as ProviderEntryId,
         catalogAnimeId: "mido:missing" as CatalogAnimeId, externalId: "102",
       };
-      const goodLibrary = { ...makeLibraryEntry(), id: "library-entry:batch" as UserLibraryEntryId };
+      const goodLibrary = {
+        ...makeLibraryEntry("library-entry:batch" as UserLibraryEntryId),
+        catalogAnimeId: batchCatalogId,
+      };
       await expect(repository.saveBatch({
+        catalog: [batchCatalog],
         libraryEntries: [goodLibrary],
         providerEntries: [goodProvider, badProvider],
       })).rejects.toThrow("Unknown catalogAnimeId: mido:missing");
       expect(await repository.getLibraryEntry(goodLibrary.id)).toBeUndefined();
       expect(await repository.getProviderEntry(goodProvider.id)).toBeUndefined();
 
-      await repository.saveBatch({ libraryEntries: [goodLibrary], providerEntries: [goodProvider] });
+      await repository.saveBatch({ catalog: [batchCatalog], libraryEntries: [goodLibrary], providerEntries: [goodProvider] });
+      expect(await repository.getCatalogAnime(batchCatalogId)).toEqual(batchCatalog);
       expect(await repository.getLibraryEntry(goodLibrary.id)).toEqual(goodLibrary);
       expect(await repository.getProviderEntry(goodProvider.id)).toEqual(goodProvider);
     } finally {
