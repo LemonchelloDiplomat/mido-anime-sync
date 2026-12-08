@@ -60,7 +60,7 @@ describe("AdapterCapabilities v2", () => {
 
   it("returns defensive copies and answers per-field direction queries", () => {
     const copy = getAdapterCapabilitiesV2("animego");
-    copy.limitations.push("mutated");
+    (copy.limitations as string[]).push("mutated");
     expect(ADAPTER_CAPABILITIES_V2.animego.limitations).not.toContain("mutated");
     expect(providerFieldSupports("animego", "progress", "write")).toBe(true);
     expect(providerFieldSupports("anixart", "progress", "import")).toBe(false);
