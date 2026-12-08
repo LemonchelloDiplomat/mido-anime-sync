@@ -4,7 +4,6 @@ import type {
   AnimeRelation,
   AnimeSourceEntry,
   ConflictResolution,
-  SyncDeletionIntent,
 } from "../core/types.js";
 import type { LegacyMigrationInput } from "./legacy-migration-preflight.js";
 import type { LegacyMigrationPlan } from "./legacy-migration-mapper.js";
@@ -22,6 +21,7 @@ export interface LegacyMigrationReconciliationReport {
   checked: {
     catalogIdentities: number;
     libraryValues: number;
+    aggregateSourceMetadata: number;
     providerValues: number;
     preservedLocalRows: number;
     preservedUnresolvedProviderRows: number;
@@ -130,6 +130,28 @@ export function reconcileLegacyMigrationSource({
     }
   }
 
+  const sourceRowsByIdentity = new Map<string, AnimeSourceEntry>();
+  for (const row of source.sourceEntries) {
+    sourceRowsByIdentity.set(JSON.stringify([row.animeId, row.source]), row);
+  }
+  let aggregateSourceMetadata = 0;
+  for (const legacy of source.entries) {
+    if (legacy.sourceMetadata === undefined) continue;
+    aggregateSourceMetadata += 1;
+    const sourceRow = sourceRowsByIdentity.get(JSON.stringify([legacy.animeId, legacy.source]));
+    if (!sourceRow) {
+      add("aggregate_source_metadata_missing", "Aggregate source metadata has no matching legacy source row.", [legacy.animeId, legacy.source]);
+      continue;
+    }
+    compare(
+      "aggregate_source_metadata_mismatch",
+      "aggregate source metadata represented by provider metadata or local sidecar",
+      legacy.sourceMetadata,
+      sourceRow.sourceMetadata,
+      [legacy.animeId, legacy.source],
+    );
+  }
+
   const animeById = new Map(source.anime.map((anime) => [anime.id, anime]));
   const expectedMappedProviders = source.sourceEntries.filter((entry) =>
     entry.source !== "local" && providerExternalId(entry, animeById) !== undefined,
@@ -212,8 +234,6 @@ export function reconcileLegacyMigrationSource({
     plan.preserved.deletionIntents,
   );
 
-  const relationIdBySource = new Map<string, string>();
-  for (const relation of source.animeRelations ?? []) relationIdBySource.set(relation.id, relation.id);
   const expectedRelations = (source.animeRelations ?? []).map((relation: AnimeRelation) => {
     const { sourceAnimeId, targetAnimeId, ...rest } = relation;
     return {
@@ -238,6 +258,7 @@ export function reconcileLegacyMigrationSource({
     checked: {
       catalogIdentities: Math.min(source.anime.length, plan.catalog.length),
       libraryValues: Math.min(source.entries.length, plan.libraryEntries.length),
+      aggregateSourceMetadata,
       providerValues: Math.min(expectedMappedProviders.length, plan.providerEntries.length),
       preservedLocalRows: plan.preserved.localSourceEntries.length,
       preservedUnresolvedProviderRows: plan.preserved.unresolvedProviderEntries.length,
