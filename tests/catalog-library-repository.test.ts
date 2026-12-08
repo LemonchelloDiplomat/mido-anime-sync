@@ -404,4 +404,37 @@ describe("CatalogLibraryRepository", () => {
     }
   });
 
+
+  it("clears catalog and list data atomically while retaining completed sync history", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      await storage.replaceSidecarCollection("otherStore:syncOperations", [
+        { id: "pending-1", animeId: catalogId, sessionId: "session-1", status: "pending", updatedAt: "old" },
+        { id: "done-1", animeId: catalogId, sessionId: "session-0", status: "succeeded" },
+      ]);
+      await storage.replaceSidecarCollection("otherStore:syncSessions", [
+        { sessionId: "session-1", status: "running", pendingCount: 1 },
+        { sessionId: "session-0", status: "succeeded", pendingCount: 0 },
+      ]);
+      await storage.replaceSidecarCollection("deletionIntents", [{ id: "delete-1" }]);
+      await adapter.clearLibrary();
+      expect(await storage.getCounts()).toMatchObject({
+        catalog: 0, libraryEntries: 0, providerEntries: 0, relations: 0, conflictResolutions: 0,
+      });
+      expect(await storage.getSidecarCollection("deletionIntents")).toEqual([]);
+      expect(await storage.getSidecarCollection("otherStore:syncOperations")).toEqual([
+        expect.objectContaining({ id: "pending-1", status: "cancelled" }),
+        expect.objectContaining({ id: "done-1", status: "succeeded" }),
+      ]);
+      expect(await storage.getSidecarCollection("otherStore:syncSessions")).toEqual([
+        expect.objectContaining({ sessionId: "session-1", status: "cancelled", pendingCount: 0 }),
+        expect.objectContaining({ sessionId: "session-0", status: "succeeded" }),
+      ]);
+    } finally {
+      adapter.close();
+    }
+  });
+
 });
