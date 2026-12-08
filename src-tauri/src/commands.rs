@@ -11,44 +11,6 @@ const KEYRING_CHUNK_SIZE: usize = 1500;
 const MAX_SECRET_BYTES: usize = 128 * 1024;
 const MAX_HTTP_BODY_BYTES: usize = 1024 * 1024;
 const MAX_HTTP_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
-const MAX_BACKUP_BYTES: usize = 64 * 1024 * 1024;
-
-/// Opens the native Save dialog and writes a JSON backup. Cancelling is Ok(None).
-#[tauri::command]
-pub async fn backup_save_json(file_name: String, contents: String) -> Result<Option<String>, String> {
-    if contents.is_empty() || contents.len() > MAX_BACKUP_BYTES {
-        return Err("Резервная копия пуста или превышает допустимый размер 64 МБ.".to_string());
-    }
-
-    let safe_name: String = file_name
-        .chars()
-        .map(|character| {
-            if character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.') {
-                character
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    let safe_name = if safe_name.to_ascii_lowercase().ends_with(".json") {
-        safe_name
-    } else {
-        format!("{safe_name}.json")
-    };
-
-    let Some(path) = rfd::FileDialog::new()
-        .add_filter("JSON backup", &["json"])
-        .set_file_name(&safe_name)
-        .save_file()
-    else {
-        return Ok(None);
-    };
-
-    std::fs::write(&path, contents.as_bytes())
-        .map_err(|_| "Не удалось записать резервную копию в выбранное место.".to_string())?;
-
-    Ok(Some(path.display().to_string()))
-}
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
