@@ -1,0 +1,170 @@
+# План разработки Mido: каталог, библиотека и синхронизация
+
+Дата: 2026-12-08  
+Базовая ветка: `recovery/stable-working-baseline`
+
+Цель: перейти от объединённого local-first списка к отдельному каталогу, личной библиотеке и provider account state, не потеряв существующие записи и не сломав рабочие интеграции.
+
+## Принципы выполнения
+
+- Одна небольшая законченная задача за раз.
+- Не менять IndexedDB schema до backup/restore тестов и миграционного плана.
+- Не удалять или сбрасывать данные для диагностики.
+- Любой provider write сначала подтверждается API evidence и read-back.
+- Не объединять записи только по fuzzy title.
+- После каждого этапа: typecheck, целевые тесты, полный test suite при изменениях storage/sync, build.
+- Коммитить только проверенные изменения. Не создавать дополнительные ветки без необходимости.
+
+## Этап 1. Завершить duplicate matching и проверить regression suite
+
+### 1.1 Локальная проверка текущего фикса
+- [x] Подтянуть commit `edc991b`.
+- [x] `npm run typecheck`.
+- [x] `npx vitest run tests/matching.test.ts` (22/22).
+- [ ] `npm test` (полный прогон после последнего коммита).
+- [ ] `npm run build`.
+- [ ] `npm run check:extension`.
+- [ ] `npm run check:server`.
+
+### 1.2 Duplicate quality gate
+- [ ] Проверить exact external ID collisions, shared titles, fuzzy title, adjacent transpositions.
+- [ ] Проверить сезонные конфликты, разные форматы, год, remakes/alternative works.
+- [ ] Проверить что synopsis/genres/studios являются только supporting evidence.
+- [ ] Прогнать реальные проблемные пары пользователя и убедиться, что не объединяются разные сезоны/версии.
+- [ ] Проверить что scan действительно проходит по всей библиотеке, а не только Anixart subset.
+
+**Готово, когда:** полный CI набор зелёный; нет автоматического merge без достаточного identity evidence; ручная проверка доступна для неоднозначных кандидатов.
+
+## Этап 2. Спроектировать и закрепить разделение каталога и личной библиотеки
+
+### 2.1 Domain contract
+- [x] Зафиксировать архитектуру в `docs/CATALOG_LIBRARY_ARCHITECTURE.md`.
+- [x] Добавить type contract `src/core/catalog-library-model.ts` без подключения к storage.
+- [ ] Утвердить правила canonical CatalogAnimeId и provider identity links.
+- [ ] Утвердить multi-user ownership: local profile now, cloud userId later.
+- [ ] Определить поля, которые относятся к catalog, user library, provider state, playback history.
+
+### 2.2 Свести capability model
+- [ ] Составить единый AdapterCapabilities v2 с per-field read/write/import/export.
+- [ ] Удалить/адаптировать legacy `streaming-tracker-registry` после проверки всех call sites.
+- [ ] Добавить capability contract tests против runtime adapters и UI.
+- [ ] Зафиксировать score scale, progress unit, favorite semantics и unknown-field behavior на каждом provider.
+
+**Готово, когда:** архитектурные границы подтверждены тестами типов/контрактов, все provider capabilities выводятся из одного реестра, документация совпадает с кодом.
+
+## Этап 3. Подготовить безопасную миграцию старых данных
+
+### 3.1 Инвентаризация и backup
+- [ ] Снять полный snapshot и посчитать anime, entries, sourceEntries, relations, conflicts, deletion intents, sync sessions/operations.
+- [ ] Экспортировать backup и проверить его повторный import в отдельную тестовую базу.
+- [ ] Зафиксировать контрольные суммы/количества и sample records для каждого source.
+- [ ] Не менять исходную базу до успешного restore теста.
+
+### 3.2 Migration design
+- [ ] Определить mapping старый AnimeIdentity.id → новый CatalogAnimeId.
+- [ ] Определить преобразование source=`local` в UserLibraryEntry.
+- [ ] Преобразовать provider sourceEntries в ProviderLibraryEntry.
+- [ ] Сохранить sourceMetadata, known flags, baselines, external IDs, identity relations, conflict resolutions, deletion intents и audit history.
+- [ ] Добавить migration version, dry-run report и duplicate/orphan report.
+
+### 3.3 Реализация
+- [ ] Создать новую IndexedDB schema version с additive stores.
+- [ ] Заполнять новые stores из старых, не удаляя старые stores на первом релизе.
+- [ ] Выполнить post-migration invariants и сравнить totals.
+- [ ] Поддержать повторный запуск/идемпотентность и восстановление из backup.
+- [ ] Переключить чтение на новую модель за feature flag.
+- [ ] Удалять legacy stores только после нескольких подтверждённых релизов и отдельного решения.
+
+**Готово, когда:** migration passes fixture DBs and a copy of user's DB; counts/IDs/data are reconciled; rollback is demonstrated.
+
+## Этап 4. Унифицировать импорт, экспорт и синхронизацию
+
+### 4.1 Единый import pipeline
+`Fetch → Parse → Validate → Resolve identity → Preview → Apply`
+
+- [ ] Ввести ProviderImportAdapter contract.
+- [ ] Все импорты возвращают canonical ImportBatch с catalog candidates, provider entries, warnings, field coverage и provenance.
+- [ ] Неизвестные значения не затирают известные.
+- [ ] Exact IDs auto-link; exact title+year only where explicitly safe; fuzzy only manual.
+- [ ] Добавить partial import/resume и duplicate collision report.
+
+### 4.2 Единый export pipeline
+`Select scope → Map capabilities → Build payload → Preview → Confirm → Write → Read-back`
+
+- [ ] Разделить backup export, provider export и metadata export.
+- [ ] Provider adapters самостоятельно конвертируют score scale, status enum, dates, progress unit.
+- [ ] Remote delete только через явный intent.
+- [ ] Сохранять unsupported fields локально, не pretending they were exported.
+
+### 4.3 Unified sync engine
+- [ ] Единый field-level model: status, progress, score, favorite, shared metadata, provider-only metadata.
+- [ ] Baseline per user + provider + catalog item.
+- [ ] Three-way merge: local changed / remote changed / both changed.
+- [ ] Conflict resolution UI and immutable diff preview.
+- [ ] Write queue per provider with retry, idempotency, read-back, rate limits.
+- [ ] Baseline advances only after full successful reconciliation.
+- [ ] Explicitly distinguish provider list progress from playback position.
+
+**Готово, когда:** MAL/AniList/Shikimori and all streaming providers use one orchestration contract while retaining provider-specific transports/parsers.
+
+## Этап 5. Довести Anixart до полноценной интеграции
+
+### 5.1 Account read hardening
+- [x] Mobile login and session validation.
+- [x] Read all five list statuses with pagination.
+- [x] Normalize status, personal vote and favorite.
+- [ ] Fixture coverage for all observed response shapes and pagination edge cases.
+- [ ] Verify session restore and API version compatibility.
+
+### 5.2 Remote writes, only after evidence
+- [ ] Inspect APK network strings/routes and app call sites for status/favorite/rating mutations.
+- [ ] Capture requests/responses from a controlled account action where legally/technically permitted.
+- [ ] Implement one operation at a time, beginning with status.
+- [ ] Validate HTTP/API-level result and fetch list again to verify persisted state.
+- [ ] Add rate limits, queue semantics and failure recovery.
+- [ ] Repeat for rating and favorite only if supported by server API.
+
+### 5.3 Playback and progress
+- [ ] Map title → season → episode → source/player → voice/translation.
+- [ ] Determine which source types are native Anixart playback and which are external intents.
+- [ ] Inspect whether Anixart stores a watch event, last episode, playback position or only local player state.
+- [ ] Keep player IDs, episode IDs and source IDs distinct.
+- [ ] Implement read progress only if API semantics are stable and testable.
+- [ ] Implement write progress only if the app itself sends a reproducible authenticated mutation and read-back confirms it.
+- [ ] Do not infer watch progress from launching a player or opening an episode.
+
+**Готово, когда:** every enabled capability has an evidence record, fixture tests, runtime write/read-back tests, and clear limitations for unsupported fields.
+
+## Этап 6. Подготовить Linux Mint XFCE
+
+### 6.1 Platform abstraction
+- [ ] Replace Windows-only secure storage assumption with a platform-neutral SecretStore interface.
+- [ ] Add Linux Secret Service/libsecret implementation; fail closed if unavailable.
+- [ ] Keep Android Keystore and Windows Credential Manager adapters.
+- [ ] Make runtime bootstrap select the correct platform adapter.
+- [ ] Separate AnimeGO WebView2 authentication from shared account-manager contract.
+
+### 6.2 Linux Tauri build
+- [ ] Add Linux dependencies and CI build environment (GTK/WebKitGTK 4.1 and required development libraries).
+- [ ] Add Linux bundle targets (.deb and AppImage if supported by packaging configuration).
+- [ ] Verify Node sidecar/local server startup and shutdown.
+- [ ] Check file paths, permissions, process signals, localhost networking, DNS and certificate handling.
+- [ ] Verify IndexedDB persistence and backup/restore on Linux.
+- [ ] Test Anixart native HTTP and Secret Service on Linux; keep AnimeGO explicitly unsupported until alternate auth exists.
+
+### 6.3 Release quality
+- [ ] Run npm test/typecheck/build and cargo check/build on Linux.
+- [ ] Test clean install, update, uninstall and data preservation.
+- [ ] Document Windows/Linux differences and backup transfer procedure.
+
+**Готово, когда:** Linux Mint XFCE can run dev mode and a packaged build, securely restore accounts, import/export data and use supported providers without Windows-only dependencies.
+
+## Definition of done for each implementation task
+
+1. Code change is narrow and reviewed against the target architecture.
+2. Unit/contract tests cover success, malformed payload, unknown fields, duplicates and provider failure.
+3. Typecheck passes.
+4. Relevant targeted tests pass.
+5. Full tests/build pass for storage, sync, migration or platform changes.
+6. Documentation/capability matrix updated in the same change.
+7. Commit SHA and exact local commands recorded.
