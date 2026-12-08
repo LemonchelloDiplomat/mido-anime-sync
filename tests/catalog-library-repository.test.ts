@@ -760,4 +760,35 @@ describe("CatalogLibraryRepository", () => {
     }
   });
 
+
+  it("round-trips audit-only legacy rows that are not attached to a canonical catalog card", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      const orphanLocal = { source: "local", legacyAuditMarker: "keep-local" };
+      const unresolvedProvider = {
+        animeId: "legacy:unresolved-animego",
+        source: "animego",
+        status: "PLANNING",
+        progress: 0,
+        score: null,
+        favorite: false,
+        updatedAt: "2026-12-01T00:00:00.000Z",
+        sourceMetadata: { progressKnown: false, externalId: null, legacyAuditMarker: "keep-provider" },
+      };
+      await storage.replaceSidecarCollection("localSourceEntries", [orphanLocal]);
+      await storage.replaceSidecarCollection("unresolvedProviderEntries", [unresolvedProvider]);
+      const snapshot = await adapter.snapshot();
+      expect(snapshot.preserved.localSourceEntries).toContainEqual(orphanLocal);
+      expect(snapshot.preserved.unresolvedProviderEntries).toContainEqual(unresolvedProvider);
+
+      await adapter.restoreSnapshot(snapshot);
+      expect(await storage.getSidecarCollection("localSourceEntries")).toContainEqual(orphanLocal);
+      expect(await storage.getSidecarCollection("unresolvedProviderEntries")).toContainEqual(unresolvedProvider);
+    } finally {
+      adapter.close();
+    }
+  });
+
 });
