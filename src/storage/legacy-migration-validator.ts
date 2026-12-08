@@ -40,9 +40,25 @@ export function validateLegacyMigrationPlan(plan: LegacyMigrationPlan): LegacyMi
   uniqueIds("catalog", plan.catalog);
   uniqueIds("library", plan.libraryEntries);
   uniqueIds("provider", plan.providerEntries);
+  uniqueIds("relation", plan.relations);
 
   const catalogIds = new Set(plan.catalog.map(record => record.id));
+  const relationIds = new Set(plan.relations.map(relation => relation.id));
+  const resolutionCatalogIds = new Set<string>();
   const providerIdentities = new Set<string>();
+
+  for (const record of plan.catalog) {
+    const seenRelationIds = new Set<string>();
+    for (const relationId of record.relationIds) {
+      if (!relationIds.has(relationId)) {
+        add("orphan_catalog_relation_ref", "Catalog record references a missing relation.", [record.id, relationId]);
+      }
+      if (seenRelationIds.has(relationId)) {
+        add("duplicate_catalog_relation_ref", "Catalog record contains the same relation reference more than once.", [record.id, relationId]);
+      }
+      seenRelationIds.add(relationId);
+    }
+  }
 
   for (const entry of plan.libraryEntries) {
     if (!catalogIds.has(entry.catalogAnimeId)) add("orphan_library_catalog_ref", "Library entry references a missing catalog record.", [entry.id, entry.catalogAnimeId]);
@@ -76,7 +92,13 @@ export function validateLegacyMigrationPlan(plan: LegacyMigrationPlan): LegacyMi
     if (!catalogIds.has(relation.targetCatalogAnimeId)) add("orphan_relation_target", "Relation target is missing from catalog.", [relation.id]);
   }
   for (const resolution of plan.conflictResolutions) {
-    if (!catalogIds.has(resolution.catalogAnimeId)) add("orphan_conflict_catalog_ref", "Conflict resolution references a missing catalog record.", [resolution.catalogAnimeId]);
+    if (!catalogIds.has(resolution.catalogAnimeId)) {
+      add("orphan_conflict_catalog_ref", "Conflict resolution references a missing catalog record.", [resolution.catalogAnimeId]);
+    }
+    if (resolutionCatalogIds.has(resolution.catalogAnimeId)) {
+      add("duplicate_conflict_resolution", "More than one conflict resolution targets the same catalog record.", [resolution.catalogAnimeId]);
+    }
+    resolutionCatalogIds.add(resolution.catalogAnimeId);
   }
 
   const storeRecords = Object.values(plan.preserved.otherStores).reduce((sum, records) => sum + records.length, 0);
