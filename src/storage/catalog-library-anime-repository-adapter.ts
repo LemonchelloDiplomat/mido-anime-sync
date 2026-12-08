@@ -796,29 +796,63 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       }
     }
 
+    const getTimestamp = (value: string | undefined) => {
+      const parsed = value ? Date.parse(value) : 0;
+      return Number.isFinite(parsed) ? parsed : 0;
+    };
     const entryByAnime = new Map(current.entries.map((entry) => [entry.animeId, structuredClone(entry)]));
-    for (const entry of incoming.entries) entryByAnime.set(entry.animeId, structuredClone(entry));
+    for (const entry of incoming.entries) {
+      const existing = entryByAnime.get(entry.animeId);
+      if (!existing || getTimestamp(entry.updatedAt) >= getTimestamp(existing.updatedAt)) {
+        entryByAnime.set(entry.animeId, structuredClone(entry));
+      }
+    }
     const entries = [...entryByAnime.values()];
 
     const sourceByKey = new Map(current.sourceEntries.map((entry) =>
       [JSON.stringify([entry.animeId, entry.source]), structuredClone(entry)]));
     for (const entry of incoming.sourceEntries) {
-      sourceByKey.set(JSON.stringify([entry.animeId, entry.source]), structuredClone(entry));
+      const key = JSON.stringify([entry.animeId, entry.source]);
+      const existing = sourceByKey.get(key);
+      if (!existing || getTimestamp(entry.updatedAt) >= getTimestamp(existing.updatedAt)) {
+        sourceByKey.set(key, structuredClone(entry));
+      }
     }
     const sourceEntries = [...sourceByKey.values()];
 
     const resolutionByAnime = new Map(current.conflictResolutions.map((item) =>
       [item.animeId, structuredClone(item)]));
-    for (const item of incoming.conflictResolutions) resolutionByAnime.set(item.animeId as CatalogAnimeId, {
-      ...structuredClone(item), animeId: item.animeId as CatalogAnimeId,
-    });
+    for (const item of incoming.conflictResolutions) {
+      const existing = resolutionByAnime.get(item.animeId as CatalogAnimeId);
+      if (!existing || getTimestamp(item.resolvedAt) >= getTimestamp(existing.resolvedAt)) {
+        resolutionByAnime.set(item.animeId as CatalogAnimeId, {
+          ...structuredClone(item), animeId: item.animeId as CatalogAnimeId,
+        });
+      }
+    }
 
-    const relationById = new Map(current.animeRelations.map((item) => [item.id, structuredClone(item)]));
-    for (const item of incoming.animeRelations) relationById.set(item.id, {
-      ...structuredClone(item),
-      sourceAnimeId: item.sourceAnimeId as CatalogAnimeId,
-      targetAnimeId: item.targetAnimeId as CatalogAnimeId,
-    });
+    const relationById = new Map<string, AnimeRelation>();
+    const relationSemanticKeys = new Set<string>();
+    for (const relation of [...current.animeRelations, ...incoming.animeRelations]) {
+      const normalized: AnimeRelation = {
+        ...structuredClone(relation),
+        sourceAnimeId: relation.sourceAnimeId as CatalogAnimeId,
+        targetAnimeId: relation.targetAnimeId as CatalogAnimeId,
+      };
+      const semanticEndpoints = normalized.type === "SAME_WORK"
+        ? [normalized.sourceAnimeId, normalized.targetAnimeId].sort()
+        : [normalized.sourceAnimeId, normalized.targetAnimeId];
+      const semanticKey = JSON.stringify([
+        ...semanticEndpoints, normalized.type, normalized.seasonNumber ?? null, normalized.partNumber ?? null,
+      ]);
+      const existingById = relationById.get(normalized.id);
+      if (existingById && stableSerialize(existingById) !== stableSerialize(normalized)) {
+        throw new Error(`Anime relation ID collision: ${normalized.id}`);
+      }
+      if (existingById || relationSemanticKeys.has(semanticKey)) continue;
+      relationById.set(normalized.id, normalized);
+      relationSemanticKeys.add(semanticKey);
+    }
 
     const providerService = (provider: SyncDeletionIntent["provider"]): ServiceId =>
       provider === "mal" ? "myanimelist" : provider;
