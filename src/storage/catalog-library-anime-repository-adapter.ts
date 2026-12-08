@@ -22,6 +22,7 @@ import type {
 } from "../core/catalog-library-model.js";
 import { detectMaxProgressStatusConflicts } from "../core/conflicts.js";
 import { CatalogLibraryRepository } from "./catalog-library-repository.js";
+import type { AnimeRepositoryPort } from "./anime-repository-port.js";
 import { CatalogLibraryOperationalSidecar } from "./catalog-library-operational-sidecar.js";
 
 /**
@@ -32,7 +33,7 @@ import { CatalogLibraryOperationalSidecar } from "./catalog-library-operational-
  * an already-open migration sandbox repository; it cannot open production
  * IndexedDB and is not wired into App until the final cutover gate.
  */
-export class CatalogLibraryAnimeRepositoryAdapter {
+export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort {
   private readonly sidecar: CatalogLibraryOperationalSidecar;
   private ownerId: LibraryOwnerId | null = null;
 
