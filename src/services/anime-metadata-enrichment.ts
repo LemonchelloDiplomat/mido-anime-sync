@@ -191,7 +191,22 @@ export function applyApprovedMetadataEnrichment(
 /** Built-in title-search adapter. Additional providers can implement the same contract. */
 export const aniListTitleLookupProvider: AnimeMetadataLookupProvider = {
   service: "anilist",
-  searchByTitle: (title) => searchAniListAnime(title),
+  async searchByTitle(title) {
+    const payload = await publicCatalogueRequest("https://graphql.anilist.co", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        query: ANILIST_IDENTITY_SEARCH_QUERY,
+        variables: { search: title.slice(0, 100) },
+      }),
+    }) as { data?: { Page?: { media?: Record<string, unknown>[] } }; errors?: Array<{ message?: string }> };
+    if (payload.errors?.length) {
+      throw new Error(payload.errors[0]?.message ?? "AniList GraphQL search failed.");
+    }
+    const rows = payload.data?.Page?.media;
+    if (!Array.isArray(rows)) throw new Error("AniList вернул ответ в неожиданном формате.");
+    return rows.map(mapAniListLookupRow).filter((row): row is AnimeIdentity => row !== null);
+  },
 };
 
 function lookupFormat(value: unknown): AnimeFormat {
@@ -234,16 +249,114 @@ function mapLookupRow(service: "myanimelist" | "shikimori", row: Record<string, 
   };
 }
 
-async function publicCatalogueSearch(url: string): Promise<unknown> {
-  const response = await fetch(url, { headers: { Accept: "application/json" } });
-  if (!response.ok) throw new Error("HTTP " + response.status);
+type CatalogueNativeInvoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
+
+interface CatalogueNativeResponse {
+  status: number;
+  data: unknown;
+}
+
+async function publicCatalogueRequest(
+  url: string,
+  options: { method?: "GET" | "POST"; body?: string; headers?: Record<string, string> } = {},
+): Promise<unknown> {
+  const method = options.method ?? "GET";
+  const headers = { Accept: "application/json", ...(options.headers ?? {}) };
+  const nativeInvoke = typeof window !== "undefined"
+    ? (window as Window & {
+        __TAURI__?: { core?: { invoke?: CatalogueNativeInvoke } };
+      }).__TAURI__?.core?.invoke
+    : undefined;
+
+  if (nativeInvoke) {
+    const response = await nativeInvoke<CatalogueNativeResponse>("streaming_http_request", {
+      request: {
+        provider: "catalogue",
+        url,
+        method,
+        headers,
+        ...(options.body !== undefined ? { body: options.body } : {}),
+        responseType: "json",
+      },
+    });
+    if (response.status < 200 || response.status >= 300) {
+      const detail = typeof response.data === "string"
+        ? response.data
+        : JSON.stringify(response.data ?? {});
+      throw new Error(`HTTP ${response.status}${detail ? `: ${detail.slice(0, 240)}` : ""}`);
+    }
+    return response.data;
+  }
+
+  const response = await fetch(url, {
+    method,
+    headers,
+    ...(options.body !== undefined ? { body: options.body } : {}),
+  });
+  if (!response.ok) {
+    const detail = (await response.text()).replace(/\\s+/g, " ").slice(0, 240);
+    throw new Error(`HTTP ${response.status}${detail ? `: ${detail}` : ""}`);
+  }
   return response.json();
+}
+
+const ANILIST_IDENTITY_SEARCH_QUERY = `
+  query SearchAnimeIdentity($search: String!) {
+    Page(page: 1, perPage: 10) {
+      media(search: $search, type: ANIME, sort: SEARCH_MATCH, isAdult: false) {
+        id
+        idMal
+        title { romaji english native }
+        synonyms
+        format
+        episodes
+        seasonYear
+        startDate { year }
+      }
+    }
+  }
+`;
+
+function mapAniListLookupRow(row: Record<string, unknown>): AnimeIdentity | null {
+  const rawId = row.id;
+  const id = typeof rawId === "number" || typeof rawId === "string" ? String(rawId).trim() : "";
+  if (!/^\\d+$/.test(id) || Number(id) <= 0) return null;
+  const title = row.title && typeof row.title === "object"
+    ? row.title as Record<string, unknown>
+    : {};
+  const romaji = typeof title.romaji === "string" ? title.romaji : undefined;
+  const english = typeof title.english === "string" ? title.english : undefined;
+  const native = typeof title.native === "string" ? title.native : undefined;
+  const synonyms = Array.isArray(row.synonyms)
+    ? row.synonyms.filter((value): value is string => typeof value === "string")
+    : [];
+  if (!romaji && !english && !native) return null;
+  const startDate = row.startDate && typeof row.startDate === "object"
+    ? row.startDate as Record<string, unknown>
+    : {};
+  const year = typeof startDate.year === "number"
+    ? startDate.year
+    : typeof row.seasonYear === "number" ? row.seasonYear : null;
+  const rawMalId = row.idMal;
+  const malId = typeof rawMalId === "number" && Number.isSafeInteger(rawMalId) && rawMalId > 0
+    ? String(rawMalId)
+    : undefined;
+  const format = lookupFormat(row.format);
+  return {
+    id: `metadata:anilist:${id}`,
+    titles: { ...(romaji ? { romaji } : {}), ...(english ? { english } : {}), ...(native ? { native } : {}), synonyms },
+    externalIds: { anilist: id, ...(malId ? { myanimelist: malId } : {}) },
+    year,
+    format,
+    episodes: typeof row.episodes === "number" ? row.episodes : null,
+    averageScore: null,
+  };
 }
 
 export const myAnimeListTitleLookupProvider: AnimeMetadataLookupProvider = {
   service: "myanimelist",
   async searchByTitle(title) {
-    const payload = await publicCatalogueSearch("https://api.jikan.moe/v4/anime?q=" + encodeURIComponent(title) + "&limit=10") as { data?: Record<string, unknown>[] };
+    const payload = await publicCatalogueRequest("https://api.tenrai.org/v1/anime?q=" + encodeURIComponent(title) + "&limit=10") as { data?: Record<string, unknown>[] };
     return (payload.data ?? []).map((row) => mapLookupRow("myanimelist", row)).filter((row): row is AnimeIdentity => row !== null);
   },
 };
@@ -251,7 +364,9 @@ export const myAnimeListTitleLookupProvider: AnimeMetadataLookupProvider = {
 export const shikimoriTitleLookupProvider: AnimeMetadataLookupProvider = {
   service: "shikimori",
   async searchByTitle(title) {
-    const payload = await publicCatalogueSearch("https://shikimori.one/api/animes?search=" + encodeURIComponent(title) + "&limit=10") as Record<string, unknown>[];
+    const payload = await publicCatalogueRequest("https://shikimori.one/api/animes?search=" + encodeURIComponent(title) + "&limit=10", {
+      headers: { "User-Agent": "MidoAnimeSync/0.5 (catalogue identity lookup)" },
+    }) as Record<string, unknown>[];
     return (Array.isArray(payload) ? payload : []).map((row) => mapLookupRow("shikimori", row)).filter((row): row is AnimeIdentity => row !== null);
   },
 };
