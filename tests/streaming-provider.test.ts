@@ -30,9 +30,9 @@ describe("streaming provider contracts", () => {
       watchProgressRead: true, watchProgressWrite: false,
     });
     expect(getStreamingProviderCapabilities("anixart")).toMatchObject({
-      catalogSearch: true, titleDetails: true,
+      catalogSearch: false, titleDetails: false, seasonsAndEpisodes: false, voiceTracks: false,
       accountConnection: true, listImport: true, listWrite: false,
-      watchProgressRead: true, watchProgressWrite: false,
+      watchProgressRead: false, watchProgressWrite: false,
     });
     const copy = getStreamingProviderCapabilities("animego");
     copy.limitations?.push("mutated");
@@ -65,9 +65,9 @@ describe("streaming provider contracts", () => {
 
   it("models title details without requiring every provider to expose every field", () => {
     const details: StreamingTitleDetails = {
-      provider: "anixart",
+      provider: "animego",
       externalId: "7004",
-      url: "https://anixart.site/7004-title.html",
+      url: "https://anime-go.org/7004-title.html",
       title: "Example",
       alternativeTitles: [],
       seasons: [{
@@ -75,7 +75,7 @@ describe("streaming provider contracts", () => {
         episodes: [{
           externalId: "episode-1",
           number: 1,
-          url: "https://anixart.site/7004-title.html",
+          url: "https://anime-go.org/7004-title.html",
         }],
       }],
       voices: [],
