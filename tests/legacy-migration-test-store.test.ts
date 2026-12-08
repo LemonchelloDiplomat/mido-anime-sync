@@ -77,8 +77,8 @@ describe("isolated legacy migration test store", () => {
 
     const database = await openDB(name, 1);
     try {
-      expect(database.objectStoreNames).toContain("catalog");
-      expect(database.objectStoreNames).toContain("providerEntries");
+      expect(Array.from(database.objectStoreNames)).toContain("catalog");
+      expect(Array.from(database.objectStoreNames)).toContain("providerEntries");
       expect(await database.count("catalog")).toBe(1);
       expect(await database.count("providerEntries")).toBe(1);
       expect(await database.get("providerEntries", plan.providerEntries[0]!.id)).toMatchObject({
