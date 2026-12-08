@@ -30,7 +30,6 @@ export type AnimeRepositoryPort = Pick<
   | "updateSyncSession"
   | "getSyncSessions"
   | "getDeletionIntents"
-  | "saveDeletionIntents"
   | "deleteDeletionIntent"
   | "snapshot"
   | "mergeSnapshot"
