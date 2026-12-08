@@ -862,9 +862,19 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       !anime.some((item) => item.externalIds[providerService(intent.provider)] === intent.externalId));
 
     const operationById = new Map(current.operational.syncOperations.map((item) => [item.id, structuredClone(item)]));
-    for (const item of incomingOperationalOperations(value)) operationById.set(item.id, structuredClone(item));
+    for (const item of incomingOperationalOperations(value)) {
+      const existing = operationById.get(item.id);
+      if (!existing || getTimestamp(item.updatedAt) >= getTimestamp(existing.updatedAt)) {
+        operationById.set(item.id, structuredClone(item));
+      }
+    }
     const sessionById = new Map(current.operational.syncSessions.map((item) => [item.sessionId, structuredClone(item)]));
-    for (const item of incomingOperationalSessions(value)) sessionById.set(item.sessionId, structuredClone(item));
+    for (const item of incomingOperationalSessions(value)) {
+      const existing = sessionById.get(item.sessionId);
+      const itemTimestamp = getTimestamp(item.finishedAt ?? item.startedAt);
+      const existingTimestamp = existing ? getTimestamp(existing.finishedAt ?? existing.startedAt) : -1;
+      if (!existing || itemTimestamp >= existingTimestamp) sessionById.set(item.sessionId, structuredClone(item));
+    }
 
     await this.applySnapshot({
       schemaVersion: 4,
