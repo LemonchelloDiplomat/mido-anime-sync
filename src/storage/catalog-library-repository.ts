@@ -555,8 +555,8 @@ export class CatalogLibraryRepository {
       const catalogStore = transaction.objectStore("catalog");
       const libraryStore = transaction.objectStore("libraryEntries");
       const providerStore = transaction.objectStore("providerEntries");
-      const [existingCatalog, existingProviders] = await Promise.all([
-        catalogStore.getAll(), providerStore.getAll(),
+      const [existingCatalog, existingLibrary, existingProviders] = await Promise.all([
+        catalogStore.getAll(), libraryStore.getAll(), providerStore.getAll(),
       ]);
       const allCatalog = [...existingCatalog.filter(row => !catalog.some(next => next.id === row.id)), ...catalog];
       const catalogIds = new Set(allCatalog.map(row => row.id));
@@ -571,8 +571,17 @@ export class CatalogLibraryRepository {
           externalOwners.set(key, record.id);
         }
       }
-      for (const entry of library) {
+      const allLibraryEntries = [
+        ...existingLibrary.filter(row => !library.some(next => next.id === row.id)),
+        ...library,
+      ];
+      const libraryOwners = new Map<string, string>();
+      for (const entry of allLibraryEntries) {
         if (!catalogIds.has(entry.catalogAnimeId)) throw new Error(`Unknown catalogAnimeId: ${entry.catalogAnimeId}`);
+        const key = JSON.stringify([entry.userId, entry.catalogAnimeId]);
+        const owner = libraryOwners.get(key);
+        if (owner && owner !== entry.id) throw new Error(`Duplicate personal library entry for catalog record: ${entry.catalogAnimeId}`);
+        libraryOwners.set(key, entry.id);
       }
       const allProviderEntries = [
         ...existingProviders.filter(row => !providers.some(next => next.id === row.id)),
@@ -830,11 +839,15 @@ export class CatalogLibraryRepository {
         externalIds.add(key);
       }
     }
+    const libraryOwners = new Set<string>();
     for (const row of library) {
       assertRecordId(row.userId, "Library owner");
       if (!catalogIds.has(row.catalogAnimeId)) throw new Error(`Unknown catalogAnimeId: ${row.catalogAnimeId}`);
       if (!Number.isInteger(row.progress) || row.progress < 0) throw new Error("Invalid library progress.");
       if (row.score !== null && (!Number.isFinite(row.score) || row.score < 0 || row.score > 100)) throw new Error("Invalid library score.");
+      const ownerKey = JSON.stringify([row.userId, row.catalogAnimeId]);
+      if (libraryOwners.has(ownerKey)) throw new Error(`Duplicate personal library entry for catalog record: ${row.catalogAnimeId}`);
+      libraryOwners.add(ownerKey);
     }
     const providerKeys = new Set<string>();
     for (const row of providers) {
