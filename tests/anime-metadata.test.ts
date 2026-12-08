@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createAnimeProviderScore, mergeAnimeMetadata } from "../src/core/anime-metadata.js";
+import { createAnimeProviderScore, getAnimePosterScore, mergeAnimeMetadata } from "../src/core/anime-metadata.js";
 import { validateSnapshot } from "../src/storage/snapshot-validation.js";
 import type { AnimeIdentity } from "../src/core/types.js";
 
@@ -19,6 +19,38 @@ describe("provider-aware anime metadata", () => {
       voteCount: 1000,
     });
     expect(createAnimeProviderScore(86, 100).normalizedValue).toBe(86);
+  });
+
+  it("uses an Anixart average score on the poster when no shared score exists", () => {
+    const anime: AnimeIdentity = {
+      ...base,
+      providerScores: {
+        anixart: {
+          averageScore: createAnimeProviderScore(4.448872574, 5, {
+            kind: "average",
+            voteCount: 30512,
+          }),
+        },
+      },
+    };
+    expect(getAnimePosterScore(anime)).toBe(8.9);
+  });
+
+  it("prefers the shared score and safely clamps provider scores to 0-10", () => {
+    expect(getAnimePosterScore({
+      ...base,
+      averageScore: 7.6,
+      providerScores: {
+        anixart: { averageScore: createAnimeProviderScore(4.5, 5) },
+      },
+    })).toBe(7.6);
+    expect(getAnimePosterScore({
+      ...base,
+      providerScores: {
+        anixart: { averageScore: createAnimeProviderScore(5, 5) },
+      },
+    })).toBe(10);
+    expect(getAnimePosterScore(base)).toBeNull();
   });
 
   it("merges metadata from different providers without overwriting their scores", () => {
