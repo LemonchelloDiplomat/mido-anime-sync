@@ -397,7 +397,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
               <EntriesColumn title="Записи сервисов" entries={preview.sourceEntries} />
             </div>
           </div>
-          <p className="duplicate-episode-note">Количество эпизодов показано только для справки. Оно не определяет идентичность тайтла, поскольку сервисы могут по-разному считать короткие серии.</p>
+          <p className="duplicate-episode-note">Совпадение количества эпизодов даёт небольшой дополнительный балл. Различие в количестве не снижает уверенность и не блокирует совпадение: сервисы могут по-разному считать короткие, специальные и разделённые серии.</p>
           <div className="duplicate-impact">
             <span>Связи: {preview.affectedRelations}</span>
             <span>Операции синхронизации: {preview.affectedSyncOperations}</span>
