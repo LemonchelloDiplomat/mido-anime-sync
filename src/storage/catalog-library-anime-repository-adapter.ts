@@ -763,6 +763,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
 
   async mergeSnapshot(value: unknown): Promise<void> {
     const incoming = validateSnapshot(value);
+    const incomingPreserved = readPreservedSnapshot(value);
     const current = await this.snapshot();
 
     const animeById = new Map(current.anime.map((anime) => [anime.id, structuredClone(anime)]));
@@ -830,6 +831,10 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       conflictResolutions: [...resolutionByAnime.values()],
       animeRelations: [...relationById.values()],
       deletionIntents,
+      preserved: {
+        localSourceEntries: mergePreservedRows(current.preserved.localSourceEntries, incomingPreserved?.localSourceEntries ?? []),
+        unresolvedProviderEntries: mergePreservedRows(current.preserved.unresolvedProviderEntries, incomingPreserved?.unresolvedProviderEntries ?? []),
+      },
       operational: {
         syncOperations: [...operationById.values()],
         syncSessions: [...sessionById.values()],
@@ -954,6 +959,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
 
   private async applySnapshot(value: unknown, cancelPendingOperations: boolean): Promise<void> {
     const snapshot = validateSnapshot(value);
+    const preservedInput = readPreservedSnapshot(value);
     const ownerId = await this.getOwnerId();
     const exportedAt = snapshot.exportedAt || new Date().toISOString();
     const existingCatalog = await this.repository.listCatalogAnime();
@@ -1125,6 +1131,21 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         })
       : sessions;
 
+    const fallbackLocalRows = preservedInput
+      ? []
+      : await this.sidecar.getPreservedLocalSourceEntries();
+    const fallbackUnresolvedRows = preservedInput
+      ? []
+      : await this.sidecar.getUnresolvedProviderEntries();
+    const localSourceEntries = mergePreservedRows(
+      preservedInput?.localSourceEntries ?? fallbackLocalRows,
+      snapshot.sourceEntries.filter((entry) => entry.source === "local"),
+    );
+    const preservedUnresolvedRows = mergePreservedRows(
+      preservedInput?.unresolvedProviderEntries ?? fallbackUnresolvedRows,
+      unresolvedProviderEntries,
+    );
+
     await this.repository.replaceSnapshotData({
       catalog,
       libraryEntries,
@@ -1135,8 +1156,8 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         { key: "otherStore:syncOperations", records: updatedOperations },
         { key: "otherStore:syncSessions", records: updatedSessions },
         { key: "deletionIntents", records: snapshot.deletionIntents ?? [] },
-        { key: "localSourceEntries", records: snapshot.sourceEntries.filter((entry) => entry.source === "local") },
-        { key: "unresolvedProviderEntries", records: unresolvedProviderEntries },
+        { key: "localSourceEntries", records: localSourceEntries },
+        { key: "unresolvedProviderEntries", records: preservedUnresolvedRows },
       ],
     });
   }
