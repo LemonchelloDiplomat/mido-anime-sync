@@ -575,6 +575,11 @@ describe("CatalogLibraryRepository", () => {
           status: "in_progress" as const, attempts: 1, createdAt: "2026-12-01T00:00:00.000Z",
           updatedAt: "2026-12-01T00:00:00.000Z" },
       ];
+      await storage.replaceSidecarCollection("unresolvedProviderEntries", [{
+        animeId: catalogId, source: "myanimelist", status: "WATCHING", progress: 3,
+        score: null, favorite: false, updatedAt: "2026-12-01T00:00:00.000Z",
+        sourceMetadata: { externalId: "legacy-100" },
+      }]);
       await adapter.saveSyncOperations(operations);
       await adapter.saveSyncSession({
         sessionId: "delete-session", provider: "mal", status: "running",
@@ -584,6 +589,7 @@ describe("CatalogLibraryRepository", () => {
 
       await adapter.deleteSourceEntry(catalogId, "myanimelist");
       expect(await storage.listProviderEntries({ catalogAnimeId: catalogId })).toEqual([]);
+      expect(await storage.getSidecarCollection("unresolvedProviderEntries")).toEqual([]);
       expect(await adapter.getAnime(catalogId)).toBeDefined();
       expect(await adapter.getEntry(catalogId)).toBeDefined();
 
