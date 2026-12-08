@@ -5,6 +5,8 @@ import {
   discoverExternalIdEnrichment,
   type AnimeMetadataLookupProvider,
   shikimoriTitleLookupProvider,
+  aniListTitleLookupProvider,
+  myAnimeListTitleLookupProvider,
 } from "../src/services/anime-metadata-enrichment.js";
 
 afterEach(() => {
@@ -123,6 +125,62 @@ describe("external ID metadata enrichment", () => {
       searchByTitle: async () => [wrongSeason],
     }]);
     expect(report.candidates).toHaveLength(0);
+  });
+
+  it("searches AniList with a minimal identity GraphQL query and maps canonical IDs", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const request = JSON.parse(String(init?.body ?? "{}")) as { query?: string; variables?: Record<string, unknown> };
+      expect(request.query).toContain("idMal");
+      expect(request.query).not.toContain("staff");
+      expect(request.variables).toEqual({ search: "Example Anime" });
+      return new Response(JSON.stringify({ data: { Page: { media: [{
+        id: 456,
+        idMal: 12345,
+        title: { romaji: "Example Anime", english: "Example Anime", native: "例" },
+        synonyms: ["Example"],
+        format: "TV",
+        episodes: 12,
+        seasonYear: 2013,
+        startDate: { year: 2013 },
+      }] } } }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const [candidate] = await aniListTitleLookupProvider.searchByTitle("Example Anime");
+    expect(candidate).toMatchObject({
+      id: "metadata:anilist:456",
+      externalIds: { anilist: "456", myanimelist: "12345" },
+      year: 2013,
+      format: "TV",
+      episodes: 12,
+    });
+  });
+
+  it("uses the Tenrai MAL catalogue endpoint instead of the retired Jikan host", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      expect(String(input)).toContain("https://api.tenrai.org/v1/anime?q=Example");
+      expect(String(input)).not.toContain("api.jikan.moe");
+      return new Response(JSON.stringify({ data: [{
+        mal_id: 12345,
+        title: "Example Anime",
+        title_english: "Example Anime",
+        title_japanese: "例",
+        title_synonyms: ["Example"],
+        type: "TV",
+        episodes: 12,
+        year: 2013,
+        score: 8.1,
+      }] }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const [candidate] = await myAnimeListTitleLookupProvider.searchByTitle("Example");
+    expect(candidate).toMatchObject({
+      externalIds: { myanimelist: "12345" },
+      year: 2013,
+      format: "TV",
+      episodes: 12,
+    });
   });
 
   it("keeps Shikimori native ID separate and imports only an explicit MAL mapping", async () => {
