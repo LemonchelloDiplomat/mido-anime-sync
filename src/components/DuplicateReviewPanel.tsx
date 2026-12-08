@@ -201,6 +201,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     setPreview(null);
     setSelectedKey("");
     setTargetId("");
+    setLocalEntryChoice("");
     try {
       const matches = await discoverSharedCatalogueMatches(
         source,
@@ -451,7 +452,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             </p>
           )}
           <div className="duplicate-preview-actions">
-            <button type="button" className="secondary-button" onClick={() => setPreview(null)} disabled={busy}>Изменить выбор</button>
+            <button type="button" className="secondary-button" onClick={() => { setPreview(null); setLocalEntryChoice(""); }} disabled={busy}>Изменить выбор</button>
             <button type="button" className="primary-button" onClick={() => void confirmMerge()} disabled={!preview.canMerge || busy}>
               {busy ? "Объединяем..." : "Подтвердить объединение"}
             </button>

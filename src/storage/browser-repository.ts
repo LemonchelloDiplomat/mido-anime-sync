@@ -1579,9 +1579,9 @@ export class BrowserAnimeRepository {
       );
       const mergedListEntry = chosenLocalAnimeId
         ? (() => {
-            const selectedLocalEntry = allEntries.find(
+            const selectedLocalEntry = localRecords.find(
               (entry) => entry.animeId === chosenLocalAnimeId,
-            ) ?? localRecords.find((entry) => entry.animeId === chosenLocalAnimeId);
+            ) ?? allEntries.find((entry) => entry.animeId === chosenLocalAnimeId);
             return selectedLocalEntry
               ? { ...structuredClone(selectedLocalEntry), animeId: targetId }
               : updatedEntries.find((entry) => entry.animeId === targetId);
