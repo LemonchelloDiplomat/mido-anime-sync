@@ -310,7 +310,6 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             </button>
           </div>
           <div className="duplicate-preview-actions">
-          <div className="duplicate-preview-actions">
             <button type="button" className="primary-button" onClick={() => scanCandidates("anixart-only")} disabled={scanning || anixartOnlyCount === 0}>
               {scanning && scanMode === "anixart-only" ? "Ищем Anixart-соответствия..." : "Найти соответствия Anixart-only"}
             </button>
