@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AnimeIdentity, AnimeListEntry, AnimeSourceEntry } from "../src/core/types.js";
+import { createProviderEntryId } from "../src/core/catalog-library-model.js";
 import { buildLegacyMigrationPlan } from "../src/storage/legacy-migration-mapper.js";
 import { validateLegacyMigrationPlan } from "../src/storage/legacy-migration-validator.js";
 
@@ -59,7 +60,7 @@ describe("legacy migration plan validator", () => {
     });
     plan.providerEntries.push({
       ...plan.providerEntries[0]!,
-      id: "provider-entry:duplicate",
+      id: createProviderEntryId(),
       externalId: "77",
       progress: 0,
       fieldKnowledge: { ...plan.providerEntries[0]!.fieldKnowledge, progress: false },
