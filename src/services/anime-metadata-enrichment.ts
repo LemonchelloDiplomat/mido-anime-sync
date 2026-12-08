@@ -79,6 +79,7 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
   } else {
     score += 45;
     reasons.push("Похожие названия при совпадающих годе и формате: требуется ручная проверка");
+    reasons.push("Сопоставление требует ручной проверки");
   }
 
   if (source.year != null && candidate.year != null) {
