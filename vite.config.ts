@@ -10,14 +10,19 @@ export default defineConfig({
       configureServer(server) {
         server.middlewares.use(async (request, response, next) => {
           const pathname = request.url?.split("?")[0];
-          if (request.method !== "GET" || pathname !== "/__dev/clone-indexeddb.html") {
+          const toolFiles: Record<string, string> = {
+            "/__dev/clone-indexeddb.html": "./dev-tools/clone-indexeddb.html",
+            "/__dev/indexeddb-audit.html": "./dev-tools/indexeddb-audit.html",
+          };
+          const toolFile = pathname ? toolFiles[pathname] : undefined;
+          if (request.method !== "GET" || !toolFile) {
             next();
             return;
           }
 
           try {
             const html = await readFile(
-              new URL("./dev-tools/clone-indexeddb.html", import.meta.url),
+              new URL(toolFile, import.meta.url),
             );
             response.statusCode = 200;
             response.setHeader("Content-Type", "text/html; charset=utf-8");
