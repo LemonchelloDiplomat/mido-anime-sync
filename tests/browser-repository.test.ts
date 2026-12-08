@@ -2836,6 +2836,30 @@ describe("BrowserAnimeRepository duplicate merge idempotency", () => {
 
 
 describe("BrowserAnimeRepository duplicate conflict safety", () => {
+  it("does not auto-merge exact-ID collisions with different titles, years or formats", async () => {
+    const repo = await createRepository();
+    const first = makeAnime("animego:kuroko-1");
+    first.externalIds = { animego: "214", myanimelist: "100" };
+    first.titles = { english: "Kuroko's Basketball", synonyms: [] };
+    first.year = 2012;
+    first.format = "TV";
+
+    const second = makeAnime("anixart:kuroko-2");
+    second.externalIds = { anixart: "1952", myanimelist: "100", anilist: "999" };
+    second.titles = { english: "Kuroko's Basketball 2", synonyms: [] };
+    second.year = 2013;
+    second.format = "MOVIE";
+
+    await repo.saveAnime(first);
+    await seedAnimeWithDuplicateIdentity(repo, second);
+
+    const result = await repo.reconcileExactIdentityDuplicates();
+
+    expect(result).toEqual({ mergedPairs: 0, skippedPairs: 1 });
+    expect(await repo.getAnime(first.id)).toEqual(first);
+    expect(await repo.getAnime(second.id)).toEqual(second);
+  });
+
   it("keeps records separate when one shared provider ID hides a conflicting external ID", async () => {
     const repo = await createRepository();
     const first = makeAnime("first-record");
