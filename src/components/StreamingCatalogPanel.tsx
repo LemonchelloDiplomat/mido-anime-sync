@@ -8,7 +8,7 @@ import { AnimeGoCatalogProvider } from "../services/animego.js";
 import { getYummyAnimeTitle, searchYummyAnime } from "../services/yummyanime-api.js";
 import type {
   StreamingProviderId,
-  StreamingStreamingCatalogProviderId,
+  StreamingCatalogProviderId,
   StreamingCatalogSort,
   StreamingSearchResult,
   StreamingTitle,
@@ -28,17 +28,17 @@ type Props = {
 
 const animeGo = new AnimeGoCatalogProvider();
 
-const providerLabels: Record<CatalogProviderId, string> = {
+const providerLabels: Record<StreamingCatalogProviderId, string> = {
   yummyanime: "YummyAnime",
   animego: "AnimeGO",
 };
 
-const providerNotes: Record<CatalogProviderId, string> = {
+const providerNotes: Record<StreamingCatalogProviderId, string> = {
   yummyanime: "Каталог, карточки, серии, озвучки и API аккаунта. Для входа нужен личный X-Application token.",
   animego: "Каталог, карточки, серии и озвучки AnimeGO. При подключённом аккаунте можно записывать личную оценку.",
 };
 
-async function searchProvider(provider: CatalogProviderId, query: string, signal: AbortSignal): Promise<StreamingSearchResult> {
+async function searchProvider(provider: StreamingCatalogProviderId, query: string, signal: AbortSignal): Promise<StreamingSearchResult> {
   // A provider that stalls must never leave the catalog in its permanent loading state.
   const timeout = AbortSignal.timeout(25_000);
   const requestSignal = AbortSignal.any([signal, timeout]);
@@ -53,13 +53,13 @@ async function searchProvider(provider: CatalogProviderId, query: string, signal
   }
 }
 
-async function loadDetails(provider: CatalogProviderId, title: StreamingTitle, signal: AbortSignal): Promise<StreamingTitleDetails> {
+async function loadDetails(provider: StreamingCatalogProviderId, title: StreamingTitle, signal: AbortSignal): Promise<StreamingTitleDetails> {
   if (provider === "yummyanime") return getYummyAnimeTitle(title.externalId, signal);
   return animeGo.getTitle(title.externalId, signal);
 }
 
 export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, locale = "ru", accountManager }: Props) {
-  const [provider, setProvider] = useState<CatalogProviderId>("yummyanime");
+  const [provider, setProvider] = useState<StreamingCatalogProviderId>("yummyanime");
   const [sort, setSort] = useState<StreamingCatalogSort>("source");
   const [results, setResults] = useState<StreamingTitle[]>([]);
   const [selected, setSelected] = useState<StreamingTitle | null>(null);
@@ -284,7 +284,7 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
           <p>{t(locale, "streamingDescription")}</p>
         </div>
         <select aria-label={t(locale, "providerLabel")} value={provider} onChange={(event) => {
-          const nextProvider = event.target.value as CatalogProviderId;
+          const nextProvider = event.target.value as StreamingCatalogProviderId;
           setProvider(nextProvider);
           setResults([]);
           setSelected(null);
