@@ -1,0 +1,208 @@
+import "fake-indexeddb/auto";
+
+import { randomUUID } from "node:crypto";
+import { afterEach, describe, expect, it } from "vitest";
+import { deleteDB, openDB, type DBSchema } from "idb";
+import type {
+  CatalogAnimeId,
+  CatalogAnimeRecord,
+  LibraryOwnerId,
+  ProviderEntryId,
+  ProviderLibraryEntry,
+  UserLibraryEntry,
+  UserLibraryEntryId,
+} from "../src/core/catalog-library-model.js";
+import type { LegacyMigrationPlan } from "../src/storage/legacy-migration-mapper.js";
+import { CatalogLibraryRepository } from "../src/storage/catalog-library-repository.js";
+
+type RelationRecord = LegacyMigrationPlan["relations"][number];
+type ConflictResolutionRecord = LegacyMigrationPlan["conflictResolutions"][number];
+
+interface TestDatabase extends DBSchema {
+  catalog: { key: string; value: CatalogAnimeRecord };
+  libraryEntries: { key: string; value: UserLibraryEntry };
+  providerEntries: { key: string; value: ProviderLibraryEntry };
+  relations: { key: string; value: RelationRecord };
+  conflictResolutions: { key: string; value: ConflictResolutionRecord };
+  migrationSidecar: { key: string; value: { key: string; records: unknown[] } };
+  migrationMetadata: { key: string; value: { key: string; value: unknown } };
+}
+
+const databaseNames: string[] = [];
+const ownerId = "local-user:owner-1" as LibraryOwnerId;
+const catalogId = "mido:catalog-1" as CatalogAnimeId;
+
+function makeCatalog(id = catalogId): CatalogAnimeRecord {
+  return {
+    id,
+    identity: {
+      titles: { english: "Test anime", synonyms: [] },
+      externalIds: { myanimelist: "100" },
+      episodes: 12,
+    },
+    createdAt: "2026-12-01T00:00:00.000Z",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+    metadataSources: [],
+    relationIds: [],
+  };
+}
+
+function makeLibraryEntry(id = "library-entry:1" as UserLibraryEntryId): UserLibraryEntry {
+  return {
+    id,
+    userId: ownerId,
+    catalogAnimeId: catalogId,
+    status: "WATCHING",
+    progress: 3,
+    score: null,
+    favorite: false,
+    createdAt: "2026-12-01T00:00:00.000Z",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+  };
+}
+
+function makeProviderEntry(): ProviderLibraryEntry {
+  return {
+    id: "provider-entry:1" as ProviderEntryId,
+    userId: ownerId,
+    catalogAnimeId: catalogId,
+    provider: "myanimelist",
+    externalId: "100",
+    status: "WATCHING",
+    progress: 3,
+    score: 80,
+    favorite: false,
+    updatedAt: "2026-12-01T00:00:00.000Z",
+    fetchedAt: null,
+    fieldKnowledge: { status: true, progress: true, score: true, favorite: true },
+    providerMetadata: { listStatus: "watching" },
+  };
+}
+
+async function createSandbox(): Promise<string> {
+  const name = `midahoshi-anime-sync-test-migration-${randomUUID()}`;
+  databaseNames.push(name);
+  const db = await openDB<TestDatabase>(name, 1, {
+    upgrade(database) {
+      database.createObjectStore("catalog", { keyPath: "id" });
+      database.createObjectStore("libraryEntries", { keyPath: "id" });
+      database.createObjectStore("providerEntries", { keyPath: "id" });
+      database.createObjectStore("relations", { keyPath: "id" });
+      database.createObjectStore("conflictResolutions", { keyPath: "catalogAnimeId" });
+      database.createObjectStore("migrationSidecar", { keyPath: "key" });
+      database.createObjectStore("migrationMetadata", { keyPath: "key" });
+    },
+  });
+  await db.put("catalog", makeCatalog());
+  await db.put("libraryEntries", makeLibraryEntry());
+  await db.put("providerEntries", makeProviderEntry());
+  await db.put("migrationSidecar", { key: "localSourceEntries", records: [{ source: "local" }] });
+  await db.put("migrationMetadata", { key: "migration", value: { schemaVersion: 1, ownerId } });
+  db.close();
+  return name;
+}
+
+afterEach(async () => {
+  await Promise.all(databaseNames.splice(0).map((name) => deleteDB(name)));
+});
+
+describe("CatalogLibraryRepository", () => {
+  it("opens only an existing v1 migration sandbox and reads migrated records", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      expect(await repository.getCatalogAnime(catalogId)).toEqual(makeCatalog());
+      expect(await repository.listLibraryEntries(ownerId)).toEqual([makeLibraryEntry()]);
+      expect(await repository.listProviderEntries({ provider: "myanimelist" })).toEqual([makeProviderEntry()]);
+      expect(await repository.getSidecarCollection("localSourceEntries")).toEqual([{ source: "local" }]);
+      expect(await repository.getMigrationMetadata()).toMatchObject({ key: "migration" });
+      expect(await repository.getCounts()).toMatchObject({
+        catalog: 1, libraryEntries: 1, providerEntries: 1,
+        relations: 0, conflictResolutions: 0,
+        migrationSidecar: 1, migrationMetadata: 1,
+      });
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("refuses missing databases, non-test names, and does not create a database", async () => {
+    const missing = `midahoshi-anime-sync-test-migration-${randomUUID()}`;
+    await expect(CatalogLibraryRepository.openExistingMigrationSandbox(missing)).rejects.toThrow(/does not exist/);
+    await expect(CatalogLibraryRepository.openExistingMigrationSandbox("midahoshi-anime-sync")).rejects.toThrow(/isolated migration test database/);
+    expect((await indexedDB.databases()).some((database) => database.name === missing)).toBe(false);
+  });
+
+  it("creates and updates library/provider rows only when their catalog record exists", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      const updated = { ...makeLibraryEntry(), progress: 7, favorite: true };
+      await repository.saveLibraryEntry(updated);
+      expect(await repository.getLibraryEntry(updated.id)).toEqual(updated);
+
+      const provider = { ...makeProviderEntry(), progress: 7, providerMetadata: { listStatus: "watching", marker: 2 } };
+      await repository.saveProviderEntry(provider);
+      expect(await repository.getProviderEntry(provider.id)).toEqual(provider);
+
+      await expect(repository.saveLibraryEntry({
+        ...updated, id: "library-entry:missing" as UserLibraryEntryId, catalogAnimeId: "mido:missing" as CatalogAnimeId,
+      })).rejects.toThrow("Unknown catalogAnimeId: mido:missing");
+      await expect(repository.saveProviderEntry({
+        ...provider, id: "provider-entry:missing" as ProviderEntryId, catalogAnimeId: "mido:missing" as CatalogAnimeId,
+      })).rejects.toThrow("Unknown catalogAnimeId: mido:missing");
+      expect(await repository.getLibraryEntry("library-entry:missing")).toBeUndefined();
+      expect(await repository.getProviderEntry("provider-entry:missing")).toBeUndefined();
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("preserves unknown provider values as null and rejects invented defaults", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      const unknown = {
+        ...makeProviderEntry(),
+        id: "provider-entry:unknown" as ProviderEntryId,
+        progress: null,
+        fieldKnowledge: { status: true, progress: false, score: true, favorite: true },
+      };
+      await repository.saveProviderEntry(unknown);
+      expect(await repository.getProviderEntry(unknown.id)).toEqual(unknown);
+      await expect(repository.saveProviderEntry({
+        ...unknown, id: "provider-entry:invalid" as ProviderEntryId, progress: 0,
+      })).rejects.toThrow("Unknown provider field progress must be null.");
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("deletes only the user library row and leaves catalog/provider data intact", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      await repository.deleteLibraryEntry("library-entry:1");
+      expect(await repository.getLibraryEntry("library-entry:1")).toBeUndefined();
+      expect(await repository.getCatalogAnime(catalogId)).toEqual(makeCatalog());
+      expect(await repository.getProviderEntry("provider-entry:1")).toEqual(makeProviderEntry());
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("returns defensive copies so callers cannot mutate stored records by reference", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      const catalog = await repository.getCatalogAnime(catalogId);
+      catalog!.identity.titles.english = "Mutated outside repository";
+      const provider = await repository.getProviderEntry("provider-entry:1");
+      provider!.providerMetadata.listStatus = "mutated";
+      expect((await repository.getCatalogAnime(catalogId))?.identity.titles.english).toBe("Test anime");
+      expect((await repository.getProviderEntry("provider-entry:1"))?.providerMetadata.listStatus).toBe("watching");
+    } finally {
+      repository.close();
+    }
+  });
+});
