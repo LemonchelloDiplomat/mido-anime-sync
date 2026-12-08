@@ -113,7 +113,7 @@ describe("legacy migration preflight", () => {
       sourceEntries: [],
       conflictResolutions: [{
         animeId: "missing:resolution",
-        status: "watching",
+        status: "WATCHING",
         fingerprint: "legacy",
         resolvedAt: "2026-12-01T00:00:00.000Z",
       }],
