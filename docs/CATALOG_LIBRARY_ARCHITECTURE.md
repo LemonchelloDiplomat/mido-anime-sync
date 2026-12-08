@@ -1,6 +1,6 @@
 # Каталог аниме и личная библиотека: целевая архитектура
 
-Статус: **утверждённый проектный контракт, реализация ещё не начата**  
+Статус: **доменный контракт и безопасные конструкторы реализованы; IndexedDB/UI ещё не переключены**  
 Дата фиксации: 2026-12-08  
 Текущая рабочая ветка: `recovery/stable-working-baseline`
 
@@ -42,13 +42,13 @@ Mido становится самостоятельным каталогом ан
 
 ## 3. Целевая модель в коде
 
-Проектный TypeScript-контракт находится в `src/core/catalog-library-model.ts`:
+Проектный TypeScript-контракт и storage-agnostic конструкторы находятся в `src/core/catalog-library-model.ts`:
 
 - `CatalogAnimeRecord`
 - `UserLibraryEntry`
 - `ProviderLibraryEntry`
 - `ProviderSyncBaseline`
-- `CatalogMetadataSource`
+- `CatalogMetadataSource`\n- `LocalLibraryProfile`\n- `createCatalogAnimeRecord`, `createUserLibraryEntry`, `createProviderLibraryEntry`\n\nПравила идентификаторов: Mido создаёт независимые `mido:<uuid>` catalog IDs; локальный профиль получает `local-user:<uuid>` один раз и должен быть сохранён в app metadata; будущий cloud owner использует реальный auth user ID. Ни один из этих идентификаторов не выводится из MAL/AniList/Anixart ID. Конструкторы не подключены к IndexedDB, поэтому текущая база и пользовательские данные не меняются.
 
 Этот файл пока описывает целевую модель и не подключён к IndexedDB или UI. Это сделано намеренно: сначала фиксируем границы, затем пишем миграцию.
 
@@ -70,7 +70,7 @@ Mido становится самостоятельным каталогом ан
 3. SAME_WORK, sequel, remake и alternative work остаются разными понятиями. Не объединять разные сезоны/версии только по похожему названию.
 4. Catalog metadata merge не имеет права изменять user fields.
 5. User Library может содержать только ссылки на существующие CatalogAnimeRecord.
-6. ProviderLibraryEntry может быть неполной; fieldKnowledge обязателен для status/progress/score/favorite.
+6. ProviderLibraryEntry может быть неполной; fieldKnowledge обязателен для status/progress/score/favorite. Неизвестное значение хранится как null вместе с fieldKnowledge=false, а не как 0/false.
 7. UserLibraryEntry и ProviderLibraryEntry не должны хранить credentials/tokens.
 8. Синхронизация всегда строит preview/plan до мутаций.
 9. Все remote writes должны быть идемпотентными либо подтверждаться read-back.
@@ -96,6 +96,6 @@ Mido становится самостоятельным каталогом ан
 - Миграция должна быть повторяемой, транзакционной и иметь проверяемый rollback/restore.
 - Старый формат чтения поддерживается до подтверждения новой схемы на копии базы.
 
-## 8. Что не входит в этот этап
+## 8. Реализовано в первом вертикальном срезе\n\n- Mido-owned catalog ID и локальный owner profile ID создаются независимо от ID внешних сервисов.\n- Каталоговая запись создаётся отдельно от личной записи пользователя.\n- UserLibraryEntry валидирует целочисленный неотрицательный прогресс и оценку 0–100.\n- ProviderLibraryEntry сохраняет unknown-field semantics и запрещает подмену неизвестного значения нулём/false.\n- Добавлены unit-тесты доменных конструкторов.\n\n## 9. Что не входит в этот этап
 
 Этот архитектурный контракт не означает, что уже реализованы новый каталог, новая IndexedDB schema, пользовательские профили, Firebase или миграция. Реализация начнётся отдельными маленькими этапами после аудита и завершения regression suite.
