@@ -331,6 +331,52 @@ export class CatalogLibraryRepository {
     }
   }
 
+  /**
+   * Atomically reads, transforms and writes one sidecar record.
+   * The updater runs inside the same IndexedDB readwrite transaction, so
+   * concurrent status/counter updates cannot overwrite each other's fields.
+   */
+  async updateSidecarRecord(
+    key: string,
+    recordId: string,
+    idField: string,
+    update: (existing: Record<string, unknown>) => Record<string, unknown>,
+  ): Promise<void> {
+    assertRecordId(key, "Sidecar collection key");
+    assertRecordId(recordId, "Sidecar record ID");
+    assertRecordId(idField, "Sidecar record ID field");
+    if (typeof update !== "function") throw new Error("Sidecar update callback is required.");
+
+    const transaction = this.db.transaction("migrationSidecar", "readwrite");
+    const done = transaction.done;
+    try {
+      const store = transaction.objectStore("migrationSidecar");
+      const collection = await store.get(key);
+      const records = collection ? clone(collection.records) : [];
+      const index = records.findIndex((record) =>
+        Boolean(record && typeof record === "object" && !Array.isArray(record) &&
+          (record as Record<string, unknown>)[idField] === recordId)
+      );
+      if (index < 0) throw new Error(`Unknown sidecar record: ${recordId}`);
+
+      const current = records[index] as Record<string, unknown>;
+      const updated = update(clone(current));
+      if (!updated || typeof updated !== "object" || Array.isArray(updated)) {
+        throw new Error("Sidecar update must return a record object.");
+      }
+      if (updated[idField] !== recordId) {
+        throw new Error("Sidecar update cannot change the record ID.");
+      }
+      records[index] = clone(updated);
+      await store.put({ key, records });
+      await done;
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
   async deleteSidecarRecord(key: string, recordId: string, idField: string): Promise<void> {
     assertRecordId(key, "Sidecar collection key");
     assertRecordId(recordId, "Sidecar record ID");
