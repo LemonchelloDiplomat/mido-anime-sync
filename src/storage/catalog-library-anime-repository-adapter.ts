@@ -721,14 +721,19 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     if (!availableStatuses.has(status)) {
       throw new Error("Selected status is not one of the conflicting statuses");
     }
+    const current = await this.getEntry(animeId);
+    if (current) {
+      await this.saveEntry({ ...current, status, updatedAt: new Date().toISOString() });
+    }
+    // The local library row is also a source baseline in the split schema.
+    // Recompute after the local status update so the saved resolution remains current.
+    const updatedSourceEntries = await this.getSourceEntries(animeId);
     await this.repository.saveConflictResolution({
       catalogAnimeId: animeId as CatalogAnimeId,
       status,
-      fingerprint: this.createSourceFingerprint(sourceEntries),
+      fingerprint: this.createSourceFingerprint(updatedSourceEntries),
       resolvedAt: new Date().toISOString(),
     });
-    const current = await this.getEntry(animeId);
-    if (current) await this.saveEntry({ ...current, status, updatedAt: new Date().toISOString() });
   }
 
   async snapshot() {
