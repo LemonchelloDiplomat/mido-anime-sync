@@ -298,10 +298,13 @@ export class CatalogLibraryAnimeRepositoryAdapter {
   }
 
   async getConflicts(animeId?: string): Promise<SyncConflict[]> {
-    const entries = animeId
-      ? await this.getSourceEntries(animeId)
-      : (await this.getAll()).flatMap(async (item) => this.getSourceEntries(item.anime.id));
-    const flattened = animeId ? entries as AnimeSourceEntry[] : (await Promise.all(entries)).flat();
+    let flattened: AnimeSourceEntry[];
+    if (animeId) {
+      flattened = await this.getSourceEntries(animeId);
+    } else {
+      const items = await this.getAll();
+      flattened = (await Promise.all(items.map((item) => this.getSourceEntries(item.anime.id)))).flat();
+    }
     const groups = new Map<string, AnimeSourceEntry[]>();
     for (const entry of flattened) {
       const group = groups.get(entry.animeId) ?? [];
