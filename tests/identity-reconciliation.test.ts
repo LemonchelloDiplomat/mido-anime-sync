@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findAnixartOnlyDuplicateCandidates, findExactIdentityDuplicatePairs } from "../src/core/identity-reconciliation.js";
+import { findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts } from "../src/core/identity-reconciliation.js";
 import type { AnimeIdentity } from "../src/core/types.js";
 
 function anime(
@@ -20,6 +20,36 @@ describe("exact identity reconciliation", () => {
 
     expect(findExactIdentityDuplicatePairs([mal, anilist])).toEqual([
       { first: mal, second: anilist, sharedServices: ["myanimelist"] },
+    ]);
+  });
+
+  it("marks exact-ID collisions with contradictory metadata for manual review", () => {
+    const first = {
+      ...anime("first", { myanimelist: "123", anilist: "200" }),
+      titles: { english: "Kuroko's Basketball", synonyms: [] },
+      year: 2012,
+      format: "TV" as const,
+    };
+    const second = {
+      ...anime("second", { myanimelist: "123", anilist: "999" }),
+      titles: { english: "Kuroko's Basketball 2", synonyms: [] },
+      year: 2013,
+      format: "MOVIE" as const,
+    };
+
+    expect(getExactIdentityDuplicateConflicts(first, second)).toEqual(expect.arrayContaining([
+      "Названия различаются",
+      "Годы выхода различаются",
+      "Форматы различаются",
+      "Номера сезонов различаются",
+      "Внешние ID различаются: anilist",
+    ]));
+    expect(findDuplicateCandidates([first, second])).toEqual([
+      expect.objectContaining({
+        classification: "manual_review",
+        confidence: 70,
+        sharedServices: ["myanimelist"],
+      }),
     ]);
   });
 
