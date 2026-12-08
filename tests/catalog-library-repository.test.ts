@@ -191,6 +191,51 @@ describe("CatalogLibraryRepository", () => {
     }
   });
 
+  it("updates sidecar records transactionally while preserving unrelated records and fields", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      await repository.replaceSidecarCollection("syncOperations", [
+        { id: "operation-1", provider: "animego", status: "pending", legacyField: { keep: true } },
+        { id: "operation-2", provider: "anilist", status: "succeeded" },
+      ]);
+      await repository.upsertSidecarRecord("syncOperations", {
+        id: "operation-1", provider: "animego", status: "succeeded",
+        legacyField: { keep: true }, attempts: 2,
+      }, "id");
+      expect(await repository.getSidecarCollection("syncOperations")).toEqual([
+        {
+          id: "operation-1", provider: "animego", status: "succeeded",
+          legacyField: { keep: true }, attempts: 2,
+        },
+        { id: "operation-2", provider: "anilist", status: "succeeded" },
+      ]);
+      await repository.deleteSidecarRecord("syncOperations", "operation-2", "id");
+      expect(await repository.getSidecarCollection("syncOperations")).toEqual([{
+        id: "operation-1", provider: "animego", status: "succeeded",
+        legacyField: { keep: true }, attempts: 2,
+      }]);
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("rejects malformed sidecar operations without changing the collection", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      await repository.replaceSidecarCollection("syncSessions", [{ sessionId: "session-1", status: "running" }]);
+      await expect(repository.upsertSidecarRecord("syncSessions", { status: "failed" }, "sessionId"))
+        .rejects.toThrow(/must have a non-empty ID/);
+      await expect(repository.replaceSidecarCollection("syncSessions", null as unknown as unknown[]))
+        .rejects.toThrow(/must be an array/);
+      expect(await repository.getSidecarCollection("syncSessions"))
+        .toEqual([{ sessionId: "session-1", status: "running" }]);
+    } finally {
+      repository.close();
+    }
+  });
+
   it("returns defensive copies so callers cannot mutate stored records by reference", async () => {
     const name = await createSandbox();
     const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
