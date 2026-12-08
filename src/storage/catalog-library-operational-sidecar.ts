@@ -9,7 +9,35 @@ const SIDEcar_KEYS = {
   syncOperations: "otherStore:syncOperations",
   syncSessions: "otherStore:syncSessions",
   deletionIntents: "deletionIntents",
+  appMetadata: "otherStore:appMetadata",
+  importHistory: "otherStore:importHistory",
+  libraryMembership: "otherStore:libraryMembership",
 } as const;
+
+export interface PreservedAppMetadataRecord {
+  key: string;
+  value: number | string;
+  updatedAt: string;
+  [key: string]: unknown;
+}
+
+export interface PreservedImportHistoryRecord {
+  id: string;
+  provider: "animego" | "yummyanime";
+  kind: "account_list_import";
+  status: "succeeded" | "failed";
+  importedCount: number;
+  skippedCount: number;
+  startedAt: string;
+  finishedAt: string;
+  error?: string;
+  [key: string]: unknown;
+}
+
+export interface PreservedLibraryMembershipRecord {
+  animeId: string;
+  [key: string]: unknown;
+}
 
 /**
  * Compatibility access to operational records preserved during the catalog
@@ -113,4 +141,52 @@ export class CatalogLibraryOperationalSidecar {
   async deleteDeletionIntent(id: string): Promise<void> {
     await this.repository.deleteSidecarRecord(SIDEcar_KEYS.deletionIntents, id, "id");
   }
+  /**
+   * App metadata, import history and legacy library-membership rows are kept
+   * in sidecar collections during the schema transition. Keeping their
+   * original records intact avoids silently dropping fields that newer app
+   * versions may not understand yet.
+   */
+  async getAppMetadata(): Promise<PreservedAppMetadataRecord[]> {
+    return (await this.repository.getSidecarCollection(SIDEcar_KEYS.appMetadata))
+      .map((record) => structuredClone(record as PreservedAppMetadataRecord))
+      .sort((a, b) => a.key.localeCompare(b.key));
+  }
+
+  async saveAppMetadata(records: PreservedAppMetadataRecord[]): Promise<void> {
+    await this.repository.upsertSidecarRecords(SIDEcar_KEYS.appMetadata, records, "key");
+  }
+
+  async deleteAppMetadata(key: string): Promise<void> {
+    await this.repository.deleteSidecarRecord(SIDEcar_KEYS.appMetadata, key, "key");
+  }
+
+  async getImportHistory(): Promise<PreservedImportHistoryRecord[]> {
+    return (await this.repository.getSidecarCollection(SIDEcar_KEYS.importHistory))
+      .map((record) => structuredClone(record as PreservedImportHistoryRecord))
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  }
+
+  async saveImportHistory(records: PreservedImportHistoryRecord[]): Promise<void> {
+    await this.repository.upsertSidecarRecords(SIDEcar_KEYS.importHistory, records, "id");
+  }
+
+  async deleteImportHistory(id: string): Promise<void> {
+    await this.repository.deleteSidecarRecord(SIDEcar_KEYS.importHistory, id, "id");
+  }
+
+  async getLibraryMembership(): Promise<PreservedLibraryMembershipRecord[]> {
+    return (await this.repository.getSidecarCollection(SIDEcar_KEYS.libraryMembership))
+      .map((record) => structuredClone(record as PreservedLibraryMembershipRecord))
+      .sort((a, b) => a.animeId.localeCompare(b.animeId));
+  }
+
+  async saveLibraryMembership(records: PreservedLibraryMembershipRecord[]): Promise<void> {
+    await this.repository.upsertSidecarRecords(SIDEcar_KEYS.libraryMembership, records, "animeId");
+  }
+
+  async deleteLibraryMembership(animeId: string): Promise<void> {
+    await this.repository.deleteSidecarRecord(SIDEcar_KEYS.libraryMembership, animeId, "animeId");
+  }
+
 }
