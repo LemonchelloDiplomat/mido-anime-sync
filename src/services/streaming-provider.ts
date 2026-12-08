@@ -1,7 +1,9 @@
 import type { AnimeIdentity, AnimeListEntry, ServiceId } from "../core/types.js";
 
-/** Stable identifiers for streaming websites supported by the application. */
+/** Provider identifiers used by native account integrations. */
 export type StreamingProviderId = "animego" | "yummyanime" | "anixart";
+/** Providers that currently expose a supported searchable streaming catalog. */
+export type StreamingCatalogProviderId = Exclude<StreamingProviderId, "anixart">;
 
 export interface StreamingProviderCapabilities {
   catalogSearch: boolean;
@@ -64,7 +66,7 @@ export interface StreamingSearchQuery {
 }
 
 export interface StreamingTitle {
-  provider: StreamingProviderId;
+  provider: StreamingCatalogProviderId;
   externalId: string;
   url: string;
   title: string;
@@ -138,7 +140,7 @@ export function sortStreamingTitles(items: readonly StreamingTitle[], sort: Stre
 }
 
 export interface StreamingCatalogProvider {
-  readonly id: StreamingProviderId;
+  readonly id: StreamingCatalogProviderId;
   readonly name: string;
   readonly capabilities: Pick<
     StreamingProviderCapabilities,
