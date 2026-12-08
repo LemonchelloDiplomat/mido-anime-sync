@@ -872,7 +872,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       [JSON.stringify([entry.animeId, entry.source]), entry]));
     for (const entry of sourcesByKey.values()) {
       const existing = currentSourcesByKey.get(JSON.stringify([entry.animeId, entry.source]));
-      if (existing && JSON.stringify(existing) !== JSON.stringify(entry)) {
+      if (existing && stableSerialize(existing) !== stableSerialize(entry)) {
         throw new Error(`Mapped ${entry.source} baseline conflicts with the existing target: ${entry.animeId}`);
       }
     }
