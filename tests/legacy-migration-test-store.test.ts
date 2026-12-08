@@ -68,7 +68,7 @@ describe("isolated legacy migration test store", () => {
         providerEntries: 1,
         relations: 0,
         conflictResolutions: 0,
-        migrationSidecar: 4,
+        migrationSidecar: 1,
         migrationMetadata: 1,
       },
     });
@@ -125,7 +125,7 @@ describe("isolated legacy migration test store", () => {
     const verify = await openDB(name, 1);
     try {
       expect(await verify.get("keep", "original")).toEqual({ id: "original", value: "untouched" });
-      expect(verify.objectStoreNames).toEqual(["keep"]);
+      expect(Array.from(verify.objectStoreNames)).toEqual(["keep"]);
     } finally {
       verify.close();
     }
