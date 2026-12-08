@@ -260,8 +260,85 @@ export class CatalogLibraryRepository {
   }
 
   async getSidecarCollection(key: string): Promise<unknown[]> {
+    assertRecordId(key, "Sidecar collection key");
     const value = await this.db.get("migrationSidecar", key);
     return value ? clone(value.records) : [];
+  }
+
+  /**
+   * Replaces one preserved legacy collection atomically.
+   * This is the compatibility seam for operational stores that are deliberately
+   * kept outside the catalog, personal-library and provider-entry tables.
+   */
+  async replaceSidecarCollection(key: string, records: unknown[]): Promise<void> {
+    assertRecordId(key, "Sidecar collection key");
+    if (!Array.isArray(records)) throw new Error("Sidecar collection records must be an array.");
+    await this.db.put("migrationSidecar", { key, records: clone(records) });
+  }
+
+  /**
+   * Upserts a record inside a sidecar collection without discarding fields that
+   * belong to older or newer service versions.
+   */
+  async upsertSidecarRecord(key: string, record: unknown, idField: string): Promise<void> {
+    assertRecordId(key, "Sidecar collection key");
+    assertRecordId(idField, "Sidecar record ID field");
+    if (!record || typeof record !== "object" || Array.isArray(record)) {
+      throw new Error("Sidecar record must be an object.");
+    }
+    const recordId = (record as Record<string, unknown>)[idField];
+    assertRecordId(recordId, `Sidecar record ${idField}`);
+
+    const transaction = this.db.transaction("migrationSidecar", "readwrite");
+    const done = transaction.done;
+    try {
+      const store = transaction.objectStore("migrationSidecar");
+      const collection = await store.get(key);
+      const records = collection ? clone(collection.records) : [];
+      const index = records.findIndex((item) =>
+        !!item && typeof item === "object" && !Array.isArray(item) &&
+        (item as Record<string, unknown>)[idField] === recordId
+      );
+      if (index < 0) records.push(clone(record));
+      else records[index] = clone(record);
+      await store.put({ key, records });
+      await done;
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async deleteSidecarRecord(key: string, recordId: string, idField: string): Promise<void> {
+    assertRecordId(key, "Sidecar collection key");
+    assertRecordId(recordId, "Sidecar record ID");
+    assertRecordId(idField, "Sidecar record ID field");
+
+    const transaction = this.db.transaction("migrationSidecar", "readwrite");
+    const done = transaction.done;
+    try {
+      const store = transaction.objectStore("migrationSidecar");
+      const collection = await store.get(key);
+      if (!collection) {
+        await done;
+        return;
+      }
+      const records = collection.records.filter((item) =>
+        !(item && typeof item === "object" && !Array.isArray(item) &&
+          (item as Record<string, unknown>)[idField] === recordId)
+      );
+      if (records.length === collection.records.length) {
+        await done;
+        return;
+      }
+      await store.put({ key, records });
+      await done;
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
   }
 
   async getMigrationMetadata(): Promise<MetadataRecord | undefined> {
