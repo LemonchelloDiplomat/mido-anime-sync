@@ -871,6 +871,9 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     const currentSourcesByKey = new Map(current.sourceEntries.map((entry) =>
       [JSON.stringify([entry.animeId, entry.source]), entry]));
     for (const entry of sourcesByKey.values()) {
+      // Personal local values are checked above through entriesByAnime. The
+      // local source baseline may also contain preserved legacy audit fields.
+      if (entry.source === "local") continue;
       const existing = currentSourcesByKey.get(JSON.stringify([entry.animeId, entry.source]));
       if (existing && stableSerialize(existing) !== stableSerialize(entry)) {
         throw new Error(`Mapped ${entry.source} baseline conflicts with the existing target: ${entry.animeId}`);
