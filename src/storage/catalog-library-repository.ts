@@ -913,4 +913,40 @@ export class CatalogLibraryRepository {
     }
   }
 
+
+  /** Removes a provider baseline and its unresolved audit counterpart atomically. */
+  async deleteProviderEntriesForAnime(
+    catalogAnimeId: string,
+    provider: ServiceId,
+    userId: string,
+  ): Promise<void> {
+    assertRecordId(catalogAnimeId, "Catalog anime ID");
+    assertRecordId(userId, "Library owner");
+    const transaction = this.db.transaction(["providerEntries", "migrationSidecar"], "readwrite");
+    const done = transaction.done;
+    try {
+      const providerStore = transaction.objectStore("providerEntries");
+      const sidecarStore = transaction.objectStore("migrationSidecar");
+      const [providers, unresolved] = await Promise.all([
+        providerStore.getAll(),
+        sidecarStore.get("unresolvedProviderEntries"),
+      ]);
+      const remainingUnresolved = (unresolved?.records ?? []).filter((record) => {
+        if (!record || typeof record !== "object") return true;
+        const row = record as Record<string, unknown>;
+        return !(row.animeId === catalogAnimeId && row.source === provider);
+      });
+      await Promise.all([
+        ...providers.filter((entry) => entry.catalogAnimeId === catalogAnimeId &&
+          entry.provider === provider && entry.userId === userId).map((entry) => providerStore.delete(entry.id)),
+        ...(unresolved ? [sidecarStore.put({ key: "unresolvedProviderEntries", records: remainingUnresolved })] : []),
+      ]);
+      await done;
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
 }
