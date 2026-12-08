@@ -172,3 +172,32 @@ Preflight принимает библиотечную модель старог�
 Blocking issues запрещают переход к этапу mapping. Предупреждения не удаляют данные: например, provider row без external ID остаётся кандидатом на ручное сопоставление и не должен теряться при последующей миграции.
 
 **Граница текущей реализации:** это только аналитический preflight. Он не создаёт CatalogAnimeId, не преобразует stores, не меняет IndexedDB version и не запускается автоматически при старте приложения. Старые stores остаются единственным источником истины. Следующий шаг после локального прогона тестов — подключить analyzer к dry-run отчёту на отдельной копии backup, а затем спроектировать устойчивый ID mapping.
+
+
+## 9. Read-only legacy migration dry-run
+
+Добавлен dev-only инструмент `dev-tools/legacy-migration-dry-run.html`:
+
+`http://127.0.0.1:5173/__dev/legacy-migration-dry-run.html`
+
+Он принимает локальный файл полного backup v1, проверяет его метаданные и counts, затем запускает `analyzeLegacyMigration()` для legacy stores:
+- `anime`;
+- `entries`;
+- `sourceEntries`;
+- `conflictResolutions`;
+- `animeRelations`;
+- `deletionIntents`.
+
+Отчёт показывает статус preflight, counts, blocking issues и warnings. Отдельно выводятся остальные stores backup (например, `syncOperations`, `syncSessions`, `appMetadata`, `importHistory`, `libraryMembership`) как данные, которые не преобразуются этим анализатором и должны быть сохранены последующим планом миграции.
+
+**Гарантии:** инструмент не открывает IndexedDB, не создаёт тестовую базу, не вызывает операции записи и не меняет JSON-файл. Анализ выполняется в памяти браузера на выбранном файле. Статус «Готов к этапу mapping» означает только отсутствие blocking issues в текущем наборе проверок. Он не является разрешением мигрировать основную базу и не подтверждает корректность будущего преобразования.
+
+### Запуск
+
+1. Забери последние изменения ветки `recovery/stable-working-baseline`.
+2. Запусти `npm run tauri:dev`.
+3. Открой `http://127.0.0.1:5173/__dev/legacy-migration-dry-run.html` в том же WebView.
+4. Выбери локальный полный backup JSON v1 и нажми «Выполнить read-only анализ».
+5. Сохрани итоговый статус, counts и список issues. Сам backup не отправляй в чат или репозиторий.
+
+Следующий этап после проверки на реальном backup: построить явный mapping report и правила преобразования, включая сохранение всех не-library stores. Запись в IndexedDB и изменение версии базы по-прежнему запрещены.
