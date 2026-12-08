@@ -2472,8 +2472,10 @@ describe("BrowserAnimeRepository identity reconciliation", () => {
   it("repairs an existing exact-ID duplicate pair without dropping provider baselines", async () => {
     const repo = await createRepository();
     const mal = makeAnime("mal:100");
+    mal.titles = { english: "Shared Anime", synonyms: [] };
     mal.externalIds = { myanimelist: "100" };
     const anilist = makeAnime("anilist:200");
+    anilist.titles = { english: "Shared Anime", synonyms: [] };
     anilist.externalIds = { myanimelist: "100", anilist: "200" };
     await repo.saveAnime(mal);
     await seedAnimeWithDuplicateIdentity(repo, anilist);
@@ -2794,8 +2796,10 @@ describe("BrowserAnimeRepository duplicate merge idempotency", () => {
   it("does not change the library when exact-identity reconciliation is repeated", async () => {
     const repo = await createRepository();
     const mal = makeAnime("mal:700");
+    mal.titles = { english: "Shared Anime", synonyms: [] };
     mal.externalIds = { myanimelist: "700" };
     const anilist = makeAnime("anilist:900");
+    anilist.titles = { english: "Shared Anime", synonyms: [] };
     anilist.externalIds = { myanimelist: "700", anilist: "900" };
     await repo.saveAnime(mal);
     await seedAnimeWithDuplicateIdentity(repo, anilist);
