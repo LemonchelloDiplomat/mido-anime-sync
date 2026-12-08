@@ -1255,6 +1255,33 @@ button:disabled {
 .filter-check { padding-top: 4px; }
 .filter-actions { display: flex; justify-content: flex-end; gap: 10px; }
 .anime-cover { position: relative; overflow: hidden; flex-shrink: 0; }
+
+.anime-cover-button {
+  border: 0;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  text-align: inherit;
+}
+.anime-cover-button:focus-visible,
+.library-detail-title:focus-visible {
+  outline: 2px solid #b49aff;
+  outline-offset: 3px;
+}
+.library-detail-title {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.library-detail-title:hover {
+  color: #c3aaff;
+}
+
 .anime-cover img, .search-result-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .poster-score { position: absolute; top: 5px; left: 5px; border-radius: 5px; padding: 4px 5px; color: #fff; font-size: 10px; font-weight: 800; box-shadow: 0 1px 5px #0008; }
 .poster-score.excellent { background: #2ea44f; }
