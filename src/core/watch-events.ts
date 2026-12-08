@@ -1,6 +1,6 @@
 import type { AnimeIdentity, AnimeSourceEntry, ServiceId } from "./types.js";
 
-export type WatchSource = "animego" | "anixart" | "yummyanime";
+export type WatchSource = "animego" | "yummyanime";
 
 export interface WatchEvent {
   service: WatchSource;
@@ -15,7 +15,7 @@ export interface WatchEvent {
 }
 
 export function isWatchSource(value: unknown): value is WatchSource {
-  return value === "animego" || value === "anixart" || value === "yummyanime";
+  return value === "animego" || value === "yummyanime";
 }
 
 export function validateWatchEvent(value: unknown): WatchEvent {
@@ -32,9 +32,7 @@ export function validateWatchEvent(value: unknown): WatchEvent {
     ? host === "anime-go.org" || host.endsWith(".anime-go.org") || host === "animego.online" || host.endsWith(".animego.online") || host === "animego.me" || host.endsWith(".animego.me")
     : event.service === "yummyanime"
       ? ["yummyani.me", "yummy-ani.me"].some((domain) => host === domain || host.endsWith("." + domain))
-      : event.service === "anixart"
-        ? host === "anixart-app.com" || host.endsWith(".anixart-app.com") || host === "anixartapp.com" || host.endsWith(".anixartapp.com") || host === "anixart.site" || host.endsWith(".anixart.site")
-        : false;
+      : false;
   if (
 
     !isWatchSource(event.service) ||
