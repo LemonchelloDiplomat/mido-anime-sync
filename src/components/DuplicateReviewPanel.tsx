@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import type { AnimeIdentity, AnimeSourceEntry } from "../core/types.js";
 import { findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, type DuplicateCandidate } from "../core/identity-reconciliation.js";
-import type { AnimeMergePreview, BrowserAnimeRepository } from "../storage/browser-repository.js";
+import type { AnimeMergePreview } from "../storage/browser-repository.js";
+import type { AnimeRepositoryPort } from "../storage/anime-repository-port.js";
 
 type Props = {
   library: AnimeIdentity[];
-  repository: BrowserAnimeRepository;
+  repository: AnimeRepositoryPort;
   onMerged: () => Promise<void>;
 };
 
@@ -23,7 +24,7 @@ function animeTitle(anime: AnimeIdentity): string {
   return anime.titles.english || anime.titles.romaji || anime.titles.native || anime.id;
 }
 
-function downloadMergeBackup(snapshot: Awaited<ReturnType<BrowserAnimeRepository["snapshot"]>>): void {
+function downloadMergeBackup(snapshot: Awaited<ReturnType<AnimeRepositoryPort["snapshot"]>>): void {
   const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
