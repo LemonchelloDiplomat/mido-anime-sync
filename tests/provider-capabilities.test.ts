@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   getProviderLabel,
+  isSyncProvider,
   getProviderServiceId,
   providerSupportsFavorite,
   providerUsesTenPointScore,
@@ -33,5 +34,11 @@ describe("sync provider capabilities", () => {
       exportFile: false,
     });
     expect(getProviderLabel("shikimori")).toBe("Shikimori");
+    expect(getProviderLabel("animego")).toBe("AnimeGO");
+    expect(getProviderLabel("yummyanime")).toBe("YummyAnime");
+    expect(getProviderLabel(undefined)).toBe("Неизвестный сервис");
+    expect(getProviderLabel("obsolete-provider")).toBe("Неизвестный сервис");
+    expect(isSyncProvider("mal")).toBe(true);
+    expect(isSyncProvider("animego")).toBe(false);
   });
 });
