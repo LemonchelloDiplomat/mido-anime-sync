@@ -104,7 +104,7 @@ export interface AnimeMergePreview {
   affectedDeletionIntents: number;
   fingerprint: string;
   /** Which local record explicitly wins when both records have different local data. */
-  localEntryChoice?: "target" | "source";
+  localEntryChoice?: "target" | "source" | "none";
   canMerge: boolean;
 }
 
@@ -1255,7 +1255,7 @@ export class BrowserAnimeRepository {
   async previewAnimeMerge(
     sourceId: string,
     targetId: string,
-    options: { localEntryChoice?: "target" | "source" } = {},
+    options: { localEntryChoice?: "target" | "source" | "none" } = {},
   ): Promise<AnimeMergePreview> {
     if (sourceId === targetId) {
       throw new Error("Cannot merge an anime record into itself");
@@ -1326,7 +1326,17 @@ export class BrowserAnimeRepository {
       group.push(entry);
       byProvider.set(entry.source, group);
     }
-    let resolvedLocalEntryChoice: "target" | "source" | undefined;
+    let resolvedLocalEntryChoice: "target" | "source" | "none" | undefined;
+    const localRecords = allAffectedEntries.filter((entry) => entry.source === "local");
+    const hasTargetLocal = localRecords.some((entry) => entry.animeId === targetId);
+    const hasSourceLocal = localRecords.some((entry) => entry.animeId === sourceId);
+    if (options.localEntryChoice === "target" && !hasTargetLocal) {
+      conflicts.push("В основной карточке больше нет локальной записи для сохранения.");
+    } else if (options.localEntryChoice === "source" && !hasSourceLocal) {
+      conflicts.push("В переносимой карточке больше нет локальной записи для сохранения.");
+    } else if (options.localEntryChoice) {
+      resolvedLocalEntryChoice = options.localEntryChoice;
+    }
     for (const [provider, records] of byProvider) {
       const hasConflict = records.length > 1 && records.some((entry) =>
         JSON.stringify(entry) !== JSON.stringify(records[0])
@@ -1334,10 +1344,7 @@ export class BrowserAnimeRepository {
       if (!hasConflict) continue;
 
       if (provider === "local") {
-        const hasTargetLocal = records.some((entry) => entry.animeId === targetId);
-        const hasSourceLocal = records.some((entry) => entry.animeId === sourceId);
-        if (options.localEntryChoice && hasTargetLocal && hasSourceLocal) {
-          resolvedLocalEntryChoice = options.localEntryChoice;
+        if (options.localEntryChoice && resolvedLocalEntryChoice === options.localEntryChoice) {
           continue;
         }
       }
@@ -1410,7 +1417,7 @@ export class BrowserAnimeRepository {
     sourceId: string,
     targetId: string,
     expectedFingerprint?: string,
-    localEntryChoice?: "target" | "source",
+    localEntryChoice?: "target" | "source" | "none",
   ): Promise<void> {
     if (sourceId === targetId) {
       throw new Error("Cannot merge an anime record into itself");
@@ -1518,7 +1525,9 @@ export class BrowserAnimeRepository {
           ? sourceId
           : undefined;
       const affectedEntries = allAffectedEntries.filter((entry) =>
-        entry.source !== "local" || !chosenLocalAnimeId || entry.animeId === chosenLocalAnimeId
+        entry.source !== "local" && entry.source !== "local" ||
+        (entry.source === "local" && localEntryChoice !== "none" &&
+          (!chosenLocalAnimeId || entry.animeId === chosenLocalAnimeId))
       );
 
       const entriesByProvider = new Map<string, AnimeSourceEntry[]>();
