@@ -1,0 +1,216 @@
+import type {
+  AnimeIdentity,
+  AnimeListEntry,
+  AnimeRelation,
+  AnimeSourceEntry,
+  ConflictResolution,
+  ServiceId,
+  SyncDeletionIntent,
+} from "../core/types.js";
+import {
+  analyzeLegacyMigration,
+  type LegacyMigrationInput,
+} from "./legacy-migration-preflight.js";
+import type {
+  CatalogAnimeRecord,
+  CatalogAnimeId,
+  LibraryOwnerId,
+  ProviderLibraryEntry,
+  ProviderEntryId,
+  UserLibraryEntry,
+  UserLibraryEntryId,
+} from "../core/catalog-library-model.js";
+
+const ID_NAMESPACE = "mido-anime-sync:legacy-v4:migration-1";
+
+async function stableUuid(kind: string, legacyKey: string): Promise<string> {
+  if (!globalThis.crypto?.subtle) {
+    throw new Error("Web Crypto is required to create stable migration IDs.");
+  }
+  const bytes = new TextEncoder().encode(`${ID_NAMESPACE}:${kind}:${legacyKey}`);
+  const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", bytes));
+  const hex = Array.from(digest.slice(0, 16), (value) => value.toString(16).padStart(2, "0")).join("");
+  const versioned = hex.slice(0, 12) + "5" + hex.slice(13, 16);
+  const variant = ((parseInt(versioned[16]!, 16) & 0x3) | 0x8).toString(16);
+  const finalHex = versioned.slice(0, 16) + variant + versioned.slice(17);
+  return `${finalHex.slice(0, 8)}-${finalHex.slice(8, 12)}-${finalHex.slice(12, 16)}-${finalHex.slice(16, 20)}-${finalHex.slice(20)}`;
+}
+
+function identityWithoutId(anime: AnimeIdentity): Omit<AnimeIdentity, "id"> {
+  const { id: _legacyId, ...identity } = anime;
+  return structuredClone(identity);
+}
+
+function known<T>(entry: AnimeSourceEntry, field: "status" | "progress" | "score" | "favorite"): boolean {
+  return entry.sourceMetadata?.[`${field}Known`] !== false;
+}
+
+export interface LegacyMigrationPlan {
+  schemaVersion: 1;
+  migrationNamespace: string;
+  migratedAt: string;
+  ownerId: LibraryOwnerId;
+  catalog: CatalogAnimeRecord[];
+  libraryEntries: UserLibraryEntry[];
+  providerEntries: ProviderLibraryEntry[];
+  relations: Array<Omit<AnimeRelation, "sourceAnimeId" | "targetAnimeId"> & {
+    sourceCatalogAnimeId: CatalogAnimeId;
+    targetCatalogAnimeId: CatalogAnimeId;
+  }>;
+  conflictResolutions: Array<Omit<ConflictResolution, "animeId"> & { catalogAnimeId: CatalogAnimeId }>;
+  /** Rows without a provider identity and legacy local source rows are retained verbatim for audit/manual handling. */
+  preserved: {
+    localSourceEntries: AnimeSourceEntry[];
+    unresolvedProviderEntries: AnimeSourceEntry[];
+    deletionIntents: SyncDeletionIntent[];
+  };
+  counts: {
+    legacyAnime: number;
+    catalog: number;
+    legacyAggregateEntries: number;
+    libraryEntries: number;
+    legacyProviderEntries: number;
+    providerEntries: number;
+    localSourceEntriesPreserved: number;
+    unresolvedProviderEntriesPreserved: number;
+    relations: number;
+    conflictResolutions: number;
+    deletionIntentsPreserved: number;
+  };
+}
+
+export interface BuildLegacyMigrationPlanInput extends LegacyMigrationInput {
+  migratedAt: string;
+}
+
+/**
+ * Pure, deterministic transformation. It only builds an in-memory plan.
+ * It never opens IndexedDB and never writes to any store.
+ */
+export async function buildLegacyMigrationPlan(
+  input: BuildLegacyMigrationPlanInput,
+): Promise<LegacyMigrationPlan> {
+  const preflight = analyzeLegacyMigration(input);
+  if (preflight.status !== "ready_for_mapping") {
+    throw new Error(`Migration mapping blocked by ${preflight.blockingIssueCount} blocking preflight issue(s).`);
+  }
+  if (!Number.isFinite(Date.parse(input.migratedAt))) {
+    throw new Error("A valid migration timestamp is required.");
+  }
+
+  const ownerId = `local-user:${await stableUuid("owner", "primary")}` as LibraryOwnerId;
+  const catalogIdByLegacyId = new Map<string, CatalogAnimeId>();
+  for (const anime of input.anime) {
+    catalogIdByLegacyId.set(
+      anime.id,
+      `mido:${await stableUuid("catalog", anime.id)}` as CatalogAnimeId,
+    );
+  }
+
+  const catalog: CatalogAnimeRecord[] = input.anime.map((anime) => ({
+    id: catalogIdByLegacyId.get(anime.id)!,
+    identity: identityWithoutId(anime),
+    createdAt: input.migratedAt,
+    updatedAt: input.migratedAt,
+    metadataSources: [],
+    relationIds: (input.animeRelations ?? [])
+      .filter((relation) => relation.sourceAnimeId === anime.id || relation.targetAnimeId === anime.id)
+      .map((relation) => relation.id),
+  }));
+
+  // Legacy entries are the canonical aggregate, not a subset of sourceEntries.
+  const libraryEntries: UserLibraryEntry[] = await Promise.all(input.entries.map(async (entry) => ({
+    id: `library-entry:${await stableUuid("library-entry", entry.animeId)}` as UserLibraryEntryId,
+    userId: ownerId,
+    catalogAnimeId: catalogIdByLegacyId.get(entry.animeId)!,
+    status: entry.status,
+    progress: entry.progress,
+    score: entry.score,
+    favorite: entry.favorite,
+    ...(entry.sharedMetadata ? { sharedMetadata: structuredClone(entry.sharedMetadata) } : {}),
+    createdAt: input.migratedAt,
+    updatedAt: entry.updatedAt,
+  })));
+
+  const localSourceEntries = input.sourceEntries.filter((entry) => entry.source === "local");
+  const unresolvedProviderEntries: AnimeSourceEntry[] = [];
+  const providerRows = input.sourceEntries.filter((entry) => entry.source !== "local");
+  const providerEntries: ProviderLibraryEntry[] = [];
+
+  for (const entry of providerRows) {
+    const provider = entry.source as ServiceId;
+    const identity = input.anime.find((anime) => anime.id === entry.animeId)!;
+    const externalIdValue = identity.externalIds[provider] ?? entry.sourceMetadata?.externalId;
+    if (typeof externalIdValue !== "string" || !externalIdValue.trim()) {
+      unresolvedProviderEntries.push(structuredClone(entry));
+      continue;
+    }
+    const fieldKnowledge = {
+      status: known(entry, "status"),
+      progress: known(entry, "progress"),
+      score: known(entry, "score"),
+      favorite: known(entry, "favorite"),
+    };
+    providerEntries.push({
+      id: `provider-entry:${await stableUuid("provider-entry", JSON.stringify([entry.animeId, entry.source]))}` as ProviderEntryId,
+      userId: ownerId,
+      catalogAnimeId: catalogIdByLegacyId.get(entry.animeId)!,
+      provider,
+      externalId: externalIdValue.trim(),
+      status: fieldKnowledge.status ? entry.status : null,
+      progress: fieldKnowledge.progress ? entry.progress : null,
+      score: fieldKnowledge.score ? entry.score : null,
+      favorite: fieldKnowledge.favorite ? entry.favorite : null,
+      updatedAt: entry.updatedAt || null,
+      // Legacy updatedAt is not a fetch timestamp. Unknown stays unknown.
+      fetchedAt: null,
+      fieldKnowledge,
+      providerMetadata: structuredClone(entry.sourceMetadata ?? {}),
+    });
+  }
+
+  const relations = (input.animeRelations ?? [])
+    .filter((relation) => catalogIdByLegacyId.has(relation.sourceAnimeId) && catalogIdByLegacyId.has(relation.targetAnimeId))
+    .map(({ sourceAnimeId, targetAnimeId, ...relation }) => ({
+      ...structuredClone(relation),
+      sourceCatalogAnimeId: catalogIdByLegacyId.get(sourceAnimeId)!,
+      targetCatalogAnimeId: catalogIdByLegacyId.get(targetAnimeId)!,
+    }));
+
+  const conflictResolutions = (input.conflictResolutions ?? [])
+    .filter((resolution) => catalogIdByLegacyId.has(resolution.animeId))
+    .map(({ animeId, ...resolution }) => ({
+      ...structuredClone(resolution),
+      catalogAnimeId: catalogIdByLegacyId.get(animeId)!,
+    }));
+
+  return {
+    schemaVersion: 1,
+    migrationNamespace: ID_NAMESPACE,
+    migratedAt: input.migratedAt,
+    ownerId,
+    catalog,
+    libraryEntries,
+    providerEntries,
+    relations,
+    conflictResolutions,
+    preserved: {
+      localSourceEntries: structuredClone(localSourceEntries),
+      unresolvedProviderEntries,
+      deletionIntents: structuredClone(input.deletionIntents ?? []),
+    },
+    counts: {
+      legacyAnime: input.anime.length,
+      catalog: catalog.length,
+      legacyAggregateEntries: input.entries.length,
+      libraryEntries: libraryEntries.length,
+      legacyProviderEntries: providerRows.length,
+      providerEntries: providerEntries.length,
+      localSourceEntriesPreserved: localSourceEntries.length,
+      unresolvedProviderEntriesPreserved: unresolvedProviderEntries.length,
+      relations: relations.length,
+      conflictResolutions: conflictResolutions.length,
+      deletionIntentsPreserved: (input.deletionIntents ?? []).length,
+    },
+  };
+}
