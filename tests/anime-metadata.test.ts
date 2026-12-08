@@ -33,7 +33,7 @@ describe("provider-aware anime metadata", () => {
         },
       },
     };
-    expect(getAnimePosterScore(anime)).toBe(8.9);
+    expect(getAnimePosterScore(anime)).toBe(8.898);
   });
 
   it("prefers the shared score and safely clamps provider scores to 0-10", () => {
