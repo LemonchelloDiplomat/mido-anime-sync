@@ -7,7 +7,6 @@ import { fetchYummyAnimeHistory, fetchYummyAnimeLists, getYummyAnimeStatus, logi
 import { AnimeGoCatalogProvider } from "../services/animego.js";
 import { getYummyAnimeTitle, searchYummyAnime } from "../services/yummyanime-api.js";
 import type {
-  StreamingProviderId,
   StreamingCatalogProviderId,
   StreamingCatalogSort,
   StreamingSearchResult,
