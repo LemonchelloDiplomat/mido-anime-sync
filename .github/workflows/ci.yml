@@ -13,6 +13,7 @@ on:
       - feature/unified-anime-metadata
       - feat/kodik-watch-tracking
       - feature/full-tracker-sync
+      - recovery/stable-working-baseline
   pull_request:
 
 jobs:
