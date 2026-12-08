@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { getAnimePosterScore } from "./core/anime-metadata.js";
 import { getAppLocale, saveAppLocale, type AppLocale, t } from "./i18n.js";
 import type { ChangeEvent, FormEvent } from "react";
 
@@ -138,15 +139,20 @@ const statusLabels: Record<AnimeStatus, string> = {
   REWATCHING: "Пересматриваю",
 };
 
-function AnimeCover({ url, score }: { url?: string | null; score?: number | null }) {
+function AnimeCover({ url, score, onClick, label }: {
+  url?: string | null;
+  score?: number | null;
+  onClick?: () => void;
+  label?: string;
+}) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     setFailed(false);
   }, [url]);
 
-  return (
-    <div className="anime-cover purple">
+  const content = (
+    <>
       {url && !failed ? (
         <img src={url} alt="" loading="lazy" onError={() => setFailed(true)} />
       ) : (
@@ -160,7 +166,15 @@ function AnimeCover({ url, score }: { url?: string | null; score?: number | null
           {score.toFixed(1)}
         </span>
       )}
-    </div>
+    </>
+  );
+
+  return onClick ? (
+    <button type="button" className="anime-cover anime-cover-button purple" onClick={onClick} aria-label={label ?? "Открыть страницу аниме"}>
+      {content}
+    </button>
+  ) : (
+    <div className="anime-cover purple">{content}</div>
   );
 }
 
@@ -564,9 +578,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       return;
     }
     if (!externalId) {
+      // Keep the local/provider metadata page available even when AniList has
+      // no linked ID (for example, Anixart-only titles).
       setAnimeDetails(null);
       setDetailsLoading(false);
-      setDetailsError("Для подробной страницы пока нет AniList ID у этого тайтла.");
+      setDetailsError("");
       return;
     }
 
@@ -591,6 +607,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   function openAnimeDetails(anime: AnimeIdentity) {
     setSelectedAnime(anime);
   }
+
+  const selectedDisplayAnime = animeDetails?.anime ?? selectedAnime;
 
   async function addCatalogAnime(anime: AnimeIdentity) {
     if (!repository || addingCatalogId) return;
@@ -3702,10 +3720,15 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
                   return (
                     <article className="anime-card" key={anime.id}>
-                      <AnimeCover url={anime.posterUrl ?? null} score={anime.averageScore ?? null} />
+                      <AnimeCover
+                        url={anime.posterUrl ?? null}
+                        score={getAnimePosterScore(anime)}
+                        onClick={() => openAnimeDetails(anime)}
+                        label={`Открыть страницу: ${title}`}
+                      />
 
                       <div className="anime-details">
-                        <h3>{title}</h3>
+                        <h3><button type="button" className="library-detail-title" onClick={() => openAnimeDetails(anime)}>{title}</button></h3>
                         <p className="anime-subtitle">{anime.titles.romaji ?? " "}</p>
                         <div className="anime-catalog-meta">
                           {[anime.format, anime.year, anime.season ? `${anime.season} ${anime.seasonYear ?? ""}`.trim() : null, anime.ageRating, anime.startDate, anime.endDate, releaseStatusLabel, anime.episodes != null ? `${anime.episodes} эп.` : null, anime.episodesAired != null ? `${anime.episodesAired} вышло` : null, anime.durationMinutes != null ? `${anime.durationMinutes} мин.` : null, anime.countryOfOrigin, anime.sourceMaterial, ...(anime.genres ?? [])].filter(Boolean).join(" · ") || "Метаданные пока не добавлены"}
@@ -3883,7 +3906,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         </div>
       )}
 
-      {searchPageOpen && selectedAnime && (
+      {selectedAnime && (
         <div className="anime-detail-overlay">
           <section className="anime-detail-page" role="dialog" aria-modal="true" aria-labelledby="anime-detail-title">
             <header className="anime-detail-header">
@@ -3892,38 +3915,38 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             </header>
             {detailsLoading && <p className="catalog-hint">Загружаем подробную информацию...</p>}
             {detailsError && <p className="catalog-error" role="alert">{detailsError}</p>}
-            {animeDetails && (
+            {selectedDisplayAnime && (
               <>
-                {animeDetails.bannerImage && <div className="anime-detail-banner" style={{ backgroundImage: `linear-gradient(90deg, #101016 0%, #10101655 100%), url("${animeDetails.bannerImage}")` }} />}
+                {(animeDetails?.bannerImage ?? selectedDisplayAnime.bannerUrl) && <div className="anime-detail-banner" style={{ backgroundImage: `linear-gradient(90deg, #101016 0%, #10101655 100%), url("${animeDetails?.bannerImage ?? selectedDisplayAnime.bannerUrl}")` }} />}
                 <div className="anime-detail-main">
-                  <img className="anime-detail-poster" src={animeDetails.anime.posterUrl ?? selectedAnime.posterUrl ?? ""} alt="" />
+                  <img className="anime-detail-poster" src={selectedDisplayAnime.posterUrl ?? ""} alt="" />
                   <div className="anime-detail-heading">
-                    <h1 id="anime-detail-title">{animeDetails.anime.titles.english ?? animeDetails.anime.titles.romaji ?? animeDetails.anime.titles.native}</h1>
-                    <p>{animeDetails.anime.titles.romaji ?? ""}</p>
-                    {animeDetails.anime.titles.native && <p>{animeDetails.anime.titles.native}</p>}
+                    <h1 id="anime-detail-title">{selectedDisplayAnime.titles.english ?? selectedDisplayAnime.titles.romaji ?? selectedDisplayAnime.titles.native}</h1>
+                    <p>{selectedDisplayAnime.titles.romaji ?? ""}</p>
+                    {selectedDisplayAnime.titles.native && <p>{selectedDisplayAnime.titles.native}</p>}
                     <div className="anime-detail-tags">
-                      <span>{animeDetails.anime.format ?? "Формат не указан"}</span>
-                      {animeDetails.anime.year && <span>{animeDetails.anime.year}</span>}
-                      {animeDetails.anime.episodes && <span>{animeDetails.anime.episodes} эп.</span>}
-                      {animeDetails.anime.averageScore != null && <strong>★ {animeDetails.anime.averageScore.toFixed(1)}</strong>}
+                      <span>{selectedDisplayAnime.format ?? "Формат не указан"}</span>
+                      {selectedDisplayAnime.year && <span>{selectedDisplayAnime.year}</span>}
+                      {selectedDisplayAnime.episodes && <span>{selectedDisplayAnime.episodes} эп.</span>}
+                      {getAnimePosterScore(selectedDisplayAnime) != null && <strong>★ {getAnimePosterScore(selectedDisplayAnime)!.toFixed(1)}</strong>}
                     </div>
-                    <div className="anime-detail-genres">{(animeDetails.anime.genres ?? []).map((genre) => <span key={genre}>{genre}</span>)}</div>
+                    <div className="anime-detail-genres">{(selectedDisplayAnime.genres ?? []).map((genre) => <span key={genre}>{genre}</span>)}</div>
                   </div>
                 </div>
                 <div className="anime-detail-body">
                   <section>
                     <h2>Описание</h2>
-                    <p className="anime-detail-description">{animeDetails.description || "Описание пока отсутствует в AniList."}</p>
+                    <p className="anime-detail-description">{animeDetails?.description || selectedDisplayAnime.synopsis || "Описание пока отсутствует."}</p>
                   </section>
                   <section className="anime-detail-facts">
                     <h2>Информация</h2>
                     <dl>
-                      <div><dt>Статус выхода</dt><dd>{animeDetails.anime.releaseStatus === "ONGOING" ? "Выходит" : animeDetails.anime.releaseStatus === "ANNOUNCED" ? "Анонсировано" : animeDetails.anime.releaseStatus === "RELEASED" ? "Вышло" : "Не указан"}</dd></div>
-                      <div><dt>Премьера</dt><dd>{animeDetails.anime.startDate ?? "Не указана"}</dd></div>
-                      <div><dt>Сезон</dt><dd>{animeDetails.season ? `${animeDetails.season} ${animeDetails.seasonYear ?? ""}`.trim() : "Не указан"}</dd></div>
-                      <div><dt>Длительность эпизода</dt><dd>{animeDetails.duration ? `${animeDetails.duration} мин.` : "Не указана"}</dd></div>
-                      <div><dt>Первоисточник</dt><dd>{animeDetails.source ?? "Не указан"}</dd></div>
-                      <div><dt>Студия</dt><dd>{animeDetails.studios.join(", ") || "Не указана"}</dd></div>
+                      <div><dt>Статус выхода</dt><dd>{selectedDisplayAnime.releaseStatus === "ONGOING" ? "Выходит" : selectedDisplayAnime.releaseStatus === "ANNOUNCED" ? "Анонсировано" : selectedDisplayAnime.releaseStatus === "RELEASED" ? "Вышло" : "Не указан"}</dd></div>
+                      <div><dt>Премьера</dt><dd>{selectedDisplayAnime.startDate ?? "Не указана"}</dd></div>
+                      <div><dt>Сезон</dt><dd>{(animeDetails?.season ?? selectedDisplayAnime.season) ? `${animeDetails?.season ?? selectedDisplayAnime.season} ${animeDetails?.seasonYear ?? selectedDisplayAnime.seasonYear ?? ""}`.trim() : "Не указан"}</dd></div>
+                      <div><dt>Длительность эпизода</dt><dd>{(animeDetails?.duration ?? selectedDisplayAnime.durationMinutes) ? `${animeDetails?.duration ?? selectedDisplayAnime.durationMinutes} мин.` : "Не указана"}</dd></div>
+                      <div><dt>Первоисточник</dt><dd>{animeDetails?.source ?? selectedDisplayAnime.sourceMaterial ?? "Не указан"}</dd></div>
+                      <div><dt>Студия</dt><dd>{(animeDetails?.studios ?? selectedDisplayAnime.studios?.map((studio) => studio.name) ?? []).join(", ") || "Не указана"}</dd></div>
                     </dl>
                   </section>
                   {animeDetails.relations.length > 0 && (
