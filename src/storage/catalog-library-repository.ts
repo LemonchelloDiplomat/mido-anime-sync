@@ -246,9 +246,23 @@ export class CatalogLibraryRepository {
     const transaction = this.db.transaction(["catalog", "providerEntries"], "readwrite");
     const done = transaction.done;
     try {
-      const catalogRecord = await transaction.objectStore("catalog").get(entry.catalogAnimeId);
+      const catalogStore = transaction.objectStore("catalog");
+      const providerStore = transaction.objectStore("providerEntries");
+      const [catalogRecord, existingEntries] = await Promise.all([
+        catalogStore.get(entry.catalogAnimeId),
+        providerStore.getAll(),
+      ]);
       if (!catalogRecord) throw new Error(`Unknown catalogAnimeId: ${entry.catalogAnimeId}`);
-      await transaction.objectStore("providerEntries").put(clone(entry));
+      const duplicate = existingEntries.find((candidate) =>
+        candidate.id !== entry.id &&
+        candidate.userId === entry.userId &&
+        candidate.provider === entry.provider &&
+        candidate.externalId.trim() === entry.externalId.trim()
+      );
+      if (duplicate) {
+        throw new Error(`Provider external ID conflict for ${entry.provider}: "${entry.externalId}" is already assigned to provider entry "${duplicate.id}".`);
+      }
+      await providerStore.put(clone(entry));
       await done;
     } catch (error) {
       try { transaction.abort(); } catch { /* transaction may already be inactive */ }
