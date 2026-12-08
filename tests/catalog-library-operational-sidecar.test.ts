@@ -76,6 +76,45 @@ describe("CatalogLibraryOperationalSidecar", () => {
     }
   });
 
+  it("applies concurrent operation and session patches atomically", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const sidecar = new CatalogLibraryOperationalSidecar(repository);
+    try {
+      const operation = {
+        id: "operation-concurrent", sessionId: "session-concurrent", provider: "mal",
+        direction: "local" as const, kind: "update" as const, animeId: "anime-1",
+        entry: {} as never, status: "pending" as const, attempts: 0,
+        createdAt: "2026-12-08T10:00:00.000Z", updatedAt: "2026-12-08T10:00:00.000Z",
+      };
+      await sidecar.saveSyncOperations([operation]);
+      await Promise.all([
+        sidecar.updateSyncOperation(operation.id, { status: "succeeded" }),
+        sidecar.updateSyncOperation(operation.id, { attempts: 2 }),
+      ]);
+      expect((await sidecar.getSyncOperations())[0]).toMatchObject({
+        id: operation.id, status: "succeeded", attempts: 2,
+      });
+
+      await sidecar.saveSyncSession({
+        sessionId: "session-concurrent", provider: "mal", status: "running",
+        startedAt: "2026-12-08T10:00:00.000Z", operationCount: 2,
+        succeededCount: 0, failedCount: 0, pendingCount: 2,
+        unchangedCount: 0, conflictCount: 0, recoveredCount: 0,
+      });
+      await Promise.all([
+        sidecar.updateSyncSession("session-concurrent", { succeededCount: 2 }),
+        sidecar.updateSyncSession("session-concurrent", { pendingCount: 0, status: "succeeded" }),
+      ]);
+      expect((await sidecar.getSyncSessions())[0]).toMatchObject({
+        sessionId: "session-concurrent", status: "succeeded",
+        succeededCount: 2, pendingCount: 0, operationCount: 2,
+      });
+    } finally {
+      repository.close();
+    }
+  });
+
   it("filters unfinished sync operations by provider and updates existing operation fields", async () => {
     const name = await createSandbox();
     const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
