@@ -3,7 +3,9 @@ import type {
   AnimeListEntry,
   AnimeRelation,
   AnimeSourceEntry,
+  AnimeStatus,
   ConflictResolution,
+  SyncConflict,
   ServiceId,
   SyncDeletionIntent,
   SyncOperation,
@@ -18,6 +20,7 @@ import type {
   UserLibraryEntry,
   UserLibraryEntryId,
 } from "../core/catalog-library-model.js";
+import { detectMaxProgressStatusConflicts } from "../core/conflicts.js";
 import { CatalogLibraryRepository } from "./catalog-library-repository.js";
 import { CatalogLibraryOperationalSidecar } from "./catalog-library-operational-sidecar.js";
 
@@ -278,12 +281,68 @@ export class CatalogLibraryAnimeRepositoryAdapter {
     return { ...rest, animeId: catalogAnimeId };
   }
 
-  async getConflicts(animeId?: string): Promise<never[]> {
-    // Conflict calculation requires the legacy conflict fingerprint algorithm.
-    // Until that algorithm is moved to the storage-agnostic domain layer, fail
-    // closed instead of presenting an incomplete conflict list.
-    if (animeId) await this.getSourceEntries(animeId);
-    return [];
+  private createSourceFingerprint(entries: AnimeSourceEntry[]): string {
+    const normalized = [...entries]
+      .sort((a, b) => a.source.localeCompare(b.source))
+      .map((entry) => ({
+        source: entry.source,
+        status: entry.status,
+        progress: entry.progress,
+        updatedAt: entry.updatedAt,
+        progressKnown: entry.sourceMetadata?.progressKnown !== false,
+        statusKnown: entry.sourceMetadata?.statusKnown !== false,
+        scoreKnown: entry.sourceMetadata?.scoreKnown !== false,
+        favoriteKnown: entry.sourceMetadata?.favoriteKnown !== false,
+      }));
+    return JSON.stringify(normalized);
+  }
+
+  async getConflicts(animeId?: string): Promise<SyncConflict[]> {
+    const entries = animeId
+      ? await this.getSourceEntries(animeId)
+      : (await this.getAll()).flatMap(async (item) => this.getSourceEntries(item.anime.id));
+    const flattened = animeId ? entries as AnimeSourceEntry[] : (await Promise.all(entries)).flat();
+    const groups = new Map<string, AnimeSourceEntry[]>();
+    for (const entry of flattened) {
+      const group = groups.get(entry.animeId) ?? [];
+      group.push(entry);
+      groups.set(entry.animeId, group);
+    }
+    const resolutions = await this.repository.listConflictResolutions();
+    const resolutionByAnimeId = new Map(resolutions.map((item) => [item.catalogAnimeId, item]));
+    return [...groups.entries()].flatMap(([id, group]) => {
+      const resolution = resolutionByAnimeId.get(id);
+      if (resolution && resolution.fingerprint === this.createSourceFingerprint(group)) return [];
+      return detectMaxProgressStatusConflicts(group);
+    });
+  }
+
+  async resolveStatusConflict(animeId: string, status: AnimeStatus): Promise<void> {
+    const sourceEntries = await this.getSourceEntries(animeId);
+    const conflicts = detectMaxProgressStatusConflicts(sourceEntries);
+    if (conflicts.length === 0) throw new Error("No status conflict exists for this anime");
+    const knownProgressEntries = sourceEntries.filter((entry) => entry.sourceMetadata?.progressKnown !== false);
+    const maxProgress = knownProgressEntries.length
+      ? Math.max(...knownProgressEntries.map((entry) => entry.progress))
+      : null;
+    const availableStatuses = new Set(
+      (maxProgress === null
+        ? sourceEntries.filter((entry) => entry.sourceMetadata?.statusKnown !== false)
+        : knownProgressEntries.filter((entry) =>
+            entry.progress === maxProgress && entry.sourceMetadata?.statusKnown !== false))
+        .map((entry) => entry.status),
+    );
+    if (!availableStatuses.has(status)) {
+      throw new Error("Selected status is not one of the conflicting statuses");
+    }
+    await this.repository.saveConflictResolution({
+      catalogAnimeId: animeId as CatalogAnimeId,
+      status,
+      fingerprint: this.createSourceFingerprint(sourceEntries),
+      resolvedAt: new Date().toISOString(),
+    });
+    const current = await this.getEntry(animeId);
+    if (current) await this.saveEntry({ ...current, status, updatedAt: new Date().toISOString() });
   }
 
   async snapshot() {
