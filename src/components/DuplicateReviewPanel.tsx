@@ -220,11 +220,6 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
   const [preview, setPreview] = useState<AnimeMergePreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [autoMigrationProgress, setAutoMigrationProgress] = useState<{ completed: number; total: number } | null>(null);
-  const [failedAnixartIds, setFailedAnixartIds] = useState<string[]>(() =>
-    readAutoScanReport()?.records
-      .filter((record) => record.providerErrors.length > 0)
-      .map((record) => record.id) ?? []
-  );
   const [autoScanReport, setAutoScanReport] = useState<AutoScanReport | null>(() => readAutoScanReport());
   const [showScanDetails, setShowScanDetails] = useState(false);
   const [error, setError] = useState("");
@@ -359,7 +354,6 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     const allProviders = createDefaultMetadataLookupProviders();
     const providers = retryProvider ? allProviders.filter((provider) => provider.service === retryProvider) : allProviders;
     const lookupSession = createCatalogueLookupSession();
-    const providerErrorCounts = new Map<string, number>();
     const scanRecords: AutoScanRecord[] = [];
     setScanning(true);
     setScanMode("catalogue");
@@ -368,13 +362,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     setAutoMigrationProgress({ completed: 0, total: sources.length });
 
     let completed = 0;
-    let noCandidates = 0;
-    let insufficientEvidence = 0;
-    let ambiguous = 0;
-    let lookupFailed = 0;
-    let partialErrorRecords = 0;
     const proposed: Array<{ source: AnimeIdentity; target: AnimeIdentity }> = [];
-    const failedSourceIds = new Set<string>();
     let cursor = 0;
 
     const worker = async () => {
@@ -399,7 +387,6 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
               onProviderError: (provider, message) => {
                 sourceHadProviderError = true;
                 sourceProviderErrors.set(provider, message);
-                providerErrorCounts.set(provider, (providerErrorCounts.get(provider) ?? 0) + 1);
               },
             },
           );
@@ -433,30 +420,22 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           if (matches.length === 0 && sourceProviderErrors.size > 0) {
             recordStatus = "incomplete-no-candidates";
           } else if (matches.length === 0) {
-            noCandidates += 1;
             recordStatus = "no-candidates";
           } else if (sourceProviderErrors.size > 0) {
             recordStatus = "incomplete-insufficient-evidence";
           } else if (!top) {
-            insufficientEvidence += 1;
             recordStatus = "insufficient-evidence";
           } else if (safe.length !== 1 || hasCloseAlternative) {
-            ambiguous += 1;
             recordStatus = "ambiguous";
           } else {
             proposed.push({ source, target: top.anime });
             recordStatus = "safe-match";
           }
         } catch (err) {
-          lookupFailed += 1;
           sourceHadProviderError = true;
           recordStatus = "full-failure";
           sourceProviderErrors.set("catalogues", err instanceof Error ? err.message : "Неизвестная ошибка поиска");
         } finally {
-          if (sourceHadProviderError) {
-            failedSourceIds.add(source.id);
-            partialErrorRecords += 1;
-          }
           scanRecords.push({
             id: source.id,
             title: animeTitle(source),
@@ -486,7 +465,6 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       }
       const uniquePlans = proposed.filter((plan) => targetUseCount.get(plan.target.id) === 1);
       const duplicateTargetPlans = proposed.length - uniquePlans.length;
-      ambiguous += duplicateTargetPlans;
       if (duplicateTargetPlans > 0) {
         const duplicateTargetIds = new Set(proposed
           .filter((plan) => targetUseCount.get(plan.target.id)! > 1)
@@ -530,7 +508,6 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       saveAutoScanReport(report);
       setAutoScanReport(report);
       const remainingFailedIds = records.filter((record) => record.providerErrors.length > 0).map((record) => record.id);
-      setFailedAnixartIds(remainingFailedIds);
       setShowScanDetails(false);
 
       const safePlans = retryProvider
