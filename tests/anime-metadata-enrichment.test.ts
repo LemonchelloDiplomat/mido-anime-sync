@@ -412,11 +412,13 @@ describe("external ID metadata enrichment", () => {
   });
 
   it("reuses successful catalogue title lookups across a whole batch session", async () => {
-    const source = anime("anixart:source", "anixart", "source");
+    const sharedTitle = { english: "Shared catalogue title", synonyms: [] };
+    const source = anime("anixart:source", "anixart", "source", { titles: sharedTitle });
     const local = anime("animego:local", "animego", "local", {
+      titles: sharedTitle,
       externalIds: { animego: "local", anilist: "999" },
     });
-    const catalogue = anime("metadata:anilist:999", "anilist", "999");
+    const catalogue = anime("metadata:anilist:999", "anilist", "999", { titles: sharedTitle });
     const searchByTitle = vi.fn(async () => [catalogue]);
     const provider: AnimeMetadataLookupProvider = { service: "anilist", searchByTitle };
     const { createCatalogueLookupSession, discoverSharedCatalogueMatches } =
