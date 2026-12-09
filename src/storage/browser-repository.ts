@@ -105,6 +105,8 @@ export interface AnimeMergePreview {
   fingerprint: string;
   /** Which local record explicitly wins when both records have different local data. */
   localEntryChoice?: "target" | "source" | "none";
+  /** Catalogue IDs explicitly confirmed by the match review. */
+  externalIdsToAdd?: Partial<Record<ServiceId, string>>;
   canMerge: boolean;
 }
 
@@ -225,6 +227,7 @@ function mergeAnimeIdentity(
 function mergeAnimeForReconciliation(
   target: AnimeIdentity,
   source: AnimeIdentity,
+  externalIdsToAdd: Partial<Record<ServiceId, string>> = {},
 ): AnimeIdentity {
   for (const [service, sourceId] of Object.entries(source.externalIds)) {
     const targetId =
@@ -267,6 +270,9 @@ function mergeAnimeForReconciliation(
     externalIds: {
       ...source.externalIds,
       ...target.externalIds,
+      ...Object.fromEntries(
+        Object.entries(externalIdsToAdd).filter(([, value]) => Boolean(value?.trim())),
+      ),
     },
 
     ...(year !== undefined ? { year } : {}),
@@ -1255,7 +1261,10 @@ export class BrowserAnimeRepository {
   async previewAnimeMerge(
     sourceId: string,
     targetId: string,
-    options: { localEntryChoice?: "target" | "source" | "none" } = {},
+    options: {
+      localEntryChoice?: "target" | "source" | "none";
+      externalIdsToAdd?: Partial<Record<ServiceId, string>>;
+    } = {},
   ): Promise<AnimeMergePreview> {
     if (sourceId === targetId) {
       throw new Error("Cannot merge an anime record into itself");
@@ -1315,7 +1324,11 @@ export class BrowserAnimeRepository {
 
     let mergedAnime: AnimeIdentity | undefined;
     try {
-      mergedAnime = mergeAnimeForReconciliation(targetAnime, sourceAnime);
+      mergedAnime = mergeAnimeForReconciliation(targetAnime, sourceAnime, options.externalIdsToAdd);
+      assertExternalIdsDoNotConflict(
+        mergedAnime,
+        snapshot.anime.filter((anime) => anime.id !== sourceId),
+      );
     } catch (error) {
       conflicts.push(error instanceof Error ? error.message : String(error));
     }
@@ -1388,6 +1401,9 @@ export class BrowserAnimeRepository {
       ).length,
       fingerprint: createAnimeMergeFingerprint(snapshot),
       ...(resolvedLocalEntryChoice ? { localEntryChoice: resolvedLocalEntryChoice } : {}),
+      ...(options.externalIdsToAdd && Object.keys(options.externalIdsToAdd).length > 0
+        ? { externalIdsToAdd: structuredClone(options.externalIdsToAdd) }
+        : {}),
       canMerge: conflicts.length === 0,
     };
   }
@@ -1405,6 +1421,7 @@ export class BrowserAnimeRepository {
       preview.targetId,
       preview.fingerprint,
       preview.localEntryChoice,
+      preview.externalIdsToAdd,
     );
   }
 
@@ -1418,6 +1435,7 @@ export class BrowserAnimeRepository {
     targetId: string,
     expectedFingerprint?: string,
     localEntryChoice?: "target" | "source" | "none",
+    externalIdsToAdd: Partial<Record<ServiceId, string>> = {},
   ): Promise<void> {
     if (sourceId === targetId) {
       throw new Error("Cannot merge an anime record into itself");
@@ -1492,7 +1510,11 @@ export class BrowserAnimeRepository {
         throw new Error(`Target anime not found: ${targetId}`);
       }
 
-      const mergedAnime = mergeAnimeForReconciliation(targetAnime, sourceAnime);
+      const mergedAnime = mergeAnimeForReconciliation(targetAnime, sourceAnime, externalIdsToAdd);
+      assertExternalIdsDoNotConflict(
+        mergedAnime,
+        allAnime.filter((anime) => anime.id !== sourceId),
+      );
 
       // Older snapshots may contain aggregate entries without sourceEntries.
       // Convert only those legacy records that have no provider baselines;
