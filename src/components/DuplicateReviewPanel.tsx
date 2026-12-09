@@ -160,6 +160,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
   const [preview, setPreview] = useState<AnimeMergePreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [autoMigrationProgress, setAutoMigrationProgress] = useState<{ completed: number; total: number } | null>(null);
+  const [failedAnixartIds, setFailedAnixartIds] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -276,9 +277,13 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     return true;
   }
 
-  async function runAutomaticAnixartMigration() {
+  async function runAutomaticAnixartMigration(retryOnly = false) {
     if (scanning || busy || anixartOnlyItems.length === 0) return;
-    const sources = [...anixartOnlyItems];
+    const retryIds = new Set(failedAnixartIds);
+    const sources = retryOnly
+      ? anixartOnlyItems.filter((item) => retryIds.has(item.id))
+      : [...anixartOnlyItems];
+    if (sources.length === 0) return;
     const localCandidates = library.filter((item) => !sources.some((source) => source.id === item.id));
     const providers = createDefaultMetadataLookupProviders();
     const lookupSession = createCatalogueLookupSession();
@@ -295,6 +300,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     let ambiguous = 0;
     let lookupFailed = 0;
     const proposed: Array<{ source: AnimeIdentity; target: AnimeIdentity }> = [];
+    const failedSourceIds = new Set<string>();
     let cursor = 0;
 
     const worker = async () => {
@@ -302,6 +308,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         const index = cursor++;
         if (index >= sources.length) return;
         const source = sources[index]!;
+        let sourceHadProviderError = false;
         try {
           const matches = await discoverSharedCatalogueMatches(
             source,
@@ -312,6 +319,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
               candidateLimit: 8,
               session: lookupSession,
               onProviderError: (provider, message) => {
+                sourceHadProviderError = true;
                 const key = `${provider}:${message}`;
                 if (!lookupErrorKeys.has(key)) {
                   lookupErrorKeys.add(key);
@@ -332,7 +340,9 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           else proposed.push({ source, target: top.anime });
         } catch {
           lookupFailed += 1;
+          sourceHadProviderError = true;
         } finally {
+          if (sourceHadProviderError) failedSourceIds.add(source.id);
           completed += 1;
           setAutoMigrationProgress({ completed, total: sources.length });
         }
@@ -341,6 +351,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
 
     try {
       await Promise.all([worker(), worker()]);
+      setFailedAnixartIds([...failedSourceIds]);
       const targetUseCount = new Map<string, number>();
       for (const plan of proposed) {
         targetUseCount.set(plan.target.id, (targetUseCount.get(plan.target.id) ?? 0) + 1);
@@ -492,6 +503,11 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             ))}
           </select>
           <button type="button" className="primary-button" onClick={() => void runAutomaticAnixartMigration()} disabled={scanning || busy || anixartOnlyCount === 0}>{scanning && autoMigrationProgress ? `Проверяем ${autoMigrationProgress.completed}/${autoMigrationProgress.total}...` : "Автоматически объединить безопасные совпадения"}</button>
+          {failedAnixartIds.some((id) => anixartOnlyItems.some((item) => item.id === id)) && (
+            <button type="button" className="secondary-button" onClick={() => void runAutomaticAnixartMigration(true)} disabled={scanning || busy}>
+              Повторно проверить ошибки ({failedAnixartIds.filter((id) => anixartOnlyItems.some((item) => item.id === id)).length})
+            </button>
+          )}
           <button type="button" className="primary-button" onClick={() => void searchAnixartCatalogueMatch()} disabled={!catalogueSourceId || scanning || busy}>
             {scanning && scanMode === "catalogue" ? "Ищем общие каталоги..." : "Найти через AniList / MAL / Shikimori"}
           </button>
