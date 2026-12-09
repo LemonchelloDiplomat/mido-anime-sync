@@ -270,9 +270,12 @@ export function isSafeAutomaticAnixartMergeMatch(
     confirmedEvidence.some((item) => item.service === service)
   )) return false;
 
-  // A known year mismatch is a contradiction, not a fuzzy-match tolerance.
-  if (source.year != null && candidate.year != null &&
-      source.year !== candidate.year) return false;
+  // Prefer the explicit release year, but fall back to seasonYear when
+  // the normalized identity has no primary year field.
+  const sourceYear = source.year ?? source.seasonYear ?? null;
+  const candidateYear = candidate.year ?? candidate.seasonYear ?? null;
+  if (sourceYear != null && candidateYear != null &&
+      sourceYear !== candidateYear) return false;
   if (source.format && source.format !== "UNKNOWN" && candidate.format &&
       candidate.format !== "UNKNOWN" && source.format !== candidate.format) return false;
 
