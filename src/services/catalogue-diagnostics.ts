@@ -28,7 +28,7 @@ export function classifyCatalogueDiagnosticError(error: unknown): CatalogueDiagn
   if (/timeout|timed out|deadline exceeded|etimedout|aborterror/i.test(message)) {
     return { kind: "timeout", ...(status !== undefined ? { status } : {}), message };
   }
-  if (/enotfound|err_name_not_resolved|getaddrinfo|dns lookup|name resolution/i.test(message)) {
+  if (/enotfound|err_name_not_resolved|getaddrinfo|dns lookup|dns error|failed to lookup address|could not resolve host|no such host|name or service not known|name resolution/i.test(message)) {
     return { kind: "dns", ...(status !== undefined ? { status } : {}), message };
   }
   if (/syntaxerror|json parse|unexpected token|unexpected end of json|неожиданн.{0,20}формат/i.test(message)) {
