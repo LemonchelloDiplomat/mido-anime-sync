@@ -160,6 +160,46 @@ describe("exact identity reconciliation", () => {
     )).toBe(true);
   });
 
+  it("keeps Anixart title candidates visible when year or format is missing", () => {
+    const anixartOnly = {
+      ...anime("anixart:unknown", { anixart: "unknown" }),
+      titles: { english: "Example Anime", synonyms: [] },
+    };
+    const missingYear = {
+      ...anime("mal:missing-year", { myanimelist: "missing-year" }),
+      titles: { romaji: "Example Anime", synonyms: [] },
+      format: "TV" as const,
+    };
+    const missingFormat = {
+      ...anime("mal:missing-format", { myanimelist: "missing-format" }),
+      titles: { romaji: "Example Anime", synonyms: [] },
+      year: 2020,
+    };
+    const wrongYear = {
+      ...anime("mal:wrong-year", { myanimelist: "wrong-year" }),
+      titles: { romaji: "Example Anime", synonyms: [] },
+      year: 2010,
+      format: "TV" as const,
+    };
+    const wrongFormat = {
+      ...anime("mal:wrong-format", { myanimelist: "wrong-format" }),
+      titles: { romaji: "Example Anime", synonyms: [] },
+      year: 2020,
+      format: "MOVIE" as const,
+    };
+
+    const candidates = findAnixartOnlyDuplicateCandidates([
+      anixartOnly, missingYear, missingFormat, wrongYear, wrongFormat,
+    ]);
+    const candidateIds = candidates.map((candidate) =>
+      candidate.first.id === anixartOnly.id ? candidate.second.id : candidate.first.id,
+    );
+
+    expect(candidateIds).toEqual(expect.arrayContaining(["mal:missing-year", "mal:missing-format"]));
+    expect(candidateIds).not.toEqual(expect.arrayContaining(["mal:wrong-year", "mal:wrong-format"]));
+    expect(candidates.every((candidate) => candidate.classification === "manual_review")).toBe(true);
+  });
+
   it("filters title-only and metadata-conflicting Anixart suggestions", () => {
     const anixartOnly = {
       ...anime("anixart:fruits", { anixart: "fruits" }),
