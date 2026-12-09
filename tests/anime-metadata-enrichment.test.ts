@@ -411,6 +411,53 @@ describe("external ID metadata enrichment", () => {
     expect(matches[0]?.reasons).toContain("Количество эпизодов совпадает и служит дополнительным слабым подтверждением");
   });
 
+  it("reuses successful catalogue title lookups across a whole batch session", async () => {
+    const source = anime("anixart:source", "anixart", "source");
+    const local = anime("animego:local", "animego", "local", {
+      externalIds: { animego: "local", anilist: "999" },
+    });
+    const catalogue = anime("metadata:anilist:999", "anilist", "999");
+    const searchByTitle = vi.fn(async () => [catalogue]);
+    const provider: AnimeMetadataLookupProvider = { service: "anilist", searchByTitle };
+    const { createCatalogueLookupSession, discoverSharedCatalogueMatches } =
+      await import("../src/services/anime-metadata-enrichment.js");
+    const session = createCatalogueLookupSession();
+
+    await discoverSharedCatalogueMatches(source, [local], [provider], { session });
+    await discoverSharedCatalogueMatches(source, [local], [provider], { session });
+
+    expect(searchByTitle).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps healthy catalogue matches when another provider fails", async () => {
+    const source = anime("anixart:source", "anixart", "source");
+    const local = anime("animego:local", "animego", "local", {
+      externalIds: { animego: "local", myanimelist: "12345" },
+    });
+    const catalogue = anime("metadata:mal:12345", "myanimelist", "12345");
+    const failedProvider: AnimeMetadataLookupProvider = {
+      service: "anilist",
+      searchByTitle: async () => { throw new Error("HTTP 429"); },
+    };
+    const healthyProvider: AnimeMetadataLookupProvider = {
+      service: "myanimelist",
+      searchByTitle: async () => [catalogue],
+    };
+    const errors: string[] = [];
+    const { discoverSharedCatalogueMatches } = await import("../src/services/anime-metadata-enrichment.js");
+
+    const matches = await discoverSharedCatalogueMatches(
+      source,
+      [local],
+      [failedProvider, healthyProvider],
+      { onProviderError: (provider, message) => errors.push(`${provider}: ${message}`) },
+    );
+
+    expect(matches).toHaveLength(1);
+    expect(matches[0]?.anime.id).toBe(local.id);
+    expect(errors).toContain("anilist: HTTP 429");
+  });
+
   it("rejects shared-catalogue candidates with a conflicting year", async () => {
     const source = anime("animego:214", "animego", "214");
     const wrongYear = anime("anixart:1", "anixart", "1", { year: 2024 });
