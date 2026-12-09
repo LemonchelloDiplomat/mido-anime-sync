@@ -663,24 +663,31 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         if (completedSourceIds.has(source.id)) continue;
         const sourceProviderErrors = new Map<string, string>();
         let matches: Awaited<ReturnType<typeof discoverSharedCatalogueMatches>> = [];
+        const exactTitleMatches = localCandidates.filter((candidate) =>
+          isSafeAutomaticExactTitleMatch(source, candidate)
+        );
         let recordStatus: AutoScanRecordStatus = "no-candidates";
         let safeTargetId: string | undefined;
         const previousRecord = retryProvider ? previousReport?.records.find((record) => record.id === source.id) : undefined;
         try {
-          matches = await discoverSharedCatalogueMatches(
-            source,
-            localCandidates,
-            providers,
-            {
-              limit: 8,
-              candidateLimit: 8,
-              session: lookupSession,
-              onProviderError: (provider, message) => {
-                sourceProviderErrors.set(provider, message);
+          // A single safe local title match is enough. Skip catalogue calls for
+          // these records; only unresolved or ambiguous records need the network.
+          if (exactTitleMatches.length !== 1) {
+            matches = await discoverSharedCatalogueMatches(
+              source,
+              localCandidates,
+              providers,
+              {
+                limit: 8,
+                candidateLimit: 8,
+                session: lookupSession,
+                onProviderError: (provider, message) => {
+                  sourceProviderErrors.set(provider, message);
+                },
               },
-            },
-          );
-          if (previousRecord) {
+            );
+          }
+          if (previousRecord && exactTitleMatches.length !== 1) {
             const restored: Awaited<ReturnType<typeof discoverSharedCatalogueMatches>> = previousRecord.candidates.flatMap((candidate) => {
               const possibleTargets = localCandidates.filter((item) =>
                 candidate.targetId ? item.id === candidate.targetId : animeTitle(item) === candidate.title
@@ -727,9 +734,6 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           // conservative exact-title gate as account imports: a unique title
           // alias plus equal known year and format or equal positive episode total, with
           // no known ID/year/format/season/part contradictions.
-          const exactTitleMatches = localCandidates.filter((candidate) =>
-            isSafeAutomaticExactTitleMatch(source, candidate)
-          );
           const safeByTargetId = new Map<string, typeof matches[number]>();
           for (const match of safeCatalogueMatches) safeByTargetId.set(match.anime.id, match);
           for (const candidate of exactTitleMatches) {
