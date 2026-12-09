@@ -867,6 +867,30 @@ export class BrowserAnimeRepository {
    * Adds catalog metadata to an existing local anime record.
    * The local ID and all personal watch-list entries remain untouched.
    */
+  /**
+   * Adds explicitly approved external IDs only. Personal entries and all
+   * non-ID anime metadata remain untouched.
+   */
+  async updateAnimeExternalIds(animeId: string, externalIds: Partial<Record<ServiceId, string>>): Promise<void> {
+    const transaction = this.db.transaction("anime", "readwrite");
+    const store = transaction.objectStore("anime");
+    const existing = await store.get(animeId);
+    if (!existing) { await transaction.done; throw new Error(`Unknown animeId: ${animeId}`); }
+    const nextIds = { ...existing.externalIds };
+    for (const [rawService, rawId] of Object.entries(externalIds)) {
+      const service = rawService as ServiceId, incomingId = rawId?.trim();
+      if (!incomingId) continue;
+      const currentId = nextIds[service]?.trim();
+      if (currentId && currentId !== incomingId) { await transaction.done; throw new Error(`В ${service} уже сохранён другой ID: ${currentId}. Перезапись запрещена.`); }
+      nextIds[service] = incomingId;
+    }
+    const updated = { ...existing, externalIds: nextIds };
+    try { assertExternalIdsDoNotConflict(updated, await store.getAll()); }
+    catch (error) { await transaction.done; throw error; }
+    await store.put(updated);
+    await transaction.done;
+  }
+
   async updateAnimeMetadata(
     animeId: string,
     metadata: AnimeIdentity,

@@ -3580,9 +3580,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
             <MetadataEnrichmentPanel
               library={library.map((item) => item.anime)}
-              onApply={async (target, candidate) => {
+              onApply={async (target, externalIds) => {
                 if (!repository) throw new Error("Локальная библиотека ещё не готова.");
-                await repository.updateAnimeMetadata(target.id, candidate.anime);
+                await repository.updateAnimeExternalIds(target.id, externalIds);
                 await refreshLibrary();
               }}
             />

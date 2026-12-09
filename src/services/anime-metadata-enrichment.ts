@@ -126,7 +126,13 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
 export async function discoverExternalIdEnrichment(
   anime: AnimeIdentity,
   providers: AnimeMetadataLookupProvider[],
+  searchText = "",
 ): Promise<MetadataEnrichmentReport> {
+  const manualSearchTerm = searchText.trim();
+  const searchIdentity: AnimeIdentity = manualSearchTerm ? {
+    ...anime,
+    titles: { ...anime.titles, synonyms: [...new Set([...anime.titles.synonyms, manualSearchTerm])] },
+  } : anime;
   const candidates: MetadataEnrichmentCandidate[] = [];
   const skippedProviders: ServiceId[] = [];
   const errors: Array<{ provider: ServiceId; message: string }> = [];
@@ -137,7 +143,7 @@ export async function discoverExternalIdEnrichment(
       continue;
     }
 
-    const titles = [...titleSet(anime)].slice(0, 2);
+    const titles = [...new Set([...(manualSearchTerm ? [manualSearchTerm] : []), ...titleSet(anime)])].slice(0, 3);
     const found = new Map<string, AnimeIdentity>();
     for (const title of titles) {
       try {
@@ -156,7 +162,7 @@ export async function discoverExternalIdEnrichment(
     }
 
     for (const [externalId, row] of found) {
-      const evaluation = evaluateCandidate(anime, row);
+      const evaluation = evaluateCandidate(searchIdentity, row);
       if (!evaluation) continue;
       candidates.push({
         provider: provider.service,
