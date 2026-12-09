@@ -1050,7 +1050,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         <div>
           <h3>Проверка дубликатов</h3>
           <p>{scanned
-            ? `Найдено кандидатов: ${candidates.length}. ${scanMode === "anixart-only" ? `Проверены ${anixartOnlyCount} Anixart-only карточек.` : scanMode === "catalogue" ? "Проверена выбранная Anixart-запись через общие каталоги." : `Проверено записей библиотеки: ${library.length}.`} Ручной поиск только предлагает совпадения; пакетная миграция автоматически объединяет лишь уникальные совпадения с точным общим ID и без конфликтов данных.`
+            ? `Найдено кандидатов: ${candidates.length}. ${scanMode === "anixart-only" ? `Проверены ${anixartOnlyCount} Anixart-only карточек.` : scanMode === "catalogue" ? "Проверена выбранная Anixart-запись через общие каталоги." : `Проверено записей библиотеки: ${library.length}.`} Ручной поиск только предлагает совпадения; пакетная миграция объединяет уникальные подтверждённые совпадения по каталожным ID либо точному названию с независимым подтверждением.`
             : "Проверка запускается отдельно, чтобы не задерживать загрузку библиотеки."}</p>
         </div>
         <span className="duplicate-count">{scanned ? candidates.length : "—"}</span>
