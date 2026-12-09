@@ -211,6 +211,50 @@ describe("anime matching", () => {
     expect(matches[0]?.reasons).toContain("Совпадает название");
   });
 
+  it("rejects different numbered parts in Russian titles", () => {
+    const partTwo = createAnime({
+      id: "part-two",
+      titles: {
+        english: "That Time I Got Reincarnated as a Slime Season 2 Part 2",
+        romaji: "О моём перерождении в слизь 2. Часть 2",
+        synonyms: [],
+      },
+    });
+    const partOne = createAnime({
+      id: "part-one",
+      titles: {
+        english: "That Time I Got Reincarnated as a Slime Season 2 Part 1",
+        romaji: "О моём перерождении в слизь 2. Часть 1",
+        synonyms: [],
+      },
+    });
+
+    expect(findAnimeMatches(partTwo, [partOne])).toHaveLength(0);
+  });
+
+  it("matches the same numbered part across Russian and English titles", () => {
+    const russian = createAnime({
+      id: "russian-part-two",
+      titles: {
+        english: "That Time I Got Reincarnated as a Slime Season 2 Part 2",
+        romaji: "О моём перерождении в слизь 2. Часть 2",
+        synonyms: [],
+      },
+    });
+    const english = createAnime({
+      id: "english-part-two",
+      titles: {
+        english: "Tensei shitara Slime Datta Ken 2nd Season Part 2",
+        romaji: "That Time I Got Reincarnated as a Slime Season 2 Part 2",
+        synonyms: [],
+      },
+    });
+
+    const matches = findAnimeMatches(russian, [english]);
+    expect(matches).toHaveLength(1);
+    expect(matches[0]?.reasons).not.toContain("Номера частей различаются");
+  });
+
   it("does not compare IDs from different services directly", () => {
     const source = createAnime({
       id: "source",
