@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mido · Локальный аудит дубликатов</title>
+  <style>
+    :root { color-scheme: dark; font: 14px/1.55 Inter, "Segoe UI", system-ui, sans-serif; background:#10121a; color:#e8eaf2; }
+    * { box-sizing:border-box; }
+    body { max-width:1180px; margin:0 auto; padding:28px 18px 56px; }
+    h1 { margin:0 0 5px; font-size:26px; } h2 { margin:22px 0 10px; font-size:18px; }
+    p { color:#b6bacb; }
+    code,pre { font-family:Consolas,ui-monospace,monospace; }
+    code { color:#d8c8ff; }
+    .warning { border:1px solid #8d6b2a; background:#2a2418; padding:13px 15px; border-radius:10px; margin:16px 0; }
+    .toolbar { display:flex; flex-wrap:wrap; gap:9px; align-items:center; margin:14px 0; }
+    input,button { font:inherit; padding:10px 12px; border-radius:8px; border:1px solid #3b4052; background:#1a1e2b; color:inherit; }
+    input { flex:1; min-width:240px; } button { cursor:pointer; font-weight:650; } button:disabled { opacity:.45; cursor:wait; }
+    button.primary { background:#6951b8; border-color:#806bd0; } button.secondary { background:#242a3b; }
+    #status,pre { white-space:pre-wrap; overflow-wrap:anywhere; padding:13px; border-radius:9px; background:#171b27; border:1px solid #2b3040; }
+    .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:9px; margin:16px 0; }
+    .metric { border:1px solid #303649; background:#171b27; border-radius:10px; padding:11px 13px; }
+    .metric strong { display:block; font-size:23px; } .metric span { color:#aeb4c8; font-size:12px; }
+    .group { border:1px solid #343a4e; border-radius:12px; padding:14px; margin:12px 0; background:#151925; }
+    .group-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+    .pill { display:inline-block; border-radius:20px; padding:3px 8px; background:#292e41; color:#d7d9e5; font-size:12px; }
+    .pair { border-top:1px solid #303649; margin-top:12px; padding-top:12px; }
+    .records { display:grid; grid-template-columns:repeat(auto-fit,minmax(270px,1fr)); gap:10px; margin-top:10px; }
+    .record { border:1px solid #303649; border-radius:9px; padding:11px; min-width:0; }
+    .record strong { display:block; font-size:15px; overflow-wrap:anywhere; }
+    .muted { color:#aeb4c8; font-size:12px; overflow-wrap:anywhere; }
+    .ids { color:#b7a8f3; font-size:12px; overflow-wrap:anywhere; margin-top:7px; }
+    .conflict { color:#ffca83; margin-top:6px; font-size:12px; }
+    .good { color:#8fdbad; } .bad { color:#ffbd8b; }
+    details { margin-top:12px; } summary { cursor:pointer; color:#c9cde0; }
+    .empty { padding:24px; text-align:center; color:#aeb4c8; border:1px dashed #3b4052; border-radius:10px; }
+    @media(max-width:600px) { body { padding:18px 12px 40px; } h1 { font-size:22px; } }
+  </style>
+</head>
+<body>
+  <h1>Локальный аудит дубликатов</h1>
+  <p>Быстрая проверка настоящей локальной библиотеки Mido без API, HTTP и изменения данных.</p>
+  <div class="warning">
+    <strong>Только чтение.</strong> Инструмент открывает <code>midahoshi-anime-sync</code> на текущем origin и читает <code>anime</code>, <code>entries</code> и <code>sourceEntries</code>. Никакие записи не создаются, не обновляются и не удаляются. Поиск идёт по английским, ромадзи, японским названиям и синонимам после нормализации. Совпадение названия означает кандидата на проверку, а не разрешение на слияние.
+  </div>
+  <div class="toolbar">
+    <button id="run" class="primary">Проверить локальную библиотеку</button>
+    <button id="export" class="secondary" disabled>Скачать подробный JSON</button>
+    <button id="copy" class="secondary" disabled>Скопировать логи</button>
+  </div>
+  <div class="toolbar">
+    <input id="filter" placeholder="Фильтр по названию, ID или сервису..." disabled>
+    <span id="result-count" class="muted">Аудит ещё не запускался</span>
+  </div>
+  <div id="status">Нажми «Проверить локальную библиотеку». Сетевые запросы не выполняются.</div>
+  <div id="metrics" class="metrics"></div>
+  <main id="results"></main>
+  <h2>Журнал проверки</h2>
+  <pre id="logs">Логи появятся после запуска.</pre>
+  <script type="module" src="/src/dev-tools/duplicate-audit.ts"></script>
+</body>
+</html>
