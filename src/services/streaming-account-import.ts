@@ -4,10 +4,10 @@ import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 import { attachResolvedExternalIds, resolveExternalId } from "../core/external-id-resolver.js";
 
 /**
- * Title fallback is intentionally stricter than catalogue search:
- * it is used only during account import, when both records share an exact
- * normalized title and a known matching release year. Fuzzy title matches
- * are never enough to merge user data automatically.
+ * Exact normalized title overlap is a prerequisite, not sufficient proof.
+ * Missing year/format values are UNKNOWN rather than contradictions. A title
+ * match is automatically reusable only when corroborated by an equal known
+ * year or equal positive episode total, with no known identity conflicts.
  */
 function hasExactSharedTitle(first: AnimeIdentity, second: AnimeIdentity): boolean {
   const titles = (anime: AnimeIdentity) => new Set([
@@ -34,25 +34,56 @@ function hasExternalIdConflict(first: AnimeIdentity, second: AnimeIdentity): boo
   });
 }
 
+function getKnownYear(anime: AnimeIdentity): number | null {
+  return anime.year ?? anime.seasonYear ?? null;
+}
+
+function hasEqualPositiveEpisodeTotal(first: AnimeIdentity, second: AnimeIdentity): boolean {
+  return first.episodes != null &&
+    second.episodes != null &&
+    first.episodes > 0 &&
+    second.episodes > 0 &&
+    first.episodes === second.episodes;
+}
+
 function isSafeExactTitleImportMatch(incoming: AnimeIdentity, existing: AnimeIdentity): boolean {
-  // A year is required on both sides. This avoids collapsing unrelated works
-  // that happen to share a short or generic title.
-  if (incoming.year == null || existing.year == null || incoming.year !== existing.year) return false;
   if (!hasExactSharedTitle(incoming, existing)) return false;
   if (hasExternalIdConflict(incoming, existing)) return false;
 
-  if (incoming.format && existing.format &&
-      incoming.format !== "UNKNOWN" && existing.format !== "UNKNOWN" &&
-      incoming.format !== existing.format) return false;
+  const incomingYear = getKnownYear(incoming);
+  const existingYear = getKnownYear(existing);
+  if (incomingYear != null && existingYear != null && incomingYear !== existingYear) {
+    return false;
+  }
 
-  return !getAnimeSeasonEvidence(incoming, existing).conflict;
+  const incomingHasKnownFormat = Boolean(incoming.format && incoming.format !== "UNKNOWN");
+  const existingHasKnownFormat = Boolean(existing.format && existing.format !== "UNKNOWN");
+  if (incomingHasKnownFormat && existingHasKnownFormat && incoming.format !== existing.format) {
+    return false;
+  }
+
+  const season = getAnimeSeasonEvidence(incoming, existing);
+  // A missing season/part marker is uncertainty. Do not auto-merge when only
+  // one side carries an explicit marker, even if the base title is similar.
+  if (season.conflict || season.ambiguous) return false;
+
+  const sameKnownYear = incomingYear != null && existingYear != null &&
+    incomingYear === existingYear;
+  const sameEpisodeTotal = hasEqualPositiveEpisodeTotal(incoming, existing);
+
+  // Never use title-only evidence. Equal episode totals are only a corroborator;
+  // provider-dependent totals that differ remain separate for later catalogue
+  // or manual review instead of being guessed into a merge.
+  return sameKnownYear || sameEpisodeTotal;
 }
 
 /**
  * Reconcile a streaming-site account snapshot against the current library.
  * Exact same-provider IDs remain the strongest identity signal. If no ID is
- * shared, a single exact-title + matching-year candidate may be reused.
- * Fuzzy matches and ambiguous title matches never remap automatically.
+ * shared, a unique exact-title candidate may be reused when corroborated by
+ * the same known year or equal positive episode total. Missing metadata is
+ * treated as unknown, while known contradictions and ambiguous candidates
+ * never remap automatically.
  */
 export function reconcileStreamingAccountSnapshot(
   snapshot: AnimeSnapshotV4,
