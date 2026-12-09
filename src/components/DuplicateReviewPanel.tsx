@@ -704,6 +704,9 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
               const existing = restored.find((item) => item.anime.id === fresh.anime.id);
               if (!existing) { restored.push(fresh); continue; }
               for (const provider of fresh.providers) if (!existing.providers.includes(provider)) existing.providers.push(provider);
+              for (const provider of fresh.strongEvidenceProviders) {
+                if (!existing.strongEvidenceProviders.includes(provider)) existing.strongEvidenceProviders.push(provider);
+              }
               for (const sharedId of fresh.sharedExternalIds) {
                 if (!existing.sharedExternalIds.some((item) => item.service === sharedId.service && item.id === sharedId.id)) existing.sharedExternalIds.push(sharedId);
               }
@@ -867,7 +870,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       }
 
       const confirmed = window.confirm(
-        `Найдено ${safePlans.length} безопасных совпадений из ${sources.length} Anixart-only карточек. Каждое подтверждено минимум одним точным общим ID в AniList, MAL или Shikimori, без противоречий по году, формату, сезону и другим ID. Неоднозначные карточки останутся отдельными. Создать резервную копию и объединить найденные совпадения?`
+        `Найдено ${safePlans.length} безопасных совпадений из ${sources.length} Anixart-only карточек. Для каждого есть точный общий ID и точное совпадение названия в результатах хотя бы одного каталога AniList, MAL или Shikimori; нечеткие совпадения и совпадения только по году не дают права на автоматическое объединение. Противоречий по году, формату, сезону и другим ID нет. Неоднозначные карточки останутся отдельными. Создать резервную копию и объединить найденные совпадения?`
       );
       if (!confirmed) {
         setMessage(`Проверка завершена без изменений. Подготовлено безопасных объединений: ${safePlans.length}. Библиотека не изменена.`);
@@ -1031,7 +1034,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       </div>
 
       <div className="duplicate-scan-prompt">
-        <p className="duplicate-muted">Anixart-only карточек в библиотеке: {anixartOnlyCount}. Автоматическое объединение требует минимум одного точного общего ID в AniList, MAL или Shikimori, уникального соответствия и отсутствия противоречий. Неизвестный прогресс Anixart не заменяет данные AnimeGO или Shikimori.</p>
+        <p className="duplicate-muted">Anixart-only карточек в библиотеке: {anixartOnlyCount}. Автоматическое объединение требует точного общего ID и точного совпадения названия хотя бы в одном каталоге AniList, MAL или Shikimori, уникального соответствия и отсутствия противоречий. Неизвестный прогресс Anixart не заменяет данные AnimeGO или Shikimori.</p>
         <div className="duplicate-preview-actions">
           <button type="button" className="secondary-button" onClick={() => void runCatalogueDiagnostic()} disabled={diagnosticRunning || scanning || busy || anixartOnlyCount === 0}>
             {diagnosticRunning ? "Проверяем каталоги..." : `Диагностика каталогов (до ${Math.min(25, anixartOnlyCount)} карточек)`}
