@@ -618,6 +618,8 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       source: AnimeIdentity;
       target: AnimeIdentity;
       externalIdsToAdd: Partial<Record<ServiceId, string>>;
+      sharedServices: ServiceId[];
+      sharedExternalIds: Array<{ service: ServiceId; id: string }>;
     }> = [];
     for (const record of resumedRecords) {
       if (record.status !== "safe-match" || !record.safeTargetId) continue;
@@ -631,7 +633,13 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           externalIdsToAdd[sharedId.service] = sharedId.id;
         }
       }
-      proposed.push({ source, target, externalIdsToAdd });
+      proposed.push({
+        source,
+        target,
+        externalIdsToAdd,
+        sharedServices: candidate.providers as ServiceId[],
+        sharedExternalIds: candidate.sharedExternalIds,
+      });
     }
     setAutoMigrationProgress({ completed, total: sources.length });
     let cursor = 0;
@@ -713,7 +721,13 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
               const existingId = top.anime.externalIds[sharedId.service]?.trim();
               if (!existingId || existingId !== sharedId.id) externalIdsToAdd[sharedId.service] = sharedId.id;
             }
-            proposed.push({ source, target: top.anime, externalIdsToAdd });
+            proposed.push({
+              source,
+              target: top.anime,
+              externalIdsToAdd,
+              sharedServices: top.providers,
+              sharedExternalIds: top.sharedExternalIds,
+            });
             safeTargetId = top.anime.id;
             recordStatus = "safe-match";
           }
@@ -851,6 +865,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       let merged = 0;
       let blocked = 0;
       const blockedReasons: string[] = [];
+      const blockedSourceIds = new Set<string>();
       const entriesForMerge = (animeId: string) => {
         const hasSourceEntries = preMergeSnapshot.sourceEntries.some((entry) => entry.animeId === animeId);
         return hasSourceEntries
@@ -866,6 +881,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           );
           if (localEntryChoice === "conflict") {
             blocked += 1;
+            blockedSourceIds.add(plan.source.id);
             blockedReasons.push(`${label}: обе карточки содержат разные локальные пользовательские данные.`);
             continue;
           }
@@ -879,6 +895,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           );
           if (!preview.canMerge) {
             blocked += 1;
+            blockedSourceIds.add(plan.source.id);
             blockedReasons.push(`${label}: ${preview.conflicts.join("; ") || "предпросмотр запретил объединение без описания причины"}.`);
             continue;
           }
@@ -886,6 +903,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           merged += 1;
         } catch (mergeError) {
           blocked += 1;
+          blockedSourceIds.add(plan.source.id);
           blockedReasons.push(`${label}: ${mergeError instanceof Error ? mergeError.message : String(mergeError)}.`);
         }
       }
@@ -894,10 +912,27 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         ? ` Причины блокировки: ${blockedReasons.slice(0, 5).join(" | ")}${blockedReasons.length > 5 ? ` Ещё: ${blockedReasons.length - 5}.` : ""}`
         : "";
       setMessage(`Автоматическое объединение завершено. Объединено: ${merged}. Оставлено без изменений: ${sources.length - merged}. Полностью проверено без кандидатов: ${report.noCandidates}. Неполный поиск без кандидатов: ${countStatus("incomplete-no-candidates")}. Неполный поиск с кандидатами: ${countStatus("incomplete-insufficient-evidence")}. Недостаточно подтверждений: ${report.insufficientEvidence}. Неоднозначных: ${report.ambiguous}. Заблокировано конфликтами: ${blocked}. Резервная копия создана до изменений.${blockedDetails}`);
-      setCandidates([]);
-      setScanned(false);
+      const manualReviewCandidates: DuplicateCandidate[] = safePlans
+        .filter((plan) => blockedSourceIds.has(plan.source.id))
+        .map((plan) => ({
+          first: plan.source,
+          second: plan.target,
+          classification: "confirmed",
+          confidence: 95,
+          sharedServices: plan.sharedServices,
+          sharedExternalIds: plan.sharedExternalIds,
+          evidence: [
+            "Совпадение подтверждено точным общим ID внешнего каталога.",
+            "Автоматическое объединение остановлено из-за конфликтующих исходных данных.",
+            "Выбери значения локальных полей в предварительном просмотре.",
+          ],
+        }));
+      setCandidates(manualReviewCandidates);
+      setScanned(manualReviewCandidates.length > 0);
       setPreview(null);
-      setSelectedKey("");
+      setSelectedKey(manualReviewCandidates[0] ? candidateKey(manualReviewCandidates[0]) : "");
+      setTargetId(manualReviewCandidates[0]?.second.id ?? "");
+      setLocalEntryFieldChoices({});
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не удалось выполнить автоматическое объединение Anixart.");
     } finally {
