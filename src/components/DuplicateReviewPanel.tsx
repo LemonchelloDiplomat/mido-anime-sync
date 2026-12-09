@@ -405,7 +405,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             }
             matches = restored.sort((a, b) => b.score - a.score).slice(0, 8);
             for (const item of previousRecord.providerErrors) {
-              if (item.provider !== retryProvider) sourceProviderErrors.set(item.provider, item.message);
+              if (item.provider !== retryProvider && item.provider !== "catalogues") sourceProviderErrors.set(item.provider, item.message);
             }
           }
           const safe = matches.filter((match) => isSafeAutomaticMatch(source, match.anime, match));
@@ -431,7 +431,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           }
         } catch (err) {
           recordStatus = "full-failure";
-          sourceProviderErrors.set("catalogues", err instanceof Error ? err.message : "Неизвестная ошибка поиска");
+          if (sourceProviderErrors.size === 0) sourceProviderErrors.set("catalogues", err instanceof Error ? err.message : "Неизвестная ошибка поиска");
         } finally {
           scanRecords.push({
             id: source.id,
@@ -504,7 +504,6 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       };
       saveAutoScanReport(report);
       setAutoScanReport(report);
-      const remainingFailedIds = records.filter((record) => record.providerErrors.length > 0).map((record) => record.id);
       setShowScanDetails(false);
 
       const safePlans = retryProvider
@@ -519,7 +518,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         `Найдено ${safePlans.length} безопасных совпадений из ${sources.length} Anixart-only карточек. Они подтверждены минимум двумя общими каталогами и не имеют противоречий по году, формату или сезону. Остальные записи останутся отдельными. Создать резервную копию и автоматически объединить найденные совпадения?`
       );
       if (!confirmed) {
-        setMessage(`Проверка завершена без изменений. Подготовлено безопасных объединений: ${uniquePlans.length}. Библиотека не изменена.`);
+        setMessage(`Проверка завершена без изменений. Подготовлено безопасных объединений: ${safePlans.length}. Библиотека не изменена.`);
         return;
       }
 
