@@ -101,10 +101,7 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
     reasons.push("Формат не удалось проверить");
   }
 
-  if (seasonEvidence.ambiguous) {
-    score -= 15;
-    reasons.push("Номер сезона подтверждён не для обеих записей");
-  } else if (seasonEvidence.sourceMarkers.length > 0 && seasonEvidence.candidateMarkers.length > 0) {
+  if (seasonEvidence.sourceMarkers.length > 0 && seasonEvidence.candidateMarkers.length > 0) {
     reasons.push("Совпадает номер сезона");
   }
 
@@ -648,10 +645,9 @@ export async function discoverSharedCatalogueMatches(
     return !seasonEvidence.conflict && !seasonEvidence.ambiguous;
   };
 
-  // A catalogue search result is already ranked by the provider for the exact
-  // source title query. When localized titles differ, matching year and
-  // compatible format provide a review-only bridge instead of silently
-  // discarding the result. Explicit season/year/format conflicts still block it.
+  // Provider ranking is useful for discovery, but not enough to establish
+  // identity. Cross-language bridges below also require title overlap, a
+  // compatible year and an equal known format.
   const evaluateSourceSearchHit = (candidate: AnimeIdentity) => {
     if (!compatibleIdentities(source, candidate)) return null;
     const strict = evaluateCandidate(source, candidate);
