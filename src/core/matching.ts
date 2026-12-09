@@ -248,6 +248,8 @@ function extractSeasonMarker(title: string): number | null {
     { pattern: /(?:^|\s)(?:season|saison|сезон)\s*[-:#]?\s*(\d{1,2})(?:$|\s)/, allowOne: true },
     { pattern: /(?:^|\s)(\d{1,2})(?:st|nd|rd|th)\s+season(?:$|\s)/, allowOne: true },
     { pattern: /(?:^|\s)(?:tv|part|cour)\s*[-:#]?\s*(\d{1,2})(?:$|\s)/, allowOne: true },
+    // Some catalogues append the season number before a release suffix ("Series 2 OVA").
+    { pattern: /(?:^|\s)(\d{1,2})\s+(?:ova|ona|special|спецвыпуск|спешл|ова|она)(?:$|\s)/, allowOne: true },
     { pattern: /(?:^|\s)(?:second|2nd)\s+season(?:$|\s)/, map: () => 2 },
     { pattern: /(?:^|\s)(?:third|3rd)\s+season(?:$|\s)/, map: () => 3 },
     { pattern: /(?:^|\s)(?:fourth|4th)\s+season(?:$|\s)/, map: () => 4 },

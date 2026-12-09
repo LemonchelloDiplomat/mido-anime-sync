@@ -45,7 +45,7 @@ describe("catalogue diagnostic title selection", () => {
       episodes: 12,
       averageScore: null,
     } as never);
-    expect(titles).toEqual(["English title", "Romaji title", "日本語"]);
+    expect(titles).toEqual(["English title", "Romaji title", "日本語", "Русское название"]);
   });
 
   it("limits the number of diagnostic queries", () => {

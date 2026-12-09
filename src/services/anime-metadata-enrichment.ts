@@ -56,7 +56,9 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
   const fuzzyTitle = !exactTitle && similarity >= 0.78 && sameKnownYear && sameKnownFormat;
   const reasons: string[] = [];
   const seasonEvidence = getAnimeSeasonEvidence(source, candidate);
-  if (seasonEvidence.conflict) return null;
+  // A one-sided season/part marker is uncertainty, not a safe catalogue bridge.
+  // Do not turn a base-title hit into a candidate for a numbered sequel.
+  if (seasonEvidence.conflict || seasonEvidence.ambiguous) return null;
   for (const service of Object.keys(source.externalIds) as ServiceId[]) {
     const sourceId = source.externalIds[service]?.trim();
     const candidateId = candidate.externalIds[service]?.trim();
@@ -99,10 +101,7 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
     reasons.push("Формат не удалось проверить");
   }
 
-  if (seasonEvidence.ambiguous) {
-    score -= 15;
-    reasons.push("Номер сезона подтверждён не для обеих записей");
-  } else if (seasonEvidence.sourceMarkers.length > 0 && seasonEvidence.candidateMarkers.length > 0) {
+  if (seasonEvidence.sourceMarkers.length > 0 && seasonEvidence.candidateMarkers.length > 0) {
     reasons.push("Совпадает номер сезона");
   }
 
@@ -490,8 +489,20 @@ function titleSimilarity(first: string, second: string): number {
 }
 
 function catalogueTitles(anime: AnimeIdentity): string[] {
-  return [...new Set([anime.titles.english, anime.titles.romaji, anime.titles.native, ...anime.titles.synonyms]
-    .filter((title): title is string => Boolean(title?.trim())))].slice(0, 3);
+  const seen = new Set<string>();
+  const titles: string[] = [];
+  for (const value of [anime.titles.english, anime.titles.romaji, anime.titles.native, ...anime.titles.synonyms]) {
+    const title = value?.trim();
+    if (!title) continue;
+    const normalized = normalizeAnimeTitle(title);
+    if (!normalized || seen.has(normalized)) continue;
+    seen.add(normalized);
+    titles.push(title);
+    // Include localized aliases and the first useful synonyms without
+    // allowing a long synonym list to multiply catalogue traffic.
+    if (titles.length >= 5) break;
+  }
+  return titles;
 }
 
 /** Resolves differently named records only through a shared external catalogue ID. */
@@ -531,7 +542,7 @@ export interface CatalogueLookupSession {
   search(provider: AnimeMetadataLookupProvider, title: string): Promise<AnimeIdentity[]>;
 }
 
-const PERSISTENT_CATALOGUE_CACHE_PREFIX = "mido-catalogue-title-cache-v1:";
+const PERSISTENT_CATALOGUE_CACHE_PREFIX = "mido-catalogue-title-cache-v2:";
 const PERSISTENT_CATALOGUE_CACHE_TTL_MS = 12 * 60 * 60 * 1_000;
 const PERSISTENT_CATALOGUE_CACHE_LIMIT = 300;
 
@@ -628,34 +639,46 @@ export async function discoverSharedCatalogueMatches(
     if (first.year != null && second.year != null && Math.abs(first.year - second.year) > 1) return false;
     if (first.format && second.format && first.format !== "UNKNOWN" &&
         second.format !== "UNKNOWN" && first.format !== second.format) return false;
-    return !getAnimeSeasonEvidence(first, second).conflict;
+    const seasonEvidence = getAnimeSeasonEvidence(first, second);
+    // A missing season/part marker on one side must not silently pair a
+    // numbered sequel, split cour, OVA or special with its parent work.
+    return !seasonEvidence.conflict && !seasonEvidence.ambiguous;
   };
 
-  // A catalogue search result is already ranked by the provider for the exact
-  // source title query. When localized titles differ, matching year and
-  // compatible format provide a review-only bridge instead of silently
-  // discarding the result. Explicit season/year/format conflicts still block it.
+  // Provider ranking is useful for discovery, but not enough to establish
+  // identity. Cross-language bridges below also require title overlap, a
+  // compatible year and an equal known format.
   const evaluateSourceSearchHit = (candidate: AnimeIdentity) => {
     if (!compatibleIdentities(source, candidate)) return null;
     const strict = evaluateCandidate(source, candidate);
     if (strict) return strict;
-    if (source.year == null || candidate.year == null || Math.abs(source.year - candidate.year) > 1) return null;
-    const reasons = [
-      "Запись найдена каталогом по названию Anixart при различающихся локализованных названиях",
-      "Год выхода совпадает или отличается не более чем на год",
-    ];
-    if (source.format && candidate.format && source.format !== "UNKNOWN" &&
-        candidate.format !== "UNKNOWN") {
-      reasons.push("Формат совпадает");
-    } else {
-      reasons.push("Формат не удалось полностью проверить");
-    }
-    if (getAnimeSeasonEvidence(source, candidate).ambiguous) {
-      reasons.push("Номер сезона подтверждён не для обеих записей");
-    }
-    reasons.push("Сопоставление требует ручной проверки");
-    reasons.push("Требуется ручная проверка; автоматическое объединение запрещено");
-    return { score: 70, reasons, automaticEligible: false };
+
+    // A catalogue's search ranking alone is not identity evidence. Previously
+    // any hit within one release year could enter the candidate pool, even if
+    // its title was unrelated (for example Volleyball vs Kuroko's Basketball).
+    // Keep only review-level cross-language/variant bridges with measurable
+    // title overlap and independently matching known year and format.
+    const similarity = Math.max(0, ...sourceTitles.flatMap((left) =>
+      catalogueTitles(candidate).map((right) => titleSimilarity(left, right))));
+    const sameKnownYear = source.year != null && candidate.year != null &&
+      Math.abs(source.year - candidate.year) <= 1;
+    const sameKnownFormat = Boolean(
+      source.format && source.format !== "UNKNOWN" &&
+      candidate.format && candidate.format !== "UNKNOWN" &&
+      source.format === candidate.format
+    );
+    if (similarity < 0.52 || !sameKnownYear || !sameKnownFormat) return null;
+
+    return {
+      score: 65,
+      reasons: [
+        "Названия частично совпадают, но не являются точным совпадением",
+        "Год выхода совпадает или отличается не более чем на год",
+        "Формат совпадает",
+        "Требуется ручная проверка; автоматическое объединение запрещено",
+      ],
+      automaticEligible: false,
+    };
   };
 
   const canonicalServices: ServiceId[] = ["anilist", "myanimelist", "shikimori"];

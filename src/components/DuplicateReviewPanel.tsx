@@ -410,7 +410,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     try {
       const recordResults: CatalogueDiagnosticRecord[] = [];
       for (const source of sample) {
-        const titles = getCatalogueDiagnosticTitles(source, 3);
+        const titles = getCatalogueDiagnosticTitles(source, 5);
         if (titles.length === 0) {
           skippedRecords += 1;
           continue;
@@ -589,7 +589,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     // Bump the checkpoint version whenever automatic-merge evidence rules
     // change, so a scan made by older rules cannot be reused as current proof.
     const sourceSignature = JSON.stringify({
-      algorithmVersion: 5,
+      algorithmVersion: 6,
       sources: sources.map((source) => ({
         id: source.id,
         titles: source.titles,
@@ -1124,7 +1124,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             <span>Карточки: <strong>{diagnosticReport.completeRecords} полностью проверены</strong> · <strong>{diagnosticReport.incompleteRecords} неполных</strong></span>
             <span>Пропущено карточек без названия: <strong>{diagnosticReport.skippedRecords}</strong></span>
           </div>
-          <p className="duplicate-muted">Для каждой карточки проверяются до 3 разных названий (английское, ромадзи, оригинальное/синонимы). Число «результатов» ниже означает количество найденных записей каталога, а не подтверждённых дублей.</p>
+          <p className="duplicate-muted">Для каждой карточки проверяются до 5 разных названий (английское, ромадзи, оригинальное и синонимы). Число «результатов» ниже означает количество найденных записей каталога, а не подтверждённых дублей.</p>
           <div className="duplicate-report-records">
             {diagnosticReport.records.map((record) => (
               <details key={record.animeId} className="duplicate-report-record">
