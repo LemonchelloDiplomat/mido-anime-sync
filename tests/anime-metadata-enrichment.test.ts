@@ -310,7 +310,11 @@ describe("external ID metadata enrichment", () => {
     const { discoverSharedCatalogueMatches } = await import("../src/services/anime-metadata-enrichment.js");
     const matches = await discoverSharedCatalogueMatches(source, [local], [provider]);
     expect(matches).toHaveLength(1);
-    expect(matches[0]).toMatchObject({ anime: { id: "anixart:1952" }, providers: ["anilist"] });
+    expect(matches[0]).toMatchObject({
+      anime: { id: "anixart:1952" },
+      providers: ["anilist"],
+      strongEvidenceProviders: ["anilist"],
+    });
     expect(matches[0]?.reasons).toContain("Количество эпизодов различается, но это не опровергает совпадение: сервисы могут считать серии по-разному");
   });
 
@@ -331,7 +335,11 @@ describe("external ID metadata enrichment", () => {
     const { discoverSharedCatalogueMatches } = await import("../src/services/anime-metadata-enrichment.js");
     const matches = await discoverSharedCatalogueMatches(source, [local], [provider]);
     expect(matches).toHaveLength(1);
-    expect(matches[0]).toMatchObject({ anime: { id: "anixart:1952" }, score: 90 });
+    expect(matches[0]).toMatchObject({
+      anime: { id: "anixart:1952" },
+      score: 90,
+      strongEvidenceProviders: [],
+    });
     expect(matches[0]?.reasons).toContain("Сопоставление требует ручной проверки");
   });
 
