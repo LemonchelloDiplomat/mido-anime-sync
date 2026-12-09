@@ -15,12 +15,14 @@ export interface LocalEntryMergeResult {
 }
 
 function stableValue(value: unknown): string {
+  if (value === undefined) return "undefined";
+  if (value === null) return "null";
   if (Array.isArray(value)) return "[" + value.map(stableValue).join(",") + "]";
-  if (value && typeof value === "object") {
+  if (typeof value === "object") {
     const record = value as Record<string, unknown>;
     return "{" + Object.keys(record).sort().map((key) => JSON.stringify(key) + ":" + stableValue(record[key])).join(",") + "}";
   }
-  return JSON.stringify(value);
+  return JSON.stringify(value) ?? String(value);
 }
 
 function sameValue(first: unknown, second: unknown): boolean {
@@ -109,10 +111,13 @@ export function mergeLocalAnimeEntries(
     progress: chooseValue("progress", "Просмотренные серии", target.progress, source.progress, choices, conflicts) as number,
     score: chooseValue("score", "Оценка", target.score, source.score, choices, conflicts) as number | null,
     favorite: chooseValue("favorite", "Избранное", target.favorite, source.favorite, choices, conflicts) as boolean,
-    updatedAt: new Date(Math.max(
-      Date.parse(target.updatedAt) || 0,
-      Date.parse(source.updatedAt) || 0,
-    )).toISOString(),
+    updatedAt: (() => {
+      const targetTime = Date.parse(target.updatedAt);
+      const sourceTime = Date.parse(source.updatedAt);
+      if (!Number.isFinite(targetTime)) return source.updatedAt;
+      if (!Number.isFinite(sourceTime)) return target.updatedAt;
+      return new Date(Math.max(targetTime, sourceTime)).toISOString();
+    })(),
   };
 
   const sharedMetadata = mergeObjectFields(
