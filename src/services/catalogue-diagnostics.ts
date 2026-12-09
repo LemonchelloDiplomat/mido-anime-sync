@@ -1,4 +1,4 @@
-export type CatalogueDiagnosticErrorKind = "http429" | "http403" | "http5xx" | "timeout" | "dns" | "parse" | "other";
+export type CatalogueDiagnosticErrorKind = "http429" | "http403" | "http4xx" | "http5xx" | "timeout" | "dns" | "parse" | "other";
 
 export interface CatalogueDiagnosticError {
   kind: CatalogueDiagnosticErrorKind;
@@ -24,6 +24,7 @@ export function classifyCatalogueDiagnosticError(error: unknown): CatalogueDiagn
 
   if (status === 429) return { kind: "http429", status, message };
   if (status === 403) return { kind: "http403", status, message };
+  if (status !== undefined && status >= 400 && status < 500) return { kind: "http4xx", status, message };
   if (status !== undefined && status >= 500) return { kind: "http5xx", status, message };
   if (/timeout|timed out|deadline exceeded|etimedout|aborterror/i.test(message)) {
     return { kind: "timeout", ...(status !== undefined ? { status } : {}), message };
@@ -35,4 +36,30 @@ export function classifyCatalogueDiagnosticError(error: unknown): CatalogueDiagn
     return { kind: "parse", ...(status !== undefined ? { status } : {}), message };
   }
   return { kind: "other", ...(status !== undefined ? { status } : {}), message };
+}
+
+
+/**
+ * Returns distinct searchable names in the same order used by enrichment.
+ * The limit bounds diagnostic traffic while still checking localized aliases.
+ */
+export function getCatalogueDiagnosticTitles(anime: AnimeIdentity, limit = 3): string[] {
+  const values = [
+    anime.titles.english,
+    anime.titles.romaji,
+    anime.titles.native,
+    ...anime.titles.synonyms,
+  ];
+  const seen = new Set<string>();
+  const titles: string[] = [];
+  for (const value of values) {
+    const title = value?.trim();
+    if (!title) continue;
+    const key = title.normalize("NFKC").toLocaleLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    titles.push(title);
+    if (titles.length >= Math.max(1, limit)) break;
+  }
+  return titles;
 }
