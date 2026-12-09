@@ -1,81 +1,7 @@
-import type { AnimeIdentity, AnimeListEntry, AnimeSnapshotV4, ServiceId } from "../core/types.js";
-import { getAnimeSeasonEvidence, normalizeAnimeTitle } from "../core/matching.js";
+import type { AnimeIdentity, AnimeListEntry, AnimeSnapshotV4 } from "../core/types.js";
+import { isSafeAutomaticExactTitleMatch } from "../core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 import { attachResolvedExternalIds, resolveExternalId } from "../core/external-id-resolver.js";
-
-/**
- * Exact normalized title overlap is a prerequisite, not sufficient proof.
- * Missing year/format values are UNKNOWN rather than contradictions. A title
- * match is automatically reusable only when corroborated by an equal known
- * year or equal positive episode total, with no known identity conflicts.
- */
-function hasExactSharedTitle(first: AnimeIdentity, second: AnimeIdentity): boolean {
-  const titles = (anime: AnimeIdentity) => new Set([
-    anime.titles.english,
-    anime.titles.romaji,
-    anime.titles.native,
-    ...anime.titles.synonyms,
-  ].filter((value): value is string => Boolean(value?.trim()))
-    .map(normalizeAnimeTitle)
-    .filter(Boolean));
-
-  const firstTitles = titles(first);
-  return [...titles(second)].some((title) => firstTitles.has(title));
-}
-
-function hasExternalIdConflict(first: AnimeIdentity, second: AnimeIdentity): boolean {
-  const services: ServiceId[] = [
-    "myanimelist", "anilist", "shikimori", "anixart", "animego", "yummyanime",
-  ];
-  return services.some((service) => {
-    const firstId = first.externalIds[service]?.trim();
-    const secondId = second.externalIds[service]?.trim();
-    return Boolean(firstId && secondId && firstId !== secondId);
-  });
-}
-
-function getKnownYear(anime: AnimeIdentity): number | null {
-  return anime.year ?? anime.seasonYear ?? null;
-}
-
-function hasEqualPositiveEpisodeTotal(first: AnimeIdentity, second: AnimeIdentity): boolean {
-  return first.episodes != null &&
-    second.episodes != null &&
-    first.episodes > 0 &&
-    second.episodes > 0 &&
-    first.episodes === second.episodes;
-}
-
-function isSafeExactTitleImportMatch(incoming: AnimeIdentity, existing: AnimeIdentity): boolean {
-  if (!hasExactSharedTitle(incoming, existing)) return false;
-  if (hasExternalIdConflict(incoming, existing)) return false;
-
-  const incomingYear = getKnownYear(incoming);
-  const existingYear = getKnownYear(existing);
-  if (incomingYear != null && existingYear != null && incomingYear !== existingYear) {
-    return false;
-  }
-
-  const incomingHasKnownFormat = Boolean(incoming.format && incoming.format !== "UNKNOWN");
-  const existingHasKnownFormat = Boolean(existing.format && existing.format !== "UNKNOWN");
-  if (incomingHasKnownFormat && existingHasKnownFormat && incoming.format !== existing.format) {
-    return false;
-  }
-
-  const season = getAnimeSeasonEvidence(incoming, existing);
-  // A missing season/part marker is uncertainty. Do not auto-merge when only
-  // one side carries an explicit marker, even if the base title is similar.
-  if (season.conflict || season.ambiguous) return false;
-
-  const sameKnownYear = incomingYear != null && existingYear != null &&
-    incomingYear === existingYear;
-  const sameEpisodeTotal = hasEqualPositiveEpisodeTotal(incoming, existing);
-
-  // Never use title-only evidence. Equal episode totals are only a corroborator;
-  // provider-dependent totals that differ remain separate for later catalogue
-  // or manual review instead of being guessed into a merge.
-  return sameKnownYear || sameEpisodeTotal;
-}
 
 /**
  * Reconcile a streaming-site account snapshot against the current library.
@@ -103,7 +29,7 @@ export function reconcileStreamingAccountSnapshot(
     }
 
     const exactTitleMatches = existingAnime.filter((existing) =>
-      isSafeExactTitleImportMatch(incoming, existing));
+      isSafeAutomaticExactTitleMatch(incoming, existing));
     candidates.set(
       incoming.id,
       exactTitleMatches.length === 1 ? [exactTitleMatches[0]!.id] : [],
