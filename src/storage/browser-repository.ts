@@ -1,7 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { detectMaxProgressStatusConflicts } from "../core/conflicts.js";
 import { getProviderServiceId } from "../core/provider-capabilities.js";
-import { findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts } from "../core/identity-reconciliation.js";
+import { findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts, isSafeAutomaticExactTitleMatch } from "../core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 import { mergeLocalAnimeEntries, type LocalEntryFieldChoices, type LocalEntryMergeResult } from "../core/local-entry-merge.js";
 
@@ -1223,9 +1223,10 @@ export class BrowserAnimeRepository {
   }
 
   /**
-   * Repairs only unambiguous pairs with an identical provider external ID.
-   * Pairs with multiple competing matches or duplicate source providers are
-   * skipped so no provider baseline can be silently overwritten.
+   * Repairs only unique, pairwise-safe duplicates: exact shared provider IDs,
+   * or exact title aliases corroborated by the same known year / positive
+   * episode total. Ambiguous groups, provider collisions, conflicting local
+   * entries, and all other merge failures are left untouched.
    */
   async reconcileExactIdentityDuplicates(): Promise<{
     mergedPairs: number;
@@ -1235,7 +1236,29 @@ export class BrowserAnimeRepository {
       this.db.getAll("anime"),
       this.db.getAll("sourceEntries"),
     ]);
-    const pairs = findExactIdentityDuplicatePairs(anime);
+    const pairsByKey = new Map<string, ReturnType<typeof findExactIdentityDuplicatePairs>[number]>();
+
+    for (const pair of findExactIdentityDuplicatePairs(anime)) {
+      const key = [pair.first.id, pair.second.id].sort().join("\\u0000");
+      pairsByKey.set(key, pair);
+    }
+
+    // Add only title-based pairs that pass the same classifier used by account
+    // imports. Each pair is evaluated independently; no transitive grouping.
+    for (let firstIndex = 0; firstIndex < anime.length; firstIndex += 1) {
+      const first = anime[firstIndex];
+      if (!first) continue;
+      for (let secondIndex = firstIndex + 1; secondIndex < anime.length; secondIndex += 1) {
+        const second = anime[secondIndex];
+        if (!second || !isSafeAutomaticExactTitleMatch(first, second)) continue;
+        const key = [first.id, second.id].sort().join("\\u0000");
+        if (!pairsByKey.has(key)) {
+          pairsByKey.set(key, { first, second, sharedServices: [] });
+        }
+      }
+    }
+
+    const pairs = [...pairsByKey.values()];
     const pairCounts = new Map<string, number>();
 
     for (const pair of pairs) {
