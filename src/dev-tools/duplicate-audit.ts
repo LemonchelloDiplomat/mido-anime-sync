@@ -152,11 +152,14 @@ async function runAudit(): Promise<void> {
     log(`Прочитано записей: anime=${library.anime.length}, sourceEntries=${library.sourceEntries.length}, entries=${library.legacyEntries.length}.`);
     statusNode.textContent = "Сравниваю все варианты названий и внешние ID...";
     const analysisStarted = performance.now();
-    report = auditLocalDuplicates({ ...library, databaseName: DATABASE_NAME, databaseVersion: library.version, elapsedMs: Math.round(performance.now() - analysisStarted) });
+    report = auditLocalDuplicates({ ...library, databaseName: DATABASE_NAME, databaseVersion: library.version });
     const totalMs = Math.round(performance.now() - started);
     report.logs.push({ time: new Date().toISOString(), level: "info", message: `Полное время: ${totalMs} мс. HTTP/API запросов: 0. Изменений в IndexedDB: 0.` });
     log(`Сравнение завершено: ${report.groups.length} групп за ${Math.round(performance.now() - analysisStarted)} мс.`);
     log(`Итог: title pairs=${report.exactTitlePairs}, ID pairs=${report.externalIdPairs}, orphan source entries=${report.orphanSourceEntries}.`);
+    logsNode.textContent = report.logs.map((item) =>
+      `[${new Date(item.time).toLocaleTimeString()}] [${item.level.toUpperCase()}] ${item.message}`,
+    ).join("\n");
     renderMetrics(report); filterInput.disabled = false; exportButton.disabled = false; copyButton.disabled = false; renderResults();
     statusNode.innerHTML = `<span class="good">Проверка завершена.</span> Библиотека не изменена. Время: ${totalMs} мс. Найдено групп: ${report.groups.length}.`;
     if (!report.groups.length) log("Совпадений по точным нормализованным названиям или внешним ID не обнаружено.");
