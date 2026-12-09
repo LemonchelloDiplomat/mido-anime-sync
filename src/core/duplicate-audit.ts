@@ -76,6 +76,16 @@ function getIdentityConflicts(first: AnimeIdentity, second: AnimeIdentity): stri
   if (season.partConflict) conflicts.push("Возможный конфликт номеров частей");
   else if (season.conflict) conflicts.push("Возможный конфликт номеров сезонов");
   if (season.ambiguous) conflicts.push("Неоднозначные маркеры сезона");
+  for (const service of Object.keys({
+    ...first.externalIds,
+    ...second.externalIds,
+  }) as ServiceId[]) {
+    const firstId = first.externalIds[service]?.trim();
+    const secondId = second.externalIds[service]?.trim();
+    if (firstId && secondId && firstId !== secondId) {
+      conflicts.push(`Разные внешние ID ${service}: ${firstId} / ${secondId}`);
+    }
+  }
   return conflicts;
 }
 
