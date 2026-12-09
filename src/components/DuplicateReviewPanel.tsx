@@ -385,16 +385,18 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         errors: requests.filter((request) => request.outcome === "error"),
       };
       setDiagnosticReport(report);
+      let reportSaved = true;
       try {
         window.localStorage.setItem(CATALOGUE_DIAGNOSTIC_REPORT_KEY, JSON.stringify(report));
       } catch {
-        setMessage("Диагностика завершена, но браузер не смог сохранить отчёт локально. Скопируй результаты до перезапуска.");
+        reportSaved = false;
       }
-      if (report.failures === 0) {
-        setMessage(`Диагностика завершена: успешно ${report.successes}/${report.requests} запросов на ${report.checkedRecords} карточках. Ошибок не обнаружено. Библиотека не изменена.`);
-      } else {
-        setMessage(`Диагностика завершена: ${report.failures} ошибок из ${report.requests} запросов на ${report.checkedRecords} карточках. Библиотека не изменена.`);
-      }
+      const summary = report.failures === 0
+        ? `Диагностика завершена: успешно ${report.successes}/${report.requests} запросов на ${report.checkedRecords} карточках. Ошибок не обнаружено. Библиотека не изменена.`
+        : `Диагностика завершена: ${report.failures} ошибок из ${report.requests} запросов на ${report.checkedRecords} карточках. Библиотека не изменена.`;
+      setMessage(reportSaved ? summary : `${summary} Не удалось сохранить отчёт локально, поэтому скопируй результаты до перезапуска.`);
+    } catch (diagnosticError) {
+      setError(diagnosticError instanceof Error ? diagnosticError.message : "Не удалось завершить диагностику каталогов.");
     } finally {
       setDiagnosticRunning(false);
     }
