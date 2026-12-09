@@ -2580,6 +2580,71 @@ describe("BrowserAnimeRepository identity reconciliation", () => {
     expect(snapshot.entries[0]).toMatchObject({ animeId: "animego:91", progress: 12 });
   });
 
+  it("ignores an Anixart local entry that exactly mirrors its unknown provider baseline", async () => {
+    const repo = await createRepository();
+    const animego = makeAnime("animego:91");
+    animego.titles = { english: "Same Anime", synonyms: [] };
+    animego.externalIds = { animego: "91" };
+    animego.year = null;
+    const anixart = makeAnime("anixart:9101");
+    anixart.titles = { english: "Same Anime", synonyms: [] };
+    anixart.externalIds = { anixart: "9101" };
+    anixart.year = null;
+    await repo.saveAnime(animego);
+    await repo.saveAnime(anixart);
+
+    const animegoTime = "2026-11-27T07:13:06.051Z";
+    const anixartTime = "2026-12-05T10:58:39.669Z";
+    await repo.saveSourceEntries([
+      {
+        ...makeEntry(animego.id, 12, animegoTime),
+        source: "animego",
+        status: "PLANNING",
+        sourceMetadata: { progressKnown: true, statusKnown: false },
+      },
+      {
+        ...makeEntry(animego.id, 12, animegoTime),
+        source: "local",
+        status: "COMPLETED",
+      },
+      {
+        ...makeEntry(anixart.id, 0, anixartTime),
+        source: "anixart",
+        status: "COMPLETED",
+        sourceMetadata: { progressKnown: false, statusKnown: true },
+      },
+      {
+        ...makeEntry(anixart.id, 0, anixartTime),
+        source: "local",
+        status: "COMPLETED",
+      },
+    ]);
+
+    const preview = await repo.previewAnimeMerge(anixart.id, animego.id);
+    expect(preview.canMerge).toBe(true);
+    expect(preview.localEntryMerge?.conflicts).toHaveLength(0);
+    await repo.confirmAnimeMerge(preview);
+
+    const snapshot = await repo.snapshot();
+    expect(snapshot.anime).toHaveLength(1);
+    expect(snapshot.sourceEntries).toHaveLength(3);
+    expect(snapshot.sourceEntries).toEqual(expect.arrayContaining([
+      expect.objectContaining({ animeId: animego.id, source: "animego", progress: 12 }),
+      expect.objectContaining({
+        animeId: animego.id,
+        source: "anixart",
+        progress: 0,
+        sourceMetadata: { progressKnown: false, statusKnown: true },
+      }),
+      expect.objectContaining({ animeId: animego.id, source: "local", progress: 12, status: "COMPLETED" }),
+    ]));
+    expect(snapshot.entries[0]).toMatchObject({
+      animeId: animego.id,
+      progress: 12,
+      status: "COMPLETED",
+    });
+  });
+
   it("does not migrate a title match when two equally supported targets exist", async () => {
     const repo = await createRepository();
     const animegoA = makeAnime("animego:91");
