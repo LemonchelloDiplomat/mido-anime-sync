@@ -301,7 +301,9 @@ async function publicCatalogueRequest(
       const detail = typeof response.data === "string"
         ? response.data
         : JSON.stringify(response.data ?? {});
-      throw new Error(`HTTP ${response.status}${detail ? `: ${detail.slice(0, 240)}` : ""}`);
+      const contentType = response.headers?.["content-type"] ?? "unknown";
+      const finalUrl = response.url ?? url;
+      throw new Error(`HTTP ${response.status}; content-type=${contentType}; final-url=${finalUrl}${detail ? `; body-preview=${detail.replace(/\\s+/g, " ").slice(0, 180)}` : ""}`);
     }
     if (options.responseType === "text") {
       return {
