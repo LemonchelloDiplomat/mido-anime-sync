@@ -258,6 +258,18 @@ describe("anime matching", () => {
     expect(matches[0]?.reasons).toContain("Номера частей различаются");
   });
 
+  it("recognizes ordinal part markers without confusing them with season numbers", () => {
+    const source = createAnime({
+      id: "source-ordinal-part",
+      titles: { english: "Example Anime 2nd Season 2nd Part", synonyms: [] },
+    });
+    const candidate = createAnime({
+      id: "candidate-ordinal-part",
+      titles: { english: "Example Anime 2nd Season 1st Part", synonyms: [] },
+    });
+    expect(findAnimeMatches(source, [candidate])).toHaveLength(0);
+  });
+
   it("matches the same numbered part across Russian and English titles", () => {
     const russian = createAnime({
       id: "russian-part-two",
