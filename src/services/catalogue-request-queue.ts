@@ -98,7 +98,11 @@ export async function withCatalogueRateLimit<T>(
 
       const serverDelay = parseRetryAfter(getRetryAfter(response), Date.now());
       const fallbackDelay = IS_TEST ? 1 : Math.min(300_000, 60_000 * (2 ** attempt));
-      const retryDelay = Math.max(serverDelay ?? 0, fallbackDelay);
+      // A valid Retry-After is authoritative. Use the conservative fallback
+      // only when the provider omitted or malformed the header.
+      const retryDelay = serverDelay === null
+        ? fallbackDelay
+        : Math.max(serverDelay, IS_TEST ? 1 : 250);
       state.blockedUntil = Date.now() + retryDelay;
 
       if (attempt === 2) return response;
