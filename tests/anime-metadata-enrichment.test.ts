@@ -270,12 +270,23 @@ describe("external ID metadata enrichment", () => {
     });
   });
 
-  it("skips providers for which an ID is already known", async () => {
-    const source = anime("animego:214", "animego", "214", { externalIds: { animego: "214", anilist: "999" } });
-    const search = vi.fn(async () => []);
+  it("searches providers with known IDs so existing links can be verified", async () => {
+    const source = anime("animego:214", "animego", "214", {
+      externalIds: { animego: "214", anilist: "999" },
+      titles: { english: "Kuroko's Basketball 2", synonyms: [] },
+    });
+    const existing = anime("anilist:999", "anilist", "999", {
+      titles: { english: "Kuroko's Basketball 2", synonyms: [] },
+      externalIds: { anilist: "999" },
+    });
+    const search = vi.fn(async () => [existing]);
     const report = await discoverExternalIdEnrichment(source, [{ service: "anilist", searchByTitle: search }]);
-    expect(search).not.toHaveBeenCalled();
-    expect(report.skippedProviders).toEqual(["anilist"]);
+    expect(search).toHaveBeenCalled();
+    expect(report.skippedProviders).toEqual([]);
+    expect(report.candidates).toContainEqual(expect.objectContaining({
+      provider: "anilist",
+      externalId: "999",
+    }));
   });
 
   it("matches different provider titles through a shared catalogue ID", async () => {
