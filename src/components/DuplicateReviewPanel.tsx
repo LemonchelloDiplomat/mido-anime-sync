@@ -5,6 +5,11 @@ import { getAnimeSeasonEvidence } from "../core/matching.js";
 import type { AnimeMergePreview } from "../storage/browser-repository.js";
 import type { AnimeRepositoryPort } from "../storage/anime-repository-port.js";
 import { createCatalogueLookupSession, createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "../services/anime-metadata-enrichment.js";
+import {
+  CATALOGUE_DIAGNOSTIC_ENDPOINTS,
+  classifyCatalogueDiagnosticError,
+  type CatalogueDiagnosticErrorKind,
+} from "../services/catalogue-diagnostics.js";
 
 type Props = {
   library: AnimeIdentity[];
@@ -104,53 +109,6 @@ type AutoScanReport = {
   originalFullScan?: { createdAt: string; total: number; records: AutoScanRecord[] };
   retryAttempts?: Array<{ createdAt: string; provider: string; checked: number; remainingErrors: number }>;
 };
-
-type CatalogueDiagnosticErrorKind = "http429" | "http403" | "http5xx" | "timeout" | "dns" | "parse" | "other";
-
-type CatalogueDiagnosticRequest = {
-  animeId: string;
-  title: string;
-  provider: string;
-  endpoint: string;
-  outcome: "success" | "error";
-  errorKind?: CatalogueDiagnosticErrorKind;
-  httpStatus?: number;
-  message?: string;
-};
-
-type CatalogueDiagnosticReport = {
-  createdAt: string;
-  sampleSize: number;
-  checkedRecords: number;
-  skippedRecords: number;
-  requests: number;
-  successes: number;
-  failures: number;
-  providerStats: Record<string, { requests: number; successes: number; failures: number; errorKinds: Record<string, number> }>;
-  endpointStats: Record<string, { requests: number; successes: number; failures: number; errorKinds: Record<string, number> }>;
-  errors: CatalogueDiagnosticRequest[];
-};
-
-const CATALOGUE_DIAGNOSTIC_REPORT_KEY = "mido-anixart-catalogue-diagnostic-v1";
-
-const catalogueDiagnosticEndpoints: Record<string, string> = {
-  anilist: "https://graphql.anilist.co",
-  myanimelist: "https://api.tenrai.org/v1/anime",
-  shikimori: "https://shikimori.one/api/animes",
-};
-
-function classifyCatalogueDiagnosticError(error: unknown): { kind: CatalogueDiagnosticErrorKind; status?: number; message: string } {
-  const message = error instanceof Error ? error.message : String(error ?? "Неизвестная ошибка");
-  const statusMatch = message.match(/\\bHTTP\\s+(\\d{3})\\b/i);
-  const status = statusMatch ? Number(statusMatch[1]) : undefined;
-  if (status === 429) return { kind: "http429", status, message };
-  if (status === 403) return { kind: "http403", status, message };
-  if (status !== undefined && status >= 500) return { kind: "http5xx", status, message };
-  if (/timeout|timed out|deadline exceeded|etimedout|aborterror/i.test(message)) return { kind: "timeout", ...(status ? { status } : {}), message };
-  if (/enotfound|err_name_not_resolved|getaddrinfo|dns lookup|name resolution/i.test(message)) return { kind: "dns", ...(status ? { status } : {}), message };
-  if (/syntaxerror|json parse|unexpected token|unexpected end of json|неожиданн.{0,20}формат/i.test(message)) return { kind: "parse", ...(status ? { status } : {}), message };
-  return { kind: "other", ...(status ? { status } : {}), message };
-}
 
 function readCatalogueDiagnosticReport(): CatalogueDiagnosticReport | null {
   try {
@@ -358,7 +316,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         }
         checkedRecords += 1;
         for (const provider of providers) {
-          const endpoint = catalogueDiagnosticEndpoints[provider.service] ?? "unknown";
+          const endpoint = CATALOGUE_DIAGNOSTIC_ENDPOINTS[provider.service] ?? "unknown";
           const providerStatsEntry = providerStats[provider.service] ??= { requests: 0, successes: 0, failures: 0, errorKinds: {} };
           const endpointStatsEntry = endpointStats[endpoint] ??= { requests: 0, successes: 0, failures: 0, errorKinds: {} };
           providerStatsEntry.requests += 1;
