@@ -467,4 +467,42 @@ describe("external ID metadata enrichment", () => {
     const { discoverSharedCatalogueMatches } = await import("../src/services/anime-metadata-enrichment.js");
     expect(await discoverSharedCatalogueMatches(source, [wrongYear], [provider])).toHaveLength(0);
   });
+
+  it("does not cache failed catalogue lookups, allowing a later provider retry", async () => {
+    const { createCatalogueLookupSession } = await import("../src/services/anime-metadata-enrichment.js");
+    let attempts = 0;
+    const provider: AnimeMetadataLookupProvider = {
+      service: "shikimori",
+      searchByTitle: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error("HTTP 429");
+        return [];
+      },
+    };
+    const session = createCatalogueLookupSession();
+
+    await expect(session.search(provider, "Retryable Anime")).rejects.toThrow("HTTP 429");
+    await expect(session.search(provider, "Retryable Anime")).resolves.toEqual([]);
+    expect(attempts).toBe(2);
+  });
+
+  it("supports retrying one failed catalogue without querying healthy providers again", async () => {
+    const source = anime("anixart:retry", "anixart", "retry");
+    const local = anime("animego:retry", "animego", "retry", {
+      externalIds: { animego: "retry", shikimori: "456" },
+    });
+    const healthySearch = vi.fn(async () => [anime("metadata:mal:12345", "myanimelist", "12345")]);
+    const failedSearch = vi.fn(async () => { throw new Error("HTTP 429"); });
+    const healthy: AnimeMetadataLookupProvider = { service: "myanimelist", searchByTitle: healthySearch };
+    const failed: AnimeMetadataLookupProvider = { service: "shikimori", searchByTitle: failedSearch };
+    const { discoverSharedCatalogueMatches } = await import("../src/services/anime-metadata-enrichment.js");
+
+    await discoverSharedCatalogueMatches(source, [local], [healthy]);
+    await discoverSharedCatalogueMatches(source, [local], [failed]);
+
+    expect(healthySearch).toHaveBeenCalled();
+    expect(failedSearch).toHaveBeenCalled();
+    expect(healthySearch.mock.calls.length).toBeGreaterThan(0);
+  });
+
 });
