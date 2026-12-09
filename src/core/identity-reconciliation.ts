@@ -335,7 +335,9 @@ function isSafeTitleSuggestion(candidate: DuplicateCandidate): boolean {
   // function never authorizes automatic merging.
   if (candidate.confidence < 65) return false;
 
-  if (first.year != null && second.year != null && first.year !== second.year) {
+  const firstYear = first.year ?? first.seasonYear ?? null;
+  const secondYear = second.year ?? second.seasonYear ?? null;
+  if (firstYear != null && secondYear != null && firstYear !== secondYear) {
     return false;
   }
   if (
