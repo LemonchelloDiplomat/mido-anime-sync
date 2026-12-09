@@ -162,6 +162,46 @@ describe("streaming account import reconciliation", () => {
     expect(result.anime.map((anime) => anime.id)).toEqual(["anixart:9101"]);
   });
 
+  it("does not treat a matching year alone as proof when format is unknown and episode totals differ", () => {
+    const incoming = identity("anixart:9101", { anixart: "9101" });
+    const local = identity("animego:91", { animego: "91" });
+    incoming.year = 2016;
+    local.year = 2016;
+    incoming.format = undefined;
+    local.format = undefined;
+    incoming.episodes = 24;
+    local.episodes = 12;
+    incoming.titles = { english: "Same Anime", synonyms: [] };
+    local.titles = { english: "Same Anime", synonyms: [] };
+    const imported = snapshot(incoming);
+    imported.sourceEntries[0] = { ...imported.sourceEntries[0]!, source: "anixart" };
+
+    const result = reconcileStreamingAccountSnapshot(imported, [local]);
+
+    expect(result.anime.map((anime) => anime.id)).toEqual(["anixart:9101"]);
+  });
+
+  it("allows matching year and format to corroborate provider-dependent episode totals", () => {
+    const incoming = identity("anixart:9101", { anixart: "9101" });
+    const local = identity("animego:91", { animego: "91" });
+    incoming.year = 2016;
+    local.year = 2016;
+    incoming.format = "TV";
+    local.format = "TV";
+    incoming.episodes = 120;
+    local.episodes = 24;
+    incoming.titles = { english: "Same Anime", synonyms: [] };
+    local.titles = { english: "Same Anime", synonyms: [] };
+    const imported = snapshot(incoming);
+    imported.sourceEntries[0] = { ...imported.sourceEntries[0]!, source: "anixart" };
+
+    const result = reconcileStreamingAccountSnapshot(imported, [local]);
+
+    expect(result.anime).toHaveLength(1);
+    expect(result.anime[0]?.id).toBe("animego:91");
+    expect(result.anime[0]?.externalIds).toMatchObject({ animego: "91", anixart: "9101" });
+  });
+
   it("does not merge exact-title matches with conflicting known formats", () => {
     const incoming = identity("anixart:9101", { anixart: "9101" });
     const local = identity("animego:91", { animego: "91" });
