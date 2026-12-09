@@ -740,7 +740,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
               providers: [] as ServiceId[],
               strongEvidenceProviders: [] as ServiceId[],
               sharedExternalIds: [] as Array<{ service: ServiceId; id: string }>,
-              reasons: ["Точное совпадение названия", "Совпадает известный год или положительное количество эпизодов"],
+              reasons: ["Точное совпадение названия", "Совпадают известные год и формат либо положительное количество эпизодов"],
             };
             if (!existingMatch) matches.push(titleMatch);
             if (!safeByTargetId.has(candidate.id)) safeByTargetId.set(candidate.id, titleMatch);
