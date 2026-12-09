@@ -213,6 +213,28 @@ describe("external ID metadata enrichment", () => {
     expect(candidate?.externalIds).toEqual({ shikimori: "456" });
   });
 
+  it("preserves Shikimori HTTP metadata and a short body preview for non-JSON responses", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(
+      "<html><title>Attention required</title><body>Request blocked</body></html>",
+      { status: 200, headers: { "content-type": "text/html; charset=utf-8" } },
+    )));
+
+    await expect(shikimoriTitleLookupProvider.searchByTitle("Example Anime")).rejects.toThrow(
+      /Catalogue parse error: Shikimori returned non-JSON content; HTTP 200; content-type=text\/html; charset=utf-8; final-url=.*body-preview=<html>/,
+    );
+  });
+
+  it("preserves Shikimori HTTP status and response details for forbidden requests", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(
+      "Access denied",
+      { status: 403, headers: { "content-type": "text/plain" } },
+    )));
+
+    await expect(shikimoriTitleLookupProvider.searchByTitle("Example Anime")).rejects.toThrow(
+      /HTTP 403; content-type=text\/plain; final-url=.*body-preview=Access denied/,
+    );
+  });
+
   it("does not overwrite an existing external ID and requires approval", async () => {
     const source = anime("animego:214", "animego", "214");
     const candidate = anime("anilist:999", "anilist", "999", {
