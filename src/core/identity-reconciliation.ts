@@ -68,7 +68,7 @@ export function getExactIdentityDuplicateConflicts(
 /**
  * Safe automatic identity gate shared by streaming imports and legacy
  * duplicate reconciliation. Missing metadata is UNKNOWN, not a conflict;
- * exact title overlap still needs an independent year or episode corroborator.
+ * exact title overlap still needs matching known year and format, or an equal positive episode total.
  */
 export function isSafeAutomaticExactTitleMatch(
   first: AnimeIdentity,
