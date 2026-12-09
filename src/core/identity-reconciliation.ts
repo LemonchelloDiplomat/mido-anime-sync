@@ -40,7 +40,9 @@ export function getExactIdentityDuplicateConflicts(
       ![...firstTitles].some((title) => secondTitles.has(title))) {
     conflicts.push("Названия различаются");
   }
-  if (first.year != null && second.year != null && first.year !== second.year) {
+  const firstYear = first.year ?? first.seasonYear ?? null;
+  const secondYear = second.year ?? second.seasonYear ?? null;
+  if (firstYear != null && secondYear != null && firstYear !== secondYear) {
     conflicts.push("Годы выхода различаются");
   }
   if (first.format && first.format !== "UNKNOWN" &&
