@@ -17,6 +17,7 @@ import type {
   SyncSession,
   SyncDeletionIntent,
   SyncProvider,
+  ServiceId,
 } from "./core/types.js";
 
 import type { AnimeRepositoryPort } from "./storage/anime-repository-port.js";
