@@ -66,6 +66,59 @@ export function getExactIdentityDuplicateConflicts(
 }
 
 /**
+ * Safe automatic identity gate shared by streaming imports and legacy
+ * duplicate reconciliation. Missing metadata is UNKNOWN, not a conflict;
+ * exact title overlap still needs an independent year or episode corroborator.
+ */
+export function isSafeAutomaticExactTitleMatch(
+  first: AnimeIdentity,
+  second: AnimeIdentity,
+): boolean {
+  if (first.id === second.id) return false;
+
+  const titles = (anime: AnimeIdentity) => new Set([
+    anime.titles.english,
+    anime.titles.romaji,
+    anime.titles.native,
+    ...anime.titles.synonyms,
+  ].filter((value): value is string => Boolean(value?.trim()))
+    .map(normalizeAnimeTitle)
+    .filter(Boolean));
+  const firstTitles = titles(first);
+  if (![...titles(second)].some((title) => firstTitles.has(title))) return false;
+
+  const firstYear = first.year ?? first.seasonYear ?? null;
+  const secondYear = second.year ?? second.seasonYear ?? null;
+  if (firstYear != null && secondYear != null && firstYear !== secondYear) return false;
+
+  const firstKnownFormat = Boolean(first.format && first.format !== "UNKNOWN");
+  const secondKnownFormat = Boolean(second.format && second.format !== "UNKNOWN");
+  if (firstKnownFormat && secondKnownFormat && first.format !== second.format) return false;
+
+  const season = getAnimeSeasonEvidence(first, second);
+  if (season.conflict || season.ambiguous) return false;
+
+  const services = new Set([
+    ...Object.keys(first.externalIds),
+    ...Object.keys(second.externalIds),
+  ] as ServiceId[]);
+  for (const service of services) {
+    const firstId = first.externalIds[service]?.trim();
+    const secondId = second.externalIds[service]?.trim();
+    if (firstId && secondId && firstId !== secondId) return false;
+  }
+
+  const sameKnownYear = firstYear != null && secondYear != null && firstYear === secondYear;
+  const samePositiveEpisodeTotal = first.episodes != null &&
+    second.episodes != null &&
+    first.episodes > 0 &&
+    second.episodes > 0 &&
+    first.episodes === second.episodes;
+
+  return sameKnownYear || samePositiveEpisodeTotal;
+}
+
+/**
  * Finds pairs that share an exact external identifier from the same service.
  * Similar titles are deliberately ignored: seasons, movies and specials may
  * have similar names while representing different works.
