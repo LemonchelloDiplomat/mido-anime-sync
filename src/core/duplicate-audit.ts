@@ -87,6 +87,7 @@ export function auditLocalDuplicates(input: {
   databaseVersion: number;
   elapsedMs?: number;
 }): DuplicateAuditResult {
+  const auditStartedAt = Date.now();
   const startedAt = new Date().toISOString();
   const byId = new Map(input.anime.map((item) => [item.id, item]));
   const sourceEntriesById = new Map<string, AnimeSourceEntry[]>();
@@ -251,7 +252,7 @@ export function auditLocalDuplicates(input: {
     { time: new Date().toISOString(), level: "info", message: `Построено индексов: названия ${titleIndex.size}; внешние ID ${idIndex.size}. Сетевых запросов: 0.` },
     { time: new Date().toISOString(), level: "info", message: `Найдено групп: ${groups.length}; пар по точным названиям: ${exactTitlePairs}; пар по одинаковым внешним ID: ${externalIdPairs}.` },
     ...(orphanSourceEntries ? [{ time: new Date().toISOString(), level: "warn" as const, message: `Найдено source entries без карточки: ${orphanSourceEntries}.` }] : []),
-    { time: new Date().toISOString(), level: "info", message: `Аудит завершён за ${Math.max(0, input.elapsedMs ?? 0)} мс. База не изменялась.` },
+    { time: new Date().toISOString(), level: "info", message: `Аудит завершён за ${Math.max(0, input.elapsedMs ?? (Date.now() - auditStartedAt))} мс. База не изменялась.` },
   ];
 
   return {
