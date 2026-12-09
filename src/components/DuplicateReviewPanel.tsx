@@ -589,7 +589,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     // Bump the checkpoint version whenever automatic-merge evidence rules
     // change, so a scan made by older rules cannot be reused as current proof.
     const sourceSignature = JSON.stringify({
-      algorithmVersion: 3,
+      algorithmVersion: 4,
       sources: sources.map((source) => ({
         id: source.id,
         titles: source.titles,
@@ -720,20 +720,15 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           }
           const safe = matches.filter((match) => isSafeAutomaticAnixartMergeMatch(source, match.anime, match));
           const top = safe[0];
-          const hasCloseAlternative = Boolean(top && matches.some((match) =>
-            match.anime.id !== top.anime.id &&
-            match.providers.length > 0 &&
-            match.score >= top.score - 10
-          ));
           if (matches.length === 0 && sourceProviderErrors.size > 0) {
             recordStatus = "incomplete-no-candidates";
           } else if (matches.length === 0) {
             recordStatus = "no-candidates";
-          } else if (sourceProviderErrors.size > 0) {
+          } else if (!top && sourceProviderErrors.size > 0) {
             recordStatus = "incomplete-insufficient-evidence";
           } else if (!top) {
             recordStatus = "insufficient-evidence";
-          } else if (safe.length !== 1 || hasCloseAlternative) {
+          } else if (safe.length !== 1) {
             recordStatus = "ambiguous";
           } else {
             const externalIdsToAdd: Partial<Record<ServiceId, string>> = {};
@@ -860,8 +855,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       setShowScanDetails(false);
 
       const safePlans = uniquePlans.filter((plan) =>
-        !duplicateTargetSourceIds.has(plan.source.id) &&
-        (!retryProvider || !records.find((record) => record.id === plan.source.id)?.providerErrors.length)
+        !duplicateTargetSourceIds.has(plan.source.id)
       );
       if (safePlans.length === 0) {
         if (!retryProvider) clearAutoScanCheckpoint();
@@ -870,7 +864,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       }
 
       const confirmed = window.confirm(
-        `Найдено ${safePlans.length} безопасных совпадений из ${sources.length} Anixart-only карточек. Для каждого есть точный общий ID и точное совпадение названия в результатах хотя бы одного каталога AniList, MAL или Shikimori; нечеткие совпадения и совпадения только по году не дают права на автоматическое объединение. Противоречий по году, формату, сезону и другим ID нет. Неоднозначные карточки останутся отдельными. Создать резервную копию и объединить найденные совпадения?`
+        `Найдено ${safePlans.length} безопасных совпадений из ${sources.length} Anixart-only карточек. Для каждого есть точный общий ID и точное совпадение названия в результатах хотя бы одного каталога AniList, MAL или Shikimori; ошибки других каталогов не отменяют это подтверждение, если найден ровно один безопасный кандидат. Нечеткие совпадения и совпадения только по году не дают права на автоматическое объединение. Противоречий по году, формату, сезону и другим ID нет. Неоднозначные карточки останутся отдельными. Создать резервную копию и объединить найденные совпадения?`
       );
       if (!confirmed) {
         setMessage(`Проверка завершена без изменений. Подготовлено безопасных объединений: ${safePlans.length}. Библиотека не изменена.`);
