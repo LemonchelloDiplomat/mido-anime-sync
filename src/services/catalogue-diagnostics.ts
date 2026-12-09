@@ -31,7 +31,7 @@ export function classifyCatalogueDiagnosticError(error: unknown): CatalogueDiagn
   if (/enotfound|err_name_not_resolved|getaddrinfo|dns lookup|dns error|failed to lookup address|could not resolve host|no such host|name or service not known|name resolution/i.test(message)) {
     return { kind: "dns", ...(status !== undefined ? { status } : {}), message };
   }
-  if (/syntaxerror|json parse|unexpected token|unexpected end of json|неожиданн.{0,20}формат/i.test(message)) {
+  if (/syntaxerror|json parse|unexpected token|unexpected end of json|catalogue parse error|неожиданн.{0,20}формат/i.test(message)) {
     return { kind: "parse", ...(status !== undefined ? { status } : {}), message };
   }
   return { kind: "other", ...(status !== undefined ? { status } : {}), message };
