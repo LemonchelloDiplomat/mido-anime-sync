@@ -202,6 +202,25 @@ describe("streaming account import reconciliation", () => {
     expect(result.anime[0]?.externalIds).toMatchObject({ animego: "91", anixart: "9101" });
   });
 
+  it("keeps explicitly different seasons separate even when title and episode totals match", () => {
+    const incoming = identity("anixart:9101", { anixart: "9101" });
+    const local = identity("animego:91", { animego: "91" });
+    incoming.year = null;
+    local.year = null;
+    incoming.format = "TV";
+    local.format = "TV";
+    incoming.episodes = 12;
+    local.episodes = 12;
+    incoming.titles = { english: "Same Anime Season 2", synonyms: [] };
+    local.titles = { english: "Same Anime Season 1", synonyms: [] };
+    const imported = snapshot(incoming);
+    imported.sourceEntries[0] = { ...imported.sourceEntries[0]!, source: "anixart" };
+
+    const result = reconcileStreamingAccountSnapshot(imported, [local]);
+
+    expect(result.anime.map((anime) => anime.id)).toEqual(["anixart:9101"]);
+  });
+
   it("does not merge exact-title matches with conflicting known formats", () => {
     const incoming = identity("anixart:9101", { anixart: "9101" });
     const local = identity("animego:91", { animego: "91" });
