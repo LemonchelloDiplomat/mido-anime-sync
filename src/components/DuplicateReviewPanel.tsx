@@ -397,6 +397,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           anixartOnlyItems[Math.round(index * (anixartOnlyItems.length - 1) / Math.max(1, sampleLimit - 1))]!
         );
     const providers = createDefaultMetadataLookupProviders();
+    const lookupSession = createCatalogueLookupSession();
     const requests: CatalogueDiagnosticRequest[] = [];
     const providerStats: CatalogueDiagnosticReport["providerStats"] = {};
     const endpointStats: CatalogueDiagnosticReport["endpointStats"] = {};
@@ -427,7 +428,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             endpointStatsEntry.requests += 1;
             providerResult.requests += 1;
             try {
-              const found = await provider.searchByTitle(title);
+              const found = await lookupSession.search(provider, title);
               const resultCount = found.length;
               providerStatsEntry.successes += 1;
               endpointStatsEntry.successes += 1;
