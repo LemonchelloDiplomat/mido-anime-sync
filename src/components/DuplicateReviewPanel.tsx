@@ -767,7 +767,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
               source,
               target: top.anime,
               externalIdsToAdd,
-              sharedServices: top.providers,
+              sharedServices: top.sharedExternalIds.length > 0 ? top.providers : [],
               sharedExternalIds: top.sharedExternalIds,
             });
             safeTargetId = top.anime.id;
