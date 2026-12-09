@@ -365,8 +365,11 @@ function mapAniListLookupRow(row: Record<string, unknown>): AnimeIdentity | null
 export const myAnimeListTitleLookupProvider: AnimeMetadataLookupProvider = {
   service: "myanimelist",
   async searchByTitle(title) {
-    const payload = await publicCatalogueRequest("https://api.tenrai.org/v1/anime?q=" + encodeURIComponent(title) + "&limit=10") as { data?: Record<string, unknown>[] };
-    return (payload.data ?? []).map((row) => mapLookupRow("myanimelist", row)).filter((row): row is AnimeIdentity => row !== null);
+    const payload = await publicCatalogueRequest("https://api.tenrai.org/v1/anime?q=" + encodeURIComponent(title) + "&limit=10") as { data?: unknown };
+    if (!payload || typeof payload !== "object" || !Array.isArray(payload.data)) {
+      throw new Error("Catalogue parse error: MyAnimeList response data must be an array.");
+    }
+    return payload.data.map((row) => mapLookupRow("myanimelist", row as Record<string, unknown>)).filter((row): row is AnimeIdentity => row !== null);
   },
 };
 
@@ -375,8 +378,11 @@ export const shikimoriTitleLookupProvider: AnimeMetadataLookupProvider = {
   async searchByTitle(title) {
     const payload = await publicCatalogueRequest("https://shikimori.one/api/animes?search=" + encodeURIComponent(title) + "&limit=10", {
       headers: { "User-Agent": "MidoAnimeSync/0.5 (catalogue identity lookup)" },
-    }) as Record<string, unknown>[];
-    return (Array.isArray(payload) ? payload : []).map((row) => mapLookupRow("shikimori", row)).filter((row): row is AnimeIdentity => row !== null);
+    });
+    if (!Array.isArray(payload)) {
+      throw new Error("Catalogue parse error: Shikimori response must be an array.");
+    }
+    return payload.map((row) => mapLookupRow("shikimori", row as Record<string, unknown>)).filter((row): row is AnimeIdentity => row !== null);
   },
 };
 
