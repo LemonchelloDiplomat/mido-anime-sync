@@ -1249,9 +1249,9 @@ export class BrowserAnimeRepository {
 
   /**
    * Repairs only unique, pairwise-safe duplicates: exact shared provider IDs,
-   * or exact title aliases corroborated by matching known year and format / positive
-   * equal episode total. Ambiguous groups, provider collisions, conflicting local
-   * entries, and all other merge failures are left untouched.
+   * or exact title aliases corroborated by matching known year and format.
+   * Episode totals are not identity evidence. Ambiguous groups, provider collisions,
+   * conflicting local entries, and all other merge failures are left untouched.
    */
   async reconcileExactIdentityDuplicates(): Promise<{
     mergedPairs: number;

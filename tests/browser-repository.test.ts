@@ -2536,16 +2536,18 @@ describe("BrowserAnimeRepository identity reconciliation", () => {
     ]));
   });
 
-  it("migrates a safe exact-title AnimeGO/Anixart pair with unknown year and format", async () => {
+  it("does not migrate an exact-title AnimeGO/Anixart pair based only on equal episode totals", async () => {
     const repo = await createRepository();
     const animego = makeAnime("animego:91");
     animego.titles = { english: "91 Days", synonyms: [] };
     animego.externalIds = { animego: "91" };
     animego.year = null;
+    animego.episodes = 12;
     const anixart = makeAnime("anixart:9101");
     anixart.titles = { english: "91 Days", synonyms: [] };
     anixart.externalIds = { anixart: "9101" };
     anixart.year = null;
+    anixart.episodes = 12;
     await repo.saveAnime(animego);
     await repo.saveAnime(anixart);
     await repo.saveSourceEntry({
@@ -2562,22 +2564,18 @@ describe("BrowserAnimeRepository identity reconciliation", () => {
     const result = await repo.reconcileExactIdentityDuplicates();
     const snapshot = await repo.snapshot();
 
-    expect(result).toEqual({ mergedPairs: 1, skippedPairs: 0 });
-    expect(snapshot.anime).toHaveLength(1);
-    expect(snapshot.anime[0]).toMatchObject({
-      id: "animego:91",
-      externalIds: { animego: "91", anixart: "9101" },
-    });
+    expect(result).toEqual({ mergedPairs: 0, skippedPairs: 0 });
+    expect(snapshot.anime.map((item) => item.id).sort()).toEqual(["animego:91", "anixart:9101"]);
     expect(snapshot.sourceEntries).toHaveLength(2);
     expect(snapshot.sourceEntries).toEqual(expect.arrayContaining([
       expect.objectContaining({ animeId: "animego:91", source: "animego", progress: 12 }),
       expect.objectContaining({
-        animeId: "animego:91",
+        animeId: "anixart:9101",
         source: "anixart",
         sourceMetadata: { progressKnown: false },
       }),
     ]));
-    expect(snapshot.entries[0]).toMatchObject({ animeId: "animego:91", progress: 12 });
+    expect(snapshot.entries).toHaveLength(2);
   });
 
   it("ignores an Anixart local entry that exactly mirrors its unknown provider baseline", async () => {
@@ -2650,15 +2648,18 @@ describe("BrowserAnimeRepository identity reconciliation", () => {
     const animegoA = makeAnime("animego:91");
     animegoA.titles = { english: "Same Anime", synonyms: [] };
     animegoA.externalIds = { animego: "91" };
-    animegoA.year = null;
+    animegoA.year = 2019;
+    animegoA.format = "TV";
     const animegoB = makeAnime("animego:92");
     animegoB.titles = { english: "Same Anime", synonyms: [] };
     animegoB.externalIds = { animego: "92" };
-    animegoB.year = null;
+    animegoB.year = 2019;
+    animegoB.format = "TV";
     const anixart = makeAnime("anixart:9101");
     anixart.titles = { english: "Same Anime", synonyms: [] };
     anixart.externalIds = { anixart: "9101" };
-    anixart.year = null;
+    anixart.year = 2019;
+    anixart.format = "TV";
     await repo.saveAnime(animegoA);
     await repo.saveAnime(animegoB);
     await repo.saveAnime(anixart);
