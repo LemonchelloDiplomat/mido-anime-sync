@@ -302,6 +302,7 @@ describe("safe automatic Anixart merge evidence", () => {
       score: 95,
       providers: ["shikimori"],
       sharedExternalIds: [{ service: "shikimori", id: "777" }],
+      strongEvidenceProviders: ["shikimori"],
     })).toBe(true);
   });
 
@@ -321,6 +322,7 @@ describe("safe automatic Anixart merge evidence", () => {
       score: 95,
       providers: ["shikimori"],
       sharedExternalIds: [{ service: "shikimori", id: "777" }],
+      strongEvidenceProviders: ["shikimori"],
     })).toBe(false);
   });
 
@@ -332,6 +334,25 @@ describe("safe automatic Anixart merge evidence", () => {
       score: 95,
       providers: ["anilist"],
       sharedExternalIds: [{ service: "shikimori", id: "777" }],
+      strongEvidenceProviders: [],
+    })).toBe(false);
+  });
+});
+
+
+describe("automatic Anixart evidence strength", () => {
+  it("does not promote high scores from fuzzy matches across multiple catalogues", async () => {
+    const { isSafeAutomaticAnixartMergeMatch } = await import("../src/core/identity-reconciliation.js");
+    const source = { ...anime("anixart:1", { anixart: "1" }), year: 2020, format: "TV" as const };
+    const target = { ...anime("animego:2", { animego: "2" }), year: 2020, format: "TV" as const };
+    expect(isSafeAutomaticAnixartMergeMatch(source, target, {
+      score: 95,
+      providers: ["anilist", "shikimori"],
+      sharedExternalIds: [
+        { service: "anilist", id: "100" },
+        { service: "shikimori", id: "200" },
+      ],
+      strongEvidenceProviders: [],
     })).toBe(false);
   });
 });
