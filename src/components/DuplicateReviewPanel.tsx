@@ -284,7 +284,9 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       ? anixartOnlyItems.filter((item) => retryIds.has(item.id))
       : [...anixartOnlyItems];
     if (sources.length === 0) return;
-    const localCandidates = library.filter((item) => !sources.some((source) => source.id === item.id));
+    // Keep every Anixart-only card out of the canonical target pool, even
+    // when retrying only a subset of records.
+    const localCandidates = library.filter((item) => !anixartOnlyItems.some((source) => source.id === item.id));
     const providers = createDefaultMetadataLookupProviders();
     const lookupSession = createCatalogueLookupSession();
     let partialProviderErrors = 0;
