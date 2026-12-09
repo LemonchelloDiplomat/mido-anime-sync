@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AnimeIdentity, AnimeSourceEntry, ServiceId } from "../core/types.js";
-import { findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, isSafeAutomaticAnixartMergeMatch, type DuplicateCandidate } from "../core/identity-reconciliation.js";
+import { findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, isSafeAutomaticAnixartMergeMatch, isSafeAutomaticExactTitleMatch, type DuplicateCandidate } from "../core/identity-reconciliation.js";
 import type { AnimeMergePreview } from "../storage/browser-repository.js";
 import type { AnimeRepositoryPort } from "../storage/anime-repository-port.js";
 import { createCatalogueLookupSession, createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "../services/anime-metadata-enrichment.js";
@@ -589,12 +589,13 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     // Bump the checkpoint version whenever automatic-merge evidence rules
     // change, so a scan made by older rules cannot be reused as current proof.
     const sourceSignature = JSON.stringify({
-      algorithmVersion: 4,
+      algorithmVersion: 5,
       sources: sources.map((source) => ({
         id: source.id,
         titles: source.titles,
         year: source.year ?? source.seasonYear ?? null,
         format: source.format ?? null,
+        episodes: source.episodes ?? null,
         externalIds: source.externalIds,
       })),
     });
@@ -718,7 +719,33 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
               if (item.provider !== retryProvider && item.provider !== "catalogues") sourceProviderErrors.set(item.provider, item.message);
             }
           }
-          const safe = matches.filter((match) => isSafeAutomaticAnixartMergeMatch(source, match.anime, match));
+          const safeCatalogueMatches = matches.filter((match) =>
+            isSafeAutomaticAnixartMergeMatch(source, match.anime, match)
+          );
+          // Catalogue lookups are valuable corroboration, but some Anixart
+          // records do not expose canonical IDs. In that case use the same
+          // conservative exact-title gate as account imports: a unique title
+          // alias plus equal known year or equal positive episode total, with
+          // no known ID/year/format/season/part contradictions.
+          const exactTitleMatches = localCandidates.filter((candidate) =>
+            isSafeAutomaticExactTitleMatch(source, candidate)
+          );
+          const safeByTargetId = new Map<string, typeof matches[number]>();
+          for (const match of safeCatalogueMatches) safeByTargetId.set(match.anime.id, match);
+          for (const candidate of exactTitleMatches) {
+            const existingMatch = matches.find((match) => match.anime.id === candidate.id);
+            const titleMatch = existingMatch ?? {
+              anime: candidate,
+              score: 90,
+              providers: [] as ServiceId[],
+              strongEvidenceProviders: [] as ServiceId[],
+              sharedExternalIds: [] as Array<{ service: ServiceId; id: string }>,
+              reasons: ["Точное совпадение названия", "Совпадает известный год или положительное количество эпизодов"],
+            };
+            if (!existingMatch) matches.push(titleMatch);
+            if (!safeByTargetId.has(candidate.id)) safeByTargetId.set(candidate.id, titleMatch);
+          }
+          const safe = [...safeByTargetId.values()];
           const top = safe[0];
           if (matches.length === 0 && sourceProviderErrors.size > 0) {
             recordStatus = "incomplete-no-candidates";
@@ -864,7 +891,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       }
 
       const confirmed = window.confirm(
-        `Найдено ${safePlans.length} безопасных совпадений из ${sources.length} Anixart-only карточек. Для каждого есть точный общий ID и точное совпадение названия в результатах хотя бы одного каталога AniList, MAL или Shikimori; ошибки других каталогов не отменяют это подтверждение, если найден ровно один безопасный кандидат. Нечеткие совпадения и совпадения только по году не дают права на автоматическое объединение. Противоречий по году, формату, сезону и другим ID нет. Неоднозначные карточки останутся отдельными. Создать резервную копию и объединить найденные совпадения?`
+        `Найдено ${safePlans.length} безопасных совпадений из ${sources.length} Anixart-only карточек. Каждое совпадение подтверждено либо точным общим ID каталога и названием, либо уникальным точным совпадением названия с одинаковым известным годом или положительным количеством эпизодов. Известные противоречия по ID, году, формату, сезону и части, а также неоднозначные кандидаты блокируют объединение. Конфликтующие пользовательские данные будут оставлены без изменений. Создать резервную копию и объединить найденные совпадения?`
       );
       if (!confirmed) {
         setMessage(`Проверка завершена без изменений. Подготовлено безопасных объединений: ${safePlans.length}. Библиотека не изменена.`);
@@ -919,12 +946,14 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         .map((plan) => ({
           first: plan.source,
           second: plan.target,
-          classification: "confirmed",
+          classification: plan.sharedServices.length > 0 ? "confirmed" : "likely",
           confidence: 95,
           sharedServices: plan.sharedServices,
           sharedExternalIds: plan.sharedExternalIds,
           evidence: [
-            "Совпадение подтверждено точным общим ID внешнего каталога.",
+            plan.sharedServices.length > 0
+              ? "Совпадение подтверждено точным общим ID внешнего каталога."
+              : "Совпадение подтверждено точным названием и независимым совпадением года или количества эпизодов.",
             "Автоматическое объединение остановлено из-за конфликтующих исходных данных.",
             "Выбери значения локальных полей в предварительном просмотре.",
           ],
@@ -1028,7 +1057,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       </div>
 
       <div className="duplicate-scan-prompt">
-        <p className="duplicate-muted">Anixart-only карточек в библиотеке: {anixartOnlyCount}. Автоматическое объединение требует точного общего ID и точного совпадения названия хотя бы в одном каталоге AniList, MAL или Shikimori, уникального соответствия и отсутствия противоречий. Неизвестный прогресс Anixart не заменяет данные AnimeGO или Shikimori.</p>
+        <p className="duplicate-muted">Anixart-only карточек в библиотеке: {anixartOnlyCount}. Автоматическое объединение разрешено только при уникальном подтверждении: точный общий ID каталога либо точное совпадение названия с одинаковым известным годом или одинаковым положительным количеством эпизодов. Известные противоречия, разные сезоны/части и неоднозначные кандидаты блокируют слияние. Неизвестный прогресс Anixart не заменяет данные других сервисов.</p>
         <div className="duplicate-preview-actions">
           <button
             type="button"
