@@ -108,14 +108,19 @@ export function isSafeAutomaticExactTitleMatch(
     if (firstId && secondId && firstId !== secondId) return false;
   }
 
-  const sameKnownYear = firstYear != null && secondYear != null && firstYear === secondYear;
+  const sameKnownYearAndFormat = firstYear != null &&
+    secondYear != null &&
+    firstYear === secondYear &&
+    firstKnownFormat &&
+    secondKnownFormat &&
+    first.format === second.format;
   const samePositiveEpisodeTotal = first.episodes != null &&
     second.episodes != null &&
     first.episodes > 0 &&
     second.episodes > 0 &&
     first.episodes === second.episodes;
 
-  return sameKnownYear || samePositiveEpisodeTotal;
+  return sameKnownYearAndFormat || samePositiveEpisodeTotal;
 }
 
 /**
