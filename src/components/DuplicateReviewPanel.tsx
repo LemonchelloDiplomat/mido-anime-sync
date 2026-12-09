@@ -1030,6 +1030,16 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       <div className="duplicate-scan-prompt">
         <p className="duplicate-muted">Anixart-only карточек в библиотеке: {anixartOnlyCount}. Автоматическое объединение требует точного общего ID и точного совпадения названия хотя бы в одном каталоге AniList, MAL или Shikimori, уникального соответствия и отсутствия противоречий. Неизвестный прогресс Anixart не заменяет данные AnimeGO или Shikimori.</p>
         <div className="duplicate-preview-actions">
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => {
+              const auditWindow = window.open("/__dev/duplicate-audit.html", "_blank", "noopener,noreferrer");
+              if (!auditWindow) window.location.assign("/__dev/duplicate-audit.html");
+            }}
+          >
+            Открыть локальный аудит дубликатов
+          </button>
           <button type="button" className="secondary-button" onClick={() => void runCatalogueDiagnostic()} disabled={diagnosticRunning || scanning || busy || anixartOnlyCount === 0}>
             {diagnosticRunning ? "Проверяем каталоги..." : `Диагностика каталогов (до ${Math.min(25, anixartOnlyCount)} карточек)`}
           </button>
