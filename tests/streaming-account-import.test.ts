@@ -110,15 +110,93 @@ describe("streaming account import reconciliation", () => {
     expect(result.anime[0]?.posterUrl).toBe("https://img.cdngos.com/posters/123.jpg");
   });
 
-  it("does not merge title-only matches when the release year is unknown", () => {
+  it("does not merge title-only matches when year and episode totals are unknown", () => {
     const incoming = identity("yummyanime:456", { yummyanime: "456" });
     const local = identity("local:1");
     incoming.year = null;
     local.year = null;
+    incoming.episodes = null;
+    local.episodes = null;
     const result = reconcileStreamingAccountSnapshot(snapshot(incoming), [local]);
 
     expect(result.anime.map((anime) => anime.id)).toEqual(["yummyanime:456"]);
     expect(result.entries[0]?.animeId).toBe("yummyanime:456");
+  });
+
+  it("merges an exact-title match when year and format are unknown but episode totals agree", () => {
+    const incoming = identity("anixart:9101", { anixart: "9101" });
+    const local = identity("animego:91", { animego: "91" });
+    incoming.titles = { english: "91 день", romaji: "91 Days", synonyms: [] };
+    local.titles = { english: "91 день", romaji: "91 Days", synonyms: [] };
+    incoming.year = null;
+    local.year = null;
+    incoming.format = undefined;
+    local.format = undefined;
+    incoming.episodes = 12;
+    local.episodes = 12;
+    const imported = snapshot(incoming);
+    imported.sourceEntries[0] = { ...imported.sourceEntries[0]!, source: "anixart" };
+
+    const result = reconcileStreamingAccountSnapshot(imported, [local]);
+
+    expect(result.anime).toHaveLength(1);
+    expect(result.anime[0]?.id).toBe("animego:91");
+    expect(result.anime[0]?.externalIds).toMatchObject({ animego: "91", anixart: "9101" });
+    expect(result.sourceEntries[0]?.animeId).toBe("animego:91");
+  });
+
+  it("does not merge exact-title matches when episode totals differ and year is unknown", () => {
+    const incoming = identity("anixart:9101", { anixart: "9101" });
+    const local = identity("animego:91", { animego: "91" });
+    incoming.year = null;
+    local.year = null;
+    incoming.episodes = 24;
+    local.episodes = 12;
+    incoming.titles = { english: "Same Anime", synonyms: [] };
+    local.titles = { english: "Same Anime", synonyms: [] };
+    const imported = snapshot(incoming);
+    imported.sourceEntries[0] = { ...imported.sourceEntries[0]!, source: "anixart" };
+
+    const result = reconcileStreamingAccountSnapshot(imported, [local]);
+
+    expect(result.anime.map((anime) => anime.id)).toEqual(["anixart:9101"]);
+  });
+
+  it("does not merge exact-title matches with conflicting known formats", () => {
+    const incoming = identity("anixart:9101", { anixart: "9101" });
+    const local = identity("animego:91", { animego: "91" });
+    incoming.year = null;
+    local.year = null;
+    incoming.format = "MOVIE";
+    local.format = "TV";
+    incoming.titles = { english: "Same Anime", synonyms: [] };
+    local.titles = { english: "Same Anime", synonyms: [] };
+    const imported = snapshot(incoming);
+    imported.sourceEntries[0] = { ...imported.sourceEntries[0]!, source: "anixart" };
+
+    const result = reconcileStreamingAccountSnapshot(imported, [local]);
+
+    expect(result.anime.map((anime) => anime.id)).toEqual(["anixart:9101"]);
+  });
+
+  it("reconciles the reverse import order using the same exact-title evidence", () => {
+    const incoming = identity("animego:91", { animego: "91" });
+    const local = identity("anixart:9101", { anixart: "9101" });
+    incoming.titles = { english: "91 Days", synonyms: [] };
+    local.titles = { english: "91 Days", synonyms: [] };
+    incoming.year = null;
+    local.year = null;
+    incoming.episodes = 12;
+    local.episodes = 12;
+    const imported = snapshot(incoming);
+    imported.sourceEntries[0] = { ...imported.sourceEntries[0]!, source: "animego" };
+
+    const result = reconcileStreamingAccountSnapshot(imported, [local]);
+
+    expect(result.anime).toHaveLength(1);
+    expect(result.anime[0]?.id).toBe("anixart:9101");
+    expect(result.anime[0]?.externalIds).toMatchObject({ animego: "91", anixart: "9101" });
+    expect(result.sourceEntries[0]?.animeId).toBe("anixart:9101");
   });
 
   it("leaves ambiguous exact-ID matches separate instead of choosing one duplicate", () => {
