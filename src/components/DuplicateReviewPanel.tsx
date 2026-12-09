@@ -105,6 +105,64 @@ type AutoScanReport = {
   retryAttempts?: Array<{ createdAt: string; provider: string; checked: number; remainingErrors: number }>;
 };
 
+type CatalogueDiagnosticErrorKind = "http429" | "http403" | "http5xx" | "timeout" | "dns" | "parse" | "other";
+
+type CatalogueDiagnosticRequest = {
+  animeId: string;
+  title: string;
+  provider: string;
+  endpoint: string;
+  outcome: "success" | "error";
+  errorKind?: CatalogueDiagnosticErrorKind;
+  httpStatus?: number;
+  message?: string;
+};
+
+type CatalogueDiagnosticReport = {
+  createdAt: string;
+  sampleSize: number;
+  checkedRecords: number;
+  skippedRecords: number;
+  requests: number;
+  successes: number;
+  failures: number;
+  providerStats: Record<string, { requests: number; successes: number; failures: number; errorKinds: Record<string, number> }>;
+  endpointStats: Record<string, { requests: number; successes: number; failures: number; errorKinds: Record<string, number> }>;
+  errors: CatalogueDiagnosticRequest[];
+};
+
+const CATALOGUE_DIAGNOSTIC_REPORT_KEY = "mido-anixart-catalogue-diagnostic-v1";
+
+const catalogueDiagnosticEndpoints: Record<string, string> = {
+  anilist: "https://graphql.anilist.co",
+  myanimelist: "https://api.tenrai.org/v1/anime",
+  shikimori: "https://shikimori.one/api/animes",
+};
+
+function classifyCatalogueDiagnosticError(error: unknown): { kind: CatalogueDiagnosticErrorKind; status?: number; message: string } {
+  const message = error instanceof Error ? error.message : String(error ?? "Неизвестная ошибка");
+  const statusMatch = message.match(/\\bHTTP\\s+(\\d{3})\\b/i);
+  const status = statusMatch ? Number(statusMatch[1]) : undefined;
+  if (status === 429) return { kind: "http429", status, message };
+  if (status === 403) return { kind: "http403", status, message };
+  if (status !== undefined && status >= 500) return { kind: "http5xx", status, message };
+  if (/timeout|timed out|deadline exceeded|etimedout|aborterror/i.test(message)) return { kind: "timeout", ...(status ? { status } : {}), message };
+  if (/enotfound|err_name_not_resolved|getaddrinfo|dns lookup|name resolution/i.test(message)) return { kind: "dns", ...(status ? { status } : {}), message };
+  if (/syntaxerror|json parse|unexpected token|unexpected end of json|неожиданн.{0,20}формат/i.test(message)) return { kind: "parse", ...(status ? { status } : {}), message };
+  return { kind: "other", ...(status ? { status } : {}), message };
+}
+
+function readCatalogueDiagnosticReport(): CatalogueDiagnosticReport | null {
+  try {
+    const raw = window.localStorage.getItem(CATALOGUE_DIAGNOSTIC_REPORT_KEY);
+    if (!raw) return null;
+    const report = JSON.parse(raw) as CatalogueDiagnosticReport;
+    return report && Array.isArray(report.errors) && typeof report.createdAt === "string" ? report : null;
+  } catch {
+    return null;
+  }
+}
+
 const AUTO_SCAN_REPORT_KEY = "mido-anixart-catalogue-scan-report-v1";
 
 function readAutoScanReport(): AutoScanReport | null {
@@ -246,6 +304,8 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
   const [autoMigrationProgress, setAutoMigrationProgress] = useState<{ completed: number; total: number } | null>(null);
   const [autoScanReport, setAutoScanReport] = useState<AutoScanReport | null>(() => readAutoScanReport());
   const [showScanDetails, setShowScanDetails] = useState(false);
+  const [diagnosticRunning, setDiagnosticRunning] = useState(false);
+  const [diagnosticReport, setDiagnosticReport] = useState<CatalogueDiagnosticReport | null>(() => readCatalogueDiagnosticReport());
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -267,6 +327,94 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       .some((service) => Boolean(item.externalIds[service]?.trim())),
   );
   const anixartOnlyCount = anixartOnlyItems.length;
+
+  async function runCatalogueDiagnostic() {
+    if (diagnosticRunning || scanning || busy || anixartOnlyItems.length === 0) return;
+    const sampleLimit = Math.min(25, anixartOnlyItems.length);
+    // Spread the sample across the whole Anixart-only list instead of only
+    // checking the first page of imported records.
+    const sample = sampleLimit === anixartOnlyItems.length
+      ? [...anixartOnlyItems]
+      : Array.from({ length: sampleLimit }, (_, index) =>
+          anixartOnlyItems[Math.round(index * (anixartOnlyItems.length - 1) / Math.max(1, sampleLimit - 1))]!
+        );
+    const providers = createDefaultMetadataLookupProviders();
+    const requests: CatalogueDiagnosticRequest[] = [];
+    const providerStats: CatalogueDiagnosticReport["providerStats"] = {};
+    const endpointStats: CatalogueDiagnosticReport["endpointStats"] = {};
+    let checkedRecords = 0;
+    let skippedRecords = 0;
+
+    setDiagnosticRunning(true);
+    setError("");
+    setMessage("");
+    try {
+      for (const source of sample) {
+        const title = source.titles.english || source.titles.romaji || source.titles.native ||
+          source.titles.synonyms.find((value) => Boolean(value.trim()));
+        if (!title) {
+          skippedRecords += 1;
+          continue;
+        }
+        checkedRecords += 1;
+        for (const provider of providers) {
+          const endpoint = catalogueDiagnosticEndpoints[provider.service] ?? "unknown";
+          const providerStatsEntry = providerStats[provider.service] ??= { requests: 0, successes: 0, failures: 0, errorKinds: {} };
+          const endpointStatsEntry = endpointStats[endpoint] ??= { requests: 0, successes: 0, failures: 0, errorKinds: {} };
+          providerStatsEntry.requests += 1;
+          endpointStatsEntry.requests += 1;
+          try {
+            await provider.searchByTitle(title);
+            providerStatsEntry.successes += 1;
+            endpointStatsEntry.successes += 1;
+            requests.push({ animeId: source.id, title, provider: provider.service, endpoint, outcome: "success" });
+          } catch (requestError) {
+            const classified = classifyCatalogueDiagnosticError(requestError);
+            providerStatsEntry.failures += 1;
+            endpointStatsEntry.failures += 1;
+            providerStatsEntry.errorKinds[classified.kind] = (providerStatsEntry.errorKinds[classified.kind] ?? 0) + 1;
+            endpointStatsEntry.errorKinds[classified.kind] = (endpointStatsEntry.errorKinds[classified.kind] ?? 0) + 1;
+            requests.push({
+              animeId: source.id,
+              title,
+              provider: provider.service,
+              endpoint,
+              outcome: "error",
+              errorKind: classified.kind,
+              ...(classified.status ? { httpStatus: classified.status } : {}),
+              message: classified.message.slice(0, 300),
+            });
+          }
+        }
+      }
+
+      const report: CatalogueDiagnosticReport = {
+        createdAt: new Date().toISOString(),
+        sampleSize: sample.length,
+        checkedRecords,
+        skippedRecords,
+        requests: requests.length,
+        successes: requests.filter((request) => request.outcome === "success").length,
+        failures: requests.filter((request) => request.outcome === "error").length,
+        providerStats,
+        endpointStats,
+        errors: requests.filter((request) => request.outcome === "error"),
+      };
+      setDiagnosticReport(report);
+      try {
+        window.localStorage.setItem(CATALOGUE_DIAGNOSTIC_REPORT_KEY, JSON.stringify(report));
+      } catch {
+        setMessage("Диагностика завершена, но браузер не смог сохранить отчёт локально. Скопируй результаты до перезапуска.");
+      }
+      if (report.failures === 0) {
+        setMessage(`Диагностика завершена: успешно ${report.successes}/${report.requests} запросов на ${report.checkedRecords} карточках. Ошибок не обнаружено. Библиотека не изменена.`);
+      } else {
+        setMessage(`Диагностика завершена: ${report.failures} ошибок из ${report.requests} запросов на ${report.checkedRecords} карточках. Библиотека не изменена.`);
+      }
+    } finally {
+      setDiagnosticRunning(false);
+    }
+  }
 
   function scanCandidates(mode: "all" | "anixart-only" = "all") {
     if (scanning) return;
@@ -697,6 +845,9 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       <div className="duplicate-scan-prompt">
         <p className="duplicate-muted">Anixart-only карточек в библиотеке: {anixartOnlyCount}. Автоматическое объединение использует подтверждение минимум двух общих каталогов, а неизвестный прогресс Anixart не заменяет данные AnimeGO или Shikimori.</p>
         <div className="duplicate-preview-actions">
+          <button type="button" className="secondary-button" onClick={() => void runCatalogueDiagnostic()} disabled={diagnosticRunning || scanning || busy || anixartOnlyCount === 0}>
+            {diagnosticRunning ? "Проверяем каталоги..." : `Диагностика каталогов (до ${Math.min(25, anixartOnlyCount)} карточек)`}
+          </button>
           <select
             value={catalogueSourceId}
             onChange={(event) => setCatalogueSourceId(event.target.value)}
@@ -728,6 +879,48 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       </div>
 
       {autoMigrationProgress && <p className="duplicate-muted" role="status">Проверено Anixart-карточек: {autoMigrationProgress.completed} из {autoMigrationProgress.total}.</p>}
+
+      {diagnosticReport && (
+        <section className="duplicate-scan-report" aria-label="Диагностический отчёт каталогов">
+          <div className="duplicate-review-heading">
+            <div>
+              <h4>Диагностика сетевых запросов</h4>
+              <p>Сохранено локально: {new Date(diagnosticReport.createdAt).toLocaleString()} · Проверено карточек: {diagnosticReport.checkedRecords}/{diagnosticReport.sampleSize}. Это отдельная проверка доступности каталогов, библиотека не изменялась.</p>
+            </div>
+          </div>
+          <div className="duplicate-report-stats">
+            <span>Запросов: <strong>{diagnosticReport.requests}</strong></span>
+            <span>Успешно: <strong>{diagnosticReport.successes}</strong></span>
+            <span>Ошибок: <strong>{diagnosticReport.failures}</strong></span>
+            <span>Пропущено карточек без названия: <strong>{diagnosticReport.skippedRecords}</strong></span>
+          </div>
+          {Object.entries(diagnosticReport.providerStats).map(([provider, stats]) => (
+            <p className="duplicate-muted" key={provider}>
+              {serviceLabels[provider] ?? provider}: запросов {stats.requests}, успешно {stats.successes}, ошибок {stats.failures}
+              {Object.keys(stats.errorKinds).length > 0 ? ` · ${Object.entries(stats.errorKinds).map(([kind, count]) => `${kind}: ${count}`).join(", ")}` : ""}
+            </p>
+          ))}
+          {Object.entries(diagnosticReport.endpointStats).map(([endpoint, stats]) => (
+            <p className="duplicate-muted" key={endpoint}>
+              {endpoint}: запросов {stats.requests}, успешно {stats.successes}, ошибок {stats.failures}
+            </p>
+          ))}
+          {diagnosticReport.errors.length > 0 && (
+            <div className="duplicate-report-records">
+              {diagnosticReport.errors.map((item, index) => (
+                <details key={`${item.animeId}-${item.provider}-${index}`} className="duplicate-report-record">
+                  <summary>
+                    <strong>{serviceLabels[item.provider] ?? item.provider} · {item.errorKind}</strong>
+                    <small>{item.httpStatus ? `HTTP ${item.httpStatus} · ` : ""}{item.endpoint} · {item.title}</small>
+                  </summary>
+                  <p className="duplicate-error">{item.message}</p>
+                  <small>ID карточки: {item.animeId}</small>
+                </details>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {autoScanReport && (
         <section className="duplicate-scan-report" aria-label="Отчёт последней проверки каталога">
