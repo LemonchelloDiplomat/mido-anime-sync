@@ -861,6 +861,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           {Object.entries(diagnosticReport.endpointStats).map(([endpoint, stats]) => (
             <p className="duplicate-muted" key={endpoint}>
               {endpoint}: запросов {stats.requests}, успешно {stats.successes}, ошибок {stats.failures}
+              {Object.keys(stats.errorKinds).length > 0 ? ` · ${Object.entries(stats.errorKinds).map(([kind, count]) => `${kind}: ${count}`).join(", ")}` : ""}
             </p>
           ))}
           {diagnosticReport.errors.length > 0 && (
