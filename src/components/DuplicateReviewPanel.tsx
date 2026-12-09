@@ -84,6 +84,7 @@ type AutoScanRecord = {
   title: string;
   year: number | null;
   status: AutoScanRecordStatus;
+  safeTargetId?: string;
   providersFound: string[];
   providerErrors: Array<{ provider: string; message: string }>;
   candidates: Array<{ targetId: string; title: string; score: number; providers: string[]; sharedExternalIds: Array<{ service: string; id: string }> }>;
@@ -396,6 +397,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         const sourceProviderErrors = new Map<string, string>();
         let matches: Awaited<ReturnType<typeof discoverSharedCatalogueMatches>> = [];
         let recordStatus: AutoScanRecordStatus = "no-candidates";
+        let safeTargetId: string | undefined;
         const previousRecord = retryProvider ? previousReport?.records.find((record) => record.id === source.id) : undefined;
         try {
           matches = await discoverSharedCatalogueMatches(
@@ -459,6 +461,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             recordStatus = "ambiguous";
           } else {
             proposed.push({ source, target: top.anime });
+            safeTargetId = top.anime.id;
             recordStatus = "safe-match";
           }
         } catch (err) {
@@ -470,6 +473,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             title: animeTitle(source),
             year: source.year ?? source.seasonYear ?? null,
             status: recordStatus,
+            ...(safeTargetId ? { safeTargetId } : {}),
             providersFound: [...new Set(matches.flatMap((match) => match.providers))],
             providerErrors: [...sourceProviderErrors].map(([provider, message]) => ({ provider, message })),
             candidates: matches.slice(0, 5).map((match) => ({
@@ -512,7 +516,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       const activeSourceIds = new Set(anixartOnlyItems.map((item) => item.id));
       const targetOwners = new Map<string, string[]>();
       for (const record of records) {
-        const targetId = record.candidates[0]?.targetId;
+        const targetId = record.safeTargetId ?? record.candidates[0]?.targetId;
         if (record.status !== "safe-match" || !activeSourceIds.has(record.id) || !targetId) continue;
         targetOwners.set(targetId, [...(targetOwners.get(targetId) ?? []), record.id]);
       }
