@@ -1403,6 +1403,9 @@ export class BrowserAnimeRepository {
       for (const fieldConflict of localEntryMerge.conflicts) {
         conflicts.push(`Конфликт локального поля «${fieldConflict.label}».`);
       }
+      if (localEntryMerge.conflicts.length > 0) {
+        conflicts.push("Обе записи содержат разные исходные данные сервиса local.");
+      }
     }
 
     for (const [provider, records] of byProvider) {
