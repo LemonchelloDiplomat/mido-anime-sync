@@ -2947,3 +2947,81 @@ button:disabled {
 .duplicate-local-conflict-resolution input[type="radio"] {
   flex: 0 0 auto;
 }
+
+
+/* External catalogue identifiers on the anime detail page */
+.anime-identifiers-section {
+  display: grid;
+  gap: 14px;
+}
+.anime-identifiers-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.anime-identifiers-heading h2 {
+  margin: 0 0 5px;
+  font-size: 16px;
+}
+.anime-identifiers-heading p {
+  margin: 0;
+  color: #9291a1;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.anime-identifiers-count {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border: 1px solid #51416d;
+  border-radius: 20px;
+  background: #242232;
+  color: #d5c3ff;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.anime-identifiers-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.anime-identifier-card {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #292936;
+  border-radius: 9px;
+  background: #191923;
+}
+.anime-identifier-card.linked { border-color: #315443; }
+.anime-identifier-card.unlinked { border-style: dashed; }
+.anime-identifier-card.local { border-color: #51416d; background: #211d31; }
+.anime-identifier-service {
+  color: #aaa9b9;
+  font-size: 10px;
+}
+.anime-identifier-value {
+  overflow-wrap: anywhere;
+  color: #f3f2fa;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.anime-identifier-card.unlinked .anime-identifier-value {
+  color: #777787;
+  font-size: 11px;
+  font-weight: 500;
+}
+.anime-identifier-status {
+  color: #6fdaa7;
+  font-size: 9px;
+}
+.anime-identifier-card.unlinked .anime-identifier-status { color: #858494; }
+.anime-identifier-card.local .anime-identifier-status { color: #c4aaff; }
+@media (max-width: 700px) {
+  .anime-identifiers-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) {
+  .anime-identifiers-grid { grid-template-columns: 1fr; }
+}
