@@ -130,8 +130,8 @@ describe("streaming account import reconciliation", () => {
     local.titles = { english: "91 день", romaji: "91 Days", synonyms: [] };
     incoming.year = null;
     local.year = null;
-    incoming.format = undefined;
-    local.format = undefined;
+    delete incoming.format;
+    delete local.format;
     incoming.episodes = 12;
     local.episodes = 12;
     const imported = snapshot(incoming);
@@ -167,8 +167,8 @@ describe("streaming account import reconciliation", () => {
     const local = identity("animego:91", { animego: "91" });
     incoming.year = 2016;
     local.year = 2016;
-    incoming.format = undefined;
-    local.format = undefined;
+    delete incoming.format;
+    delete local.format;
     incoming.episodes = 24;
     local.episodes = 12;
     incoming.titles = { english: "Same Anime", synonyms: [] };
