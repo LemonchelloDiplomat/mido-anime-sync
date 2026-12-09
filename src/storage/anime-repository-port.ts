@@ -19,6 +19,7 @@ export type AnimeRepositoryPort = Pick<
   | "getConflictResolution"
   | "saveAnime"
   | "updateAnimeMetadata"
+  | "updateAnimeExternalIds"
   | "saveEntry"
   | "saveSourceEntry"
   | "saveSourceEntries"

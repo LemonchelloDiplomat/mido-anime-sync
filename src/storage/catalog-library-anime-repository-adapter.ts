@@ -316,6 +316,27 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     await this.repository.saveBatch({ catalog: [await this.makeCatalogRecord(anime)] });
   }
 
+  async updateAnimeExternalIds(animeId: string, externalIds: Partial<Record<ServiceId, string>>): Promise<void> {
+    const existing = await this.repository.getCatalogAnime(animeId);
+    if (!existing) throw new Error(`Unknown animeId: ${animeId}`);
+    const nextIds = { ...existing.identity.externalIds };
+    const all = await this.getAll();
+    for (const [rawService, rawId] of Object.entries(externalIds)) {
+      const service = rawService as ServiceId, incomingId = rawId?.trim();
+      if (!incomingId) continue;
+      const currentId = nextIds[service]?.trim();
+      if (currentId && currentId !== incomingId) throw new Error(`В ${service} уже сохранён другой ID: ${currentId}. Перезапись запрещена.`);
+      const owner = all.find(item => item.id !== animeId && item.externalIds[service]?.trim() === incomingId);
+      if (owner) throw new Error(`External ID conflict for ${service}: "${incomingId}" is already assigned to anime "${owner.id}"`);
+      nextIds[service] = incomingId;
+    }
+    await this.repository.saveCatalogAnime({
+      ...existing,
+      identity: { ...existing.identity, externalIds: nextIds },
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
   async updateAnimeMetadata(animeId: string, metadata: AnimeIdentity): Promise<void> {
     const existing = await this.repository.getCatalogAnime(animeId);
     if (!existing) throw new Error(`Unknown animeId: ${animeId}`);
