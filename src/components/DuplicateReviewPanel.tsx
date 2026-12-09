@@ -343,9 +343,10 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     const catalogueProviders = new Set<string>(match.providers.filter((provider) =>
       provider === "anilist" || provider === "myanimelist" || provider === "shikimori"
     ));
-    const sharedIdServices = new Set(match.sharedExternalIds
-      .filter((item) => catalogueProviders.has(item.service))
-      .map((item) => item.service));
+    // Every provider in this match is added by discoverSharedCatalogueMatches
+    // only after finding a shared catalogue ID. Use provider evidence here as
+    // well as the optional raw IDs so legacy reports can be safely retried.
+    const sharedIdServices = new Set(match.providers.filter((provider) => catalogueProviders.has(provider)));
     if (match.score < 75 || catalogueProviders.size < 2 || sharedIdServices.size < 2) return false;
 
     if (source.year != null && candidate.year != null && Math.abs(source.year - candidate.year) > 1) return false;
