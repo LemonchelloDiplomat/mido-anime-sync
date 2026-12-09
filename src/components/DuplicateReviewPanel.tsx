@@ -313,6 +313,14 @@ function localProgressLabel(entry?: AnimeSourceEntry): string {
   return String(entry.progress);
 }
 
+function formatLocalFieldValue(value: unknown): string {
+  if (value === undefined) return "не задано";
+  if (value === null) return "нет";
+  if (typeof value === "boolean") return value ? "Да" : "Нет";
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+
 function LocalEntrySummary({ entry }: { entry: AnimeSourceEntry }) {
   return (
     <div className="duplicate-local-entry">
@@ -348,7 +356,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
   const [selectedKey, setSelectedKey] = useState("");
 
   const [targetId, setTargetId] = useState("");
-  const [localEntryChoice, setLocalEntryChoice] = useState<"" | "target" | "source">("");
+  const [localEntryFieldChoices, setLocalEntryFieldChoices] = useState<Record<string, "target" | "source">>({});
   const [preview, setPreview] = useState<AnimeMergePreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [autoMigrationProgress, setAutoMigrationProgress] = useState<{ completed: number; total: number } | null>(null);
@@ -365,7 +373,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     setScanning(false);
     setSelectedKey("");
     setTargetId("");
-    setLocalEntryChoice("");
+    setLocalEntryFieldChoices({});
     setPreview(null);
   }, [library.length]);
 
@@ -531,7 +539,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     setPreview(null);
     setSelectedKey("");
     setTargetId("");
-    setLocalEntryChoice("");
+    setLocalEntryFieldChoices({});
     try {
       const matches = await discoverSharedCatalogueMatches(
         source,
@@ -924,7 +932,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         sourceId,
         targetId,
         {
-          ...(localEntryChoice ? { localEntryChoice } : {}),
+          localEntryFieldChoices,
           ...(Object.keys(externalIdsToAdd).length > 0 ? { externalIdsToAdd } : {}),
         },
       );
@@ -959,7 +967,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       setPreview(null);
       setSelectedKey("");
       setTargetId("");
-      setLocalEntryChoice("");
+      setLocalEntryFieldChoices({});
       await onMerged();
       setMessage("Объединение выполнено. Внешние ID и отдельные записи сервисов сохранены. Резервная копия скачана.");
     } catch (err) {
@@ -1166,10 +1174,10 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
                   </div>
                   <div className="duplicate-target-choice">
                     <p>Какую карточку оставить основной?</p>
-                    <button type="button" className={targetId === candidate.first.id ? "secondary-button is-active" : "secondary-button"} onClick={() => { setTargetId(candidate.first.id); setLocalEntryChoice(""); setPreview(null); }}>
+                    <button type="button" className={targetId === candidate.first.id ? "secondary-button is-active" : "secondary-button"} onClick={() => { setTargetId(candidate.first.id); setLocalEntryFieldChoices({}); setPreview(null); }}>
                       Оставить: {animeTitle(candidate.first)}
                     </button>
-                    <button type="button" className={targetId === candidate.second.id ? "secondary-button is-active" : "secondary-button"} onClick={() => { setTargetId(candidate.second.id); setLocalEntryChoice(""); setPreview(null); }}>
+                    <button type="button" className={targetId === candidate.second.id ? "secondary-button is-active" : "secondary-button"} onClick={() => { setTargetId(candidate.second.id); setLocalEntryFieldChoices({}); setPreview(null); }}>
                       Оставить: {animeTitle(candidate.second)}
                     </button>
                   </div>
@@ -1235,52 +1243,53 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             <div className="duplicate-conflicts">
               <strong>Нельзя объединить без исправления конфликтов:</strong>
               {preview.conflicts.map((conflict, index) => <p key={index}>{conflict}</p>)}
-              {preview.conflicts.includes("Обе записи содержат разные исходные данные сервиса local.") && (
+              {preview.localEntryMerge?.conflicts.length ? (
                 <div className="duplicate-local-conflict-resolution">
-                  <p>Выбери, какие локальные данные оставить в объединённой карточке. Данные внешних сервисов AnimeGO, Anixart и других будут перенесены отдельно.</p>
-                  <label>
-                    <input
-                      type="radio"
-                      name="local-merge-choice"
-                      value="target"
-                      checked={localEntryChoice === "target"}
-                      onChange={() => setLocalEntryChoice("target")}
-                    />
-                    Основная карточка: прогресс {localProgressLabel(preview.targetLocalEntry)}
-                  </label>
-                  <label>
-                    <input
-                      type="radio"
-                      name="local-merge-choice"
-                      value="source"
-                      checked={localEntryChoice === "source"}
-                      onChange={() => setLocalEntryChoice("source")}
-                    />
-                    Переносимая карточка: прогресс {localProgressLabel(preview.sourceLocalEntry)}
-                  </label>
+                  <p>Выбери значение отдельно для каждого конфликтующего поля. Остальные поля будут объединены автоматически, без удаления непересекающихся данных.</p>
+                  {preview.localEntryMerge.conflicts.map((field) => (
+                    <div className="duplicate-local-field-conflict" key={field.key}>
+                      <strong>{field.label}</strong>
+                      <label>
+                        <input
+                          type="radio"
+                          name={`local-field-${field.key}`}
+                          value="target"
+                          checked={localEntryFieldChoices[field.key] === "target"}
+                          onChange={() => setLocalEntryFieldChoices((current) => ({ ...current, [field.key]: "target" }))}
+                        />
+                        Основная карточка: {formatLocalFieldValue(field.targetValue)}
+                      </label>
+                      <label>
+                        <input
+                          type="radio"
+                          name={`local-field-${field.key}`}
+                          value="source"
+                          checked={localEntryFieldChoices[field.key] === "source"}
+                          onChange={() => setLocalEntryFieldChoices((current) => ({ ...current, [field.key]: "source" }))}
+                        />
+                        Переносимая карточка: {formatLocalFieldValue(field.sourceValue)}
+                      </label>
+                    </div>
+                  ))}
                   <button
                     type="button"
                     className="secondary-button"
                     onClick={() => void createPreview()}
-                    disabled={!localEntryChoice || busy}
+                    disabled={preview.localEntryMerge.conflicts.some((field) => !localEntryFieldChoices[field.key]) || busy}
                   >
-                    Пересчитать предпросмотр с выбранными данными
+                    Пересчитать предпросмотр с выбранными полями
                   </button>
                 </div>
-              )}
+              ) : null}
             </div>
           )}
-          {preview.localEntryChoice && (
+          {preview.localEntryMerge?.mergedEntry && (
             <p className="duplicate-preview-note">
-              Локальные данные: сохранится {preview.localEntryChoice === "target" ? "основная" : "переносимая"} карточка
-              {preview.localEntryChoice === "target"
-                ? ` (прогресс ${localProgressLabel(preview.targetLocalEntry)})`
-                : ` (прогресс ${localProgressLabel(preview.sourceLocalEntry)})`}.
-              Исходные записи внешних сервисов сохраняются независимо.
+              Локальные данные будут объединены по полям. При совпадающих значениях они сохраняются автоматически, а все различающиеся значения требуют явного выбора. Данные внешних сервисов сохраняются отдельно.
             </p>
           )}
           <div className="duplicate-preview-actions">
-            <button type="button" className="secondary-button" onClick={() => { setPreview(null); setLocalEntryChoice(""); }} disabled={busy}>Изменить выбор</button>
+            <button type="button" className="secondary-button" onClick={() => { setPreview(null); setLocalEntryFieldChoices({}); }} disabled={busy}>Изменить выбор</button>
             <button type="button" className="primary-button" onClick={() => void confirmMerge()} disabled={!preview.canMerge || busy}>
               {busy ? "Объединяем..." : "Подтвердить объединение"}
             </button>
