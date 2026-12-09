@@ -404,7 +404,7 @@ export const myAnimeListTitleLookupProvider: AnimeMetadataLookupProvider = {
 export const shikimoriTitleLookupProvider: AnimeMetadataLookupProvider = {
   service: "shikimori",
   async searchByTitle(title) {
-    const response = await publicCatalogueRequest("https://shikimori.one/api/animes?search=" + encodeURIComponent(title) + "&limit=10", {
+    const response = await publicCatalogueRequest("https://shikimori.io/api/animes?search=" + encodeURIComponent(title) + "&limit=10", {
       headers: { "User-Agent": "MidoAnimeSync/0.5 (catalogue identity lookup)" },
       // Read the body as text first. The native Tauri bridge otherwise turns
       // JSON parse failures into a generic error and discards status/headers.
