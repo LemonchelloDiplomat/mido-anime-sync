@@ -262,12 +262,21 @@ type CatalogueNativeInvoke = <T>(command: string, args?: Record<string, unknown>
 
 interface CatalogueNativeResponse {
   status: number;
+  headers?: Record<string, string>;
   data: unknown;
+  url?: string;
+}
+
+interface CatalogueTextResponse {
+  status: number;
+  headers: Record<string, string>;
+  data: string;
+  url: string;
 }
 
 async function publicCatalogueRequest(
   url: string,
-  options: { method?: "GET" | "POST"; body?: string; headers?: Record<string, string> } = {},
+  options: { method?: "GET" | "POST"; body?: string; headers?: Record<string, string>; responseType?: "json" | "text" } = {},
 ): Promise<unknown> {
   const method = options.method ?? "GET";
   const headers = { Accept: "application/json", ...(options.headers ?? {}) };
@@ -285,7 +294,7 @@ async function publicCatalogueRequest(
         method,
         headers,
         ...(options.body !== undefined ? { body: options.body } : {}),
-        responseType: "json",
+        responseType: options.responseType ?? "json",
       },
     });
     if (response.status < 200 || response.status >= 300) {
@@ -293,6 +302,14 @@ async function publicCatalogueRequest(
         ? response.data
         : JSON.stringify(response.data ?? {});
       throw new Error(`HTTP ${response.status}${detail ? `: ${detail.slice(0, 240)}` : ""}`);
+    }
+    if (options.responseType === "text") {
+      return {
+        status: response.status,
+        headers: response.headers ?? {},
+        data: typeof response.data === "string" ? response.data : String(response.data ?? ""),
+        url: response.url ?? url,
+      } satisfies CatalogueTextResponse;
     }
     return response.data;
   }
@@ -305,6 +322,14 @@ async function publicCatalogueRequest(
   if (!response.ok) {
     const detail = (await response.text()).replace(/\\s+/g, " ").slice(0, 240);
     throw new Error(`HTTP ${response.status}${detail ? `: ${detail}` : ""}`);
+  }
+  if (options.responseType === "text") {
+    return {
+      status: response.status,
+      headers: Object.fromEntries(response.headers.entries()),
+      data: await response.text(),
+      url: response.url || url,
+    } satisfies CatalogueTextResponse;
   }
   return response.json();
 }
@@ -376,11 +401,24 @@ export const myAnimeListTitleLookupProvider: AnimeMetadataLookupProvider = {
 export const shikimoriTitleLookupProvider: AnimeMetadataLookupProvider = {
   service: "shikimori",
   async searchByTitle(title) {
-    const payload = await publicCatalogueRequest("https://shikimori.one/api/animes?search=" + encodeURIComponent(title) + "&limit=10", {
+    const response = await publicCatalogueRequest("https://shikimori.one/api/animes?search=" + encodeURIComponent(title) + "&limit=10", {
       headers: { "User-Agent": "MidoAnimeSync/0.5 (catalogue identity lookup)" },
-    });
+      // Read the body as text first. The native Tauri bridge otherwise turns
+      // JSON parse failures into a generic error and discards status/headers.
+      responseType: "text",
+    }) as CatalogueTextResponse;
+    let payload: unknown;
+    try {
+      payload = JSON.parse(response.data);
+    } catch {
+      const contentType = response.headers["content-type"] ?? response.headers["Content-Type"] ?? "unknown";
+      const preview = response.data.replace(/\\s+/g, " ").slice(0, 240);
+      throw new Error(
+        `Catalogue parse error: Shikimori returned non-JSON content; HTTP ${response.status}; content-type=${contentType}; final-url=${response.url}; body-preview=${preview || "[empty]"}`,
+      );
+    }
     if (!Array.isArray(payload)) {
-      throw new Error("Catalogue parse error: Shikimori response must be an array.");
+      throw new Error("Catalogue parse error: Shikimori response JSON must be an array.");
     }
     return payload.map((row) => mapLookupRow("shikimori", row as Record<string, unknown>)).filter((row): row is AnimeIdentity => row !== null);
   },
