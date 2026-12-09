@@ -521,7 +521,11 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     setAutoMigrationProgress({ completed: 0, total: sources.length });
 
     let completed = 0;
-    const proposed: Array<{ source: AnimeIdentity; target: AnimeIdentity }> = [];
+    const proposed: Array<{
+      source: AnimeIdentity;
+      target: AnimeIdentity;
+      externalIdsToAdd: Partial<Record<ServiceId, string>>;
+    }> = [];
     let cursor = 0;
 
     const worker = async () => {
@@ -595,7 +599,12 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           } else if (safe.length !== 1 || hasCloseAlternative) {
             recordStatus = "ambiguous";
           } else {
-            proposed.push({ source, target: top.anime });
+            const externalIdsToAdd: Partial<Record<ServiceId, string>> = {};
+            for (const sharedId of top.sharedExternalIds) {
+              const existingId = top.anime.externalIds[sharedId.service]?.trim();
+              if (!existingId) externalIdsToAdd[sharedId.service] = sharedId.id;
+            }
+            proposed.push({ source, target: top.anime, externalIdsToAdd });
             safeTargetId = top.anime.id;
             recordStatus = "safe-match";
           }
@@ -730,7 +739,10 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           const preview = await repository.previewAnimeMerge(
             plan.source.id,
             plan.target.id,
-            { localEntryChoice },
+            {
+              localEntryChoice,
+              externalIdsToAdd: plan.externalIdsToAdd,
+            },
           );
           if (!preview.canMerge) {
             blocked += 1;
