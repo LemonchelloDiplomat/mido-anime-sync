@@ -110,6 +110,32 @@ type AutoScanReport = {
   retryAttempts?: Array<{ createdAt: string; provider: string; checked: number; remainingErrors: number }>;
 };
 
+type CatalogueDiagnosticRequest = {
+  animeId: string;
+  title: string;
+  provider: string;
+  endpoint: string;
+  outcome: "success" | "error";
+  errorKind?: CatalogueDiagnosticErrorKind;
+  httpStatus?: number;
+  message?: string;
+};
+
+type CatalogueDiagnosticReport = {
+  createdAt: string;
+  sampleSize: number;
+  checkedRecords: number;
+  skippedRecords: number;
+  requests: number;
+  successes: number;
+  failures: number;
+  providerStats: Record<string, { requests: number; successes: number; failures: number; errorKinds: Record<string, number> }>;
+  endpointStats: Record<string, { requests: number; successes: number; failures: number; errorKinds: Record<string, number> }>;
+  errors: CatalogueDiagnosticRequest[];
+};
+
+const CATALOGUE_DIAGNOSTIC_REPORT_KEY = "mido-anixart-catalogue-diagnostic-v1";
+
 function readCatalogueDiagnosticReport(): CatalogueDiagnosticReport | null {
   try {
     const raw = window.localStorage.getItem(CATALOGUE_DIAGNOSTIC_REPORT_KEY);
