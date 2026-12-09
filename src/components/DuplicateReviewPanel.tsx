@@ -4,7 +4,7 @@ import { findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, type Dupli
 import { getAnimeSeasonEvidence } from "../core/matching.js";
 import type { AnimeMergePreview } from "../storage/browser-repository.js";
 import type { AnimeRepositoryPort } from "../storage/anime-repository-port.js";
-import { createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "../services/anime-metadata-enrichment.js";
+import { createCatalogueLookupSession, createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "../services/anime-metadata-enrichment.js";
 
 type Props = {
   library: AnimeIdentity[];
@@ -281,6 +281,9 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     const sources = [...anixartOnlyItems];
     const localCandidates = library.filter((item) => !sources.some((source) => source.id === item.id));
     const providers = createDefaultMetadataLookupProviders();
+    const lookupSession = createCatalogueLookupSession();
+    let partialProviderErrors = 0;
+    const lookupErrorKeys = new Set<string>();
     setScanning(true);
     setScanMode("catalogue");
     setError("");
@@ -304,7 +307,18 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             source,
             localCandidates,
             providers,
-            { limit: 8, candidateLimit: 16 },
+            {
+              limit: 8,
+              candidateLimit: 8,
+              session: lookupSession,
+              onProviderError: (provider, message) => {
+                const key = `${provider}:${message}`;
+                if (!lookupErrorKeys.has(key)) {
+                  lookupErrorKeys.add(key);
+                  partialProviderErrors += 1;
+                }
+              },
+            },
           );
           const safe = matches.filter((match) => isSafeAutomaticMatch(source, match.anime, match));
           const top = safe[0];
@@ -335,7 +349,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       ambiguous += proposed.length - uniquePlans.length;
 
       if (uniquePlans.length === 0) {
-        setMessage(`Автоматическое сопоставление завершено. Безопасных объединений: 0. Не найдено: ${unmatched}. Неоднозначных: ${ambiguous}. Ошибок каталогов: ${lookupFailed}. Библиотека не изменена.`);
+        setMessage(`Автоматическое сопоставление завершено. Безопасных объединений: 0. Не найдено: ${unmatched}. Неоднозначных: ${ambiguous}. Полных сбоев поиска: ${lookupFailed}. Частичных ошибок каталогов: ${partialProviderErrors}. Библиотека не изменена.`);
         return;
       }
 
@@ -376,7 +390,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         }
       }
       if (merged > 0) await onMerged();
-      setMessage(`Автоматическое объединение завершено. Объединено: ${merged}. Оставлено без изменений: ${sources.length - merged}. Не найдено: ${unmatched}. Неоднозначных: ${ambiguous}. Заблокировано конфликтами: ${blocked}. Ошибок каталогов: ${lookupFailed}. Резервная копия создана до изменений.`);
+      setMessage(`Автоматическое объединение завершено. Объединено: ${merged}. Оставлено без изменений: ${sources.length - merged}. Не найдено: ${unmatched}. Неоднозначных: ${ambiguous}. Заблокировано конфликтами: ${blocked}. Полных сбоев поиска: ${lookupFailed}. Частичных ошибок каталогов: ${partialProviderErrors}. Резервная копия создана до изменений.`);
       setCandidates([]);
       setScanned(false);
       setPreview(null);
