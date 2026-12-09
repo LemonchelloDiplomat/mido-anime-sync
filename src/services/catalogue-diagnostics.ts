@@ -11,7 +11,7 @@ export interface CatalogueDiagnosticError {
 export const CATALOGUE_DIAGNOSTIC_ENDPOINTS: Record<string, string> = {
   anilist: "https://graphql.anilist.co",
   myanimelist: "https://api.tenrai.org/v1/anime",
-  shikimori: "https://shikimori.one/api/animes",
+  shikimori: "https://shikimori.io/api/animes",
 };
 
 /**
