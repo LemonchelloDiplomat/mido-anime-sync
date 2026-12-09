@@ -603,7 +603,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             const externalIdsToAdd: Partial<Record<ServiceId, string>> = {};
             for (const sharedId of top.sharedExternalIds) {
               const existingId = top.anime.externalIds[sharedId.service]?.trim();
-              if (!existingId) externalIdsToAdd[sharedId.service] = sharedId.id;
+              if (!existingId || existingId !== sharedId.id) externalIdsToAdd[sharedId.service] = sharedId.id;
             }
             proposed.push({ source, target: top.anime, externalIdsToAdd });
             safeTargetId = top.anime.id;
@@ -789,7 +789,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       const selectedTarget = selected.first.id === targetId ? selected.first : selected.second;
       for (const sharedId of selected.sharedExternalIds ?? []) {
         const targetIdValue = selectedTarget.externalIds[sharedId.service]?.trim();
-        if (!targetIdValue) externalIdsToAdd[sharedId.service] = sharedId.id;
+        if (!targetIdValue || targetIdValue !== sharedId.id) externalIdsToAdd[sharedId.service] = sharedId.id;
       }
       const result = await repository.previewAnimeMerge(
         sourceId,
