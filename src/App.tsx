@@ -131,6 +131,15 @@ const emptyForm: AnimeForm = {
   favorite: false,
 };
 
+const externalIdProviders: Array<{ id: ServiceId; label: string }> = [
+  { id: "myanimelist", label: "MyAnimeList" },
+  { id: "anilist", label: "AniList" },
+  { id: "shikimori", label: "Shikimori" },
+  { id: "animego", label: "AnimeGO" },
+  { id: "yummyanime", label: "YummyAnime" },
+  { id: "anixart", label: "Anixart" },
+];
+
 const statusLabels: Record<AnimeStatus, string> = {
   PLANNING: "В планах",
   WATCHING: "Смотрю",
@@ -3971,6 +3980,34 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       <div><dt>Первоисточник</dt><dd>{animeDetails?.source ?? selectedDisplayAnime.sourceMaterial ?? "Не указан"}</dd></div>
                       <div><dt>Студия</dt><dd>{(animeDetails?.studios ?? selectedDisplayAnime.studios?.map((studio) => studio.name) ?? []).join(", ") || "Не указана"}</dd></div>
                     </dl>
+                  </section>
+                  <section className="anime-identifiers-section">
+                    <div className="anime-identifiers-heading">
+                      <div>
+                        <h2>Связанные сервисы и идентификаторы</h2>
+                        <p>Внешние ID, сохранённые в объединённой карточке Mido.</p>
+                      </div>
+                      <span className="anime-identifiers-count">
+                        {externalIdProviders.filter(({ id }) => selectedDisplayAnime.externalIds[id]?.trim()).length}/6
+                      </span>
+                    </div>
+                    <div className="anime-identifiers-grid">
+                      {externalIdProviders.map(({ id, label }) => {
+                        const externalId = selectedDisplayAnime.externalIds[id]?.trim();
+                        return (
+                          <div className={`anime-identifier-card ${externalId ? "linked" : "unlinked"}`} key={id}>
+                            <span className="anime-identifier-service">{label}</span>
+                            <strong className="anime-identifier-value">{externalId || "Не привязан"}</strong>
+                            <span className="anime-identifier-status">{externalId ? "ID сохранён" : "Нет связи"}</span>
+                          </div>
+                        );
+                      })}
+                      <div className="anime-identifier-card local">
+                        <span className="anime-identifier-service">Mido · локальная запись</span>
+                        <strong className="anime-identifier-value">{selectedDisplayAnime.id}</strong>
+                        <span className="anime-identifier-status">Внутренний ID</span>
+                      </div>
+                    </div>
                   </section>
                   {(animeDetails?.relations.length ?? 0) > 0 && (
                     <section>
