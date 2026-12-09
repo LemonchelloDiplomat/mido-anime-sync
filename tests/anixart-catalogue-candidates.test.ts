@@ -101,6 +101,29 @@ describe("Anixart catalogue candidate quality", () => {
     });
   });
 
+  it("does not bridge an unnumbered OVA to a separately numbered OVA", async () => {
+    const source = {
+      ...anime("anixart:ova-1", "KonoSuba OVA", { anixart: "ova-1" }),
+      format: "OVA" as const,
+    };
+    const secondOva = {
+      ...anime("metadata:shikimori:ova-2", "KonoSuba 2 OVA", { shikimori: "ova-2" }),
+      format: "OVA" as const,
+    };
+    const localTarget = {
+      ...anime("animego:ova-2", "KonoSuba 2 OVA", { animego: "ova-2", shikimori: "ova-2" }),
+      format: "OVA" as const,
+    };
+
+    const matches = await discoverSharedCatalogueMatches(
+      source,
+      [localTarget],
+      [providerReturning(() => [secondOva])],
+    );
+
+    expect(matches).toEqual([]);
+  });
+
   it("does not bridge an explicitly numbered season to an unnumbered catalogue hit", async () => {
     const source = anime(
       "anixart:3",
