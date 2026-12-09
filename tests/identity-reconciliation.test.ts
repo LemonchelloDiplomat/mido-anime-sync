@@ -283,3 +283,55 @@ describe("exact identity reconciliation", () => {
     expect(findExactIdentityDuplicatePairs([first, second, third])).toHaveLength(3);
   });
 });
+
+
+describe("safe automatic Anixart merge evidence", () => {
+  it("accepts one exact canonical catalogue ID when metadata has no contradictions", async () => {
+    const { isSafeAutomaticAnixartMergeMatch } = await import("../src/core/identity-reconciliation.js");
+    const source = {
+      ...anime("anixart:1", { anixart: "1" }),
+      year: 2020,
+      format: "TV" as const,
+    };
+    const target = {
+      ...anime("animego:2", { animego: "2" }),
+      year: 2020,
+      format: "TV" as const,
+    };
+    expect(isSafeAutomaticAnixartMergeMatch(source, target, {
+      score: 95,
+      providers: ["shikimori"],
+      sharedExternalIds: [{ service: "shikimori", id: "777" }],
+    })).toBe(true);
+  });
+
+  it("rejects even a one-year mismatch instead of treating it as a safe merge", async () => {
+    const { isSafeAutomaticAnixartMergeMatch } = await import("../src/core/identity-reconciliation.js");
+    const source = {
+      ...anime("anixart:1", { anixart: "1" }),
+      year: 2020,
+      format: "TV" as const,
+    };
+    const target = {
+      ...anime("animego:2", { animego: "2" }),
+      year: 2021,
+      format: "TV" as const,
+    };
+    expect(isSafeAutomaticAnixartMergeMatch(source, target, {
+      score: 95,
+      providers: ["shikimori"],
+      sharedExternalIds: [{ service: "shikimori", id: "777" }],
+    })).toBe(false);
+  });
+
+  it("rejects a catalogue ID that is not included in the verified provider evidence", async () => {
+    const { isSafeAutomaticAnixartMergeMatch } = await import("../src/core/identity-reconciliation.js");
+    const source = anime("anixart:1", { anixart: "1" });
+    const target = anime("animego:2", { animego: "2" });
+    expect(isSafeAutomaticAnixartMergeMatch(source, target, {
+      score: 95,
+      providers: ["anilist"],
+      sharedExternalIds: [{ service: "shikimori", id: "777" }],
+    })).toBe(false);
+  });
+});
