@@ -152,7 +152,20 @@ function readCatalogueDiagnosticReport(): CatalogueDiagnosticReport | null {
     const raw = window.localStorage.getItem(CATALOGUE_DIAGNOSTIC_REPORT_KEY);
     if (!raw) return null;
     const report = JSON.parse(raw) as CatalogueDiagnosticReport;
-    return report && Array.isArray(report.errors) && typeof report.createdAt === "string" ? report : null;
+    if (!report || !Array.isArray(report.errors) || typeof report.createdAt !== "string") return null;
+    // Older saved reports predate per-card completeness and result counters.
+    return {
+      ...report,
+      completeRecords: Number.isFinite(report.completeRecords) ? report.completeRecords : 0,
+      incompleteRecords: Number.isFinite(report.incompleteRecords) ? report.incompleteRecords : 0,
+      records: Array.isArray(report.records) ? report.records : [],
+      providerStats: Object.fromEntries(Object.entries(report.providerStats ?? {}).map(([key, stats]) => [
+        key, { ...stats, results: Number.isFinite(stats.results) ? stats.results : 0 },
+      ])),
+      endpointStats: Object.fromEntries(Object.entries(report.endpointStats ?? {}).map(([key, stats]) => [
+        key, { ...stats, results: Number.isFinite(stats.results) ? stats.results : 0 },
+      ])),
+    };
   } catch {
     return null;
   }
