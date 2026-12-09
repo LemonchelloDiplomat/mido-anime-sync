@@ -15,38 +15,55 @@ export function reconcileStreamingAccountSnapshot(
   snapshot: AnimeSnapshotV4,
   existingAnime: AnimeIdentity[],
 ): AnimeSnapshotV4 {
-  const candidates = new Map<string, string[]>();
+  const candidateTargets = new Map<string, {
+    targetId: string;
+    strength: "external-id" | "exact-title";
+  }>();
   for (const incoming of snapshot.anime) {
     const resolution = resolveExternalId(incoming, existingAnime);
     if (resolution.status === "matched" && resolution.matchedAnime) {
-      candidates.set(incoming.id, [resolution.matchedAnime.id]);
+      candidateTargets.set(incoming.id, {
+        targetId: resolution.matchedAnime.id,
+        strength: "external-id",
+      });
       continue;
     }
 
-    if (resolution.status !== "new") {
-      candidates.set(incoming.id, []);
-      continue;
-    }
+    if (resolution.status !== "new") continue;
 
     const exactTitleMatches = existingAnime.filter((existing) =>
       isSafeAutomaticExactTitleMatch(incoming, existing));
-    candidates.set(
-      incoming.id,
-      exactTitleMatches.length === 1 ? [exactTitleMatches[0]!.id] : [],
-    );
+    if (exactTitleMatches.length === 1) {
+      candidateTargets.set(incoming.id, {
+        targetId: exactTitleMatches[0]!.id,
+        strength: "exact-title",
+      });
+    }
   }
 
-  // One remote record may not claim a local identity already claimed by another
-  // remote record in the same import. Keep all such records separate.
-  const targetUseCount = new Map<string, number>();
-  for (const targets of candidates.values()) {
-    if (targets[0]) targetUseCount.set(targets[0], (targetUseCount.get(targets[0]) ?? 0) + 1);
+  // A strong external-ID claim wins over a weaker title fallback. If multiple
+  // records claim the same target with equally strong evidence, keep them
+  // separate rather than guessing which incoming record is canonical.
+  const targetClaims = new Map<string, Array<{
+    sourceId: string;
+    strength: "external-id" | "exact-title";
+  }>>();
+  for (const [sourceId, candidate] of candidateTargets) {
+    const claims = targetClaims.get(candidate.targetId) ?? [];
+    claims.push({ sourceId, strength: candidate.strength });
+    targetClaims.set(candidate.targetId, claims);
   }
 
   const remappedIds = new Map<string, string>();
-  for (const [sourceId, targets] of candidates) {
-    const targetId = targets[0];
-    if (targetId && targetUseCount.get(targetId) === 1) remappedIds.set(sourceId, targetId);
+  for (const [targetId, claims] of targetClaims) {
+    const externalIdClaims = claims.filter((claim) => claim.strength === "external-id");
+    const titleClaims = claims.filter((claim) => claim.strength === "exact-title");
+    const selected = externalIdClaims.length === 1
+      ? externalIdClaims[0]
+      : externalIdClaims.length === 0 && titleClaims.length === 1
+        ? titleClaims[0]
+        : undefined;
+    if (selected) remappedIds.set(selected.sourceId, targetId);
   }
 
   const localById = new Map(existingAnime.map((anime) => [anime.id, anime]));
