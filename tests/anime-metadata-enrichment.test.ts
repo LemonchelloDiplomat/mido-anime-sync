@@ -183,6 +183,24 @@ describe("external ID metadata enrichment", () => {
     });
   });
 
+  it("uses the current Shikimori .io API host", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      expect(String(input)).toContain("https://shikimori.io/api/animes?search=Example%20Anime&limit=10");
+      return new Response(JSON.stringify([{
+        id: 52991,
+        name: "Sousou no Frieren",
+        russian: "Провожающая в последний путь Фрирен",
+        kind: "tv",
+        episodes: 28,
+      }]), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const [candidate] = await shikimoriTitleLookupProvider.searchByTitle("Example Anime");
+    expect(candidate?.externalIds.shikimori).toBe("52991");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps Shikimori native ID separate and imports only an explicit MAL mapping", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([{
       id: "z456",
