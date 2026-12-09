@@ -732,8 +732,9 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           // Catalogue lookups are valuable corroboration, but some Anixart
           // records do not expose canonical IDs. In that case use the same
           // conservative exact-title gate as account imports: a unique title
-          // alias plus equal known year and format or equal positive episode total, with
-          // no known ID/year/format/season/part contradictions.
+          // alias plus matching known year and format, with no known
+          // ID/year/format/season/part contradictions. Episode totals alone
+          // never authorize an automatic merge.
           const safeByTargetId = new Map<string, typeof matches[number]>();
           for (const match of safeCatalogueMatches) safeByTargetId.set(match.anime.id, match);
           for (const candidate of exactTitleMatches) {
@@ -744,7 +745,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
               providers: [] as ServiceId[],
               strongEvidenceProviders: [] as ServiceId[],
               sharedExternalIds: [] as Array<{ service: ServiceId; id: string }>,
-              reasons: ["Точное совпадение названия", "Совпадают известные год и формат либо положительное количество эпизодов"],
+              reasons: ["Точное совпадение названия", "Совпадают известные год и формат"],
             };
             if (!existingMatch) matches.push(titleMatch);
             if (!safeByTargetId.has(candidate.id)) safeByTargetId.set(candidate.id, titleMatch);
@@ -895,7 +896,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       }
 
       const confirmed = window.confirm(
-        `Найдено ${safePlans.length} безопасных совпадений из ${sources.length} Anixart-only карточек. Каждое совпадение подтверждено либо точным общим ID каталога и названием, либо уникальным точным совпадением названия с одинаковыми известными годом и форматом либо положительным количеством эпизодов. Известные противоречия по ID, году, формату, сезону и части, а также неоднозначные кандидаты блокируют объединение. Конфликтующие пользовательские данные будут оставлены без изменений. Создать резервную копию и объединить найденные совпадения?`
+        `Найдено ${safePlans.length} безопасных совпадений из ${sources.length} Anixart-only карточек. Каждое совпадение подтверждено точным общим ID каталога и названием либо уникальным точным совпадением названия с одинаковыми известными годом и форматом. Количество эпизодов не используется как доказательство идентичности. Известные противоречия по ID, году, формату, сезону и части, а также неоднозначные кандидаты блокируют объединение. Конфликтующие пользовательские данные будут оставлены без изменений. Создать резервную копию и объединить найденные совпадения?`
       );
       if (!confirmed) {
         setMessage(`Проверка завершена без изменений. Подготовлено безопасных объединений: ${safePlans.length}. Библиотека не изменена.`);
