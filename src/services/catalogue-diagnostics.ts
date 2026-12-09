@@ -45,7 +45,7 @@ export function classifyCatalogueDiagnosticError(error: unknown): CatalogueDiagn
  * Returns distinct searchable names in the same order used by enrichment.
  * The limit bounds diagnostic traffic while still checking localized aliases.
  */
-export function getCatalogueDiagnosticTitles(anime: AnimeIdentity, limit = 3): string[] {
+export function getCatalogueDiagnosticTitles(anime: AnimeIdentity, limit = 5): string[] {
   const values = [
     anime.titles.english,
     anime.titles.romaji,
