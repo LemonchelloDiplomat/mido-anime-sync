@@ -119,12 +119,16 @@ export function auditLocalDuplicates(input: {
 
   const getPair = (firstId: string, secondId: string) => {
     const key = pairKey(firstId, secondId);
-    let pair = pairEvidence.get(key);
-    if (!pair) {
-      const [left, right] = [firstId, secondId].sort();
-      pair = { firstId: left, secondId: right, sharedTitles: new Set(), sharedExternalIds: new Map() };
-      pairEvidence.set(key, pair);
-    }
+    const existing = pairEvidence.get(key);
+    if (existing) return existing;
+    const sortedIds = [firstId, secondId].sort();
+    const pair = {
+      firstId: sortedIds[0] ?? firstId,
+      secondId: sortedIds[1] ?? secondId,
+      sharedTitles: new Set<string>(),
+      sharedExternalIds: new Map<string, { service: ServiceId; id: string }>(),
+    };
+    pairEvidence.set(key, pair);
     return pair;
   };
 
