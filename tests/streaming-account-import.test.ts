@@ -49,6 +49,35 @@ describe("streaming account import reconciliation", () => {
     expect(result.sourceEntries[0]?.animeId).toBe("local:1");
   });
 
+  it("prioritizes a unique external-ID claim over a weaker title claim to the same target", () => {
+    const exactIdIncoming = identity("anixart:9101", { anixart: "9101", myanimelist: "123" });
+    const titleOnlyIncoming = identity("anixart:9102", { anixart: "9102" });
+    const local = identity("local:1", { myanimelist: "123" });
+    for (const item of [exactIdIncoming, titleOnlyIncoming, local]) {
+      item.titles = { english: "Same Anime", synonyms: [] };
+      item.year = null;
+      item.episodes = 12;
+    }
+
+    const first = snapshot(exactIdIncoming);
+    const second = snapshot(titleOnlyIncoming);
+    const imported: AnimeSnapshotV4 = {
+      ...first,
+      anime: [...first.anime, ...second.anime],
+      entries: [...first.entries, ...second.entries],
+      sourceEntries: [...first.sourceEntries, ...second.sourceEntries],
+    };
+
+    const result = reconcileStreamingAccountSnapshot(imported, [local]);
+
+    expect(result.anime.map((anime) => anime.id).sort()).toEqual(["anixart:9102", "local:1"]);
+    expect(result.anime.find((anime) => anime.id === "local:1")?.externalIds).toMatchObject({
+      myanimelist: "123",
+      anixart: "9101",
+    });
+    expect(result.entries.map((entry) => entry.animeId).sort()).toEqual(["anixart:9102", "local:1"]);
+  });
+
   it("reconciles AnimeGO and AnixART snapshots through exact provider IDs", () => {
     for (const [service, externalId] of [["animego", "naruto-123"], ["anixart", "7360"]] as const) {
       const incoming = identity(service + ":" + externalId, { [service]: externalId });
