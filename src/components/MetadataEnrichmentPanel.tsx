@@ -9,10 +9,10 @@ const titleOf=(a:AnimeIdentity)=>a.titles.english??a.titles.romaji??a.titles.nat
 const keyOf=(c:MetadataEnrichmentCandidate)=>c.provider+":"+c.externalId;
 const idOf=(a:AnimeIdentity,p:ServiceId)=>a.externalIds[p]?.trim()||"—";
 export function MetadataEnrichmentPanel({library,onApply}:Props){
- const [open,setOpen]=useState(false),[targetId,setTargetId]=useState(""),[searchText,setSearchText]=useState("");
+ const [open,setOpen]=useState(false),[targetId,setTargetId]=useState(""),[targetSearchText,setTargetSearchText]=useState(""),[searchText,setSearchText]=useState("");
  const [report,setReport]=useState<MetadataEnrichmentReport|null>(null),[chosen,setChosen]=useState<Partial<Record<CatalogueProvider,string>>>({});
  const [loading,setLoading]=useState(false),[applying,setApplying]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
- const targets=useMemo(()=>library.filter(a=>providers.some(p=>!a.externalIds[p]?.trim())).sort((a,b)=>titleOf(a).localeCompare(titleOf(b))),[library]);
+ const targets=useMemo(()=>{const query=targetSearchText.trim().toLocaleLowerCase();return [...library].filter(a=>{if(!query)return true;const haystack=[a.id,...Object.values(a.titles),...(a.titles.synonyms??[]),...Object.values(a.externalIds)].filter((v):v is string=>typeof v==="string").join(" ").toLocaleLowerCase();return haystack.includes(query);}).sort((a,b)=>titleOf(a).localeCompare(titleOf(b)));},[library,targetSearchText]);
  const target=library.find(a=>a.id===targetId)??null;
  const selected=providers.flatMap(p=>{const k=chosen[p],c=report?.candidates.find(x=>x.provider===p&&keyOf(x)===k);return c?[c]:[];});
  const ids=useMemo(()=>{const out:Partial<Record<ServiceId,string>>={};for(const c of selected)for(const p of providers){const v=c.anime.externalIds[p]?.trim();if(v&&!target?.externalIds[p]?.trim()&&out[p]===undefined)out[p]=v;}return out;},[selected,target]);
@@ -23,8 +23,9 @@ export function MetadataEnrichmentPanel({library,onApply}:Props){
  return <section className="metadata-enrichment-panel">
  <div className="metadata-enrichment-heading"><div><strong>Поиск и связывание внешних ID</strong><p>Найди карточку в каталоге, сравни идентификаторы и подтверди связь вручную.</p></div><button className="secondary-button" type="button" onClick={()=>setOpen(v=>!v)}>{open?"Скрыть":"Открыть Diff Preview"}</button></div>
  {open&&<div className="metadata-enrichment-body">
- <label className="metadata-enrichment-target"><span>Локальная карточка без полного набора ID</span><select value={targetId} onChange={e=>{setTargetId(e.target.value);setReport(null);setChosen({});setMessage("");}}><option value="">Выбери аниме</option>{targets.map(a=><option key={a.id} value={a.id}>{titleOf(a)} · {a.year??"год неизвестен"} · {a.id}</option>)}</select></label>
+ <label className="metadata-enrichment-target"><span>Локальная карточка из библиотеки</span><input type="search" value={targetSearchText} onChange={e=>setTargetSearchText(e.target.value)} placeholder="Найти по названию, транслитерации или ID карточки"/><small>Доступны все карточки, включая уже объединённые и полностью связанные.</small><select value={targetId} onChange={e=>{setTargetId(e.target.value);setReport(null);setChosen({});setMessage("");}}><option value="">Выбери аниме</option>{targets.map(a=><option key={a.id} value={a.id}>{titleOf(a)} · ID: {providers.map(p=>`${labels[p]} ${a.externalIds[p]?.trim()||"—"}`).join(" / ")} · {a.id}</option>)}</select></label>
  <label className="metadata-enrichment-target"><span>Название для поиска в каталогах</span><input type="search" value={searchText} onChange={e=>{setSearchText(e.target.value);setReport(null);setChosen({});}} onKeyDown={e=>{if(e.key==="Enter"&&target&&!loading)void search();}} placeholder={target?`Например: ${titleOf(target)} / Jigokuraku`:"Английское, японское, русское название или транслитерация"}/><small>Введи альтернативное название или оригинальное написание. Пустое поле использует названия локальной карточки.</small></label>
+ {target&&<p className="metadata-target-id-summary">Уже привязано: {providers.map(p=>`${labels[p]}: ${target.externalIds[p]?.trim()||"нет"}`).join(" · ")}</p>}
  <button className="add-button" type="button" disabled={!target||loading||applying} onClick={()=>void search()}>{loading?"Ищем кандидатов…":"Найти MAL / AniList / Shikimori ID"}</button>
  {error&&<p className="metadata-progress-error" role="alert">{error}</p>}{message&&<p className="metadata-progress-success" role="status">{message}</p>}
  {report&&<>{report.errors.map(x=><p className="metadata-progress-error" key={x.provider}>{labels[x.provider as CatalogueProvider]??x.provider}: {x.message}</p>)}
