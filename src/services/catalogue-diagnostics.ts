@@ -1,3 +1,5 @@
+import type { AnimeIdentity } from "../core/types.js";
+
 export type CatalogueDiagnosticErrorKind = "http429" | "http403" | "http4xx" | "http5xx" | "timeout" | "dns" | "parse" | "other";
 
 export interface CatalogueDiagnosticError {
@@ -14,8 +16,8 @@ export const CATALOGUE_DIAGNOSTIC_ENDPOINTS: Record<string, string> = {
 
 /**
  * Classifies the original provider error without guessing from the provider.
- * HTTP status is retained separately so unlisted 4xx responses (for example
- * 401) remain visible as "other" instead of being mistaken for network errors.
+ * HTTP status is retained separately, and every 4xx response has its own
+ * category instead of being mistaken for a network failure.
  */
 export function classifyCatalogueDiagnosticError(error: unknown): CatalogueDiagnosticError {
   const message = error instanceof Error ? error.message : String(error ?? "Неизвестная ошибка");
@@ -55,7 +57,7 @@ export function getCatalogueDiagnosticTitles(anime: AnimeIdentity, limit = 3): s
   for (const value of values) {
     const title = value?.trim();
     if (!title) continue;
-    const key = title.normalize("NFKC").toLocaleLowerCase();
+    const key = title.normalize("NFKC").toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
     titles.push(title);
