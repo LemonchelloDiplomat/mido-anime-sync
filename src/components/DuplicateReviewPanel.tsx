@@ -92,7 +92,7 @@ type AutoScanRecord = {
   safeTargetId?: string;
   providersFound: string[];
   providerErrors: Array<{ provider: string; message: string }>;
-  candidates: Array<{ targetId: string; title: string; score: number; providers: string[]; sharedExternalIds: Array<{ service: string; id: string }> }>;
+  candidates: Array<{ targetId: string; title: string; score: number; providers: string[]; strongEvidenceProviders?: string[]; sharedExternalIds: Array<{ service: string; id: string }> }>;
 };
 
 type AutoScanReport = {
@@ -589,7 +589,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     // Bump the checkpoint version whenever automatic-merge evidence rules
     // change, so a scan made by older rules cannot be reused as current proof.
     const sourceSignature = JSON.stringify({
-      algorithmVersion: 2,
+      algorithmVersion: 3,
       sources: sources.map((source) => ({
         id: source.id,
         titles: source.titles,
@@ -691,7 +691,14 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
                 const id = anime.externalIds[provider as keyof AnimeIdentity["externalIds"]]?.trim();
                 return id ? [{ service: provider, id }] : [];
               });
-              return [{ anime, score: candidate.score, providers, sharedExternalIds: sharedExternalIds as typeof matches[number]["sharedExternalIds"], reasons: [] }];
+              return [{
+                anime,
+                score: candidate.score,
+                providers,
+                strongEvidenceProviders: (candidate.strongEvidenceProviders ?? []) as ServiceId[],
+                sharedExternalIds: sharedExternalIds as typeof matches[number]["sharedExternalIds"],
+                reasons: [],
+              }];
             });
             for (const fresh of matches) {
               const existing = restored.find((item) => item.anime.id === fresh.anime.id);
@@ -764,6 +771,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
               score: match.score,
               providers: match.providers,
               sharedExternalIds: match.sharedExternalIds,
+              strongEvidenceProviders: match.strongEvidenceProviders,
             })),
           });
           if (!retryProvider) {
