@@ -17,9 +17,9 @@ const identity = {
 describe("catalog and personal-library domain constructors", () => {
   it("creates Mido-owned catalog IDs independently from provider IDs", () => {
     const id = createCatalogAnimeId();
-    expect(id).toMatch(/^mido:/);
-    expect(id).not.toContain("123");
-    expect(id).not.toContain("456");
+    expect(id).toMatch(/^mido:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+    expect(id).not.toBe("mido:123");
+    expect(id).not.toBe("mido:456");
   });
 
   it("creates a stable local owner profile that can be persisted", () => {
