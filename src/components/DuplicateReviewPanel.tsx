@@ -370,7 +370,6 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         const index = cursor++;
         if (index >= sources.length) return;
         const source = sources[index]!;
-        let sourceHadProviderError = false;
         const sourceProviderErrors = new Map<string, string>();
         let matches: Awaited<ReturnType<typeof discoverSharedCatalogueMatches>> = [];
         let recordStatus: AutoScanRecordStatus = "no-candidates";
@@ -385,7 +384,6 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
               candidateLimit: 8,
               session: lookupSession,
               onProviderError: (provider, message) => {
-                sourceHadProviderError = true;
                 sourceProviderErrors.set(provider, message);
               },
             },
@@ -432,7 +430,6 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             recordStatus = "safe-match";
           }
         } catch (err) {
-          sourceHadProviderError = true;
           recordStatus = "full-failure";
           sourceProviderErrors.set("catalogues", err instanceof Error ? err.message : "Неизвестная ошибка поиска");
         } finally {
