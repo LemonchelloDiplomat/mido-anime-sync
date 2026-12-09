@@ -1224,8 +1224,8 @@ export class BrowserAnimeRepository {
 
   /**
    * Repairs only unique, pairwise-safe duplicates: exact shared provider IDs,
-   * or exact title aliases corroborated by the same known year / positive
-   * episode total. Ambiguous groups, provider collisions, conflicting local
+   * or exact title aliases corroborated by matching known year and format / positive
+   * equal episode total. Ambiguous groups, provider collisions, conflicting local
    * entries, and all other merge failures are left untouched.
    */
   async reconcileExactIdentityDuplicates(): Promise<{
@@ -1239,7 +1239,7 @@ export class BrowserAnimeRepository {
     const pairsByKey = new Map<string, ReturnType<typeof findExactIdentityDuplicatePairs>[number]>();
 
     for (const pair of findExactIdentityDuplicatePairs(anime)) {
-      const key = [pair.first.id, pair.second.id].sort().join("\\u0000");
+      const key = [pair.first.id, pair.second.id].sort().join("\u0000");
       pairsByKey.set(key, pair);
     }
 
@@ -1251,7 +1251,7 @@ export class BrowserAnimeRepository {
       for (let secondIndex = firstIndex + 1; secondIndex < anime.length; secondIndex += 1) {
         const second = anime[secondIndex];
         if (!second || !isSafeAutomaticExactTitleMatch(first, second)) continue;
-        const key = [first.id, second.id].sort().join("\\u0000");
+        const key = [first.id, second.id].sort().join("\u0000");
         if (!pairsByKey.has(key)) {
           pairsByKey.set(key, { first, second, sharedServices: [] });
         }
