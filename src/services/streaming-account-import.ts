@@ -6,10 +6,10 @@ import { attachResolvedExternalIds, resolveExternalId } from "../core/external-i
 /**
  * Reconcile a streaming-site account snapshot against the current library.
  * Exact same-provider IDs remain the strongest identity signal. If no ID is
- * shared, a unique exact-title candidate may be reused when corroborated by
- * the same known year and format, or equal positive episode total. Missing metadata is
- * treated as unknown, while known contradictions and ambiguous candidates
- * never remap automatically.
+ * shared, a unique exact-title candidate may be reused only when both known
+ * year and format agree. Episode totals are not identity evidence. Missing
+ * metadata is treated as unknown, while known contradictions and ambiguous
+ * candidates never remap automatically.
  */
 export function reconcileStreamingAccountSnapshot(
   snapshot: AnimeSnapshotV4,
