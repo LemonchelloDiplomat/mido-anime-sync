@@ -168,9 +168,8 @@ describe("streaming account import reconciliation", () => {
 
     const result = reconcileStreamingAccountSnapshot(imported, [local]);
 
-    expect(result.anime.map((anime) => anime.id).sort()).toEqual(["animego:91", "anixart:9101"]);
-    expect(result.anime.find((anime) => anime.id === "anixart:9101")?.externalIds)
-      .toEqual({ anixart: "9101" });
+    expect(result.anime.map((anime) => anime.id)).toEqual(["anixart:9101"]);
+    expect(result.anime[0]?.externalIds).toEqual({ anixart: "9101" });
     expect(result.sourceEntries[0]?.animeId).toBe("anixart:9101");
   });
 
@@ -281,8 +280,8 @@ describe("streaming account import reconciliation", () => {
 
     const result = reconcileStreamingAccountSnapshot(imported, [local]);
 
-    expect(result.anime.map((anime) => anime.id).sort()).toEqual(["animego:91", "anixart:9101"]);
-    expect(result.anime.find((anime) => anime.id === "animego:91")?.externalIds).toEqual({ animego: "91" });
+    expect(result.anime.map((anime) => anime.id)).toEqual(["animego:91"]);
+    expect(result.anime[0]?.externalIds).toEqual({ animego: "91" });
     expect(result.sourceEntries[0]?.animeId).toBe("animego:91");
   });
 
