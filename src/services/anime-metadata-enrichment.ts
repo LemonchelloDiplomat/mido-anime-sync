@@ -442,11 +442,43 @@ function episodeMatchReason(first: AnimeIdentity, second: AnimeIdentity): string
     : "Количество эпизодов различается, но это не опровергает совпадение: сервисы могут считать серии по-разному";
 }
 
+export interface CatalogueLookupSession {
+  search(provider: AnimeMetadataLookupProvider, title: string): Promise<AnimeIdentity[]>;
+}
+
+/**
+ * A scan-scoped cache shares successful catalogue responses across all source
+ * records. Failed requests are deliberately not cached so a later record can
+ * retry a temporarily unavailable provider.
+ */
+export function createCatalogueLookupSession(): CatalogueLookupSession {
+  const cache = new Map<string, Promise<AnimeIdentity[]>>();
+  return {
+    search(provider, title) {
+      const normalized = normalizeAnimeTitle(title);
+      const key = `${provider.service}: ${normalized}`;
+      const cached = cache.get(key);
+      if (cached) return cached;
+      const request = provider.searchByTitle(title).catch((error) => {
+        cache.delete(key);
+        throw error;
+      });
+      cache.set(key, request);
+      return request;
+    },
+  };
+}
+
 export async function discoverSharedCatalogueMatches(
   source: AnimeIdentity,
   localCandidates: readonly AnimeIdentity[],
   providers: AnimeMetadataLookupProvider[],
-  options: { limit?: number; candidateLimit?: number } = {},
+  options: {
+    limit?: number;
+    candidateLimit?: number;
+    session?: CatalogueLookupSession;
+    onProviderError?: (provider: ServiceId, message: string) => void;
+  } = {},
 ): Promise<CatalogueIdentityMatch[]> {
   const sourceTitles = catalogueTitles(source);
   if (sourceTitles.length === 0 || providers.length === 0) return [];
@@ -500,24 +532,18 @@ export async function discoverSharedCatalogueMatches(
   const results: CatalogueIdentityMatch[] = [];
   const providerErrors: Array<{ provider: ServiceId; message: string }> = [];
   let successfulProviderQueries = 0;
+  const session = options.session ?? createCatalogueLookupSession();
 
   for (const provider of providers) {
-    const queryCache = new Map<string, AnimeIdentity[]>();
     const search = async (title: string) => {
-      const key = normalizeAnimeTitle(title);
-      const cached = queryCache.get(key);
-      if (cached) return cached;
       try {
-        const rows = await provider.searchByTitle(title);
+        const rows = await session.search(provider, title);
         successfulProviderQueries += 1;
-        queryCache.set(key, rows);
         return rows;
       } catch (error) {
-        providerErrors.push({
-          provider: provider.service,
-          message: error instanceof Error ? error.message : "Неизвестная ошибка поиска",
-        });
-        queryCache.set(key, []);
+        const message = error instanceof Error ? error.message : "Неизвестная ошибка поиска";
+        providerErrors.push({ provider: provider.service, message });
+        options.onProviderError?.(provider.service, message);
         return [];
       }
     };
@@ -570,7 +596,9 @@ export async function discoverSharedCatalogueMatches(
 
       if (!fallbackCandidates.some(item => item.candidate.id === candidate.id)) continue;
       const candidateIds = new Map<string, number>();
-      for (const title of catalogueTitles(candidate)) {
+      // One representative title is enough for the reverse lookup. The full
+      // source-title search above and exact shared IDs remain the primary path.
+      for (const title of catalogueTitles(candidate).slice(0, 1)) {
         for (const row of await search(title)) {
           const id = row.externalIds[provider.service]?.trim();
           const evaluation = evaluateCandidate(candidate, row);
@@ -603,10 +631,7 @@ export async function discoverSharedCatalogueMatches(
     const details = [...new Set(providerErrors.map(error => `${error.provider}: ${error.message}`))].join("; ");
     throw new Error("Не удалось связаться с каталогами AniList, MAL и Shikimori. " + details);
   }
-  if (results.length === 0 && providerErrors.length > 0) {
-    const failed = [...new Set(providerErrors.map(error => error.provider))].join(", ");
-    throw new Error("Совпадения не подтверждены: часть каталогов недоступна (" + failed + "). Повтори поиск позже.");
-  }
-
+  // Partial provider failures must not erase useful results from healthy
+  // catalogues. The caller receives diagnostics through onProviderError.
   return results.sort((a, b) => b.score - a.score).slice(0, options.limit ?? 5);
 }
