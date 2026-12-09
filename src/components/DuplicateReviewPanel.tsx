@@ -215,6 +215,48 @@ function saveAutoScanReport(report: AutoScanReport): void {
   }
 }
 
+type AutoScanCheckpoint = {
+  createdAt: string;
+  total: number;
+  sourceSignature: string;
+  records: AutoScanRecord[];
+};
+
+const AUTO_SCAN_CHECKPOINT_KEY = "mido-anixart-catalogue-scan-checkpoint-v1";
+
+function readAutoScanCheckpoint(): AutoScanCheckpoint | null {
+  try {
+    const raw = window.localStorage.getItem(AUTO_SCAN_CHECKPOINT_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw) as AutoScanCheckpoint;
+    if (
+      !value ||
+      typeof value.createdAt !== "string" ||
+      typeof value.sourceSignature !== "string" ||
+      !Array.isArray(value.records)
+    ) return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
+
+function saveAutoScanCheckpoint(checkpoint: AutoScanCheckpoint): void {
+  try {
+    window.localStorage.setItem(AUTO_SCAN_CHECKPOINT_KEY, JSON.stringify(checkpoint));
+  } catch {
+    // Persistent provider cache still avoids repeating successful network calls.
+  }
+}
+
+function clearAutoScanCheckpoint(): void {
+  try {
+    window.localStorage.removeItem(AUTO_SCAN_CHECKPOINT_KEY);
+  } catch {
+    // Checkpoint cleanup must never interrupt a completed scan.
+  }
+}
+
 function scanStatusLabel(status: AutoScanRecordStatus): string {
   switch (status) {
     case "safe-match": return "Безопасное совпадение";
@@ -535,25 +577,55 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       ? anixartOnlyItems.filter((item) => retryIds.has(item.id))
       : [...anixartOnlyItems];
     if (sources.length === 0) return;
+    const sourceSignature = JSON.stringify(sources.map((source) => ({
+      id: source.id,
+      titles: source.titles,
+      year: source.year ?? source.seasonYear ?? null,
+      format: source.format ?? null,
+      externalIds: source.externalIds,
+    })));
+    const storedCheckpoint = retryProvider ? null : readAutoScanCheckpoint();
+    const resumedRecords = storedCheckpoint?.sourceSignature === sourceSignature
+      ? storedCheckpoint.records.filter((record) =>
+          sources.some((source) => source.id === record.id) &&
+          record.providerErrors.length === 0
+        )
+      : [];
     // Keep every Anixart-only card out of the canonical target pool, even
     // when retrying only a subset of records.
     const localCandidates = library.filter((item) => !anixartOnlyItems.some((source) => source.id === item.id));
     const allProviders = createDefaultMetadataLookupProviders();
     const providers = retryProvider ? allProviders.filter((provider) => provider.service === retryProvider) : allProviders;
     const lookupSession = createCatalogueLookupSession();
-    const scanRecords: AutoScanRecord[] = [];
+    const scanRecords: AutoScanRecord[] = [...resumedRecords];
+    const completedSourceIds = new Set(resumedRecords.map((record) => record.id));
     setScanning(true);
     setScanMode("catalogue");
     setError("");
     setMessage("");
     setAutoMigrationProgress({ completed: 0, total: sources.length });
 
-    let completed = 0;
+    let completed = resumedRecords.length;
     const proposed: Array<{
       source: AnimeIdentity;
       target: AnimeIdentity;
       externalIdsToAdd: Partial<Record<ServiceId, string>>;
     }> = [];
+    for (const record of resumedRecords) {
+      if (record.status !== "safe-match" || !record.safeTargetId) continue;
+      const source = sources.find((item) => item.id === record.id);
+      const target = localCandidates.find((item) => item.id === record.safeTargetId);
+      const candidate = record.candidates.find((item) => item.targetId === record.safeTargetId);
+      if (!source || !target || !candidate) continue;
+      const externalIdsToAdd: Partial<Record<ServiceId, string>> = {};
+      for (const sharedId of candidate.sharedExternalIds) {
+        if (!target.externalIds[sharedId.service]?.trim()) {
+          externalIdsToAdd[sharedId.service] = sharedId.id;
+        }
+      }
+      proposed.push({ source, target, externalIdsToAdd });
+    }
+    setAutoMigrationProgress({ completed, total: sources.length });
     let cursor = 0;
 
     const worker = async () => {
@@ -561,6 +633,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         const index = cursor++;
         if (index >= sources.length) return;
         const source = sources[index]!;
+        if (completedSourceIds.has(source.id)) continue;
         const sourceProviderErrors = new Map<string, string>();
         let matches: Awaited<ReturnType<typeof discoverSharedCatalogueMatches>> = [];
         let recordStatus: AutoScanRecordStatus = "no-candidates";
@@ -661,6 +734,14 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
               sharedExternalIds: match.sharedExternalIds,
             })),
           });
+          if (!retryProvider) {
+            saveAutoScanCheckpoint({
+              createdAt: storedCheckpoint?.createdAt ?? new Date().toISOString(),
+              total: sources.length,
+              sourceSignature,
+              records: scanRecords,
+            });
+          }
           completed += 1;
           setAutoMigrationProgress({ completed, total: sources.length });
         }
@@ -731,6 +812,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         } : {}),
       };
       saveAutoScanReport(report);
+      if (!retryProvider) clearAutoScanCheckpoint();
       setAutoScanReport(report);
       setShowScanDetails(false);
 
@@ -739,6 +821,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         (!retryProvider || !records.find((record) => record.id === plan.source.id)?.providerErrors.length)
       );
       if (safePlans.length === 0) {
+        if (!retryProvider) clearAutoScanCheckpoint();
         setMessage(`Проверка завершена. Безопасных совпадений: ${report.safeMatches}. Полностью проверено без кандидатов: ${report.noCandidates}. Неполный поиск без кандидатов: ${countStatus("incomplete-no-candidates")}. Неполный поиск с кандидатами: ${countStatus("incomplete-insufficient-evidence")}. Недостаточно подтверждений: ${report.insufficientEvidence}. Ошибки запросов остаются у ${report.partialErrorRecords} карточек. Библиотека не изменена.`);
         return;
       }
