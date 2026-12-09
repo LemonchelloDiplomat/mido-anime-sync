@@ -264,8 +264,9 @@ export function isSafeAutomaticAnixartMergeMatch(
 
   if (match.score < 75 || confirmedEvidence.length === 0) return false;
 
+  // A known year mismatch is a contradiction, not a fuzzy-match tolerance.
   if (source.year != null && candidate.year != null &&
-      Math.abs(source.year - candidate.year) > 1) return false;
+      source.year !== candidate.year) return false;
   if (source.format && source.format !== "UNKNOWN" && candidate.format &&
       candidate.format !== "UNKNOWN" && source.format !== candidate.format) return false;
 
