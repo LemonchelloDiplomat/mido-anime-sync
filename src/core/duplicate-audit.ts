@@ -256,11 +256,27 @@ export function auditLocalDuplicates(input: {
     ...(legacyEntriesById.has(item.id) ? { legacyEntry: legacyEntriesById.get(item.id)! } : {}),
   }));
   const orphanSourceEntries = input.sourceEntries.filter((entry) => !byId.has(entry.animeId)).length;
+  const groupLogs: DuplicateAuditResult["logs"] = groups.flatMap((group, index) => {
+    const groupTitle = group.sharedTitles.join(" | ") || "совпадение внешнего ID";
+    const heading = {
+      time: new Date().toISOString(),
+      level: "info" as const,
+      message: `Группа ${index + 1}: ${group.animeIds.length} карточки; ${groupTitle}; тип=${group.classification}.`,
+      details: group.animeIds,
+    };
+    const pairLogs = group.pairs.map((pair) => ({
+      time: new Date().toISOString(),
+      level: pair.conflicts.length > 0 ? "warn" as const : "info" as const,
+      message: `Пара ${pair.firstId} ↔ ${pair.secondId}; названия=[${pair.sharedTitles.join(" | ")}]; общие ID=[${pair.sharedExternalIds.map((item) => `${item.service}:${item.id}`).join(", ")}]; ${pair.conflicts.length ? `проверить: ${pair.conflicts.join("; ")}` : "явных конфликтов не выявлено"}.`,
+    }));
+    return [heading, ...pairLogs];
+  });
   const logs: DuplicateAuditResult["logs"] = [
     { time: startedAt, level: "info", message: "Аудит запущен в режиме только чтения." },
     { time: new Date().toISOString(), level: "info", message: `Прочитано карточек: ${input.anime.length}; source entries: ${input.sourceEntries.length}; legacy entries: ${input.legacyEntries.length}.` },
     { time: new Date().toISOString(), level: "info", message: `Построено индексов: названия ${titleIndex.size}; внешние ID ${idIndex.size}. Сетевых запросов: 0.` },
     { time: new Date().toISOString(), level: "info", message: `Найдено групп: ${groups.length}; пар по точным названиям: ${exactTitlePairs}; пар по одинаковым внешним ID: ${externalIdPairs}.` },
+    ...groupLogs,
     ...(orphanSourceEntries ? [{ time: new Date().toISOString(), level: "warn" as const, message: `Найдено source entries без карточки: ${orphanSourceEntries}.` }] : []),
     { time: new Date().toISOString(), level: "info", message: `Аудит завершён за ${Math.max(0, input.elapsedMs ?? (Date.now() - auditStartedAt))} мс. База не изменялась.` },
   ];
