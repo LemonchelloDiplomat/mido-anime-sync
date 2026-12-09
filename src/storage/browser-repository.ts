@@ -240,6 +240,18 @@ function mergeAnimeForReconciliation(
     }
   }
 
+  for (const [service, rawId] of Object.entries(externalIdsToAdd)) {
+    const externalId = rawId?.trim();
+    if (!externalId) continue;
+    const targetId = target.externalIds[service as ServiceId]?.trim();
+    const sourceId = source.externalIds[service as ServiceId]?.trim();
+    if ((targetId && targetId !== externalId) || (sourceId && sourceId !== externalId)) {
+      throw new Error(
+        `External ID conflict for ${service}: proposed ${externalId} conflicts with an existing identity`,
+      );
+    }
+  }
+
   const year = target.year ?? source.year;
   const format = target.format ?? source.format;
   const episodes = target.episodes ?? source.episodes;
