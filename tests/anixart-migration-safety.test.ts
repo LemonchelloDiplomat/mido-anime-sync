@@ -22,6 +22,7 @@ function evidence(service: ServiceId = "anilist"): VerifiedCatalogueMergeEvidenc
     score: 92,
     providers: [service],
     sharedExternalIds: [{ service, id: "128893" }],
+    strongEvidenceProviders: [service],
   };
 }
 
