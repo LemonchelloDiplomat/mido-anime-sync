@@ -3048,6 +3048,58 @@ describe("BrowserAnimeRepository merge preview", () => {
     );
   });
 
+  it("persists catalogue IDs supplied by an approved merge preview", async () => {
+    const repo = await createRepository();
+    const target = makeAnime("animego:2278");
+    target.externalIds = { animego: "2278" };
+    const source = makeAnime("anixart:17853");
+    source.externalIds = { anixart: "17853" };
+    await repo.saveAnime(target);
+    await repo.saveAnime(source);
+
+    const preview = await repo.previewAnimeMerge(source.id, target.id, {
+      localEntryChoice: "none",
+      externalIdsToAdd: { anilist: "128893", shikimori: "46569" },
+    });
+
+    expect(preview.canMerge).toBe(true);
+    expect(preview.mergedAnime?.externalIds).toEqual({
+      animego: "2278",
+      anixart: "17853",
+      anilist: "128893",
+      shikimori: "46569",
+    });
+    await repo.confirmAnimeMerge(preview);
+
+    expect(await repo.getAnime(source.id)).toBeUndefined();
+    expect((await repo.getAnime(target.id))?.externalIds).toEqual({
+      animego: "2278",
+      anixart: "17853",
+      anilist: "128893",
+      shikimori: "46569",
+    });
+  });
+
+  it("blocks catalogue IDs already assigned to another anime during merge preview", async () => {
+    const repo = await createRepository();
+    const target = makeAnime("animego:2278");
+    const source = makeAnime("anixart:17853");
+    const owner = makeAnime("other:record");
+    owner.externalIds = { anilist: "128893" };
+    await repo.saveAnime(target);
+    await repo.saveAnime(source);
+    await repo.saveAnime(owner);
+
+    const preview = await repo.previewAnimeMerge(source.id, target.id, {
+      externalIdsToAdd: { anilist: "128893" },
+    });
+
+    expect(preview.canMerge).toBe(false);
+    expect(preview.conflicts.join(" ")).toContain("External ID conflict for anilist");
+    expect(await repo.getAnime(source.id)).toEqual(source);
+    expect(await repo.getAnime(target.id)).toEqual(target);
+  });
+
   it("shows both local library entries and blocks a merge when their data conflicts", async () => {
     const repo = await createRepository();
     const target = makeAnime("target-local-preview");
