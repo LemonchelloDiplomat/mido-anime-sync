@@ -3080,6 +3080,24 @@ describe("BrowserAnimeRepository merge preview", () => {
     });
   });
 
+  it("blocks a proposed catalogue ID that contradicts an ID already on the target", async () => {
+    const repo = await createRepository();
+    const target = makeAnime("animego:target-id-conflict");
+    target.externalIds = { animego: "2278", anilist: "111" };
+    const source = makeAnime("anixart:source-id-conflict");
+    await repo.saveAnime(target);
+    await repo.saveAnime(source);
+
+    const preview = await repo.previewAnimeMerge(source.id, target.id, {
+      externalIdsToAdd: { anilist: "128893" },
+    });
+
+    expect(preview.canMerge).toBe(false);
+    expect(preview.conflicts.join(" ")).toContain("External ID conflict for anilist");
+    expect(await repo.getAnime(target.id)).toEqual(target);
+    expect(await repo.getAnime(source.id)).toEqual(source);
+  });
+
   it("blocks catalogue IDs already assigned to another anime during merge preview", async () => {
     const repo = await createRepository();
     const target = makeAnime("animego:2278");
