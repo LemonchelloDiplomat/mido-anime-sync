@@ -586,13 +586,18 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       ? anixartOnlyItems.filter((item) => retryIds.has(item.id))
       : [...anixartOnlyItems];
     if (sources.length === 0) return;
-    const sourceSignature = JSON.stringify(sources.map((source) => ({
-      id: source.id,
-      titles: source.titles,
-      year: source.year ?? source.seasonYear ?? null,
-      format: source.format ?? null,
-      externalIds: source.externalIds,
-    })));
+    // Bump the checkpoint version whenever automatic-merge evidence rules
+    // change, so a scan made by older rules cannot be reused as current proof.
+    const sourceSignature = JSON.stringify({
+      algorithmVersion: 2,
+      sources: sources.map((source) => ({
+        id: source.id,
+        titles: source.titles,
+        year: source.year ?? source.seasonYear ?? null,
+        format: source.format ?? null,
+        externalIds: source.externalIds,
+      })),
+    });
     const storedCheckpoint = retryProvider ? null : readAutoScanCheckpoint();
     const resumedRecords = storedCheckpoint?.sourceSignature === sourceSignature
       ? storedCheckpoint.records.filter((record) =>
