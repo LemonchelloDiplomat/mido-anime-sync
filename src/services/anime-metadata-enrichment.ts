@@ -2,6 +2,7 @@ import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 import { attachResolvedExternalIds } from "../core/external-id-resolver.js";
 import { getAnimeSeasonEvidence, normalizeAnimeTitle } from "../core/matching.js";
 import type { AnimeFormat, AnimeIdentity, ServiceId } from "../core/types.js";
+import { withCatalogueRateLimit } from "./catalogue-request-queue.js";
 
 export interface AnimeMetadataLookupProvider {
   service: ServiceId;
@@ -292,16 +293,26 @@ async function publicCatalogueRequest(
     : undefined;
 
   if (nativeInvoke) {
-    const response = await nativeInvoke<CatalogueNativeResponse>("streaming_http_request", {
-      request: {
-        provider: "catalogue",
-        url,
-        method,
-        headers,
-        ...(options.body !== undefined ? { body: options.body } : {}),
-        responseType: options.responseType ?? "json",
-      },
-    });
+    const provider = url.includes("graphql.anilist.co")
+      ? "anilist" as const
+      : url.includes("shikimori.io") || url.includes("shikimori.one")
+        ? "shikimori" as const
+        : "myanimelist" as const;
+    const response = await withCatalogueRateLimit(
+      provider,
+      () => nativeInvoke<CatalogueNativeResponse>("streaming_http_request", {
+        request: {
+          provider: "catalogue",
+          url,
+          method,
+          headers,
+          ...(options.body !== undefined ? { body: options.body } : {}),
+          responseType: options.responseType ?? "json",
+        },
+      }),
+      (result) => result.status,
+      (result) => Object.entries(result.headers ?? {}).find(([key]) => key.toLowerCase() === "retry-after")?.[1],
+    );
     if (response.status < 200 || response.status >= 300) {
       const detail = typeof response.data === "string"
         ? response.data
@@ -321,11 +332,21 @@ async function publicCatalogueRequest(
     return response.data;
   }
 
-  const response = await fetch(url, {
-    method,
-    headers,
-    ...(options.body !== undefined ? { body: options.body } : {}),
-  });
+  const provider = url.includes("graphql.anilist.co")
+    ? "anilist" as const
+    : url.includes("shikimori.io") || url.includes("shikimori.one")
+      ? "shikimori" as const
+      : "myanimelist" as const;
+  const response = await withCatalogueRateLimit(
+    provider,
+    () => fetch(url, {
+      method,
+      headers,
+      ...(options.body !== undefined ? { body: options.body } : {}),
+    }),
+    (result) => result.status,
+    (result) => result.headers.get("Retry-After"),
+  );
   if (!response.ok) {
     const detail = (await response.text()).split(String.fromCharCode(10)).join(" ").split(String.fromCharCode(13)).join(" ").split(String.fromCharCode(9)).join(" ").slice(0, 180);
     const contentType = response.headers.get("content-type") ?? "unknown";
@@ -498,10 +519,57 @@ export interface CatalogueLookupSession {
   search(provider: AnimeMetadataLookupProvider, title: string): Promise<AnimeIdentity[]>;
 }
 
+const PERSISTENT_CATALOGUE_CACHE_PREFIX = "mido-catalogue-title-cache-v1:";
+const PERSISTENT_CATALOGUE_CACHE_TTL_MS = 12 * 60 * 60 * 1_000;
+const PERSISTENT_CATALOGUE_CACHE_LIMIT = 300;
+
+function persistentCatalogueCacheKey(provider: ServiceId, normalizedTitle: string): string {
+  return PERSISTENT_CATALOGUE_CACHE_PREFIX + provider + ":" + encodeURIComponent(normalizedTitle);
+}
+
+function readPersistentCatalogueCache(provider: ServiceId, normalizedTitle: string): AnimeIdentity[] | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(persistentCatalogueCacheKey(provider, normalizedTitle));
+    if (!raw) return null;
+    const value = JSON.parse(raw) as { expiresAt?: number; rows?: AnimeIdentity[] };
+    if (!Number.isFinite(value.expiresAt) || (value.expiresAt ?? 0) <= Date.now() || !Array.isArray(value.rows)) {
+      window.localStorage.removeItem(persistentCatalogueCacheKey(provider, normalizedTitle));
+      return null;
+    }
+    return value.rows;
+  } catch {
+    return null;
+  }
+}
+
+function writePersistentCatalogueCache(provider: ServiceId, normalizedTitle: string, rows: AnimeIdentity[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    const key = persistentCatalogueCacheKey(provider, normalizedTitle);
+    window.localStorage.setItem(key, JSON.stringify({
+      expiresAt: Date.now() + PERSISTENT_CATALOGUE_CACHE_TTL_MS,
+      rows,
+    }));
+    const keys: string[] = [];
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const candidate = window.localStorage.key(index);
+      if (candidate?.startsWith(PERSISTENT_CATALOGUE_CACHE_PREFIX)) keys.push(candidate);
+    }
+    if (keys.length > PERSISTENT_CATALOGUE_CACHE_LIMIT) {
+      for (const staleKey of keys.slice(0, keys.length - PERSISTENT_CATALOGUE_CACHE_LIMIT)) {
+        window.localStorage.removeItem(staleKey);
+      }
+    }
+  } catch {
+    // The in-memory scan cache remains available when storage is full/disabled.
+  }
+}
+
 /**
- * A scan-scoped cache shares successful catalogue responses across all source
- * records. Failed requests are deliberately not cached so a later record can
- * retry a temporarily unavailable provider.
+ * A scan-scoped cache is backed by a bounded 12-hour persistent title cache.
+ * Only successful responses, including empty results, are cached. Failed
+ * requests are never cached, so rate-limited titles remain retryable.
  */
 export function createCatalogueLookupSession(): CatalogueLookupSession {
   const cache = new Map<string, Promise<AnimeIdentity[]>>();
@@ -511,7 +579,16 @@ export function createCatalogueLookupSession(): CatalogueLookupSession {
       const key = `${provider.service}: ${normalized}`;
       const cached = cache.get(key);
       if (cached) return cached;
-      const request = provider.searchByTitle(title).catch((error) => {
+      const persisted = readPersistentCatalogueCache(provider.service, normalized);
+      if (persisted !== null) {
+        const resolved = Promise.resolve(persisted);
+        cache.set(key, resolved);
+        return resolved;
+      }
+      const request = provider.searchByTitle(title).then((rows) => {
+        writePersistentCatalogueCache(provider.service, normalized, rows);
+        return rows;
+      }).catch((error) => {
         cache.delete(key);
         throw error;
       });
