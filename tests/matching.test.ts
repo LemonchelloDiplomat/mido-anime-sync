@@ -232,6 +232,32 @@ describe("anime matching", () => {
     expect(findAnimeMatches(partTwo, [partOne])).toHaveLength(0);
   });
 
+  it("keeps exact catalogue-ID collisions visible as manual review when parts differ", () => {
+    const partTwo = createAnime({
+      id: "part-two",
+      titles: {
+        english: "That Time I Got Reincarnated as a Slime Season 2 Part 2",
+        romaji: "О моём перерождении в слизь 2. Часть 2",
+        synonyms: [],
+      },
+      externalIds: { shikimori: "41487" },
+    });
+    const partOne = createAnime({
+      id: "part-one",
+      titles: {
+        english: "That Time I Got Reincarnated as a Slime Season 2 Part 1",
+        romaji: "О моём перерождении в слизь 2. Часть 1",
+        synonyms: [],
+      },
+      externalIds: { shikimori: "41487" },
+    });
+
+    const matches = findAnimeMatches(partTwo, [partOne]);
+    expect(matches).toHaveLength(1);
+    expect(matches[0]?.confidence).toBe("review");
+    expect(matches[0]?.reasons).toContain("Номера частей различаются");
+  });
+
   it("matches the same numbered part across Russian and English titles", () => {
     const russian = createAnime({
       id: "russian-part-two",
