@@ -1,0 +1,38 @@
+export type CatalogueDiagnosticErrorKind = "http429" | "http403" | "http5xx" | "timeout" | "dns" | "parse" | "other";
+
+export interface CatalogueDiagnosticError {
+  kind: CatalogueDiagnosticErrorKind;
+  status?: number;
+  message: string;
+}
+
+export const CATALOGUE_DIAGNOSTIC_ENDPOINTS: Record<string, string> = {
+  anilist: "https://graphql.anilist.co",
+  myanimelist: "https://api.tenrai.org/v1/anime",
+  shikimori: "https://shikimori.one/api/animes",
+};
+
+/**
+ * Classifies the original provider error without guessing from the provider.
+ * HTTP status is retained separately so unlisted 4xx responses (for example
+ * 401) remain visible as "other" instead of being mistaken for network errors.
+ */
+export function classifyCatalogueDiagnosticError(error: unknown): CatalogueDiagnosticError {
+  const message = error instanceof Error ? error.message : String(error ?? "Неизвестная ошибка");
+  const statusMatch = message.match(/\bHTTP\s+(\d{3})\b/i);
+  const status = statusMatch ? Number(statusMatch[1]) : undefined;
+
+  if (status === 429) return { kind: "http429", status, message };
+  if (status === 403) return { kind: "http403", status, message };
+  if (status !== undefined && status >= 500) return { kind: "http5xx", status, message };
+  if (/timeout|timed out|deadline exceeded|etimedout|aborterror/i.test(message)) {
+    return { kind: "timeout", ...(status !== undefined ? { status } : {}), message };
+  }
+  if (/enotfound|err_name_not_resolved|getaddrinfo|dns lookup|name resolution/i.test(message)) {
+    return { kind: "dns", ...(status !== undefined ? { status } : {}), message };
+  }
+  if (/syntaxerror|json parse|unexpected token|unexpected end of json|неожиданн.{0,20}формат/i.test(message)) {
+    return { kind: "parse", ...(status !== undefined ? { status } : {}), message };
+  }
+  return { kind: "other", ...(status !== undefined ? { status } : {}), message };
+}
