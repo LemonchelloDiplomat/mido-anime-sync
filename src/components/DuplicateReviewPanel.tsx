@@ -412,7 +412,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             },
           );
           if (previousRecord) {
-            const restored = previousRecord.candidates.flatMap((candidate) => {
+            const restored: Awaited<ReturnType<typeof discoverSharedCatalogueMatches>> = previousRecord.candidates.flatMap((candidate) => {
               const possibleTargets = localCandidates.filter((item) =>
                 candidate.targetId ? item.id === candidate.targetId : animeTitle(item) === candidate.title
               );
