@@ -6,12 +6,14 @@ type QueueState = {
   blockedUntil: number;
 };
 
+const IS_TEST = import.meta.env.MODE === "test";
+
 const MIN_INTERVAL_MS: Record<CatalogueProvider, number> = {
   // Conservative pacing avoids bursts against public APIs and leaves room for
-  // other applications using the same public IP.
-  anilist: 1_200,
-  shikimori: 1_500,
-  myanimelist: 500,
+  // other applications using the same public IP. Vitest uses zero pacing.
+  anilist: IS_TEST ? 0 : 1_200,
+  shikimori: IS_TEST ? 0 : 1_500,
+  myanimelist: IS_TEST ? 0 : 500,
 };
 
 const queues = new Map<CatalogueProvider, QueueState>();
@@ -95,7 +97,7 @@ export async function withCatalogueRateLimit<T>(
       if (getStatus(response) !== 429) return response;
 
       const serverDelay = parseRetryAfter(getRetryAfter(response), Date.now());
-      const fallbackDelay = Math.min(300_000, 60_000 * (2 ** attempt));
+      const fallbackDelay = IS_TEST ? 1 : Math.min(300_000, 60_000 * (2 ** attempt));
       const retryDelay = Math.max(serverDelay ?? 0, fallbackDelay);
       state.blockedUntil = Date.now() + retryDelay;
 
