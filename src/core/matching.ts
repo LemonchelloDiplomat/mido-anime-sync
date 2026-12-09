@@ -274,9 +274,35 @@ export interface AnimeSeasonEvidence {
   candidateMarkers: number[];
   conflict: boolean;
   ambiguous: boolean;
+  partConflict: boolean;
 }
 
-/** Returns explicit season evidence across every known title and synonym. */
+function getPartMarkers(anime: AnimeIdentity): number[] {
+  const titles = [
+    anime.titles.english,
+    anime.titles.romaji,
+    anime.titles.native,
+    ...anime.titles.synonyms,
+  ].filter((value): value is string => Boolean(value?.trim()));
+
+  const markers = new Set<number>();
+  const patterns = [
+    /(?:^|\\s)(?:part|cour|часть)\\s*[-:#]?\\s*(\\d{1,2})(?=$|\\s)/iu,
+    /(?:^|\\s)(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:part|cour|часть)(?=$|\\s)/iu,
+  ];
+
+  for (const title of titles) {
+    for (const pattern of patterns) {
+      for (const match of title.matchAll(new RegExp(pattern.source, pattern.flags.replace("g", "") + "g"))) {
+        const marker = Number(match[1]);
+        if (Number.isInteger(marker) && marker >= 1 && marker <= 20) markers.add(marker);
+      }
+    }
+  }
+  return [...markers].sort((a, b) => a - b);
+}
+
+/** Returns explicit season and part evidence across every known title and synonym. */
 export function getAnimeSeasonEvidence(
   first: AnimeIdentity,
   second: AnimeIdentity,
@@ -314,15 +340,20 @@ export function getAnimeSeasonEvidence(
     candidateMarkers = [1];
   }
 
-  const conflict = sourceMarkers.length > 0 && candidateMarkers.length > 0 &&
+  const seasonConflict = sourceMarkers.length > 0 && candidateMarkers.length > 0 &&
     !sourceMarkers.some((marker) => candidateMarkers.includes(marker));
-  const ambiguous = !conflict && (
+  const sourceParts = getPartMarkers(first);
+  const candidateParts = getPartMarkers(second);
+  const partConflict = sourceParts.length > 0 && candidateParts.length > 0 &&
+    !sourceParts.some((marker) => candidateParts.includes(marker));
+  const conflict = seasonConflict || partConflict;
+  const ambiguous = !seasonConflict && (
     sourceMarkers.length > 1 ||
     candidateMarkers.length > 1 ||
     (sourceMarkers.length === 0) !== (candidateMarkers.length === 0)
   );
 
-  return { sourceMarkers, candidateMarkers, conflict, ambiguous };
+  return { sourceMarkers, candidateMarkers, conflict, ambiguous, partConflict };
 }
 
 
@@ -359,7 +390,9 @@ function getIdentityConflicts(
   }
 
   const seasonEvidence = getAnimeSeasonEvidence(first, second);
-  if (seasonEvidence.conflict) {
+  if (seasonEvidence.partConflict) {
+    conflicts.push("Номера частей различаются");
+  } else if (seasonEvidence.conflict) {
     conflicts.push("Номера сезонов различаются");
   }
 
