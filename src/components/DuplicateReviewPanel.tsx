@@ -708,6 +708,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       }
       let merged = 0;
       let blocked = 0;
+      const blockedReasons: string[] = [];
       const entriesForMerge = (animeId: string) => {
         const hasSourceEntries = preMergeSnapshot.sourceEntries.some((entry) => entry.animeId === animeId);
         return hasSourceEntries
@@ -715,6 +716,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           : preMergeSnapshot.entries.filter((entry) => entry.animeId === animeId);
       };
       for (const plan of safePlans) {
+        const label = animeTitle(plan.source);
         try {
           const localEntryChoice = chooseSafeAutomaticLocalMergeEntry(
             entriesForMerge(plan.source.id),
@@ -722,6 +724,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           );
           if (localEntryChoice === "conflict") {
             blocked += 1;
+            blockedReasons.push(`${label}: обе карточки содержат разные локальные пользовательские данные.`);
             continue;
           }
           const preview = await repository.previewAnimeMerge(
@@ -734,16 +737,21 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           );
           if (!preview.canMerge) {
             blocked += 1;
+            blockedReasons.push(`${label}: ${preview.conflicts.join("; ") || "предпросмотр запретил объединение без описания причины"}.`);
             continue;
           }
           await repository.confirmAnimeMerge(preview);
           merged += 1;
-        } catch {
+        } catch (mergeError) {
           blocked += 1;
+          blockedReasons.push(`${label}: ${mergeError instanceof Error ? mergeError.message : String(mergeError)}.`);
         }
       }
       if (merged > 0) await onMerged();
-      setMessage(`Автоматическое объединение завершено. Объединено: ${merged}. Оставлено без изменений: ${sources.length - merged}. Полностью проверено без кандидатов: ${report.noCandidates}. Неполный поиск без кандидатов: ${countStatus("incomplete-no-candidates")}. Неполный поиск с кандидатами: ${countStatus("incomplete-insufficient-evidence")}. Недостаточно подтверждений: ${report.insufficientEvidence}. Неоднозначных: ${report.ambiguous}. Заблокировано конфликтами: ${blocked}. Резервная копия создана до изменений.`);
+      const blockedDetails = blockedReasons.length > 0
+        ? ` Причины блокировки: ${blockedReasons.slice(0, 5).join(" | ")}${blockedReasons.length > 5 ? ` Ещё: ${blockedReasons.length - 5}.` : ""}`
+        : "";
+      setMessage(`Автоматическое объединение завершено. Объединено: ${merged}. Оставлено без изменений: ${sources.length - merged}. Полностью проверено без кандидатов: ${report.noCandidates}. Неполный поиск без кандидатов: ${countStatus("incomplete-no-candidates")}. Неполный поиск с кандидатами: ${countStatus("incomplete-insufficient-evidence")}. Недостаточно подтверждений: ${report.insufficientEvidence}. Неоднозначных: ${report.ambiguous}. Заблокировано конфликтами: ${blocked}. Резервная копия создана до изменений.${blockedDetails}`);
       setCandidates([]);
       setScanned(false);
       setPreview(null);
