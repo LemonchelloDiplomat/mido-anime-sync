@@ -77,7 +77,7 @@ function formatStatus(status: string): string {
   return labels[status] ?? status;
 }
 
-type AutoScanRecordStatus = "safe-match" | "no-candidates" | "insufficient-evidence" | "ambiguous" | "full-failure";
+type AutoScanRecordStatus = "safe-match" | "no-candidates" | "incomplete-no-candidates" | "insufficient-evidence" | "incomplete-insufficient-evidence" | "ambiguous" | "full-failure";
 
 type AutoScanRecord = {
   id: string;
@@ -86,7 +86,7 @@ type AutoScanRecord = {
   status: AutoScanRecordStatus;
   providersFound: string[];
   providerErrors: Array<{ provider: string; message: string }>;
-  candidates: Array<{ title: string; score: number; providers: string[] }>;
+  candidates: Array<{ targetId: string; title: string; score: number; providers: string[]; sharedExternalIds: Array<{ service: string; id: string }> }>;
 };
 
 type AutoScanReport = {
@@ -100,6 +100,8 @@ type AutoScanReport = {
   partialErrorRecords: number;
   providerErrorCounts: Record<string, number>;
   records: AutoScanRecord[];
+  originalFullScan?: { createdAt: string; total: number; records: AutoScanRecord[] };
+  retryAttempts?: Array<{ createdAt: string; provider: string; checked: number; remainingErrors: number }>;
 };
 
 const AUTO_SCAN_REPORT_KEY = "mido-anixart-catalogue-scan-report-v1";
@@ -127,7 +129,9 @@ function scanStatusLabel(status: AutoScanRecordStatus): string {
   switch (status) {
     case "safe-match": return "Безопасное совпадение";
     case "no-candidates": return "Кандидаты не найдены";
+    case "incomplete-no-candidates": return "Неполный поиск: кандидаты не найдены";
     case "insufficient-evidence": return "Недостаточно подтверждений";
+    case "incomplete-insufficient-evidence": return "Неполный поиск: недостаточно подтверждений";
     case "ambiguous": return "Несколько возможных совпадений";
     case "full-failure": return "Полный сбой поиска";
   }
@@ -339,17 +343,21 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     return true;
   }
 
-  async function runAutomaticAnixartMigration(retryOnly = false) {
+  async function runAutomaticAnixartMigration(retryProvider?: "anilist" | "myanimelist" | "shikimori") {
     if (scanning || busy || anixartOnlyItems.length === 0) return;
-    const retryIds = new Set(failedAnixartIds);
-    const sources = retryOnly
+    const previousReport = autoScanReport;
+    const retryIds = new Set((previousReport?.records ?? [])
+      .filter((record) => retryProvider && record.providerErrors.some((item) => item.provider === retryProvider))
+      .map((record) => record.id));
+    const sources = retryProvider
       ? anixartOnlyItems.filter((item) => retryIds.has(item.id))
       : [...anixartOnlyItems];
     if (sources.length === 0) return;
     // Keep every Anixart-only card out of the canonical target pool, even
     // when retrying only a subset of records.
     const localCandidates = library.filter((item) => !anixartOnlyItems.some((source) => source.id === item.id));
-    const providers = createDefaultMetadataLookupProviders();
+    const allProviders = createDefaultMetadataLookupProviders();
+    const providers = retryProvider ? allProviders.filter((provider) => provider.service === retryProvider) : allProviders;
     const lookupSession = createCatalogueLookupSession();
     const providerErrorCounts = new Map<string, number>();
     const scanRecords: AutoScanRecord[] = [];
@@ -378,6 +386,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         const sourceProviderErrors = new Map<string, string>();
         let matches: Awaited<ReturnType<typeof discoverSharedCatalogueMatches>> = [];
         let recordStatus: AutoScanRecordStatus = "no-candidates";
+        const previousRecord = retryProvider ? previousReport?.records.find((record) => record.id === source.id) : undefined;
         try {
           matches = await discoverSharedCatalogueMatches(
             source,
@@ -394,6 +403,26 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
               },
             },
           );
+          if (previousRecord) {
+            const restored = previousRecord.candidates.flatMap((candidate) => {
+              const anime = localCandidates.find((item) => item.id === candidate.targetId);
+              return anime ? [{ anime, score: candidate.score, providers: candidate.providers as typeof matches[number]["providers"], sharedExternalIds: candidate.sharedExternalIds as typeof matches[number]["sharedExternalIds"], reasons: [] }] : [];
+            });
+            for (const fresh of matches) {
+              const existing = restored.find((item) => item.anime.id === fresh.anime.id);
+              if (!existing) { restored.push(fresh); continue; }
+              for (const provider of fresh.providers) if (!existing.providers.includes(provider)) existing.providers.push(provider);
+              for (const sharedId of fresh.sharedExternalIds) {
+                if (!existing.sharedExternalIds.some((item) => item.service === sharedId.service && item.id === sharedId.id)) existing.sharedExternalIds.push(sharedId);
+              }
+              existing.score = Math.min(95, Math.max(existing.score, fresh.score) + (fresh.providers.some((provider) => !previousRecord.candidates.find((item) => item.targetId === fresh.anime.id)?.providers.includes(provider)) ? 15 : 0));
+              existing.reasons.push(...fresh.reasons);
+            }
+            matches = restored.sort((a, b) => b.score - a.score).slice(0, 8);
+            for (const item of previousRecord.providerErrors) {
+              if (item.provider !== retryProvider) sourceProviderErrors.set(item.provider, item.message);
+            }
+          }
           const safe = matches.filter((match) => isSafeAutomaticMatch(source, match.anime, match));
           const top = safe[0];
           const hasCloseAlternative = Boolean(top && matches.some((match) =>
@@ -401,9 +430,13 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             match.providers.length > 0 &&
             match.score >= top.score - 10
           ));
-          if (matches.length === 0) {
+          if (matches.length === 0 && sourceProviderErrors.size > 0) {
+            recordStatus = "incomplete-no-candidates";
+          } else if (matches.length === 0) {
             noCandidates += 1;
             recordStatus = "no-candidates";
+          } else if (sourceProviderErrors.size > 0) {
+            recordStatus = "incomplete-insufficient-evidence";
           } else if (!top) {
             insufficientEvidence += 1;
             recordStatus = "insufficient-evidence";
@@ -432,9 +465,11 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             providersFound: [...new Set(matches.flatMap((match) => match.providers))],
             providerErrors: [...sourceProviderErrors].map(([provider, message]) => ({ provider, message })),
             candidates: matches.slice(0, 5).map((match) => ({
+              targetId: match.anime.id,
               title: animeTitle(match.anime),
               score: match.score,
               providers: match.providers,
+              sharedExternalIds: match.sharedExternalIds,
             })),
           });
           completed += 1;
@@ -445,7 +480,6 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
 
     try {
       await Promise.all([worker(), worker()]);
-      setFailedAnixartIds([...failedSourceIds]);
       const targetUseCount = new Map<string, number>();
       for (const plan of proposed) {
         targetUseCount.set(plan.target.id, (targetUseCount.get(plan.target.id) ?? 0) + 1);
@@ -462,30 +496,53 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         }
       }
 
+      const mergedRecords = retryProvider
+        ? [...(previousReport?.records.filter((record) => !sources.some((source) => source.id === record.id)) ?? []), ...scanRecords]
+        : scanRecords;
+      const records = mergedRecords.sort((a, b) => a.title.localeCompare(b.title, "ru"));
+      const countStatus = (status: AutoScanRecordStatus) => records.filter((record) => record.status === status).length;
+      const errorsByProvider: Record<string, number> = {};
+      for (const record of records) for (const item of record.providerErrors) errorsByProvider[item.provider] = (errorsByProvider[item.provider] ?? 0) + 1;
+      const now = new Date().toISOString();
       const report: AutoScanReport = {
-        createdAt: new Date().toISOString(),
-        total: sources.length,
-        safeMatches: uniquePlans.length,
-        noCandidates,
-        insufficientEvidence,
-        ambiguous,
-        fullFailures: lookupFailed,
-        partialErrorRecords,
-        providerErrorCounts: Object.fromEntries(providerErrorCounts),
-        records: scanRecords.sort((a, b) => a.title.localeCompare(b.title, "ru")),
+        createdAt: now,
+        total: records.length,
+        safeMatches: countStatus("safe-match"),
+        noCandidates: countStatus("no-candidates"),
+        insufficientEvidence: countStatus("insufficient-evidence"),
+        ambiguous: countStatus("ambiguous"),
+        fullFailures: countStatus("full-failure"),
+        partialErrorRecords: records.filter((record) => record.providerErrors.length > 0).length,
+        providerErrorCounts: errorsByProvider,
+        records,
+        ...(retryProvider ? {
+          originalFullScan: previousReport?.originalFullScan ?? {
+            createdAt: previousReport?.createdAt ?? now,
+            total: previousReport?.total ?? records.length,
+            records: previousReport?.originalFullScan?.records ?? previousReport?.records ?? records,
+          },
+          retryAttempts: [...(previousReport?.retryAttempts ?? []), {
+            createdAt: now, provider: retryProvider, checked: sources.length,
+            remainingErrors: records.filter((record) => record.providerErrors.some((item) => item.provider === retryProvider)).length,
+          }],
+        } : {}),
       };
       saveAutoScanReport(report);
       setAutoScanReport(report);
-      setFailedAnixartIds([...failedSourceIds]);
+      const remainingFailedIds = records.filter((record) => record.providerErrors.length > 0).map((record) => record.id);
+      setFailedAnixartIds(remainingFailedIds);
       setShowScanDetails(false);
 
-      if (uniquePlans.length === 0) {
-        setMessage(`Проверка завершена. Безопасных совпадений: 0. Кандидаты не найдены: ${noCandidates}. Недостаточно подтверждений: ${insufficientEvidence}. Неоднозначных: ${ambiguous}. Полных сбоев поиска: ${lookupFailed}. Карточек с ошибками каталогов: ${partialErrorRecords}. Библиотека не изменена.`);
+      const safePlans = retryProvider
+        ? uniquePlans.filter((plan) => !records.find((record) => record.id === plan.source.id)?.providerErrors.length)
+        : uniquePlans;
+      if (safePlans.length === 0) {
+        setMessage(`Проверка завершена. Безопасных совпадений: ${report.safeMatches}. Полностью проверено без кандидатов: ${report.noCandidates}. Неполный поиск без кандидатов: ${countStatus("incomplete-no-candidates")}. Неполный поиск с кандидатами: ${countStatus("incomplete-insufficient-evidence")}. Недостаточно подтверждений: ${report.insufficientEvidence}. Ошибки запросов остаются у ${report.partialErrorRecords} карточек. Библиотека не изменена.`);
         return;
       }
 
       const confirmed = window.confirm(
-        `Найдено ${uniquePlans.length} безопасных совпадений из ${sources.length} Anixart-only карточек. Они подтверждены минимум двумя общими каталогами и не имеют противоречий по году, формату или сезону. Остальные записи останутся отдельными. Создать резервную копию и автоматически объединить найденные совпадения?`
+        `Найдено ${safePlans.length} безопасных совпадений из ${sources.length} Anixart-only карточек. Они подтверждены минимум двумя общими каталогами и не имеют противоречий по году, формату или сезону. Остальные записи останутся отдельными. Создать резервную копию и автоматически объединить найденные совпадения?`
       );
       if (!confirmed) {
         setMessage(`Проверка завершена без изменений. Подготовлено безопасных объединений: ${uniquePlans.length}. Библиотека не изменена.`);
@@ -499,7 +556,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       }
       let merged = 0;
       let blocked = 0;
-      for (const plan of uniquePlans) {
+      for (const plan of safePlans) {
         try {
           const targetSourceEntries = await repository.getSourceEntries(plan.target.id);
           const localEntryChoice = targetSourceEntries.some((entry) => entry.source === "local")
@@ -521,7 +578,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         }
       }
       if (merged > 0) await onMerged();
-      setMessage(`Автоматическое объединение завершено. Объединено: ${merged}. Оставлено без изменений: ${sources.length - merged}. Кандидаты не найдены: ${noCandidates}. Недостаточно подтверждений: ${insufficientEvidence}. Неоднозначных: ${ambiguous}. Заблокировано конфликтами: ${blocked}. Полных сбоев поиска: ${lookupFailed}. Карточек с ошибками каталогов: ${partialErrorRecords}. Резервная копия создана до изменений.`);
+      setMessage(`Автоматическое объединение завершено. Объединено: ${merged}. Оставлено без изменений: ${sources.length - merged}. Полностью проверено без кандидатов: ${report.noCandidates}. Неполный поиск без кандидатов: ${countStatus("incomplete-no-candidates")}. Неполный поиск с кандидатами: ${countStatus("incomplete-insufficient-evidence")}. Недостаточно подтверждений: ${report.insufficientEvidence}. Неоднозначных: ${report.ambiguous}. Заблокировано конфликтами: ${blocked}. Резервная копия создана до изменений.`);
       setCandidates([]);
       setScanned(false);
       setPreview(null);
@@ -623,11 +680,16 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             ))}
           </select>
           <button type="button" className="primary-button" onClick={() => void runAutomaticAnixartMigration()} disabled={scanning || busy || anixartOnlyCount === 0}>{scanning && autoMigrationProgress ? `Проверяем ${autoMigrationProgress.completed}/${autoMigrationProgress.total}...` : "Автоматически объединить безопасные совпадения"}</button>
-          {failedAnixartIds.some((id) => anixartOnlyItems.some((item) => item.id === id)) && (
-            <button type="button" className="secondary-button" onClick={() => void runAutomaticAnixartMigration(true)} disabled={scanning || busy}>
-              Повторно проверить ошибки ({failedAnixartIds.filter((id) => anixartOnlyItems.some((item) => item.id === id)).length})
-            </button>
-          )}
+          {(["anilist", "myanimelist", "shikimori"] as const).map((provider) => {
+            const failedCount = (autoScanReport?.records ?? []).filter((record) =>
+              anixartOnlyItems.some((item) => item.id === record.id) && record.providerErrors.some((item) => item.provider === provider)
+            ).length;
+            return failedCount > 0 ? (
+              <button key={provider} type="button" className="secondary-button" onClick={() => void runAutomaticAnixartMigration(provider)} disabled={scanning || busy}>
+                Повторить {serviceLabels[provider]} ({failedCount})
+              </button>
+            ) : null;
+          })}
           <button type="button" className="primary-button" onClick={() => void searchAnixartCatalogueMatch()} disabled={!catalogueSourceId || scanning || busy}>
             {scanning && scanMode === "catalogue" ? "Ищем общие каталоги..." : "Найти через AniList / MAL / Shikimori"}
           </button>
@@ -649,15 +711,20 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           </div>
           <div className="duplicate-report-stats">
             <span>Безопасные: <strong>{autoScanReport.safeMatches}</strong></span>
-            <span>Нет кандидатов: <strong>{autoScanReport.noCandidates}</strong></span>
+            <span>Нет кандидатов (полный поиск): <strong>{autoScanReport.noCandidates}</strong></span>
+            <span>Неполный поиск без кандидатов: <strong>{autoScanReport.records.filter((record) => record.status === "incomplete-no-candidates").length}</strong></span>
+            <span>Неполный поиск с кандидатами: <strong>{autoScanReport.records.filter((record) => record.status === "incomplete-insufficient-evidence").length}</strong></span>
             <span>Недостаточно подтверждений: <strong>{autoScanReport.insufficientEvidence}</strong></span>
             <span>Неоднозначные: <strong>{autoScanReport.ambiguous}</strong></span>
             <span>Полные сбои: <strong>{autoScanReport.fullFailures}</strong></span>
             <span>Карточки с ошибками: <strong>{autoScanReport.partialErrorRecords}</strong></span>
           </div>
           {Object.keys(autoScanReport.providerErrorCounts).length > 0 && (
-            <p className="duplicate-muted">Ошибки запросов по каталогам: {Object.entries(autoScanReport.providerErrorCounts)
-              .map(([provider, count]) => `${serviceLabels[provider] ?? provider}: ${count}`).join(" · ")}. Это количество неудачных запросов, а не количество уникальных карточек.</p>
+            <p className="duplicate-muted">Карточки с ошибками по каталогам: {Object.entries(autoScanReport.providerErrorCounts)
+              .map(([provider, count]) => `${serviceLabels[provider] ?? provider}: ${count}`).join(" · ")}. Счётчик показывает записи с ошибками, а не число HTTP-запросов.</p>
+          )}
+          {autoScanReport.retryAttempts && autoScanReport.retryAttempts.length > 0 && (
+            <p className="duplicate-muted">Исходное полное сканирование: {new Date(autoScanReport.originalFullScan?.createdAt ?? autoScanReport.createdAt).toLocaleString()}. Повторные проверки: {autoScanReport.retryAttempts.map((attempt) => `${serviceLabels[attempt.provider] ?? attempt.provider}: ${attempt.checked}, осталось ошибок ${attempt.remainingErrors}`).join(" · ")}. Исходные результаты сохранены.</p>
           )}
           {showScanDetails && (
             <div className="duplicate-report-records">
@@ -677,7 +744,8 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
                   {record.providerErrors.map((item, index) => (
                     <p className="duplicate-error" key={index}>{serviceLabels[item.provider] ?? item.provider}: {item.message}</p>
                   ))}
-                  {record.candidates.length === 0 && record.providerErrors.length === 0 && <p className="duplicate-muted">Каталоги не вернули подходящих кандидатов.</p>}
+                  {record.candidates.length === 0 && record.providerErrors.length === 0 && <p className="duplicate-muted">Все проверенные каталоги успешно ответили и не вернули подходящих кандидатов.</p>}
+                  {record.candidates.length === 0 && record.providerErrors.length > 0 && <p className="duplicate-muted">Это не подтверждение отсутствия совпадения: поиск неполный из-за ошибок каталогов.</p>}
                 </details>
               ))}
             </div>
