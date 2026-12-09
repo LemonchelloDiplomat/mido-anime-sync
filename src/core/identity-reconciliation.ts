@@ -1,4 +1,4 @@
-import type { AnimeIdentity } from "./types.js";
+import type { AnimeIdentity, ServiceId } from "./types.js";
 import { findAnimeMatches, getAnimeSeasonEvidence, normalizeAnimeTitle, type AnimeMatch } from "./matching.js";
 
 export interface ExactIdentityDuplicatePair {
@@ -16,6 +16,8 @@ export interface DuplicateCandidate {
   confidence: number;
   evidence: string[];
   sharedServices: string[];
+  /** Exact provider-native IDs confirmed by catalogue lookup. */
+  sharedExternalIds?: Array<{ service: ServiceId; id: string }>;
 }
 
 /**
