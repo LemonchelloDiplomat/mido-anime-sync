@@ -1484,11 +1484,11 @@ export class BrowserAnimeRepository {
       ...(mergedAnime ? { mergedAnime: structuredClone(mergedAnime) } : {}),
       sourceEntries: structuredClone(sourceEntries),
       targetEntries: structuredClone(targetEntries),
-      ...(snapshot.entries.find((entry) => entry.animeId === sourceId)
-        ? { sourceLocalEntry: structuredClone(snapshot.entries.find((entry) => entry.animeId === sourceId)!) }
+      ...(allAffectedEntries.find((entry) => entry.animeId === sourceId && entry.source === "local")
+        ? { sourceLocalEntry: structuredClone(allAffectedEntries.find((entry) => entry.animeId === sourceId && entry.source === "local")!) }
         : {}),
-      ...(snapshot.entries.find((entry) => entry.animeId === targetId)
-        ? { targetLocalEntry: structuredClone(snapshot.entries.find((entry) => entry.animeId === targetId)!) }
+      ...(allAffectedEntries.find((entry) => entry.animeId === targetId && entry.source === "local")
+        ? { targetLocalEntry: structuredClone(allAffectedEntries.find((entry) => entry.animeId === targetId && entry.source === "local")!) }
         : {}),
       conflicts: [...new Set(conflicts)],
       affectedRelations: snapshot.relations.filter((relation) =>
