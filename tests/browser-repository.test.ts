@@ -2580,6 +2580,30 @@ describe("BrowserAnimeRepository identity reconciliation", () => {
     expect(snapshot.entries[0]).toMatchObject({ animeId: "animego:91", progress: 12 });
   });
 
+  it("does not migrate a title match when two equally supported targets exist", async () => {
+    const repo = await createRepository();
+    const animegoA = makeAnime("animego:91");
+    animegoA.titles = { english: "Same Anime", synonyms: [] };
+    animegoA.externalIds = { animego: "91" };
+    animegoA.year = null;
+    const animegoB = makeAnime("animego:92");
+    animegoB.titles = { english: "Same Anime", synonyms: [] };
+    animegoB.externalIds = { animego: "92" };
+    animegoB.year = null;
+    const anixart = makeAnime("anixart:9101");
+    anixart.titles = { english: "Same Anime", synonyms: [] };
+    anixart.externalIds = { anixart: "9101" };
+    anixart.year = null;
+    await repo.saveAnime(animegoA);
+    await repo.saveAnime(animegoB);
+    await repo.saveAnime(anixart);
+
+    const result = await repo.reconcileExactIdentityDuplicates();
+
+    expect(result).toEqual({ mergedPairs: 0, skippedPairs: 2 });
+    expect((await repo.snapshot()).anime).toHaveLength(3);
+  });
+
   it("remaps sync journal and pending deletion references when anime identities are merged", async () => {
     const repo = await createRepository();
     const mal = makeAnime("mal:100");
