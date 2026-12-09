@@ -627,8 +627,12 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       const target = localCandidates.find((item) => item.id === record.safeTargetId);
       const candidate = record.candidates.find((item) => item.targetId === record.safeTargetId);
       if (!source || !target || !candidate) continue;
+      const sharedExternalIds = candidate.sharedExternalIds.map((item) => ({
+        service: item.service as ServiceId,
+        id: item.id,
+      }));
       const externalIdsToAdd: Partial<Record<ServiceId, string>> = {};
-      for (const sharedId of candidate.sharedExternalIds) {
+      for (const sharedId of sharedExternalIds) {
         if (!target.externalIds[sharedId.service]?.trim()) {
           externalIdsToAdd[sharedId.service] = sharedId.id;
         }
@@ -638,7 +642,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         target,
         externalIdsToAdd,
         sharedServices: candidate.providers as ServiceId[],
-        sharedExternalIds: candidate.sharedExternalIds,
+        sharedExternalIds,
       });
     }
     setAutoMigrationProgress({ completed, total: sources.length });
@@ -944,7 +948,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
   function selectCandidate(candidate: DuplicateCandidate) {
     setSelectedKey(candidateKey(candidate));
     setTargetId("");
-    setLocalEntryChoice("");
+    setLocalEntryFieldChoices({});
     setPreview(null);
     setError("");
     setMessage("");
