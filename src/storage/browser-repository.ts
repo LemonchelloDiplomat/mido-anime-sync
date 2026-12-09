@@ -454,6 +454,31 @@ function mergeConflictResolutions(
   return [...candidates.values()];
 }
 
+/**
+ * Older imports may persist a local aggregate that is an exact copy of one
+ * provider baseline. Such a mirror is derived data, not an independent local
+ * edit. Remove it before duplicate-merge conflict detection so unknown
+ * provider placeholders (notably Anixart progress=0) cannot block a merge.
+ */
+function filterMirroredLocalEntries(entries: AnimeSourceEntry[]): AnimeSourceEntry[] {
+  return entries.filter((entry) => {
+    if (entry.source !== "local") return true;
+    if (Object.keys(entry.sharedMetadata ?? {}).length > 0 ||
+        Object.keys(entry.sourceMetadata ?? {}).length > 0) return true;
+
+    const hasMatchingProviderBaseline = entries.some((providerEntry) =>
+      providerEntry.animeId === entry.animeId &&
+      providerEntry.source !== "local" &&
+      providerEntry.updatedAt === entry.updatedAt &&
+      providerEntry.status === entry.status &&
+      providerEntry.progress === entry.progress &&
+      providerEntry.score === entry.score &&
+      providerEntry.favorite === entry.favorite
+    );
+    return !hasMatchingProviderBaseline;
+  });
+}
+
 function buildMergedEntries(
   sourceEntries: AnimeSourceEntry[],
   resolutions: ConflictResolution[] = [],
@@ -1378,11 +1403,11 @@ export class BrowserAnimeRepository {
       (entry.animeId === sourceId || entry.animeId === targetId) &&
       !(entry.animeId === sourceId ? sourceHasBaseline : targetHasBaseline),
     );
-    const allAffectedEntries: AnimeSourceEntry[] = [
+    const allAffectedEntries = filterMirroredLocalEntries([
       ...sourceEntries,
       ...targetEntries,
       ...legacyEntries.map((entry) => structuredClone(entry)),
-    ];
+    ]);
     const conflicts: string[] = [];
 
     let mergedAnime: AnimeIdentity | undefined;
@@ -1607,12 +1632,12 @@ export class BrowserAnimeRepository {
         )
         .map((entry) => structuredClone(entry));
 
-      const allAffectedEntries = [
+      const allAffectedEntries = filterMirroredLocalEntries([
         ...allSourceEntries.filter(
           (entry) => entry.animeId === sourceId || entry.animeId === targetId,
         ),
         ...legacyEntries,
-      ];
+      ]);
       const localRecords = allAffectedEntries.filter((entry) => entry.source === "local");
       if (
         (localEntryChoice === "target" && !localRecords.some((entry) => entry.animeId === targetId)) ||
