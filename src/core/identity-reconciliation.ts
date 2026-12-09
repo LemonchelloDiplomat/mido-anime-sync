@@ -207,34 +207,32 @@ export function findAnixartOnlyDuplicateCandidates(
       anixartOnlyIds.has(candidate.first.id) !== anixartOnlyIds.has(candidate.second.id);
     if (!crossesAnixartBoundary) return false;
 
-    // A title-only match is not useful enough for a migration review queue.
-    // Require corroboration from both release year and format (score >= 90).
-    // Exact provider-ID collisions are retained even when metadata conflicts,
-    // because they need explicit human investigation rather than silent hiding.
-    // Keep exact-ID collisions visible even when contradictory metadata
-    // downgrades them to manual review.
+    // This is a review queue, not an automatic merge gate. Missing year or
+    // format is uncertainty, so keep plausible title matches visible for the
+    // user. Explicit known mismatches and numbered-season/part conflicts remain
+    // hard blockers. Fuzzy and metadata-incomplete candidates stay review-only.
     if (candidate.sharedServices.length > 0) return true;
-    if (candidate.confidence < 90) return false;
+    if (candidate.confidence < 65) return false;
 
-    const firstYear = candidate.first.year;
-    const secondYear = candidate.second.year;
-    if (firstYear == null || secondYear == null || firstYear !== secondYear) {
+    const firstYear = candidate.first.year ?? candidate.first.seasonYear ?? null;
+    const secondYear = candidate.second.year ?? candidate.second.seasonYear ?? null;
+    if (firstYear != null && secondYear != null && firstYear !== secondYear) {
       return false;
     }
 
     const firstFormat = candidate.first.format;
     const secondFormat = candidate.second.format;
     if (
-      !firstFormat || firstFormat === "UNKNOWN" ||
-      !secondFormat || secondFormat === "UNKNOWN" ||
+      firstFormat && firstFormat !== "UNKNOWN" &&
+      secondFormat && secondFormat !== "UNKNOWN" &&
       firstFormat !== secondFormat
     ) {
       return false;
     }
 
-    // Never suggest different numbered seasons or ambiguous season mappings.
-    const { conflict, ambiguous } = getAnimeSeasonEvidence(candidate.first, candidate.second);
-    return !conflict && !ambiguous;
+    // Never suggest explicitly different numbered seasons or parts.
+    const { conflict } = getAnimeSeasonEvidence(candidate.first, candidate.second);
+    return !conflict;
   });
 }
 
@@ -333,9 +331,9 @@ function isSafeTitleSuggestion(candidate: DuplicateCandidate): boolean {
   const { first, second } = candidate;
 
   // Missing metadata is uncertainty, not proof that two records are different.
-  // Keep reasonably strong candidates for manual review, while rejecting
-  // explicit contradictions and clearly different numbered seasons.
-  if (candidate.confidence < 75) return false;
+  // Keep exact-title and plausible fuzzy candidates for manual review; this
+  // function never authorizes automatic merging.
+  if (candidate.confidence < 65) return false;
 
   if (first.year != null && second.year != null && first.year !== second.year) {
     return false;
