@@ -7,6 +7,7 @@ import { createCatalogueLookupSession, createDefaultMetadataLookupProviders, dis
 import {
   CATALOGUE_DIAGNOSTIC_ENDPOINTS,
   classifyCatalogueDiagnosticError,
+  getCatalogueDiagnosticTitles,
   type CatalogueDiagnosticErrorKind,
 } from "../services/catalogue-diagnostics.js";
 
@@ -120,6 +121,14 @@ type CatalogueDiagnosticRequest = {
   message?: string;
 };
 
+type CatalogueDiagnosticRecord = {
+  animeId: string;
+  title: string;
+  status: "complete" | "incomplete";
+  titleQueries: number;
+  providers: Record<string, { requests: number; successes: number; failures: number; results: number }>;
+};
+
 type CatalogueDiagnosticReport = {
   createdAt: string;
   sampleSize: number;
@@ -128,8 +137,11 @@ type CatalogueDiagnosticReport = {
   requests: number;
   successes: number;
   failures: number;
-  providerStats: Record<string, { requests: number; successes: number; failures: number; errorKinds: Record<string, number> }>;
-  endpointStats: Record<string, { requests: number; successes: number; failures: number; errorKinds: Record<string, number> }>;
+  completeRecords: number;
+  incompleteRecords: number;
+  providerStats: Record<string, { requests: number; successes: number; failures: number; results: number; errorKinds: Record<string, number> }>;
+  endpointStats: Record<string, { requests: number; successes: number; failures: number; results: number; errorKinds: Record<string, number> }>;
+  records: CatalogueDiagnosticRecord[];
   errors: CatalogueDiagnosticRequest[];
 };
 
@@ -332,43 +344,66 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     setError("");
     setMessage("");
     try {
+      const recordResults: CatalogueDiagnosticRecord[] = [];
       for (const source of sample) {
-        const title = source.titles.english || source.titles.romaji || source.titles.native ||
-          source.titles.synonyms.find((value) => Boolean(value.trim()));
-        if (!title) {
+        const titles = getCatalogueDiagnosticTitles(source, 3);
+        if (titles.length === 0) {
           skippedRecords += 1;
           continue;
         }
         checkedRecords += 1;
+        const recordProviders: CatalogueDiagnosticRecord["providers"] = {};
+        let recordFailed = false;
         for (const provider of providers) {
           const endpoint = CATALOGUE_DIAGNOSTIC_ENDPOINTS[provider.service] ?? "unknown";
-          const providerStatsEntry = providerStats[provider.service] ??= { requests: 0, successes: 0, failures: 0, errorKinds: {} };
-          const endpointStatsEntry = endpointStats[endpoint] ??= { requests: 0, successes: 0, failures: 0, errorKinds: {} };
-          providerStatsEntry.requests += 1;
-          endpointStatsEntry.requests += 1;
-          try {
-            await provider.searchByTitle(title);
-            providerStatsEntry.successes += 1;
-            endpointStatsEntry.successes += 1;
-            requests.push({ animeId: source.id, title, provider: provider.service, endpoint, outcome: "success" });
-          } catch (requestError) {
-            const classified = classifyCatalogueDiagnosticError(requestError);
-            providerStatsEntry.failures += 1;
-            endpointStatsEntry.failures += 1;
-            providerStatsEntry.errorKinds[classified.kind] = (providerStatsEntry.errorKinds[classified.kind] ?? 0) + 1;
-            endpointStatsEntry.errorKinds[classified.kind] = (endpointStatsEntry.errorKinds[classified.kind] ?? 0) + 1;
-            requests.push({
-              animeId: source.id,
-              title,
-              provider: provider.service,
-              endpoint,
-              outcome: "error",
-              errorKind: classified.kind,
-              ...(classified.status ? { httpStatus: classified.status } : {}),
-              message: classified.message.slice(0, 300),
-            });
+          const providerResult = recordProviders[provider.service] = { requests: 0, successes: 0, failures: 0, results: 0 };
+          for (const title of titles) {
+            const providerStatsEntry = providerStats[provider.service] ??= { requests: 0, successes: 0, failures: 0, results: 0, errorKinds: {} };
+            const endpointStatsEntry = endpointStats[endpoint] ??= { requests: 0, successes: 0, failures: 0, results: 0, errorKinds: {} };
+            providerStatsEntry.requests += 1;
+            endpointStatsEntry.requests += 1;
+            providerResult.requests += 1;
+            try {
+              const found = await provider.searchByTitle(title);
+              const resultCount = found.length;
+              providerStatsEntry.successes += 1;
+              endpointStatsEntry.successes += 1;
+              providerStatsEntry.results += resultCount;
+              endpointStatsEntry.results += resultCount;
+              providerResult.successes += 1;
+              providerResult.results += resultCount;
+              requests.push({ animeId: source.id, title, provider: provider.service, endpoint, outcome: "success" });
+            } catch (requestError) {
+              const classified = classifyCatalogueDiagnosticError(requestError);
+              recordFailed = true;
+              providerResult.failures += 1;
+              providerStatsEntry.failures += 1;
+              endpointStatsEntry.failures += 1;
+              providerStatsEntry.errorKinds[classified.kind] = (providerStatsEntry.errorKinds[classified.kind] ?? 0) + 1;
+              endpointStatsEntry.errorKinds[classified.kind] = (endpointStatsEntry.errorKinds[classified.kind] ?? 0) + 1;
+              requests.push({
+                animeId: source.id,
+                title,
+                provider: provider.service,
+                endpoint,
+                outcome: "error",
+                errorKind: classified.kind,
+                ...(classified.status ? { httpStatus: classified.status } : {}),
+                message: classified.message.slice(0, 300),
+              });
+              // Enrichment also stops querying this provider after its first
+              // failed title. Mark the provider/card incomplete, not "no match".
+              break;
+            }
           }
         }
+        recordResults.push({
+          animeId: source.id,
+          title: titles[0]!,
+          status: recordFailed ? "incomplete" : "complete",
+          titleQueries: titles.length,
+          providers: recordProviders,
+        });
       }
 
       const report: CatalogueDiagnosticReport = {
@@ -379,8 +414,11 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         requests: requests.length,
         successes: requests.filter((request) => request.outcome === "success").length,
         failures: requests.filter((request) => request.outcome === "error").length,
+        completeRecords: recordResults.filter((record) => record.status === "complete").length,
+        incompleteRecords: recordResults.filter((record) => record.status === "incomplete").length,
         providerStats,
         endpointStats,
+        records: recordResults,
         errors: requests.filter((request) => request.outcome === "error"),
       };
       setDiagnosticReport(report);
@@ -898,17 +936,35 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             <span>Запросов: <strong>{diagnosticReport.requests}</strong></span>
             <span>Успешно: <strong>{diagnosticReport.successes}</strong></span>
             <span>Ошибок: <strong>{diagnosticReport.failures}</strong></span>
+            <span>Карточки: <strong>{diagnosticReport.completeRecords} полностью проверены</strong> · <strong>{diagnosticReport.incompleteRecords} неполных</strong></span>
             <span>Пропущено карточек без названия: <strong>{diagnosticReport.skippedRecords}</strong></span>
+          </div>
+          <p className="duplicate-muted">Для каждой карточки проверяются до 3 разных названий (английское, ромадзи, оригинальное/синонимы). Число «результатов» ниже означает количество найденных записей каталога, а не подтверждённых дублей.</p>
+          <div className="duplicate-report-records">
+            {diagnosticReport.records.map((record) => (
+              <details key={record.animeId} className="duplicate-report-record">
+                <summary>
+                  <strong>{record.title}</strong>
+                  <span>{record.status === "complete" ? "Полная проверка" : "Неполная проверка"}</span>
+                  <small>{record.titleQueries} вариантов названия</small>
+                </summary>
+                {Object.entries(record.providers).map(([provider, stats]) => (
+                  <p key={provider} className="duplicate-muted">
+                    {serviceLabels[provider] ?? provider}: запросов {stats.requests}, успешно {stats.successes}, ошибок {stats.failures}, результатов каталога {stats.results}
+                  </p>
+                ))}
+              </details>
+            ))}
           </div>
           {Object.entries(diagnosticReport.providerStats).map(([provider, stats]) => (
             <p className="duplicate-muted" key={provider}>
-              {serviceLabels[provider] ?? provider}: запросов {stats.requests}, успешно {stats.successes}, ошибок {stats.failures}
+              {serviceLabels[provider] ?? provider}: запросов {stats.requests}, успешно {stats.successes}, ошибок {stats.failures}, результатов каталога {stats.results}
               {Object.keys(stats.errorKinds).length > 0 ? ` · ${Object.entries(stats.errorKinds).map(([kind, count]) => `${kind}: ${count}`).join(", ")}` : ""}
             </p>
           ))}
           {Object.entries(diagnosticReport.endpointStats).map(([endpoint, stats]) => (
             <p className="duplicate-muted" key={endpoint}>
-              {endpoint}: запросов {stats.requests}, успешно {stats.successes}, ошибок {stats.failures}
+              {endpoint}: запросов {stats.requests}, успешно {stats.successes}, ошибок {stats.failures}, результатов каталога {stats.results}
               {Object.keys(stats.errorKinds).length > 0 ? ` · ${Object.entries(stats.errorKinds).map(([kind, count]) => `${kind}: ${count}`).join(", ")}` : ""}
             </p>
           ))}
