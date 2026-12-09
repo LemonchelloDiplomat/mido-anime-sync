@@ -4,6 +4,7 @@ import type {
   AnimeReleaseStatus,
 } from "../core/types.js";
 import type { CatalogMetadataProvider } from "./catalog-provider.js";
+import { withCatalogueRateLimit } from "./catalogue-request-queue.js";
 
 const ANILIST_ENDPOINT = "https://graphql.anilist.co";
 const SEARCH_QUERY = `
@@ -271,22 +272,28 @@ export async function searchAniListAnime(
   const search = rawQuery.trim();
   if (search.length < 2) return [];
 
-  const response = await fetch(ANILIST_ENDPOINT, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify({
-      query: SEARCH_QUERY,
-      variables: {
-        search: search.slice(0, 100),
-        page: 1,
-        perPage: 20,
+  const response = await withCatalogueRateLimit(
+    "anilist",
+    () => fetch(ANILIST_ENDPOINT, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
       },
+      body: JSON.stringify({
+        query: SEARCH_QUERY,
+        variables: {
+          search: search.slice(0, 100),
+          page: 1,
+          perPage: 20,
+        },
+      }),
+      ...(signal ? { signal } : {}),
     }),
-    ...(signal ? { signal } : {}),
-  });
+    (result) => result.status,
+    (result) => result.headers.get("Retry-After"),
+    signal,
+  );
 
   if (response.status === 429) {
     throw new Error("AniList временно ограничил частоту запросов. Попробуй через минуту.");
@@ -427,16 +434,16 @@ async function fetchAniListMetadataQuery(
   signal?: AbortSignal,
 ): Promise<AniListMetadataResponse> {
   const request = createMalMetadataQuery(malIds);
+  const waitMs = Math.max(
+    0,
+    ANILIST_METADATA_MIN_INTERVAL_MS - (Date.now() - lastAniListMetadataRequestAt),
+  );
+  if (waitMs > 0) await waitForRetry(waitMs, signal);
+  lastAniListMetadataRequestAt = Date.now();
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const waitMs = Math.max(
-      0,
-      ANILIST_METADATA_MIN_INTERVAL_MS - (Date.now() - lastAniListMetadataRequestAt),
-    );
-    if (waitMs > 0) await waitForRetry(waitMs, signal);
-    lastAniListMetadataRequestAt = Date.now();
-
-    const response = await fetch(ANILIST_ENDPOINT, {
+  const response = await withCatalogueRateLimit(
+    "anilist",
+    () => fetch(ANILIST_ENDPOINT, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -444,47 +451,37 @@ async function fetchAniListMetadataQuery(
       },
       body: JSON.stringify(request),
       ...(signal ? { signal } : {}),
-    });
+    }),
+    (result) => result.status,
+    (result) => result.headers.get("Retry-After"),
+    signal,
+  );
 
-    if (response.status === 429 && attempt < 2) {
-      const retryAfter = Number(response.headers.get("Retry-After"));
-      const resetAt = Number(response.headers.get("X-RateLimit-Reset"));
-      const resetDelay = Number.isFinite(resetAt) && resetAt > 0
-        ? resetAt * 1000 - Date.now() + 1_000
-        : 61_000;
-      const delay = Number.isFinite(retryAfter) && retryAfter > 0
-        ? retryAfter * 1000 + 1_000
-        : Math.max(1_000, resetDelay);
-      await waitForRetry(Math.min(delay, 120_000), signal);
-      continue;
-    }
-
-    if (response.status === 429) {
-      throw new Error("AniList временно ограничил частоту запросов. Повтори обогащение немного позже.");
-    }
-    if (!response.ok) {
-      const responseBody = (await response.text()).slice(0, 500).trim();
-      const detail = responseBody
-        ? ` Ответ сервера: ${responseBody.replace(/\s+/g, " ")}`
-        : "";
-      throw new AniListMetadataHttpError(
-        response.status,
-        `AniList вернул HTTP ${response.status} для пакета MAL ID ${malIds[0]}–${malIds[malIds.length - 1]}.${detail}`,
-      );
-    }
-
-    const payload = (await response.json()) as AniListMetadataResponse;
-    if (payload.errors?.length && !payload.data) {
-      throw new Error(payload.errors[0]?.message ?? "AniList не смог обогатить библиотеку.");
-    }
-    if (!payload.data) {
-      throw new Error("AniList вернул ответ в неожиданном формате.");
-    }
-
-    return payload;
+  if (response.status === 429) {
+    const responseBody = (await response.text()).slice(0, 500).trim();
+    throw new Error(
+      `AniList временно ограничил частоту запросов для MAL ID ${malIds[0]}–${malIds[malIds.length - 1]}. Повтори позже.${responseBody ? ` Ответ сервера: ${responseBody.replace(/\\s+/g, " ")}` : ""}`,
+    );
+  }
+  if (!response.ok) {
+    const responseBody = (await response.text()).slice(0, 500).trim();
+    const detail = responseBody
+      ? ` Ответ сервера: ${responseBody.replace(/\\s+/g, " ")}`
+      : "";
+    throw new AniListMetadataHttpError(
+      response.status,
+      `AniList вернул HTTP ${response.status} для пакета MAL ID ${malIds[0]}–${malIds[malIds.length - 1]}.${detail}`,
+    );
   }
 
-  throw new Error("Не удалось получить данные из AniList.");
+  const payload = (await response.json()) as AniListMetadataResponse;
+  if (payload.errors?.length && !payload.data) {
+    throw new Error(payload.errors[0]?.message ?? "AniList не смог обогатить библиотеку.");
+  }
+  if (!payload.data) {
+    throw new Error("AniList вернул ответ в неожиданном формате.");
+  }
+  return payload;
 }
 
 /**
@@ -665,18 +662,24 @@ export async function fetchAniListAnimeDetails(
     throw new Error("Некорректный ID аниме в AniList.");
   }
 
-  const response = await fetch(ANILIST_ENDPOINT, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify({
-      query: DETAILS_QUERY,
-      variables: { id },
+  const response = await withCatalogueRateLimit(
+    "anilist",
+    () => fetch(ANILIST_ENDPOINT, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        query: DETAILS_QUERY,
+        variables: { id },
+      }),
+      ...(signal ? { signal } : {}),
     }),
-    ...(signal ? { signal } : {}),
-  });
+    (result) => result.status,
+    (result) => result.headers.get("Retry-After"),
+    signal,
+  );
 
   if (response.status === 429) {
     throw new Error("AniList временно ограничил частоту запросов. Попробуй через минуту.");
