@@ -134,7 +134,7 @@ export function mergeLocalAnimeEntries(
     choices,
     conflicts,
   );
-  if (sharedMetadata) merged.sharedMetadata = sharedMetadata as AnimeSourceEntry["sharedMetadata"];
+  if (sharedMetadata) merged.sharedMetadata = sharedMetadata as NonNullable<AnimeSourceEntry["sharedMetadata"]>;
   else delete merged.sharedMetadata;
   if (sourceMetadata) merged.sourceMetadata = sourceMetadata;
   else delete merged.sourceMetadata;
