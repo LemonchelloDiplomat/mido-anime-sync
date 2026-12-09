@@ -499,7 +499,7 @@ describe("external ID metadata enrichment", () => {
 
     await discoverSharedCatalogueMatches(source, [local], [healthy]);
     const healthyCallsBeforeRetry = healthySearch.mock.calls.length;
-    await discoverSharedCatalogueMatches(source, [local], [failed]);
+    await expect(discoverSharedCatalogueMatches(source, [local], [failed])).rejects.toThrow("HTTP 429");
 
     expect(healthyCallsBeforeRetry).toBeGreaterThan(0);
     expect(healthySearch).toHaveBeenCalledTimes(healthyCallsBeforeRetry);
