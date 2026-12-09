@@ -455,10 +455,9 @@ function mergeConflictResolutions(
 }
 
 /**
- * Older imports may persist a local aggregate that is an exact copy of one
- * provider baseline. Such a mirror is derived data, not an independent local
- * edit. Remove it before duplicate-merge conflict detection so unknown
- * provider placeholders (notably Anixart progress=0) cannot block a merge.
+ * Older Anixart imports may persist a local aggregate that is an exact copy
+ * of the provider's unknown-progress placeholder. It is derived data, not an
+ * independent local edit. Keep known-provider local baselines untouched.
  */
 function filterMirroredLocalEntries(entries: AnimeSourceEntry[]): AnimeSourceEntry[] {
   return entries.filter((entry) => {
@@ -468,7 +467,8 @@ function filterMirroredLocalEntries(entries: AnimeSourceEntry[]): AnimeSourceEnt
 
     const hasMatchingProviderBaseline = entries.some((providerEntry) =>
       providerEntry.animeId === entry.animeId &&
-      providerEntry.source !== "local" &&
+      providerEntry.source === "anixart" &&
+      providerEntry.sourceMetadata?.progressKnown === false &&
       providerEntry.updatedAt === entry.updatedAt &&
       providerEntry.status === entry.status &&
       providerEntry.progress === entry.progress &&
@@ -1775,9 +1775,9 @@ export class BrowserAnimeRepository {
         entriesStore.delete(targetId),
         resolutionStore.delete(sourceId),
         resolutionStore.delete(targetId),
-        ...allAffectedEntries.map((entry) =>
-          sourceStore.delete([entry.animeId, entry.source]),
-        ),
+        ...allSourceEntries
+          .filter((entry) => entry.animeId === sourceId || entry.animeId === targetId)
+          .map((entry) => sourceStore.delete([entry.animeId, entry.source])),
         ...remappedOperations.map((operation) => operationsStore.put(operation)),
         ...remappedDeletionIntents.map((intent) => deletionStore.put(intent)),
         relationStore.clear(),
