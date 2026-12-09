@@ -1,4 +1,4 @@
-import type { AnimeIdentity, ServiceId } from "./types.js";
+import type { AnimeIdentity, AnimeSourceEntry, ServiceId } from "./types.js";
 import { findAnimeMatches, getAnimeSeasonEvidence, normalizeAnimeTitle, type AnimeMatch } from "./matching.js";
 
 export interface ExactIdentityDuplicatePair {
@@ -235,6 +235,88 @@ export function findAnixartOnlyDuplicateCandidates(
     const { conflict, ambiguous } = getAnimeSeasonEvidence(candidate.first, candidate.second);
     return !conflict && !ambiguous;
   });
+}
+
+export interface VerifiedCatalogueMergeEvidence {
+  score: number;
+  providers: ServiceId[];
+  sharedExternalIds: Array<{ service: ServiceId; id: string }>;
+}
+
+/**
+ * A single exact shared ID from a canonical catalogue is sufficient identity
+ * evidence for the Anixart migration, provided the candidate is unique and
+ * there are no year, format, season or external-ID contradictions.
+ * The caller still requires a unique top candidate and a backup/merge preview.
+ */
+export function isSafeAutomaticAnixartMergeMatch(
+  source: AnimeIdentity,
+  candidate: AnimeIdentity,
+  match: VerifiedCatalogueMergeEvidence,
+): boolean {
+  const canonicalServices = new Set<ServiceId>(["anilist", "myanimelist", "shikimori"]);
+  const confirmedEvidence = match.sharedExternalIds.filter((item) =>
+    canonicalServices.has(item.service) &&
+    match.providers.includes(item.service) &&
+    Boolean(item.id.trim()),
+  );
+
+  if (match.score < 75 || confirmedEvidence.length === 0) return false;
+
+  if (source.year != null && candidate.year != null &&
+      Math.abs(source.year - candidate.year) > 1) return false;
+  if (source.format && source.format !== "UNKNOWN" && candidate.format &&
+      candidate.format !== "UNKNOWN" && source.format !== candidate.format) return false;
+
+  const season = getAnimeSeasonEvidence(source, candidate);
+  if (season.conflict || season.ambiguous) return false;
+
+  const services = new Set([
+    ...Object.keys(source.externalIds),
+    ...Object.keys(candidate.externalIds),
+  ] as ServiceId[]);
+  for (const service of services) {
+    const sourceId = source.externalIds[service]?.trim();
+    const candidateId = candidate.externalIds[service]?.trim();
+    if (sourceId && candidateId && sourceId !== candidateId) return false;
+  }
+
+  return true;
+}
+
+export type AutomaticLocalMergeChoice = "source" | "target" | "none" | "conflict";
+
+/**
+ * Choose which local list record survives an automatic duplicate merge.
+ * A source-only local record must be carried to the canonical target. If both
+ * cards contain different local values, require a manual choice instead of
+ * silently discarding either record.
+ */
+export function chooseSafeAutomaticLocalMergeEntry(
+  sourceEntries: readonly AnimeSourceEntry[],
+  targetEntries: readonly AnimeSourceEntry[],
+): AutomaticLocalMergeChoice {
+  const sourceLocal = sourceEntries.filter((entry) => entry.source === "local");
+  const targetLocal = targetEntries.filter((entry) => entry.source === "local");
+
+  if (sourceLocal.length > 1 || targetLocal.length > 1) return "conflict";
+  const source = sourceLocal[0];
+  const target = targetLocal[0];
+
+  if (source && target) {
+    const sameValues =
+      source.status === target.status &&
+      source.progress === target.progress &&
+      source.score === target.score &&
+      source.favorite === target.favorite &&
+      source.updatedAt === target.updatedAt &&
+      JSON.stringify(source.sharedMetadata ?? null) === JSON.stringify(target.sharedMetadata ?? null) &&
+      JSON.stringify(source.sourceMetadata ?? null) === JSON.stringify(target.sourceMetadata ?? null);
+    return sameValues ? "target" : "conflict";
+  }
+  if (source) return "source";
+  if (target) return "target";
+  return "none";
 }
 
 function isSafeTitleSuggestion(candidate: DuplicateCandidate): boolean {
