@@ -612,7 +612,19 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     setSelectedAnime(anime);
   }
 
-  const selectedDisplayAnime = animeDetails?.anime ?? selectedAnime;
+  // AniList supplies rich catalogue metadata, but its response is not the
+  // canonical local record. Preserve the selected record's Mido ID and all
+  // already-linked provider IDs when rendering the detail page.
+  const selectedDisplayAnime = animeDetails?.anime && selectedAnime
+    ? {
+        ...animeDetails.anime,
+        id: selectedAnime.id,
+        externalIds: {
+          ...animeDetails.anime.externalIds,
+          ...selectedAnime.externalIds,
+        },
+      }
+    : animeDetails?.anime ?? selectedAnime;
 
   async function addCatalogAnime(anime: AnimeIdentity) {
     if (!repository || addingCatalogId) return;
