@@ -48,7 +48,8 @@ export function getExactIdentityDuplicateConflicts(
     conflicts.push("Форматы различаются");
   }
   const season = getAnimeSeasonEvidence(first, second);
-  if (season.conflict) conflicts.push("Номера сезонов различаются");
+  if (season.partConflict) conflicts.push("Номера частей различаются");
+  else if (season.conflict) conflicts.push("Номера сезонов различаются");
 
   const services = new Set([
     ...Object.keys(first.externalIds),
