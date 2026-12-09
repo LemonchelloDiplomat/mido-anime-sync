@@ -3,6 +3,7 @@ import { detectMaxProgressStatusConflicts } from "../core/conflicts.js";
 import { getProviderServiceId } from "../core/provider-capabilities.js";
 import { findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts } from "../core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
+import { mergeLocalAnimeEntries, type LocalEntryFieldChoices, type LocalEntryMergeResult } from "../core/local-entry-merge.js";
 
 import type {
   AnimeIdentity,
@@ -103,8 +104,10 @@ export interface AnimeMergePreview {
   affectedSyncOperations: number;
   affectedDeletionIntents: number;
   fingerprint: string;
-  /** Which local record explicitly wins when both records have different local data. */
+  /** Legacy whole-record choice retained for older callers. */
   localEntryChoice?: "target" | "source" | "none";
+  /** Lossless field-level local record merge plan. */
+  localEntryMerge?: LocalEntryMergeResult;
   /** Catalogue IDs explicitly confirmed by the match review. */
   externalIdsToAdd?: Partial<Record<ServiceId, string>>;
   canMerge: boolean;
@@ -1299,6 +1302,7 @@ export class BrowserAnimeRepository {
     targetId: string,
     options: {
       localEntryChoice?: "target" | "source" | "none";
+      localEntryFieldChoices?: LocalEntryFieldChoices;
       externalIdsToAdd?: Partial<Record<ServiceId, string>>;
     } = {},
   ): Promise<AnimeMergePreview> {
@@ -1377,26 +1381,37 @@ export class BrowserAnimeRepository {
     }
     let resolvedLocalEntryChoice: "target" | "source" | "none" | undefined;
     const localRecords = allAffectedEntries.filter((entry) => entry.source === "local");
-    const hasTargetLocal = localRecords.some((entry) => entry.animeId === targetId);
-    const hasSourceLocal = localRecords.some((entry) => entry.animeId === sourceId);
+    const targetLocalRecord = localRecords.find((entry) => entry.animeId === targetId);
+    const sourceLocalRecord = localRecords.find((entry) => entry.animeId === sourceId);
+    const hasTargetLocal = Boolean(targetLocalRecord);
+    const hasSourceLocal = Boolean(sourceLocalRecord);
+    let localEntryMerge: LocalEntryMergeResult | undefined;
+
     if (options.localEntryChoice === "target" && !hasTargetLocal) {
       conflicts.push("В основной карточке больше нет локальной записи для сохранения.");
     } else if (options.localEntryChoice === "source" && !hasSourceLocal) {
       conflicts.push("В переносимой карточке больше нет локальной записи для сохранения.");
     } else if (options.localEntryChoice) {
       resolvedLocalEntryChoice = options.localEntryChoice;
+    } else if (localRecords.length > 0) {
+      localEntryMerge = mergeLocalAnimeEntries(
+        targetLocalRecord,
+        sourceLocalRecord,
+        targetId,
+        options.localEntryFieldChoices ?? {},
+      );
+      for (const fieldConflict of localEntryMerge.conflicts) {
+        conflicts.push(`Конфликт локального поля «${fieldConflict.label}».`);
+      }
     }
+
     for (const [provider, records] of byProvider) {
       const hasConflict = records.length > 1 && records.some((entry) =>
         JSON.stringify(entry) !== JSON.stringify(records[0])
       );
       if (!hasConflict) continue;
 
-      if (provider === "local") {
-        if (options.localEntryChoice && resolvedLocalEntryChoice === options.localEntryChoice) {
-          continue;
-        }
-      }
+      if (provider === "local" && (resolvedLocalEntryChoice || localEntryMerge)) continue;
       conflicts.push(`Обе записи содержат разные исходные данные сервиса ${provider}.`);
     }
 
@@ -1437,6 +1452,7 @@ export class BrowserAnimeRepository {
       ).length,
       fingerprint: createAnimeMergeFingerprint(snapshot),
       ...(resolvedLocalEntryChoice ? { localEntryChoice: resolvedLocalEntryChoice } : {}),
+      ...(localEntryMerge ? { localEntryMerge: structuredClone(localEntryMerge) } : {}),
       ...(options.externalIdsToAdd && Object.keys(options.externalIdsToAdd).length > 0
         ? { externalIdsToAdd: structuredClone(options.externalIdsToAdd) }
         : {}),
@@ -1458,6 +1474,7 @@ export class BrowserAnimeRepository {
       preview.fingerprint,
       preview.localEntryChoice,
       preview.externalIdsToAdd,
+      preview.localEntryMerge?.mergedEntry,
     );
   }
 
@@ -1472,6 +1489,7 @@ export class BrowserAnimeRepository {
     expectedFingerprint?: string,
     localEntryChoice?: "target" | "source" | "none",
     externalIdsToAdd: Partial<Record<ServiceId, string>> = {},
+    mergedLocalEntry?: AnimeSourceEntry,
   ): Promise<void> {
     if (sourceId === targetId) {
       throw new Error("Cannot merge an anime record into itself");
@@ -1576,16 +1594,28 @@ export class BrowserAnimeRepository {
       ) {
         throw new Error("Local merge choice is no longer valid. Create a new merge preview.");
       }
+      if (mergedLocalEntry && (
+        mergedLocalEntry.source !== "local" ||
+        mergedLocalEntry.animeId !== targetId ||
+        localRecords.length === 0
+      )) {
+        throw new Error("The field-level local merge plan is invalid. Create a new merge preview.");
+      }
       const chosenLocalAnimeId = localEntryChoice === "target"
         ? targetId
         : localEntryChoice === "source"
           ? sourceId
           : undefined;
-      const affectedEntries = allAffectedEntries.filter((entry) =>
-        entry.source !== "local" ||
-        (localEntryChoice !== "none" &&
-          (!chosenLocalAnimeId || entry.animeId === chosenLocalAnimeId))
-      );
+      const affectedEntries = mergedLocalEntry
+        ? [
+            ...allAffectedEntries.filter((entry) => entry.source !== "local"),
+            structuredClone(mergedLocalEntry),
+          ]
+        : allAffectedEntries.filter((entry) =>
+            entry.source !== "local" ||
+            (localEntryChoice !== "none" &&
+              (!chosenLocalAnimeId || entry.animeId === chosenLocalAnimeId))
+          );
 
       const entriesByProvider = new Map<string, AnimeSourceEntry[]>();
       for (const entry of affectedEntries) {
@@ -1643,16 +1673,18 @@ export class BrowserAnimeRepository {
         allUpdatedSourceEntries,
         updatedResolutions,
       );
-      const mergedListEntry = chosenLocalAnimeId
-        ? (() => {
-            const selectedLocalEntry = localRecords.find(
-              (entry) => entry.animeId === chosenLocalAnimeId,
-            ) ?? allEntries.find((entry) => entry.animeId === chosenLocalAnimeId);
-            return selectedLocalEntry
-              ? { ...structuredClone(selectedLocalEntry), animeId: targetId }
-              : updatedEntries.find((entry) => entry.animeId === targetId);
-          })()
-        : updatedEntries.find((entry) => entry.animeId === targetId);
+      const mergedListEntry = mergedLocalEntry
+        ? structuredClone(mergedLocalEntry)
+        : chosenLocalAnimeId
+          ? (() => {
+              const selectedLocalEntry = localRecords.find(
+                (entry) => entry.animeId === chosenLocalAnimeId,
+              ) ?? allEntries.find((entry) => entry.animeId === chosenLocalAnimeId);
+              return selectedLocalEntry
+                ? { ...structuredClone(selectedLocalEntry), animeId: targetId }
+                : updatedEntries.find((entry) => entry.animeId === targetId);
+            })()
+          : updatedEntries.find((entry) => entry.animeId === targetId);
 
       const remappedRelations = remapAnimeRelations(allRelations, {
         [sourceId]: targetId,
