@@ -264,7 +264,8 @@ export function isSafeAutomaticAnixartMergeMatch(
 
   if (match.score < 75 || confirmedEvidence.length === 0) return false;
   // Cross-provider score bonuses cannot turn fuzzy-title results into proof.
-  if (!match.strongEvidenceProviders.some((service) =>
+  const strongEvidenceProviders = match.strongEvidenceProviders ?? [];
+  if (!strongEvidenceProviders.some((service) =>
     canonicalServices.has(service) &&
     match.providers.includes(service) &&
     confirmedEvidence.some((item) => item.service === service)
