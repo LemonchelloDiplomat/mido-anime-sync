@@ -157,6 +157,39 @@ describe("BrowserAnimeRepository external ID uniqueness", () => {
   });
 });
 
+describe("BrowserAnimeRepository external ID-only updates", () => {
+  it("adds approved IDs without changing metadata or personal watch data", async () => {
+    const repo = await createRepository();
+    const anime = makeAnime("id-only-target");
+    anime.titles.english = "Original title";
+    anime.externalIds = { animego: "2278" };
+    await repo.saveAnime(anime);
+    await repo.saveSourceEntry({
+      animeId: anime.id, source: "animego", progress: 13, status: "COMPLETED",
+      score: 87, favorite: true, updatedAt: "2026-12-09T10:00:00.000Z",
+    });
+    const beforeEntries = await repo.getSourceEntries(anime.id);
+    await repo.updateAnimeExternalIds(anime.id, { myanimelist: "46569", anilist: "128893" });
+    const after = await repo.getAnime(anime.id);
+    expect(after).toEqual({
+      ...anime,
+      externalIds: { animego: "2278", myanimelist: "46569", anilist: "128893" },
+    });
+    expect(await repo.getSourceEntries(anime.id)).toEqual(beforeEntries);
+  });
+
+  it("rejects an ID already assigned to another local anime", async () => {
+    const repo = await createRepository();
+    const owner = makeAnime("id-owner");
+    owner.externalIds = { shikimori: "46569" };
+    await repo.saveAnime(owner);
+    const target = makeAnime("id-target");
+    await repo.saveAnime(target);
+    await expect(repo.updateAnimeExternalIds(target.id, { shikimori: "46569" })).rejects.toThrow("External ID conflict");
+    expect(await repo.getAnime(target.id)).toEqual(target);
+  });
+});
+
 describe("BrowserAnimeRepository merge", () => {
   it("saves provider baselines as one atomic batch", async () => {
     const repo = await createRepository();
