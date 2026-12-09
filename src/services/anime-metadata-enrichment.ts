@@ -117,7 +117,13 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
       reasons.push("Количество эпизодов различается и не снижает оценку");
     }
   }
-  return { score: Math.min(100, score), reasons };
+  return {
+    score: Math.min(100, score),
+    reasons,
+    // Fuzzy-title and MAL-bridge matches are useful review suggestions, but
+    // must never become automatic proof even if another provider adds points.
+    automaticEligible: exactTitle && !seasonEvidence.ambiguous,
+  };
 }
 
 /**
@@ -463,6 +469,8 @@ export interface CatalogueIdentityMatch {
   anime: AnimeIdentity;
   score: number;
   providers: ServiceId[];
+  /** Providers where source and target titles matched exactly in the catalogue result. */
+  strongEvidenceProviders: ServiceId[];
   /** Exact provider-native IDs shared by the source and candidate via this catalogue record. */
   sharedExternalIds: Array<{ service: ServiceId; id: string }>;
   reasons: string[];
@@ -492,9 +500,13 @@ function addCatalogueProviderEvidence(
   provider: ServiceId,
   sharedExternalIds: Array<{ service: ServiceId; id: string }>,
   evidenceScore: number,
+  strongEvidence: boolean,
 ): void {
   const isAdditionalProvider = !existing.providers.includes(provider);
   if (isAdditionalProvider) existing.providers.push(provider);
+  if (strongEvidence && !existing.strongEvidenceProviders.includes(provider)) {
+    existing.strongEvidenceProviders.push(provider);
+  }
   for (const sharedId of sharedExternalIds) {
     if (!existing.sharedExternalIds.some(item => item.service === sharedId.service && item.id === sharedId.id)) {
       existing.sharedExternalIds.push(sharedId);
@@ -643,7 +655,7 @@ export async function discoverSharedCatalogueMatches(
     }
     reasons.push("Сопоставление требует ручной проверки");
     reasons.push("Требуется ручная проверка; автоматическое объединение запрещено");
-    return { score: 70, reasons };
+    return { score: 70, reasons, automaticEligible: false };
   };
 
   const canonicalServices: ServiceId[] = ["anilist", "myanimelist", "shikimori"];
@@ -678,11 +690,15 @@ export async function discoverSharedCatalogueMatches(
     };
 
     const sourceIds = new Map<string, number>();
+    const sourceStrongIds = new Set<string>();
     for (const title of sourceTitles) {
       for (const row of await search(title)) {
         const id = row.externalIds[provider.service]?.trim();
         const evaluation = evaluateSourceSearchHit(row);
-        if (id && evaluation) sourceIds.set(id, Math.max(sourceIds.get(id) ?? 0, evaluation.score));
+        if (id && evaluation) {
+          sourceIds.set(id, Math.max(sourceIds.get(id) ?? 0, evaluation.score));
+          if (evaluation.automaticEligible) sourceStrongIds.add(id);
+        }
       }
     }
     if (sourceIds.size === 0) continue;
@@ -704,6 +720,7 @@ export async function discoverSharedCatalogueMatches(
             provider.service,
             [sharedExternalId],
             Math.min(95, sourceIds.get(knownId) ?? 70),
+            sourceStrongIds.has(knownId),
           );
         } else {
           const reasons = [
@@ -716,6 +733,7 @@ export async function discoverSharedCatalogueMatches(
             anime: candidate,
             score: Math.min(95, sourceIds.get(knownId) ?? 70),
             providers: [provider.service],
+            strongEvidenceProviders: sourceStrongIds.has(knownId) ? [provider.service] : [],
             sharedExternalIds: [sharedExternalId],
             reasons,
           });
@@ -725,13 +743,17 @@ export async function discoverSharedCatalogueMatches(
 
       if (!fallbackCandidates.some(item => item.candidate.id === candidate.id)) continue;
       const candidateIds = new Map<string, number>();
+      const candidateStrongIds = new Set<string>();
       // One representative title is enough for the reverse lookup. The full
       // source-title search above and exact shared IDs remain the primary path.
       for (const title of catalogueTitles(candidate).slice(0, 1)) {
         for (const row of await search(title)) {
           const id = row.externalIds[provider.service]?.trim();
           const evaluation = evaluateCandidate(candidate, row);
-          if (id && evaluation) candidateIds.set(id, Math.max(candidateIds.get(id) ?? 0, evaluation.score));
+          if (id && evaluation) {
+            candidateIds.set(id, Math.max(candidateIds.get(id) ?? 0, evaluation.score));
+            if (evaluation.automaticEligible) candidateStrongIds.add(id);
+          }
         }
       }
       const sharedCatalogueIds = [...sourceIds.keys()].filter(id => candidateIds.has(id));
@@ -740,9 +762,10 @@ export async function discoverSharedCatalogueMatches(
         Math.min(sourceIds.get(id) ?? 0, candidateIds.get(id) ?? 0)));
       const matchScore = Math.min(95, evidenceScore);
       const sharedExternalIds = sharedCatalogueIds.map(id => ({ service: provider.service, id }));
+      const strongEvidence = sharedCatalogueIds.some(id => sourceStrongIds.has(id) && candidateStrongIds.has(id));
       const existing = results.find(result => result.anime.id === candidate.id);
       if (existing) {
-        addCatalogueProviderEvidence(existing, provider.service, sharedExternalIds, matchScore);
+        addCatalogueProviderEvidence(existing, provider.service, sharedExternalIds, matchScore, strongEvidence);
         continue;
       }
       const reasons = [
@@ -752,7 +775,14 @@ export async function discoverSharedCatalogueMatches(
       if (source.year != null && candidate.year != null) reasons.push("Год выхода совместим");
       if (source.format && candidate.format && source.format !== "UNKNOWN" && candidate.format !== "UNKNOWN") reasons.push("Формат совпадает");
       reasons.push(episodeMatchReason(source, candidate));
-      results.push({ anime: candidate, score: matchScore, providers: [provider.service], sharedExternalIds, reasons });
+      results.push({
+        anime: candidate,
+        score: matchScore,
+        providers: [provider.service],
+        strongEvidenceProviders: strongEvidence ? [provider.service] : [],
+        sharedExternalIds,
+        reasons,
+      });
     }
   }
 
