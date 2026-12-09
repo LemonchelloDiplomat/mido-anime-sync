@@ -303,7 +303,7 @@ async function publicCatalogueRequest(
         : JSON.stringify(response.data ?? {});
       const contentType = response.headers?.["content-type"] ?? "unknown";
       const finalUrl = response.url ?? url;
-      throw new Error(`HTTP ${response.status}; content-type=${contentType}; final-url=${finalUrl}${detail ? `; body-preview=${detail.replace(/\\s+/g, " ").slice(0, 180)}` : ""}`);
+      throw new Error(`HTTP ${response.status}; content-type=${contentType}; final-url=${finalUrl}${detail ? `; body-preview=${detail.replaceAll("\n", " ").replaceAll("\r", " ").replaceAll("\t", " ").slice(0, 180)}` : ""}`);
     }
     if (options.responseType === "text") {
       return {
@@ -414,7 +414,7 @@ export const shikimoriTitleLookupProvider: AnimeMetadataLookupProvider = {
       payload = JSON.parse(response.data);
     } catch {
       const contentType = response.headers["content-type"] ?? response.headers["Content-Type"] ?? "unknown";
-      const preview = response.data.replace(/\\s+/g, " ").slice(0, 240);
+      const preview = response.data.replaceAll("\n", " ").replaceAll("\r", " ").replaceAll("\t", " ").slice(0, 240);
       throw new Error(
         `Catalogue parse error: Shikimori returned non-JSON content; HTTP ${response.status}; content-type=${contentType}; final-url=${response.url}; body-preview=${preview || "[empty]"}`,
       );
