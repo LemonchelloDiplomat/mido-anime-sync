@@ -1,95 +1,69 @@
-import type { AnimeIdentity, AnimeListEntry, AnimeSnapshotV4, ServiceId } from "../core/types.js";
-import { getAnimeSeasonEvidence, normalizeAnimeTitle } from "../core/matching.js";
+import type { AnimeIdentity, AnimeListEntry, AnimeSnapshotV4 } from "../core/types.js";
+import { isSafeAutomaticExactTitleMatch } from "../core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 import { attachResolvedExternalIds, resolveExternalId } from "../core/external-id-resolver.js";
 
 /**
- * Title fallback is intentionally stricter than catalogue search:
- * it is used only during account import, when both records share an exact
- * normalized title and a known matching release year. Fuzzy title matches
- * are never enough to merge user data automatically.
- */
-function hasExactSharedTitle(first: AnimeIdentity, second: AnimeIdentity): boolean {
-  const titles = (anime: AnimeIdentity) => new Set([
-    anime.titles.english,
-    anime.titles.romaji,
-    anime.titles.native,
-    ...anime.titles.synonyms,
-  ].filter((value): value is string => Boolean(value?.trim()))
-    .map(normalizeAnimeTitle)
-    .filter(Boolean));
-
-  const firstTitles = titles(first);
-  return [...titles(second)].some((title) => firstTitles.has(title));
-}
-
-function hasExternalIdConflict(first: AnimeIdentity, second: AnimeIdentity): boolean {
-  const services: ServiceId[] = [
-    "myanimelist", "anilist", "shikimori", "anixart", "animego", "yummyanime",
-  ];
-  return services.some((service) => {
-    const firstId = first.externalIds[service]?.trim();
-    const secondId = second.externalIds[service]?.trim();
-    return Boolean(firstId && secondId && firstId !== secondId);
-  });
-}
-
-function isSafeExactTitleImportMatch(incoming: AnimeIdentity, existing: AnimeIdentity): boolean {
-  // A year is required on both sides. This avoids collapsing unrelated works
-  // that happen to share a short or generic title.
-  if (incoming.year == null || existing.year == null || incoming.year !== existing.year) return false;
-  if (!hasExactSharedTitle(incoming, existing)) return false;
-  if (hasExternalIdConflict(incoming, existing)) return false;
-
-  if (incoming.format && existing.format &&
-      incoming.format !== "UNKNOWN" && existing.format !== "UNKNOWN" &&
-      incoming.format !== existing.format) return false;
-
-  return !getAnimeSeasonEvidence(incoming, existing).conflict;
-}
-
-/**
  * Reconcile a streaming-site account snapshot against the current library.
  * Exact same-provider IDs remain the strongest identity signal. If no ID is
- * shared, a single exact-title + matching-year candidate may be reused.
- * Fuzzy matches and ambiguous title matches never remap automatically.
+ * shared, a unique exact-title candidate may be reused when corroborated by
+ * the same known year and format, or equal positive episode total. Missing metadata is
+ * treated as unknown, while known contradictions and ambiguous candidates
+ * never remap automatically.
  */
 export function reconcileStreamingAccountSnapshot(
   snapshot: AnimeSnapshotV4,
   existingAnime: AnimeIdentity[],
 ): AnimeSnapshotV4 {
-  const candidates = new Map<string, string[]>();
+  const candidateTargets = new Map<string, {
+    targetId: string;
+    strength: "external-id" | "exact-title";
+  }>();
   for (const incoming of snapshot.anime) {
     const resolution = resolveExternalId(incoming, existingAnime);
     if (resolution.status === "matched" && resolution.matchedAnime) {
-      candidates.set(incoming.id, [resolution.matchedAnime.id]);
+      candidateTargets.set(incoming.id, {
+        targetId: resolution.matchedAnime.id,
+        strength: "external-id",
+      });
       continue;
     }
 
-    if (resolution.status !== "new") {
-      candidates.set(incoming.id, []);
-      continue;
-    }
+    if (resolution.status !== "new") continue;
 
     const exactTitleMatches = existingAnime.filter((existing) =>
-      isSafeExactTitleImportMatch(incoming, existing));
-    candidates.set(
-      incoming.id,
-      exactTitleMatches.length === 1 ? [exactTitleMatches[0]!.id] : [],
-    );
+      isSafeAutomaticExactTitleMatch(incoming, existing));
+    if (exactTitleMatches.length === 1) {
+      candidateTargets.set(incoming.id, {
+        targetId: exactTitleMatches[0]!.id,
+        strength: "exact-title",
+      });
+    }
   }
 
-  // One remote record may not claim a local identity already claimed by another
-  // remote record in the same import. Keep all such records separate.
-  const targetUseCount = new Map<string, number>();
-  for (const targets of candidates.values()) {
-    if (targets[0]) targetUseCount.set(targets[0], (targetUseCount.get(targets[0]) ?? 0) + 1);
+  // A strong external-ID claim wins over a weaker title fallback. If multiple
+  // records claim the same target with equally strong evidence, keep them
+  // separate rather than guessing which incoming record is canonical.
+  const targetClaims = new Map<string, Array<{
+    sourceId: string;
+    strength: "external-id" | "exact-title";
+  }>>();
+  for (const [sourceId, candidate] of candidateTargets) {
+    const claims = targetClaims.get(candidate.targetId) ?? [];
+    claims.push({ sourceId, strength: candidate.strength });
+    targetClaims.set(candidate.targetId, claims);
   }
 
   const remappedIds = new Map<string, string>();
-  for (const [sourceId, targets] of candidates) {
-    const targetId = targets[0];
-    if (targetId && targetUseCount.get(targetId) === 1) remappedIds.set(sourceId, targetId);
+  for (const [targetId, claims] of targetClaims) {
+    const externalIdClaims = claims.filter((claim) => claim.strength === "external-id");
+    const titleClaims = claims.filter((claim) => claim.strength === "exact-title");
+    const selected = externalIdClaims.length === 1
+      ? externalIdClaims[0]
+      : externalIdClaims.length === 0 && titleClaims.length === 1
+        ? titleClaims[0]
+        : undefined;
+    if (selected) remappedIds.set(selected.sourceId, targetId);
   }
 
   const localById = new Map(existingAnime.map((anime) => [anime.id, anime]));

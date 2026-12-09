@@ -1,7 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { detectMaxProgressStatusConflicts } from "../core/conflicts.js";
 import { getProviderServiceId } from "../core/provider-capabilities.js";
-import { findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts } from "../core/identity-reconciliation.js";
+import { findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts, isSafeAutomaticExactTitleMatch } from "../core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 import { mergeLocalAnimeEntries, type LocalEntryFieldChoices, type LocalEntryMergeResult } from "../core/local-entry-merge.js";
 
@@ -452,6 +452,31 @@ function mergeConflictResolutions(
   }
 
   return [...candidates.values()];
+}
+
+/**
+ * Older Anixart imports may persist a local aggregate that is an exact copy
+ * of the provider's unknown-progress placeholder. It is derived data, not an
+ * independent local edit. Keep known-provider local baselines untouched.
+ */
+function filterMirroredLocalEntries(entries: AnimeSourceEntry[]): AnimeSourceEntry[] {
+  return entries.filter((entry) => {
+    if (entry.source !== "local") return true;
+    if (Object.keys(entry.sharedMetadata ?? {}).length > 0 ||
+        Object.keys(entry.sourceMetadata ?? {}).length > 0) return true;
+
+    const hasMatchingProviderBaseline = entries.some((providerEntry) =>
+      providerEntry.animeId === entry.animeId &&
+      providerEntry.source === "anixart" &&
+      providerEntry.sourceMetadata?.progressKnown === false &&
+      providerEntry.updatedAt === entry.updatedAt &&
+      providerEntry.status === entry.status &&
+      providerEntry.progress === entry.progress &&
+      providerEntry.score === entry.score &&
+      providerEntry.favorite === entry.favorite
+    );
+    return !hasMatchingProviderBaseline;
+  });
 }
 
 function buildMergedEntries(
@@ -1223,9 +1248,10 @@ export class BrowserAnimeRepository {
   }
 
   /**
-   * Repairs only unambiguous pairs with an identical provider external ID.
-   * Pairs with multiple competing matches or duplicate source providers are
-   * skipped so no provider baseline can be silently overwritten.
+   * Repairs only unique, pairwise-safe duplicates: exact shared provider IDs,
+   * or exact title aliases corroborated by matching known year and format / positive
+   * equal episode total. Ambiguous groups, provider collisions, conflicting local
+   * entries, and all other merge failures are left untouched.
    */
   async reconcileExactIdentityDuplicates(): Promise<{
     mergedPairs: number;
@@ -1235,7 +1261,29 @@ export class BrowserAnimeRepository {
       this.db.getAll("anime"),
       this.db.getAll("sourceEntries"),
     ]);
-    const pairs = findExactIdentityDuplicatePairs(anime);
+    const pairsByKey = new Map<string, ReturnType<typeof findExactIdentityDuplicatePairs>[number]>();
+
+    for (const pair of findExactIdentityDuplicatePairs(anime)) {
+      const key = [pair.first.id, pair.second.id].sort().join("\u0000");
+      pairsByKey.set(key, pair);
+    }
+
+    // Add only title-based pairs that pass the same classifier used by account
+    // imports. Each pair is evaluated independently; no transitive grouping.
+    for (let firstIndex = 0; firstIndex < anime.length; firstIndex += 1) {
+      const first = anime[firstIndex];
+      if (!first) continue;
+      for (let secondIndex = firstIndex + 1; secondIndex < anime.length; secondIndex += 1) {
+        const second = anime[secondIndex];
+        if (!second || !isSafeAutomaticExactTitleMatch(first, second)) continue;
+        const key = [first.id, second.id].sort().join("\u0000");
+        if (!pairsByKey.has(key)) {
+          pairsByKey.set(key, { first, second, sharedServices: [] });
+        }
+      }
+    }
+
+    const pairs = [...pairsByKey.values()];
     const pairCounts = new Map<string, number>();
 
     for (const pair of pairs) {
@@ -1355,11 +1403,11 @@ export class BrowserAnimeRepository {
       (entry.animeId === sourceId || entry.animeId === targetId) &&
       !(entry.animeId === sourceId ? sourceHasBaseline : targetHasBaseline),
     );
-    const allAffectedEntries: AnimeSourceEntry[] = [
+    const allAffectedEntries = filterMirroredLocalEntries([
       ...sourceEntries,
       ...targetEntries,
       ...legacyEntries.map((entry) => structuredClone(entry)),
-    ];
+    ]);
     const conflicts: string[] = [];
 
     let mergedAnime: AnimeIdentity | undefined;
@@ -1436,11 +1484,11 @@ export class BrowserAnimeRepository {
       ...(mergedAnime ? { mergedAnime: structuredClone(mergedAnime) } : {}),
       sourceEntries: structuredClone(sourceEntries),
       targetEntries: structuredClone(targetEntries),
-      ...(snapshot.entries.find((entry) => entry.animeId === sourceId)
-        ? { sourceLocalEntry: structuredClone(snapshot.entries.find((entry) => entry.animeId === sourceId)!) }
+      ...(allAffectedEntries.find((entry) => entry.animeId === sourceId && entry.source === "local")
+        ? { sourceLocalEntry: structuredClone(allAffectedEntries.find((entry) => entry.animeId === sourceId && entry.source === "local")!) }
         : {}),
-      ...(snapshot.entries.find((entry) => entry.animeId === targetId)
-        ? { targetLocalEntry: structuredClone(snapshot.entries.find((entry) => entry.animeId === targetId)!) }
+      ...(allAffectedEntries.find((entry) => entry.animeId === targetId && entry.source === "local")
+        ? { targetLocalEntry: structuredClone(allAffectedEntries.find((entry) => entry.animeId === targetId && entry.source === "local")!) }
         : {}),
       conflicts: [...new Set(conflicts)],
       affectedRelations: snapshot.relations.filter((relation) =>
@@ -1584,12 +1632,12 @@ export class BrowserAnimeRepository {
         )
         .map((entry) => structuredClone(entry));
 
-      const allAffectedEntries = [
+      const allAffectedEntries = filterMirroredLocalEntries([
         ...allSourceEntries.filter(
           (entry) => entry.animeId === sourceId || entry.animeId === targetId,
         ),
         ...legacyEntries,
-      ];
+      ]);
       const localRecords = allAffectedEntries.filter((entry) => entry.source === "local");
       if (
         (localEntryChoice === "target" && !localRecords.some((entry) => entry.animeId === targetId)) ||
@@ -1727,9 +1775,9 @@ export class BrowserAnimeRepository {
         entriesStore.delete(targetId),
         resolutionStore.delete(sourceId),
         resolutionStore.delete(targetId),
-        ...allAffectedEntries.map((entry) =>
-          sourceStore.delete([entry.animeId, entry.source]),
-        ),
+        ...allSourceEntries
+          .filter((entry) => entry.animeId === sourceId || entry.animeId === targetId)
+          .map((entry) => sourceStore.delete([entry.animeId, entry.source])),
         ...remappedOperations.map((operation) => operationsStore.put(operation)),
         ...remappedDeletionIntents.map((intent) => deletionStore.put(intent)),
         relationStore.clear(),
