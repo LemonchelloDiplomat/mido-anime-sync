@@ -725,7 +725,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           // Catalogue lookups are valuable corroboration, but some Anixart
           // records do not expose canonical IDs. In that case use the same
           // conservative exact-title gate as account imports: a unique title
-          // alias plus equal known year or equal positive episode total, with
+          // alias plus equal known year and format or equal positive episode total, with
           // no known ID/year/format/season/part contradictions.
           const exactTitleMatches = localCandidates.filter((candidate) =>
             isSafeAutomaticExactTitleMatch(source, candidate)
@@ -891,7 +891,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       }
 
       const confirmed = window.confirm(
-        `Найдено ${safePlans.length} безопасных совпадений из ${sources.length} Anixart-only карточек. Каждое совпадение подтверждено либо точным общим ID каталога и названием, либо уникальным точным совпадением названия с одинаковым известным годом или положительным количеством эпизодов. Известные противоречия по ID, году, формату, сезону и части, а также неоднозначные кандидаты блокируют объединение. Конфликтующие пользовательские данные будут оставлены без изменений. Создать резервную копию и объединить найденные совпадения?`
+        `Найдено ${safePlans.length} безопасных совпадений из ${sources.length} Anixart-only карточек. Каждое совпадение подтверждено либо точным общим ID каталога и названием, либо уникальным точным совпадением названия с одинаковыми известными годом и форматом либо положительным количеством эпизодов. Известные противоречия по ID, году, формату, сезону и части, а также неоднозначные кандидаты блокируют объединение. Конфликтующие пользовательские данные будут оставлены без изменений. Создать резервную копию и объединить найденные совпадения?`
       );
       if (!confirmed) {
         setMessage(`Проверка завершена без изменений. Подготовлено безопасных объединений: ${safePlans.length}. Библиотека не изменена.`);
@@ -1057,7 +1057,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       </div>
 
       <div className="duplicate-scan-prompt">
-        <p className="duplicate-muted">Anixart-only карточек в библиотеке: {anixartOnlyCount}. Автоматическое объединение разрешено только при уникальном подтверждении: точный общий ID каталога либо точное совпадение названия с одинаковым известным годом или одинаковым положительным количеством эпизодов. Известные противоречия, разные сезоны/части и неоднозначные кандидаты блокируют слияние. Неизвестный прогресс Anixart не заменяет данные других сервисов.</p>
+        <p className="duplicate-muted">Anixart-only карточек в библиотеке: {anixartOnlyCount}. Автоматическое объединение разрешено только при уникальном подтверждении: точный общий ID каталога либо точное совпадение названия с одинаковыми известными годом и форматом либо одинаковым положительным количеством эпизодов. Известные противоречия, разные сезоны/части и неоднозначные кандидаты блокируют слияние. Неизвестный прогресс Anixart не заменяет данные других сервисов.</p>
         <div className="duplicate-preview-actions">
           <button
             type="button"
