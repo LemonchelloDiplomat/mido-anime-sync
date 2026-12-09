@@ -2565,7 +2565,7 @@ describe("BrowserAnimeRepository identity reconciliation", () => {
     const snapshot = await repo.snapshot();
 
     expect(result).toEqual({ mergedPairs: 0, skippedPairs: 0 });
-    expect(snapshot.anime.map((item) => item.id).sort()).toEqual(["anixart:9101", "animego:91"]);
+    expect(snapshot.anime.map((item) => item.id).sort()).toEqual(["animego:91", "anixart:9101"]);
     expect(snapshot.sourceEntries).toHaveLength(2);
     expect(snapshot.sourceEntries).toEqual(expect.arrayContaining([
       expect.objectContaining({ animeId: "animego:91", source: "animego", progress: 12 }),
