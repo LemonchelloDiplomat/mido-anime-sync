@@ -51,7 +51,7 @@ function getSeasonlessTitle(title: string): string {
   return value
     .replace(/\s+(?:season|saison|сезон)\s*\d{1,2}$/, "")
     .replace(/\s+\d{1,2}(?:st|nd|rd|th)\s+season$/, "")
-    .replace(/\s+(?:tv|part|cour)\s*\d{1,2}$/, "")
+    .replace(/\s+(?:tv|part|cour|часть)\s*\d{1,2}$/, "")
     .replace(/\s+(?:second|third|fourth)\s+season$/, "")
     .replace(/\s+(?:ii|iii|iv|v)$/, "")
     .replace(/\s+\d{1,2}$/, "")
@@ -346,11 +346,17 @@ export function getAnimeSeasonEvidence(
   const candidateParts = getPartMarkers(second);
   const partConflict = sourceParts.length > 0 && candidateParts.length > 0 &&
     !sourceParts.some((marker) => candidateParts.includes(marker));
+  const partAmbiguous = !partConflict && (
+    sourceParts.length > 1 ||
+    candidateParts.length > 1 ||
+    (sourceParts.length === 0) !== (candidateParts.length === 0)
+  );
   const conflict = seasonConflict || partConflict;
   const ambiguous = !seasonConflict && (
     sourceMarkers.length > 1 ||
     candidateMarkers.length > 1 ||
-    (sourceMarkers.length === 0) !== (candidateMarkers.length === 0)
+    (sourceMarkers.length === 0) !== (candidateMarkers.length === 0) ||
+    partAmbiguous
   );
 
   return { sourceMarkers, candidateMarkers, conflict, ambiguous, partConflict };
