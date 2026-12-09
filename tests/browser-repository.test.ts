@@ -3273,6 +3273,81 @@ describe("BrowserAnimeRepository merge preview", () => {
     expect(retainedSources.filter((entry) => entry.source === "local")).toHaveLength(1);
   });
 
+  it("merges local entries field by field after explicit choices and preserves unrelated values", async () => {
+    const repo = await createRepository();
+    const target = makeAnime("target-field-merge");
+    const source = makeAnime("source-field-merge");
+    await repo.saveAnime(target);
+    await repo.saveAnime(source);
+
+    await repo.saveEntry({
+      ...makeEntry(target.id, 4, "2026-11-18T10:00:00.000Z"),
+      source: "local",
+      score: 70,
+      favorite: false,
+      sharedMetadata: { startedAt: "2026-01-01" },
+      sourceMetadata: { targetOnly: "preserve-me" },
+    });
+    await repo.saveEntry({
+      ...makeEntry(source.id, 9, "2026-11-18T11:00:00.000Z"),
+      source: "local",
+      score: 90,
+      favorite: true,
+      sharedMetadata: { completedAt: "2026-02-01" },
+      sourceMetadata: { sourceOnly: "also-preserve-me" },
+    });
+
+    const blocked = await repo.previewAnimeMerge(source.id, target.id);
+    expect(blocked.canMerge).toBe(false);
+    expect(blocked.localEntryMerge?.conflicts.map((field) => field.key)).toEqual([
+      "progress",
+      "score",
+      "favorite",
+    ]);
+
+    const resolved = await repo.previewAnimeMerge(source.id, target.id, {
+      localEntryFieldChoices: {
+        progress: "source",
+        score: "target",
+        favorite: "source",
+      },
+    });
+    expect(resolved.canMerge).toBe(true);
+    expect(resolved.localEntryMerge?.mergedEntry).toMatchObject({
+      animeId: target.id,
+      source: "local",
+      progress: 9,
+      score: 70,
+      favorite: true,
+      sharedMetadata: {
+        startedAt: "2026-01-01",
+        completedAt: "2026-02-01",
+      },
+      sourceMetadata: {
+        targetOnly: "preserve-me",
+        sourceOnly: "also-preserve-me",
+      },
+    });
+
+    await repo.confirmAnimeMerge(resolved);
+    expect(await repo.getAnime(source.id)).toBeUndefined();
+    expect(await repo.getEntry(target.id)).toMatchObject({
+      animeId: target.id,
+      source: "local",
+      progress: 9,
+      score: 70,
+      favorite: true,
+    });
+    const localEntries = (await repo.getSourceEntries(target.id)).filter((entry) => entry.source === "local");
+    expect(localEntries).toHaveLength(1);
+    expect(localEntries[0]).toMatchObject({
+      progress: 9,
+      score: 70,
+      favorite: true,
+      sharedMetadata: { startedAt: "2026-01-01", completedAt: "2026-02-01" },
+      sourceMetadata: { targetOnly: "preserve-me", sourceOnly: "also-preserve-me" },
+    });
+  });
 });
 
 describe("automatic merge local baseline selection", () => {
