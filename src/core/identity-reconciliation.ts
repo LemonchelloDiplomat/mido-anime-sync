@@ -70,7 +70,7 @@ export function getExactIdentityDuplicateConflicts(
 /**
  * Safe automatic identity gate shared by streaming imports and legacy
  * duplicate reconciliation. Missing metadata is UNKNOWN, not a conflict;
- * exact title overlap still needs matching known year and format, or an equal positive episode total.
+ * exact title overlap must have matching known year and format. Episode totals are not identity evidence.
  */
 export function isSafeAutomaticExactTitleMatch(
   first: AnimeIdentity,
@@ -116,13 +116,10 @@ export function isSafeAutomaticExactTitleMatch(
     firstKnownFormat &&
     secondKnownFormat &&
     first.format === second.format;
-  const samePositiveEpisodeTotal = first.episodes != null &&
-    second.episodes != null &&
-    first.episodes > 0 &&
-    second.episodes > 0 &&
-    first.episodes === second.episodes;
-
-  return sameKnownYearAndFormat || samePositiveEpisodeTotal;
+  // Episode totals vary across providers (shorts, recaps, split cours and
+  // alternate cuts). Equal positive totals may support manual review, but
+  // must never authorize an automatic identity merge.
+  return sameKnownYearAndFormat;
 }
 
 /**
