@@ -287,8 +287,8 @@ function getPartMarkers(anime: AnimeIdentity): number[] {
 
   const markers = new Set<number>();
   const patterns = [
-    /(?:^|\\s)(?:part|cour|часть)\\s*[-:#]?\\s*(\\d{1,2})(?=$|\\s)/iu,
-    /(?:^|\\s)(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:part|cour|часть)(?=$|\\s)/iu,
+    /(?:^|\s)(?:part|cour|часть)\s*[-:#]?\s*(\d{1,2})(?=$|\s)/iu,
+    /(?:^|\s)(\d{1,2})(?:st|nd|rd|th)?\s*(?:part|cour|часть)(?=$|\s)/iu,
   ];
 
   for (const title of titles) {
