@@ -120,8 +120,9 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
 }
 
 /**
- * Read-only discovery stage. It proposes missing provider IDs but never writes
- * them to the library. The caller must explicitly approve a candidate.
+ * Read-only discovery stage. It searches every catalogue so existing links can
+ * be verified as well as missing IDs discovered. It never writes to the library;
+ * the caller must explicitly approve a candidate.
  */
 export async function discoverExternalIdEnrichment(
   anime: AnimeIdentity,
@@ -138,10 +139,8 @@ export async function discoverExternalIdEnrichment(
   const errors: Array<{ provider: ServiceId; message: string }> = [];
 
   for (const provider of providers) {
-    if (anime.externalIds[provider.service]?.trim()) {
-      skippedProviders.push(provider.service);
-      continue;
-    }
+    // Search every catalogue, including providers that already have a stored ID.
+    // This lets the user verify existing links instead of silently hiding those catalogues.
 
     const titles = [...new Set([...(manualSearchTerm ? [manualSearchTerm] : []), ...titleSet(anime)])].slice(0, 3);
     const found = new Map<string, AnimeIdentity>();
