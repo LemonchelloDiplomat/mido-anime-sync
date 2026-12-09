@@ -76,6 +76,18 @@ describe("read-only local duplicate audit", () => {
     });
   });
 
+  it("reports conflicting provider IDs on title-matched cards", () => {
+    const first = anime("a", { externalIds: { myanimelist: "100" } });
+    const second = anime("b", { externalIds: { myanimelist: "200" } });
+
+    const result = run([first, second]);
+
+    expect(result.groups).toHaveLength(1);
+    expect(result.groups[0]?.pairs[0]?.conflicts).toContain(
+      "Разные внешние ID myanimelist: 100 / 200",
+    );
+  });
+
   it("does not treat distinct season titles as an exact title match", () => {
     const first = anime("a", {
       titles: { english: "Example Anime", synonyms: [] },
