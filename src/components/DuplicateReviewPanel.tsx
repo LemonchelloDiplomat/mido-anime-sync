@@ -390,8 +390,17 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           );
           if (previousRecord) {
             const restored = previousRecord.candidates.flatMap((candidate) => {
-              const anime = localCandidates.find((item) => item.id === candidate.targetId);
-              return anime ? [{ anime, score: candidate.score, providers: candidate.providers as typeof matches[number]["providers"], sharedExternalIds: candidate.sharedExternalIds as typeof matches[number]["sharedExternalIds"], reasons: [] }] : [];
+              const possibleTargets = localCandidates.filter((item) =>
+                candidate.targetId ? item.id === candidate.targetId : animeTitle(item) === candidate.title
+              );
+              const anime = possibleTargets.length === 1 ? possibleTargets[0] : undefined;
+              if (!anime) return [];
+              const providers = candidate.providers as typeof matches[number]["providers"];
+              const sharedExternalIds = candidate.sharedExternalIds ?? providers.flatMap((provider) => {
+                const id = anime.externalIds[provider as keyof AnimeIdentity["externalIds"]]?.trim();
+                return id ? [{ service: provider, id }] : [];
+              });
+              return [{ anime, score: candidate.score, providers, sharedExternalIds: sharedExternalIds as typeof matches[number]["sharedExternalIds"], reasons: [] }];
             });
             for (const fresh of matches) {
               const existing = restored.find((item) => item.anime.id === fresh.anime.id);
