@@ -326,8 +326,8 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       if (!incomingId) continue;
       const currentId = nextIds[service]?.trim();
       if (currentId && currentId !== incomingId) throw new Error(`В ${service} уже сохранён другой ID: ${currentId}. Перезапись запрещена.`);
-      const owner = all.find(item => item.id !== animeId && item.externalIds[service]?.trim() === incomingId);
-      if (owner) throw new Error(`External ID conflict for ${service}: "${incomingId}" is already assigned to anime "${owner.id}"`);
+      const owner = all.find(item => item.anime.id !== animeId && item.anime.externalIds[service]?.trim() === incomingId);
+      if (owner) throw new Error(`External ID conflict for ${service}: "${incomingId}" is already assigned to anime "${owner.anime.id}"`);
       nextIds[service] = incomingId;
     }
     await this.repository.saveCatalogAnime({
