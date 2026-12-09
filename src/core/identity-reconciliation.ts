@@ -242,6 +242,8 @@ export interface VerifiedCatalogueMergeEvidence {
   score: number;
   providers: ServiceId[];
   sharedExternalIds: Array<{ service: ServiceId; id: string }>;
+  /** At least one provider must have returned an exact title match, not fuzzy/year-only evidence. */
+  strongEvidenceProviders: ServiceId[];
 }
 
 /**
@@ -263,6 +265,12 @@ export function isSafeAutomaticAnixartMergeMatch(
   );
 
   if (match.score < 75 || confirmedEvidence.length === 0) return false;
+  // Cross-provider score bonuses cannot turn fuzzy-title results into proof.
+  if (!match.strongEvidenceProviders.some((service) =>
+    canonicalServices.has(service) &&
+    match.providers.includes(service) &&
+    confirmedEvidence.some((item) => item.service === service)
+  )) return false;
 
   // A known year mismatch is a contradiction, not a fuzzy-match tolerance.
   if (source.year != null && candidate.year != null &&
