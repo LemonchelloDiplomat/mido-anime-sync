@@ -216,7 +216,11 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
   const [preview, setPreview] = useState<AnimeMergePreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [autoMigrationProgress, setAutoMigrationProgress] = useState<{ completed: number; total: number } | null>(null);
-  const [failedAnixartIds, setFailedAnixartIds] = useState<string[]>([]);
+  const [failedAnixartIds, setFailedAnixartIds] = useState<string[]>(() =>
+    readAutoScanReport()?.records
+      .filter((record) => record.providerErrors.length > 0)
+      .map((record) => record.id) ?? []
+  );
   const [autoScanReport, setAutoScanReport] = useState<AutoScanReport | null>(() => readAutoScanReport());
   const [showScanDetails, setShowScanDetails] = useState(false);
   const [error, setError] = useState("");
@@ -472,6 +476,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       };
       saveAutoScanReport(report);
       setAutoScanReport(report);
+      setFailedAnixartIds([...failedSourceIds]);
       setShowScanDetails(false);
 
       if (uniquePlans.length === 0) {
