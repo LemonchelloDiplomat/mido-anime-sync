@@ -476,7 +476,12 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             ...(safeTargetId ? { safeTargetId } : {}),
             providersFound: [...new Set(matches.flatMap((match) => match.providers))],
             providerErrors: [...sourceProviderErrors].map(([provider, message]) => ({ provider, message })),
-            candidates: matches.slice(0, 5).map((match) => ({
+            candidates: [
+              ...matches.slice(0, 5),
+              ...(safeTargetId && !matches.slice(0, 5).some((match) => match.anime.id === safeTargetId)
+                ? matches.filter((match) => match.anime.id === safeTargetId).slice(0, 1)
+                : []),
+            ].map((match) => ({
               targetId: match.anime.id,
               title: animeTitle(match.anime),
               score: match.score,
