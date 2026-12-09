@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AnimeIdentity, AnimeSourceEntry, ServiceId } from "../core/types.js";
-import { findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, type DuplicateCandidate } from "../core/identity-reconciliation.js";
-import { getAnimeSeasonEvidence } from "../core/matching.js";
+import { chooseSafeAutomaticLocalMergeEntry, findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, isSafeAutomaticAnixartMergeMatch, type DuplicateCandidate } from "../core/identity-reconciliation.js";
 import type { AnimeMergePreview } from "../storage/browser-repository.js";
 import type { AnimeRepositoryPort } from "../storage/anime-repository-port.js";
 import { createCatalogueLookupSession, createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "../services/anime-metadata-enrichment.js";
@@ -474,29 +473,6 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     }
   }
 
-  function isSafeAutomaticMatch(source: AnimeIdentity, candidate: AnimeIdentity, match: Awaited<ReturnType<typeof discoverSharedCatalogueMatches>>[number]): boolean {
-    const catalogueProviders = new Set<string>(match.providers.filter((provider) =>
-      provider === "anilist" || provider === "myanimelist" || provider === "shikimori"
-    ));
-    // Every provider in this match is added by discoverSharedCatalogueMatches
-    // only after finding a shared catalogue ID. Use provider evidence here as
-    // well as the optional raw IDs so legacy reports can be safely retried.
-    const sharedIdServices = new Set(match.providers.filter((provider) => catalogueProviders.has(provider)));
-    if (match.score < 75 || catalogueProviders.size < 2 || sharedIdServices.size < 2) return false;
-
-    if (source.year != null && candidate.year != null && Math.abs(source.year - candidate.year) > 1) return false;
-    if (source.format && source.format !== "UNKNOWN" && candidate.format &&
-        candidate.format !== "UNKNOWN" && source.format !== candidate.format) return false;
-    const season = getAnimeSeasonEvidence(source, candidate);
-    if (season.conflict || season.ambiguous) return false;
-
-    for (const service of Object.keys(source.externalIds) as Array<keyof AnimeIdentity["externalIds"]>) {
-      const sourceId = source.externalIds[service]?.trim();
-      const candidateId = candidate.externalIds[service]?.trim();
-      if (sourceId && candidateId && sourceId !== candidateId) return false;
-    }
-    return true;
-  }
 
   async function runAutomaticAnixartMigration(retryProvider?: "anilist" | "myanimelist" | "shikimori") {
     if (scanning || busy || anixartOnlyItems.length === 0) return;
@@ -582,7 +558,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
               if (item.provider !== retryProvider && item.provider !== "catalogues") sourceProviderErrors.set(item.provider, item.message);
             }
           }
-          const safe = matches.filter((match) => isSafeAutomaticMatch(source, match.anime, match));
+          const safe = matches.filter((match) => isSafeAutomaticAnixartMergeMatch(source, match.anime, match));
           const top = safe[0];
           const hasCloseAlternative = Boolean(top && matches.some((match) =>
             match.anime.id !== top.anime.id &&
@@ -717,26 +693,37 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       }
 
       const confirmed = window.confirm(
-        `Найдено ${safePlans.length} безопасных совпадений из ${sources.length} Anixart-only карточек. Они подтверждены минимум двумя общими каталогами и не имеют противоречий по году, формату или сезону. Остальные записи останутся отдельными. Создать резервную копию и автоматически объединить найденные совпадения?`
+        `Найдено ${safePlans.length} безопасных совпадений из ${sources.length} Anixart-only карточек. Каждое подтверждено минимум одним точным общим ID в AniList, MAL или Shikimori, без противоречий по году, формату, сезону и другим ID. Неоднозначные карточки останутся отдельными. Создать резервную копию и объединить найденные совпадения?`
       );
       if (!confirmed) {
         setMessage(`Проверка завершена без изменений. Подготовлено безопасных объединений: ${safePlans.length}. Библиотека не изменена.`);
         return;
       }
 
-      const backupSaved = await downloadMergeBackup(await repository.snapshot());
+      const preMergeSnapshot = await repository.snapshot();
+      const backupSaved = await downloadMergeBackup(preMergeSnapshot);
       if (!backupSaved) {
         setMessage("Сохранение резервной копии отменено. Библиотека не изменена.");
         return;
       }
       let merged = 0;
       let blocked = 0;
+      const entriesForMerge = (animeId: string) => {
+        const hasSourceEntries = preMergeSnapshot.sourceEntries.some((entry) => entry.animeId === animeId);
+        return hasSourceEntries
+          ? preMergeSnapshot.sourceEntries.filter((entry) => entry.animeId === animeId)
+          : preMergeSnapshot.entries.filter((entry) => entry.animeId === animeId);
+      };
       for (const plan of safePlans) {
         try {
-          const targetSourceEntries = await repository.getSourceEntries(plan.target.id);
-          const localEntryChoice = targetSourceEntries.some((entry) => entry.source === "local")
-            ? "target" as const
-            : "none" as const;
+          const localEntryChoice = chooseSafeAutomaticLocalMergeEntry(
+            entriesForMerge(plan.source.id),
+            entriesForMerge(plan.target.id),
+          );
+          if (localEntryChoice === "conflict") {
+            blocked += 1;
+            continue;
+          }
           const preview = await repository.previewAnimeMerge(
             plan.source.id,
             plan.target.id,
