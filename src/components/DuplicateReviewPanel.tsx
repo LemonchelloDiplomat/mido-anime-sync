@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AnimeIdentity, AnimeSourceEntry, ServiceId } from "../core/types.js";
-import { chooseSafeAutomaticLocalMergeEntry, findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, isSafeAutomaticAnixartMergeMatch, type DuplicateCandidate } from "../core/identity-reconciliation.js";
+import { findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, isSafeAutomaticAnixartMergeMatch, type DuplicateCandidate } from "../core/identity-reconciliation.js";
 import type { AnimeMergePreview } from "../storage/browser-repository.js";
 import type { AnimeRepositoryPort } from "../storage/anime-repository-port.js";
 import { createCatalogueLookupSession, createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "../services/anime-metadata-enrichment.js";
@@ -871,30 +871,17 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       let blocked = 0;
       const blockedReasons: string[] = [];
       const blockedSourceIds = new Set<string>();
-      const entriesForMerge = (animeId: string) => {
-        const hasSourceEntries = preMergeSnapshot.sourceEntries.some((entry) => entry.animeId === animeId);
-        return hasSourceEntries
-          ? preMergeSnapshot.sourceEntries.filter((entry) => entry.animeId === animeId)
-          : preMergeSnapshot.entries.filter((entry) => entry.animeId === animeId);
-      };
       for (const plan of safePlans) {
         const label = animeTitle(plan.source);
         try {
-          const localEntryChoice = chooseSafeAutomaticLocalMergeEntry(
-            entriesForMerge(plan.source.id),
-            entriesForMerge(plan.target.id),
-          );
-          if (localEntryChoice === "conflict") {
-            blocked += 1;
-            blockedSourceIds.add(plan.source.id);
-            blockedReasons.push(`${label}: обе карточки содержат разные локальные пользовательские данные.`);
-            continue;
-          }
+          // Let the repository build a lossless field-level local merge.
+          // One-sided/equal values are preserved automatically; only fields
+          // with two different known values remain blocked for manual review.
           const preview = await repository.previewAnimeMerge(
             plan.source.id,
             plan.target.id,
             {
-              localEntryChoice,
+              localEntryFieldChoices: {},
               externalIdsToAdd: plan.externalIdsToAdd,
             },
           );
@@ -1031,7 +1018,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       </div>
 
       <div className="duplicate-scan-prompt">
-        <p className="duplicate-muted">Anixart-only карточек в библиотеке: {anixartOnlyCount}. Автоматическое объединение использует подтверждение минимум двух общих каталогов, а неизвестный прогресс Anixart не заменяет данные AnimeGO или Shikimori.</p>
+        <p className="duplicate-muted">Anixart-only карточек в библиотеке: {anixartOnlyCount}. Автоматическое объединение требует минимум одного точного общего ID в AniList, MAL или Shikimori, уникального соответствия и отсутствия противоречий. Неизвестный прогресс Anixart не заменяет данные AnimeGO или Shikimori.</p>
         <div className="duplicate-preview-actions">
           <button type="button" className="secondary-button" onClick={() => void runCatalogueDiagnostic()} disabled={diagnosticRunning || scanning || busy || anixartOnlyCount === 0}>
             {diagnosticRunning ? "Проверяем каталоги..." : `Диагностика каталогов (до ${Math.min(25, anixartOnlyCount)} карточек)`}
