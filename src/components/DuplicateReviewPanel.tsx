@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { AnimeIdentity, AnimeSourceEntry } from "../core/types.js";
+import type { AnimeIdentity, AnimeSourceEntry, ServiceId } from "../core/types.js";
 import { findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, type DuplicateCandidate } from "../core/identity-reconciliation.js";
 import { getAnimeSeasonEvidence } from "../core/matching.js";
 import type { AnimeMergePreview } from "../storage/browser-repository.js";
@@ -453,6 +453,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         classification: match.score >= 90 ? "likely" : "manual_review",
         confidence: match.score,
         sharedServices: match.providers,
+        sharedExternalIds: match.sharedExternalIds,
         evidence: [
           ...match.reasons,
           ...match.sharedExternalIds.map((item) => `Общая запись каталога: ${item.service} ID ${item.id}`),
@@ -784,10 +785,19 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     setMessage("");
     try {
       const sourceId = selected.first.id === targetId ? selected.second.id : selected.first.id;
+      const externalIdsToAdd: Partial<Record<ServiceId, string>> = {};
+      const selectedTarget = selected.first.id === targetId ? selected.first : selected.second;
+      for (const sharedId of selected.sharedExternalIds ?? []) {
+        const targetIdValue = selectedTarget.externalIds[sharedId.service]?.trim();
+        if (!targetIdValue) externalIdsToAdd[sharedId.service] = sharedId.id;
+      }
       const result = await repository.previewAnimeMerge(
         sourceId,
         targetId,
-        localEntryChoice ? { localEntryChoice } : {},
+        {
+          ...(localEntryChoice ? { localEntryChoice } : {}),
+          ...(Object.keys(externalIdsToAdd).length > 0 ? { externalIdsToAdd } : {}),
+        },
       );
       setPreview(result);
     } catch (err) {
@@ -801,7 +811,10 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     if (!preview || !preview.canMerge || busy) return;
     const sourceName = animeTitle(preview.sourceAnime);
     const targetName = animeTitle(preview.targetAnime);
-    if (!window.confirm(`Объединить «${sourceName}» в «${targetName}»? Исходная карточка будет удалена, а её данные перенесены в выбранную целевую карточку.`)) return;
+    const idsSummary = Object.entries(preview.externalIdsToAdd ?? {})
+      .map(([service, id]) => `${serviceLabels[service] ?? service}: ${id}`)
+      .join(", ");
+    if (!window.confirm(`Объединить «${sourceName}» в «${targetName}»? Исходная карточка будет удалена, а её данные перенесены в выбранную целевую карточку.${idsSummary ? ` Также будут сохранены подтверждённые внешние ID: ${idsSummary}.` : ""}`)) return;
 
     setBusy(true);
     setError("");
@@ -1048,6 +1061,23 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
               <EntriesColumn title="Записи сервисов" entries={preview.sourceEntries} />
             </div>
           </div>
+          {preview.mergedAnime && (
+            <div className="duplicate-impact">
+              <strong>Внешние идентификаторы после объединения:</strong>
+              {Object.entries(preview.mergedAnime.externalIds)
+                .filter(([, id]) => Boolean(id?.trim()))
+                .map(([service, id]) => (
+                  <span key={service}>{serviceLabels[service] ?? service}: {id}</span>
+                ))}
+              {Object.keys(preview.externalIdsToAdd ?? {}).length > 0 && (
+                <p className="duplicate-preview-note">
+                  Будут добавлены подтверждённые каталогами ID: {Object.entries(preview.externalIdsToAdd!)
+                    .map(([service, id]) => `${serviceLabels[service] ?? service} ${id}`)
+                    .join(", ")}.
+                </p>
+              )}
+            </div>
+          )}
           <p className="duplicate-episode-note">Совпадение количества эпизодов даёт небольшой дополнительный балл. Различие в количестве не снижает уверенность и не блокирует совпадение: сервисы могут по-разному считать короткие, специальные и разделённые серии.</p>
           <div className="duplicate-impact">
             <span>Связи: {preview.affectedRelations}</span>
