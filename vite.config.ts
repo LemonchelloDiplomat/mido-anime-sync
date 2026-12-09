@@ -18,6 +18,7 @@ export default defineConfig({
             "/__dev/legacy-migration-compatibility.html": "./dev-tools/legacy-migration-compatibility.html",
             "/__dev/legacy-migration-snapshot.html": "./dev-tools/legacy-migration-snapshot.html",
             "/__dev/catalog-library-sandbox.html": "./dev-tools/catalog-library-sandbox.html",
+            "/__dev/duplicate-audit.html": "./dev-tools/duplicate-audit.html",
           };
           const toolFile = pathname ? toolFiles[pathname] : undefined;
           if (request.method !== "GET" || !toolFile) {
