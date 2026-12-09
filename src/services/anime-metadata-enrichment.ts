@@ -322,7 +322,7 @@ async function publicCatalogueRequest(
     ...(options.body !== undefined ? { body: options.body } : {}),
   });
   if (!response.ok) {
-    const detail = (await response.text()).replaceAll("\\n", " ").replaceAll("\\r", " ").replaceAll("\\t", " ").slice(0, 180);
+    const detail = (await response.text()).split(String.fromCharCode(10)).join(" ").split(String.fromCharCode(13)).join(" ").split(String.fromCharCode(9)).join(" ").slice(0, 180);
     const contentType = response.headers.get("content-type") ?? "unknown";
     throw new Error(`HTTP ${response.status}; content-type=${contentType}; final-url=${response.url || url}${detail ? `; body-preview=${detail}` : ""}`);
   }
