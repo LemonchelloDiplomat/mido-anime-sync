@@ -498,11 +498,12 @@ describe("external ID metadata enrichment", () => {
     const { discoverSharedCatalogueMatches } = await import("../src/services/anime-metadata-enrichment.js");
 
     await discoverSharedCatalogueMatches(source, [local], [healthy]);
+    const healthyCallsBeforeRetry = healthySearch.mock.calls.length;
     await discoverSharedCatalogueMatches(source, [local], [failed]);
 
-    expect(healthySearch).toHaveBeenCalled();
+    expect(healthyCallsBeforeRetry).toBeGreaterThan(0);
+    expect(healthySearch).toHaveBeenCalledTimes(healthyCallsBeforeRetry);
     expect(failedSearch).toHaveBeenCalled();
-    expect(healthySearch.mock.calls.length).toBeGreaterThan(0);
   });
 
 });
