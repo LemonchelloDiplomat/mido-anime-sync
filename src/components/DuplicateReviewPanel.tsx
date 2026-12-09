@@ -1034,7 +1034,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             type="button"
             className="secondary-button"
             onClick={() => {
-              const auditWindow = window.open("/__dev/duplicate-audit.html", "_blank", "noopener,noreferrer");
+              const auditWindow = window.open("/__dev/duplicate-audit.html", "_blank");
               if (!auditWindow) window.location.assign("/__dev/duplicate-audit.html");
             }}
           >
