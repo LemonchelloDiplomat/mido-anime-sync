@@ -164,6 +164,8 @@ describe("exact identity reconciliation", () => {
     const anixartOnly = {
       ...anime("anixart:unknown", { anixart: "unknown" }),
       titles: { english: "Example Anime", synonyms: [] },
+      year: 2020,
+      format: "TV" as const,
     };
     const missingYear = {
       ...anime("mal:missing-year", { myanimelist: "missing-year" }),
@@ -234,12 +236,18 @@ describe("exact identity reconciliation", () => {
       anixartOnly, matchingExisting, titleOnly, wrongYear, wrongFormat,
     ]);
 
-    expect(candidates).toHaveLength(1);
-    expect(candidates[0]).toMatchObject({
-      first: { id: "anixart:fruits" },
-      second: { id: "animego:fruits" },
+    expect(candidates).toHaveLength(2);
+    expect(candidates).toContainEqual(expect.objectContaining({
+      first: expect.objectContaining({ id: "anixart:fruits" }),
+      second: expect.objectContaining({ id: "animego:fruits" }),
       confidence: 90,
-    });
+    }));
+    expect(candidates).toContainEqual(expect.objectContaining({
+      first: expect.objectContaining({ id: "anixart:fruits" }),
+      second: expect.objectContaining({ id: "mal:title-only" }),
+      classification: "manual_review",
+      confidence: 65,
+    }));
   });
 
   it("applies conservative metadata and season filters to the full-library queue", async () => {
