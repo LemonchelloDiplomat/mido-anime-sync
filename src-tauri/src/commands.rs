@@ -241,10 +241,36 @@ fn allowed_provider_host(provider: &str, host: &str) -> bool {
         // Keep this allowlist narrow; no arbitrary hosts or user-supplied origins.
         "catalogue" => matches!(
             host,
-            "graphql.anilist.co" | "api.tenrai.org" | "shikimori.one"
+            "graphql.anilist.co" | "api.tenrai.org" | "shikimori.one" | "shikimori.io"
         ),
         _ => false,
     }
+}
+
+fn should_follow_provider_redirect(
+    provider: &str,
+    previous: &[reqwest::Url],
+    next: &reqwest::Url,
+) -> bool {
+    if previous.len() >= 5 || next.scheme() != "https" {
+        return false;
+    }
+    let Some(previous_url) = previous.last() else {
+        return false;
+    };
+    let (Some(previous_host), Some(next_host)) = (previous_url.host_str(), next.host_str()) else {
+        return false;
+    };
+    if !allowed_provider_host(provider, next_host) {
+        return false;
+    }
+
+    // Same-host redirects are safe. The only cross-host catalogue redirect
+    // explicitly trusted is Shikimori's retired .one domain to its .io domain.
+    previous_host == next_host
+        || (provider == "catalogue"
+            && previous_host == "shikimori.one"
+            && next_host == "shikimori.io")
 }
 
 fn validate_request_url(provider: &str, raw: &str) -> Result<reqwest::Url, String> {
@@ -285,12 +311,11 @@ pub async fn streaming_http_request(request: NativeHttpRequest) -> Result<Native
     let mut builder = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(30))
         .redirect(reqwest::redirect::Policy::custom(move |attempt| {
-            if attempt.previous().len() >= 5 {
-                attempt.stop()
-            } else if attempt.url().scheme() == "https"
-                && attempt.url().host_str().map(|host| allowed_provider_host(&redirect_provider, host)).unwrap_or(false)
-                && attempt.previous().last().and_then(|previous| previous.host_str()) == attempt.url().host_str()
-            {
+            if should_follow_provider_redirect(
+                &redirect_provider,
+                attempt.previous(),
+                attempt.url(),
+            ) {
                 attempt.follow()
             } else {
                 attempt.stop()
@@ -335,7 +360,7 @@ pub async fn streaming_http_request(request: NativeHttpRequest) -> Result<Native
     }
 
     let mut safe_headers = HashMap::new();
-    for name in ["content-type", "cache-control", "etag", "last-modified", "date"] {
+    for name in ["content-type", "cache-control", "etag", "last-modified", "date", "location"] {
         if let Some(value) = response.headers().get(name).and_then(|v| v.to_str().ok()) {
             safe_headers.insert(name.to_string(), value.to_string());
         }
@@ -3133,4 +3158,62 @@ pub fn animego_ipc_ready(window: tauri::WebviewWindow) -> Result<String, String>
     }
 
     Ok("animego-ipc-ready".to_string())
+}
+
+
+#[cfg(test)]
+mod catalogue_redirect_tests {
+    use super::{allowed_provider_host, should_follow_provider_redirect};
+
+    fn url(value: &str) -> reqwest::Url {
+        reqwest::Url::parse(value).expect("test URL must be valid")
+    }
+
+    #[test]
+    fn catalogue_allowlist_includes_current_shikimori_domain() {
+        assert!(allowed_provider_host("catalogue", "shikimori.io"));
+        assert!(allowed_provider_host("catalogue", "shikimori.one"));
+        assert!(!allowed_provider_host("catalogue", "shikimori.example"));
+    }
+
+    #[test]
+    fn follows_only_the_explicit_shikimori_legacy_domain_redirect() {
+        let previous = vec![url("https://shikimori.one/api/animes")];
+        assert!(should_follow_provider_redirect(
+            "catalogue",
+            &previous,
+            &url("https://shikimori.io/api/animes"),
+        ));
+        assert!(!should_follow_provider_redirect(
+            "catalogue",
+            &previous,
+            &url("https://untrusted.example/api/animes"),
+        ));
+        assert!(!should_follow_provider_redirect(
+            "animego",
+            &previous,
+            &url("https://shikimori.io/api/animes"),
+        ));
+    }
+
+    #[test]
+    fn follows_same_host_https_redirects_and_rejects_http_or_excessive_hops() {
+        let previous = vec![url("https://shikimori.io/api/animes")];
+        assert!(should_follow_provider_redirect(
+            "catalogue",
+            &previous,
+            &url("https://shikimori.io/api/animes?page=2"),
+        ));
+        assert!(!should_follow_provider_redirect(
+            "catalogue",
+            &previous,
+            &url("http://shikimori.io/api/animes"),
+        ));
+        let too_many = (0..5).map(|_| url("https://shikimori.io/api/animes")).collect::<Vec<_>>();
+        assert!(!should_follow_provider_redirect(
+            "catalogue",
+            &too_many,
+            &url("https://shikimori.io/api/animes?page=6"),
+        ));
+    }
 }
