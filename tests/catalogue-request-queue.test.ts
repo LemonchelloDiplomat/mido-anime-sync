@@ -42,7 +42,7 @@ describe("shared catalogue request queue", () => {
 
   it("retries a 429 and honors the provider response before releasing the queue", async () => {
     vi.useFakeTimers();
-    const request = vi.fn()
+    const request = vi.fn<() => Promise<{ status: number; retryAfter: string | null }>>()
       .mockResolvedValueOnce({ status: 429, retryAfter: "0" })
       .mockResolvedValueOnce({ status: 200, retryAfter: null });
 
@@ -60,7 +60,8 @@ describe("shared catalogue request queue", () => {
 
   it("keeps the last 429 response available to the caller after bounded retries", async () => {
     vi.useFakeTimers();
-    const request = vi.fn().mockResolvedValue({ status: 429, retryAfter: null });
+    const request = vi.fn<() => Promise<{ status: number; retryAfter: string | null }>>()
+      .mockResolvedValue({ status: 429, retryAfter: null });
     const resultPromise = withCatalogueRateLimit(
       "anilist",
       request,
