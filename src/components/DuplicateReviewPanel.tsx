@@ -111,7 +111,30 @@ function readAutoScanReport(): AutoScanReport | null {
     const raw = window.localStorage.getItem(AUTO_SCAN_REPORT_KEY);
     if (!raw) return null;
     const value = JSON.parse(raw) as AutoScanReport;
-    return value && Array.isArray(value.records) && typeof value.createdAt === "string" ? value : null;
+    if (!value || !Array.isArray(value.records) || typeof value.createdAt !== "string") return null;
+    // Upgrade the previous report in place at read time: old scans labelled
+    // zero-result partial failures as "no candidates", which was not justified.
+    const records = value.records.map((record) => {
+      const providerErrors = Array.isArray(record.providerErrors) ? record.providerErrors : [];
+      const candidates = Array.isArray(record.candidates) ? record.candidates : [];
+      let status = record.status;
+      if (providerErrors.length > 0 && status === "no-candidates") status = "incomplete-no-candidates";
+      if (providerErrors.length > 0 && status === "insufficient-evidence") status = "incomplete-insufficient-evidence";
+      return { ...record, status, providerErrors, candidates };
+    });
+    const providerErrorCounts: Record<string, number> = {};
+    for (const record of records) for (const item of record.providerErrors) {
+      providerErrorCounts[item.provider] = (providerErrorCounts[item.provider] ?? 0) + 1;
+    }
+    return {
+      ...value,
+      records,
+      total: records.length,
+      noCandidates: records.filter((record) => record.status === "no-candidates").length,
+      insufficientEvidence: records.filter((record) => record.status === "insufficient-evidence").length,
+      partialErrorRecords: records.filter((record) => record.providerErrors.length > 0).length,
+      providerErrorCounts,
+    };
   } catch {
     return null;
   }
@@ -484,6 +507,21 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         ? [...(previousReport?.records.filter((record) => !sources.some((source) => source.id === record.id)) ?? []), ...scanRecords]
         : scanRecords;
       const records = mergedRecords.sort((a, b) => a.title.localeCompare(b.title, "ru"));
+      // A retry must preserve the batch-wide uniqueness guarantee, not just
+      // compare targets inside the subset currently being retried.
+      const activeSourceIds = new Set(anixartOnlyItems.map((item) => item.id));
+      const targetOwners = new Map<string, string[]>();
+      for (const record of records) {
+        const targetId = record.candidates[0]?.targetId;
+        if (record.status !== "safe-match" || !activeSourceIds.has(record.id) || !targetId) continue;
+        targetOwners.set(targetId, [...(targetOwners.get(targetId) ?? []), record.id]);
+      }
+      const duplicateTargetSourceIds = new Set<string>();
+      for (const owners of targetOwners.values()) {
+        if (owners.length < 2) continue;
+        for (const ownerId of owners) duplicateTargetSourceIds.add(ownerId);
+      }
+      for (const record of records) if (duplicateTargetSourceIds.has(record.id)) record.status = "ambiguous";
       const countStatus = (status: AutoScanRecordStatus) => records.filter((record) => record.status === status).length;
       const errorsByProvider: Record<string, number> = {};
       for (const record of records) for (const item of record.providerErrors) errorsByProvider[item.provider] = (errorsByProvider[item.provider] ?? 0) + 1;
@@ -515,9 +553,10 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       setAutoScanReport(report);
       setShowScanDetails(false);
 
-      const safePlans = retryProvider
-        ? uniquePlans.filter((plan) => !records.find((record) => record.id === plan.source.id)?.providerErrors.length)
-        : uniquePlans;
+      const safePlans = uniquePlans.filter((plan) =>
+        !duplicateTargetSourceIds.has(plan.source.id) &&
+        (!retryProvider || !records.find((record) => record.id === plan.source.id)?.providerErrors.length)
+      );
       if (safePlans.length === 0) {
         setMessage(`Проверка завершена. Безопасных совпадений: ${report.safeMatches}. Полностью проверено без кандидатов: ${report.noCandidates}. Неполный поиск без кандидатов: ${countStatus("incomplete-no-candidates")}. Неполный поиск с кандидатами: ${countStatus("incomplete-insufficient-evidence")}. Недостаточно подтверждений: ${report.insufficientEvidence}. Ошибки запросов остаются у ${report.partialErrorRecords} карточек. Библиотека не изменена.`);
         return;
