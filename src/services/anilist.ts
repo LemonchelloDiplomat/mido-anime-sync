@@ -520,7 +520,7 @@ async function fetchAniListMetadataBatch(
 /** Resolve a MAL ID to the canonical AniList record without relying on title language. */
 export async function fetchAniListAnimeByMalId(malId: string): Promise<AnimeIdentity | null> {
   const normalized = malId.trim();
-  if (!/^\\d+$/.test(normalized) || !Number.isSafeInteger(Number(normalized)) || Number(normalized) <= 0) {
+  if (!/^\d+$/.test(normalized) || !Number.isSafeInteger(Number(normalized)) || Number(normalized) <= 0) {
     throw new Error("Некорректный MyAnimeList ID.");
   }
   const result = await fetchAniListMetadataBatch([normalized]);
