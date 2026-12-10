@@ -292,6 +292,33 @@ export async function findAniListMetadataMatch(
 }
 
 
+/** Validate a catalogue result against local aliases and structural identity evidence. */
+export function validateCatalogueIdentity(source: AnimeIdentity, candidate: AnimeIdentity): { score: number; reasons: string[] } | null {
+  let best: { score: number; reasons: string[] } | null = null;
+  for (const query of buildCatalogueSearchQueries(source)) {
+    const evaluation = evaluateCandidate(source, candidate, query);
+    if (evaluation?.automaticEligible && evaluation.score >= 60 && (!best || evaluation.score > best.score)) {
+      best = { score: evaluation.score, reasons: evaluation.reasons };
+    }
+  }
+  return best;
+}
+
+/** Resolve AniList through a newly discovered exact MAL ID, with identity validation. */
+export async function findAniListMetadataByMalId(anime: AnimeIdentity): Promise<{ metadata: AnimeIdentity; score: number; reasons: string[] } | null> {
+  const malId = anime.externalIds.myanimelist?.trim();
+  if (!malId) return null;
+  const metadata = await fetchAniListAnimeByMalId(malId);
+  if (!metadata) return null;
+  const evaluation = validateCatalogueIdentity(anime, metadata);
+  if (!evaluation) return null;
+  return {
+    metadata: mergeAnimeMetadata(anime, metadata, { preferIncoming: false }),
+    score: evaluation.score,
+    reasons: [...evaluation.reasons, "AniList разрешён по точному MAL ID после проверки идентичности локального произведения"],
+  };
+}
+
 /** Apply one user-approved suggestion, preserving every already-known ID. */
 export function applyApprovedMetadataEnrichment(
   target: AnimeIdentity,
@@ -674,12 +701,62 @@ export const shikimoriTitleLookupProvider: AnimeMetadataLookupProvider = {
   },
 };
 
-/** Search MAL, AniList and Shikimori catalogues; injected providers override defaults. */
-export function createDefaultMetadataLookupProviders(additional: AnimeMetadataLookupProvider[] = []): AnimeMetadataLookupProvider[] {
-  const defaults = [aniListTitleLookupProvider, myAnimeListTitleLookupProvider, shikimoriTitleLookupProvider];
-  return [...defaults.filter((provider) => !additional.some((item) => item.service === provider.service)), ...additional];
+/** Public streaming catalogue adapters. Details are fetched only for bounded search results. */
+export const animeGoTitleLookupProvider: AnimeMetadataLookupProvider = {
+  service: "animego",
+  async searchByTitle(title) {
+    const catalog = new AnimeGoCatalogProvider();
+    const result = await catalog.search({ query: title, page: 1 });
+    const details = await Promise.all(result.items.slice(0, 8).map(async (item) => {
+      if (item.identity) return item.identity;
+      try { return (await catalog.getMetadata(item.externalId)).identity; }
+      catch { return null; }
+    }));
+    return details.filter((row): row is AnimeIdentity => row !== null);
+  },
+};
+
+export const yummyAnimeTitleLookupProvider: AnimeMetadataLookupProvider = {
+  service: "yummyanime",
+  async searchByTitle(title) {
+    const result = await searchYummyAnime(title, 1);
+    const details = await Promise.all(result.items.slice(0, 8).map(async (item) => {
+      if (item.identity) return item.identity;
+      try { return (await getYummyAnimeTitle(item.externalId)).identity ?? null; }
+      catch { return null; }
+    }));
+    return details.filter((row): row is AnimeIdentity => row !== null);
+  },
+};
+
+/** Search the user's imported/connected Anixart list, not an unsupported public mobile catalogue endpoint. */
+export function createStaticMetadataLookupProvider(service: ServiceId, identities: readonly AnimeIdentity[]): AnimeMetadataLookupProvider {
+  return {
+    service,
+    async searchByTitle(title) {
+      const query = normalizeAnimeTitle(title);
+      if (!query) return [];
+      return identities.filter((anime) => [
+        anime.titles.english, anime.titles.romaji, anime.titles.native, ...anime.titles.synonyms,
+      ].some((value) => {
+        const normalized = normalizeAnimeTitle(value ?? "");
+        return normalized === query || (normalized.length >= 5 && (normalized.includes(query) || query.includes(normalized)));
+      })).slice(0, 20);
+    },
+  };
 }
 
+/** Search all supported public catalogues; account-only providers are injected by the caller. */
+export function createDefaultMetadataLookupProviders(
+  additional: AnimeMetadataLookupProvider[] = [],
+  excluded: ServiceId[] = [],
+): AnimeMetadataLookupProvider[] {
+  const defaults = [
+    aniListTitleLookupProvider, myAnimeListTitleLookupProvider, shikimoriTitleLookupProvider,
+    animeGoTitleLookupProvider, yummyAnimeTitleLookupProvider,
+  ].filter((provider) => !excluded.includes(provider.service));
+  return [...defaults.filter((provider) => !additional.some((item) => item.service === provider.service)), ...additional];
+}
 export interface CatalogueIdentityMatch {
   anime: AnimeIdentity;
   score: number;
