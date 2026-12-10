@@ -386,6 +386,23 @@ const NON_DISTINCTIVE_TITLE_TOKENS = new Set([
   "фильм", "кинофильм", "спешл", "спецвыпуск", "спецэпизод",
 ]);
 
+function getTitleVariants(anime: AnimeIdentity): string[] {
+  return [
+    anime.titles.english, anime.titles.romaji, anime.titles.native, ...anime.titles.synonyms,
+  ].filter((value): value is string => Boolean(value?.trim()));
+}
+
+function getTitleWorkFormats(anime: AnimeIdentity): Set<ExplicitWorkFormat> {
+  const formats = new Set<ExplicitWorkFormat>();
+  for (const title of getTitleVariants(anime)) {
+    const normalized = normalizeAnimeTitle(title);
+    for (const item of FORMAT_TITLE_PATTERNS) {
+      if (item.pattern.test(normalized)) formats.add(item.format);
+    }
+  }
+  return formats;
+}
+
 function getExplicitWorkFormats(anime: AnimeIdentity): Set<ExplicitWorkFormat> {
   const formats = new Set<ExplicitWorkFormat>();
   if (anime.format && anime.format !== "UNKNOWN") {
@@ -395,52 +412,57 @@ function getExplicitWorkFormats(anime: AnimeIdentity): Set<ExplicitWorkFormat> {
     else if (anime.format === "MOVIE") formats.add("MOVIE");
     else if (anime.format === "SPECIAL" || anime.format === "TV_SPECIAL") formats.add("SPECIAL");
   }
-  const titles = [
-    anime.titles.english, anime.titles.romaji, anime.titles.native, ...anime.titles.synonyms,
-  ].filter((value): value is string => Boolean(value?.trim()));
-  for (const title of titles) {
-    for (const item of FORMAT_TITLE_PATTERNS) {
-      if (item.pattern.test(normalizeAnimeTitle(title))) formats.add(item.format);
-    }
-  }
+  for (const format of getTitleWorkFormats(anime)) formats.add(format);
   return formats;
 }
 
-function getDistinctiveTitleTokens(anime: AnimeIdentity): Set<string> {
-  const values = [
-    anime.titles.english, anime.titles.romaji, anime.titles.native, ...anime.titles.synonyms,
-  ].filter((value): value is string => Boolean(value?.trim()));
-  const tokens = new Set<string>();
-  for (const value of values) {
-    for (const token of normalizeAnimeTitle(value).split(" ")) {
-      if (token.length < 2 || NON_DISTINCTIVE_TITLE_TOKENS.has(token) || /^\\d+$/.test(token)) continue;
-      tokens.add(token);
-    }
-  }
-  return tokens;
+function getDistinctiveTitleTokens(title: string): Set<string> {
+  return new Set(normalizeAnimeTitle(title).split(" ").filter((token) =>
+    token.length >= 2 && !NON_DISTINCTIVE_TITLE_TOKENS.has(token) && !/^\\d+$/.test(token)
+  ));
 }
 
-/** Work-type and subtitle contradictions exclude title-only duplicate suggestions. */
+function hasDistinctiveSubtitleConflict(first: AnimeIdentity, second: AnimeIdentity): boolean {
+  for (const firstTitle of getTitleVariants(first)) {
+    const firstNormalized = normalizeAnimeTitle(firstTitle);
+    const firstTokens = getDistinctiveTitleTokens(firstTitle);
+    for (const secondTitle of getTitleVariants(second)) {
+      const secondNormalized = normalizeAnimeTitle(secondTitle);
+      if (!firstNormalized || firstNormalized === secondNormalized) continue;
+      const secondTokens = getDistinctiveTitleTokens(secondTitle);
+      const common = [...firstTokens].filter((token) => secondTokens.has(token));
+      const firstOnly = [...firstTokens].filter((token) => !secondTokens.has(token));
+      const secondOnly = [...secondTokens].filter((token) => !firstTokens.has(token));
+      const overlapRatio = common.length / Math.max(1, Math.min(firstTokens.size, secondTokens.size));
+      if (common.length < 2 || overlapRatio < 0.6 || firstOnly.length + secondOnly.length === 0) continue;
+
+      // A one-token spelling variation (e.g. Brotherhood/Broterhood) is not
+      // a subtitle. Distinctive suffixes such as Explosion, Born or Crimson
+      // Legend remain hard boundaries.
+      const unmatched = [...firstOnly, ...secondOnly];
+      const typoLike = firstOnly.length === 1 && secondOnly.length === 1 &&
+        levenshteinDistance(firstOnly[0]!, secondOnly[0]!) <=
+          Math.max(1, Math.floor(Math.max(firstOnly[0]!.length, secondOnly[0]!.length) * 0.25));
+      if (typoLike) continue;
+
+      const shortAddedSubtitle = (firstOnly.length === 0 || secondOnly.length === 0) &&
+        unmatched.length <= 3;
+      if ((firstOnly.length > 0 && secondOnly.length > 0) || shortAddedSubtitle) return true;
+    }
+  }
+  return false;
+}
+
 export function getAnimeWorkTypeConflicts(first: AnimeIdentity, second: AnimeIdentity): string[] {
   const conflicts: string[] = [];
   const firstFormats = getExplicitWorkFormats(first);
   const secondFormats = getExplicitWorkFormats(second);
-  if (firstFormats.size > 0 && secondFormats.size > 0 &&
+  const hasExplicitTitleFormat = getTitleWorkFormats(first).size > 0 || getTitleWorkFormats(second).size > 0;
+  if (hasExplicitTitleFormat && firstFormats.size > 0 && secondFormats.size > 0 &&
       ![...firstFormats].some((format) => secondFormats.has(format))) {
     conflicts.push("Тип произведения различается");
   }
-
-  const firstTokens = getDistinctiveTitleTokens(first);
-  const secondTokens = getDistinctiveTitleTokens(second);
-  const common = [...firstTokens].filter((token) => secondTokens.has(token));
-  const firstOnly = [...firstTokens].filter((token) => !secondTokens.has(token));
-  const secondOnly = [...secondTokens].filter((token) => !firstTokens.has(token));
-  const overlapRatio = common.length / Math.max(1, Math.min(firstTokens.size, secondTokens.size));
-  const hasDistinctiveSuffix = firstOnly.length > 0 && secondOnly.length > 0;
-  const hasShortAddedSubtitle = (firstOnly.length === 0 || secondOnly.length === 0) &&
-    firstOnly.length + secondOnly.length > 0 &&
-    firstOnly.length + secondOnly.length <= 3;
-  if (common.length >= 2 && overlapRatio >= 0.6 && (hasDistinctiveSuffix || hasShortAddedSubtitle)) {
+  if (hasDistinctiveSubtitleConflict(first, second)) {
     conflicts.push("Различаются подзаголовки произведений");
   }
   return [...new Set(conflicts)];
