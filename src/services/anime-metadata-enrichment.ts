@@ -39,7 +39,7 @@ function titleSet(anime: AnimeIdentity): Set<string> {
     .map(normalizeAnimeTitle).filter(Boolean));
 }
 
-function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity, searchQuery = "") {
+function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity, searchQuery = "", allowVerifiedCrossLanguage = false) {
   const sourceTitles = titleSet(source);
   const candidateTitles = titleSet(candidate);
   const exactTitle = [...sourceTitles].some((title) => candidateTitles.has(title));
@@ -76,6 +76,8 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity, sear
   const sameExplicitSeason = seasonEvidence.sourceMarkers.length > 0 &&
     seasonEvidence.candidateMarkers.length > 0 && alignedSeasonMarkers;
   const catalogueSearchConfirmed = queriedLocalAlias &&
+    (allowVerifiedCrossLanguage || similarity >= 0.55) &&
+    !fuzzyTitle &&
     sameKnownFormat && sameEpisodeCount &&
     (sameKnownYear || sameExplicitSeason) &&
     alignedSeasonMarkers;
@@ -199,7 +201,7 @@ export async function discoverExternalIdEnrichment(
           }
         }
         if (options.stopAfterStrongMatch && [...found.values()].some(({ anime: row, query }) => {
-          const evaluation = evaluateCandidate(searchIdentity, row, query);
+          const evaluation = evaluateCandidate(searchIdentity, row, query, provider.service === "shikimori");
           return Boolean(evaluation?.automaticEligible && evaluation.score >= 75);
         })) break;
       } catch (error) {
@@ -209,7 +211,7 @@ export async function discoverExternalIdEnrichment(
     }
     const providerCandidates: MetadataEnrichmentCandidate[] = [];
     for (const [externalId, item] of found) {
-      const evaluation = evaluateCandidate(searchIdentity, item.anime, item.query);
+      const evaluation = evaluateCandidate(searchIdentity, item.anime, item.query, provider.service === "shikimori");
       if (!evaluation) continue;
       providerCandidates.push({
         provider: provider.service, externalId, anime: item.anime, score: evaluation.score,
@@ -257,13 +259,14 @@ export async function findAniListMetadataMatch(
       if (!titleSet(anime).has(normalizeAnimeTitle(query))) continue;
       const shikimoriRows = await shikimoriTitleLookupProvider.searchByTitle(query);
       for (const shikimoriRow of shikimoriRows) {
-        const shikimoriMatch = evaluateCandidate(anime, shikimoriRow, query);
+        const shikimoriMatch = evaluateCandidate(anime, shikimoriRow, query, true);
         if (!shikimoriMatch?.automaticEligible || shikimoriMatch.score < 60) continue;
         const malId = shikimoriRow.externalIds.myanimelist;
         if (!malId) continue;
         const aniListRecord = await fetchAniListAnimeByMalId(malId);
         if (!aniListRecord) continue;
-        const canonicalMatch = evaluateCandidate(anime, aniListRecord, query);
+        const shikimoriLinkedSource = mergeAnimeMetadata(anime, shikimoriRow, { preferIncoming: false });
+        const canonicalMatch = evaluateCandidate(shikimoriLinkedSource, aniListRecord, query, true);
         if (!canonicalMatch?.automaticEligible || canonicalMatch.score < 60) continue;
         const id = aniListRecord.externalIds.anilist;
         if (!id) continue;
@@ -295,10 +298,10 @@ export async function findAniListMetadataMatch(
 
 
 /** Validate a catalogue result against local aliases and structural identity evidence. */
-export function validateCatalogueIdentity(source: AnimeIdentity, candidate: AnimeIdentity): { score: number; reasons: string[] } | null {
+export function validateCatalogueIdentity(source: AnimeIdentity, candidate: AnimeIdentity, allowVerifiedCrossLanguage = false): { score: number; reasons: string[] } | null {
   let best: { score: number; reasons: string[] } | null = null;
   for (const query of buildCatalogueSearchQueries(source)) {
-    const evaluation = evaluateCandidate(source, candidate, query);
+    const evaluation = evaluateCandidate(source, candidate, query, allowVerifiedCrossLanguage);
     if (evaluation?.automaticEligible && evaluation.score >= 60 && (!best || evaluation.score > best.score)) {
       best = { score: evaluation.score, reasons: evaluation.reasons };
     }
@@ -312,7 +315,7 @@ export async function findAniListMetadataByMalId(anime: AnimeIdentity): Promise<
   if (!malId) return null;
   const metadata = await fetchAniListAnimeByMalId(malId);
   if (!metadata) return null;
-  const evaluation = validateCatalogueIdentity(anime, metadata);
+  const evaluation = validateCatalogueIdentity(anime, metadata, Boolean(anime.externalIds.shikimori));
   if (!evaluation) return null;
   return {
     metadata: mergeAnimeMetadata(anime, metadata, { preferIncoming: false }),
