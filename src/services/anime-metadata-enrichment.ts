@@ -40,8 +40,8 @@ function titleSet(anime: AnimeIdentity): Set<string> {
 }
 
 function titleScript(value: string): "cyrillic" | "japanese" | "latin" | "other" {
-  if (/[\\u0400-\\u052f]/u.test(value)) return "cyrillic";
-  if (/[\\u3040-\\u30ff\\u3400-\\u9fff]/u.test(value)) return "japanese";
+  if (/[\u0400-\u052f]/u.test(value)) return "cyrillic";
+  if (/[\u3040-\u30ff\u3400-\u9fff]/u.test(value)) return "japanese";
   if (/[a-z]/i.test(value)) return "latin";
   return "other";
 }
