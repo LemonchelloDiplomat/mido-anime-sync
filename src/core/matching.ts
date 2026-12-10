@@ -640,7 +640,9 @@ function compareAnime(
     score -= 15;
     reasons.push("Номер сезона подтверждён не для обеих записей");
   } else if (seasonEvidence.sourceMarkers.length > 0 && seasonEvidence.candidateMarkers.length > 0) {
-    reasons.push("Совпадает номер сезона");
+    // Matching explicit season markers are positive identity evidence.
+    score += 15;
+    reasons.push("Совпадает номер сезона (+15)");
   }
 
   if (externalIdConflict) {
