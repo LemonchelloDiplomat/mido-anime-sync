@@ -1026,7 +1026,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           if (!currentTarget) throw new Error("Основная карточка больше не существует.");
           const externalIdsToAdd: Partial<Record<ServiceId, string>> = {};
           for (const sharedId of candidate.sharedExternalIds ?? []) {
-            if (!currentTarget.externalIds[sharedId.service]?.trim()) externalIdsToAdd[sharedId.service] = sharedId.id;
+            if (currentTarget.externalIds[sharedId.service]?.trim() !== sharedId.id) externalIdsToAdd[sharedId.service] = sharedId.id;
           }
           const mergePreview = await repository.previewAnimeMerge(sourceId, batchTargetId, {
             localEntryFieldChoices: {},
