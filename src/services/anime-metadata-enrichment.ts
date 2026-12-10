@@ -442,7 +442,7 @@ const ANILIST_IDENTITY_SEARCH_QUERY = `
 function mapAniListLookupRow(row: Record<string, unknown>): AnimeIdentity | null {
   const rawId = row.id;
   const id = typeof rawId === "number" || typeof rawId === "string" ? String(rawId).trim() : "";
-  if (!/^\\d+$/.test(id) || Number(id) <= 0) return null;
+  if (!/^\d+$/.test(id) || Number(id) <= 0) return null;
   const title = row.title && typeof row.title === "object" ? row.title as Record<string, unknown> : {};
   const romaji = typeof title.romaji === "string" ? title.romaji : undefined;
   const english = typeof title.english === "string" ? title.english : undefined;
@@ -510,7 +510,7 @@ function mapAniListLookupRow(row: Record<string, unknown>): AnimeIdentity | null
     durationMinutes: typeof row.duration === "number" ? row.duration : null,
     sourceMaterial: typeof row.source === "string" ? row.source : null,
     countryOfOrigin: typeof row.countryOfOrigin === "string" ? row.countryOfOrigin : null,
-    synopsis: typeof row.description === "string" ? row.description.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim() : null,
+    synopsis: typeof row.description === "string" ? row.description.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() : null,
     bannerUrl: typeof row.bannerImage === "string" ? row.bannerImage : null,
     posterUrl: typeof cover.extraLarge === "string" ? cover.extraLarge : typeof cover.large === "string" ? cover.large : null,
     genres: Array.isArray(row.genres) ? row.genres.filter((value): value is string => typeof value === "string") : [],
