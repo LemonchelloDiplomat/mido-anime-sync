@@ -1151,7 +1151,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             enrichedIds.add(item.animeId);
             matched += 1;
           }
-          missing += batch.missing;
           setMetadataProgress({
             provider: aniListMetadataProvider.name,
             completed: Math.min(candidates.length, enrichedIds.size),
@@ -1164,7 +1163,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
       // Cards with AnimeGO/Anixart IDs but no MAL ID, and MAL lookups that
       // returned no result, can still be resolved by strict AniList title search.
+      const exactMatchedCount = enrichedIds.size;
       const fallback = candidates.filter((anime) => !enrichedIds.has(anime.id));
+      let fallbackProcessed = 0;
       for (let index = 0; index < fallback.length; index += 1) {
         const anime = fallback[index]!;
         try {
@@ -1179,9 +1180,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         } catch {
           missing += 1;
         }
+        fallbackProcessed += 1;
         setMetadataProgress({
           provider: aniListMetadataProvider.name,
-          completed: Math.min(candidates.length, enrichedIds.size + index + 1),
+          completed: Math.min(candidates.length, exactMatchedCount + fallbackProcessed),
           total: candidates.length,
           matched,
           missing,
