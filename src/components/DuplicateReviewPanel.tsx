@@ -354,6 +354,8 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
   const [catalogueSourceId, setCatalogueSourceId] = useState("");
   const [scanning, setScanning] = useState(false);
   const [selectedKey, setSelectedKey] = useState("");
+  const [batchSelection, setBatchSelection] = useState<string[]>([]);
+  const [batchTargetId, setBatchTargetId] = useState("");
 
   const [targetId, setTargetId] = useState("");
   const [localEntryFieldChoices, setLocalEntryFieldChoices] = useState<Record<string, "target" | "source">>({});
@@ -372,12 +374,22 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     setScanned(false);
     setScanning(false);
     setSelectedKey("");
+    setBatchSelection([]);
+    setBatchTargetId("");
     setTargetId("");
     setLocalEntryFieldChoices({});
     setPreview(null);
   }, [library.length]);
 
   const selected = candidates.find((candidate) => candidateKey(candidate) === selectedKey);
+  const selectedBatchCandidates = candidates.filter((candidate) => batchSelection.includes(candidateKey(candidate)));
+  const batchTargetOptions = selectedBatchCandidates.length === 0
+    ? []
+    : [selectedBatchCandidates[0]!.first, selectedBatchCandidates[0]!.second].filter((anime) =>
+        selectedBatchCandidates.every((candidate) =>
+          candidate.first.id === anime.id || candidate.second.id === anime.id
+        ),
+      );
 
   const anixartOnlyItems = library.filter((item) =>
     Boolean(item.externalIds.anixart?.trim()) &&
@@ -977,6 +989,77 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     }
   }
 
+  async function mergeSelectedIntoOne() {
+    if (busy || selectedBatchCandidates.length < 2 || !batchTargetOptions.some((item) => item.id === batchTargetId)) return;
+
+    const target = batchTargetOptions.find((item) => item.id === batchTargetId)!;
+    const sourceCandidates = new Map<string, DuplicateCandidate>();
+    for (const candidate of selectedBatchCandidates) {
+      const source = candidate.first.id === batchTargetId ? candidate.second : candidate.first;
+      if (source.id !== batchTargetId) sourceCandidates.set(source.id, candidate);
+    }
+    const sources = [...sourceCandidates.keys()];
+    if (sources.length < 2) {
+      setError("Для объединения нескольких карточек выбери не менее двух разных исходных записей и одну общую основную карточку.");
+      return;
+    }
+
+    if (!window.confirm(`Объединить ${sources.length} карточки в одну запись «${animeTitle(target)}»? Перед изменениями будет создана резервная копия. Каждая карточка пройдёт отдельный предпросмотр; конфликтующие записи останутся в библиотеке без изменений.`)) return;
+
+    setBusy(true);
+    setError("");
+    setMessage("");
+    let merged = 0;
+    const blocked: string[] = [];
+    try {
+      const backup = await repository.snapshot();
+      const backupSaved = await downloadMergeBackup(backup);
+      if (!backupSaved) {
+        setMessage("Сохранение резервной копии отменено. Объединение не выполнено.");
+        return;
+      }
+
+      for (const sourceId of sources) {
+        const candidate = sourceCandidates.get(sourceId)!;
+        try {
+          const currentTarget = await repository.getAnime(batchTargetId);
+          if (!currentTarget) throw new Error("Основная карточка больше не существует.");
+          const externalIdsToAdd: Partial<Record<ServiceId, string>> = {};
+          for (const sharedId of candidate.sharedExternalIds ?? []) {
+            if (!currentTarget.externalIds[sharedId.service]?.trim()) externalIdsToAdd[sharedId.service] = sharedId.id;
+          }
+          const mergePreview = await repository.previewAnimeMerge(sourceId, batchTargetId, {
+            localEntryFieldChoices: {},
+            ...(Object.keys(externalIdsToAdd).length > 0 ? { externalIdsToAdd } : {}),
+          });
+          if (!mergePreview.canMerge) {
+            blocked.push(`${animeTitle(mergePreview.sourceAnime)}: ${mergePreview.conflicts.join("; ") || "объединение заблокировано"}`);
+            continue;
+          }
+          await repository.confirmAnimeMerge(mergePreview);
+          merged += 1;
+        } catch (mergeError) {
+          blocked.push(`${sourceId}: ${mergeError instanceof Error ? mergeError.message : String(mergeError)}`);
+        }
+      }
+
+      if (merged > 0) await onMerged();
+      setCandidates([]);
+      setScanned(false);
+      setSelectedKey("");
+      setBatchSelection([]);
+      setBatchTargetId("");
+      setPreview(null);
+      setTargetId("");
+      setLocalEntryFieldChoices({});
+      setMessage(`Групповое объединение завершено. Перенесено в одну запись: ${merged} из ${sources.length}. ${blocked.length > 0 ? `Оставлено без изменений из-за конфликтов: ${blocked.length}. ${blocked.slice(0, 4).join(" | ")}` : "Все выбранные карточки объединены."} Резервная копия создана до изменений. Запусти повторную проверку, чтобы увидеть оставшиеся дубликаты.`);
+    } catch (mergeError) {
+      setError(mergeError instanceof Error ? mergeError.message : "Не удалось выполнить групповое объединение.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function selectCandidate(candidate: DuplicateCandidate) {
     setSelectedKey(candidateKey(candidate));
     setTargetId("");
@@ -1243,6 +1326,20 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         <div className="duplicate-candidate-list">
           {candidates.map((candidate) => (
             <article className={selectedKey === candidateKey(candidate) ? "duplicate-candidate is-selected" : "duplicate-candidate"} key={candidateKey(candidate)}>
+              <label className="duplicate-batch-select">
+                <input
+                  type="checkbox"
+                  checked={batchSelection.includes(candidateKey(candidate))}
+                  onChange={(event) => {
+                    const key = candidateKey(candidate);
+                    setBatchSelection((current) => event.target.checked
+                      ? [...current, key]
+                      : current.filter((item) => item !== key));
+                    setBatchTargetId("");
+                  }}
+                />
+                Включить в групповое объединение
+              </label>
               <button type="button" className="duplicate-candidate-select" onClick={() => selectCandidate(candidate)}>
                 <span className={"duplicate-classification " + candidate.classification}>{classificationLabel(candidate.classification)}</span>
                 <strong>{animeTitle(candidate.first)} <span>↔</span> {animeTitle(candidate.second)}</strong>
@@ -1269,6 +1366,20 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
               )}
             </article>
           ))}
+          {selectedBatchCandidates.length > 0 && (
+            <div className="duplicate-batch-merge">
+              <p><strong>Выбрано пар: {selectedBatchCandidates.length}.</strong> Чтобы собрать их в одну запись, выбери карточку, которая присутствует во всех отмеченных парах. Все остальные карточки будут переноситься в неё по очереди.</p>
+              <select value={batchTargetId} onChange={(event) => setBatchTargetId(event.target.value)} disabled={busy || batchTargetOptions.length === 0} aria-label="Основная карточка для группового объединения">
+                <option value="">Выбрать общую основную карточку...</option>
+                {batchTargetOptions.map((item) => <option key={item.id} value={item.id}>{animeTitle(item)} · {item.id}</option>)}
+              </select>
+              {batchTargetOptions.length === 0 && <p className="duplicate-muted">Отмеченные пары не имеют одной общей карточки. Выбери пары, связанные с одним и тем же тайтлом.</p>}
+              <button type="button" className="primary-button" onClick={() => void mergeSelectedIntoOne()} disabled={busy || selectedBatchCandidates.length < 2 || !batchTargetOptions.some((item) => item.id === batchTargetId)}>
+                {busy ? "Объединяем..." : "Объединить выбранные карточки в одну запись"}
+              </button>
+              <button type="button" className="secondary-button" onClick={() => { setBatchSelection([]); setBatchTargetId(""); }} disabled={busy}>Сбросить выбор</button>
+            </div>
+          )}
         </div>
       )}
 
