@@ -20,6 +20,57 @@ export interface DuplicateCandidate {
   sharedExternalIds?: Array<{ service: ServiceId; id: string }>;
 }
 
+export interface DuplicateCandidateGroup {
+  key: string;
+  members: AnimeIdentity[];
+  candidates: DuplicateCandidate[];
+}
+
+/** Groups pairwise suggestions into deterministic connected components. */
+export function groupDuplicateCandidates(candidates: readonly DuplicateCandidate[]): DuplicateCandidateGroup[] {
+  const byId = new Map<string, AnimeIdentity>();
+  const adjacency = new Map<string, Set<string>>();
+  for (const candidate of candidates) {
+    byId.set(candidate.first.id, candidate.first);
+    byId.set(candidate.second.id, candidate.second);
+    const first = adjacency.get(candidate.first.id) ?? new Set<string>();
+    const second = adjacency.get(candidate.second.id) ?? new Set<string>();
+    first.add(candidate.second.id);
+    second.add(candidate.first.id);
+    adjacency.set(candidate.first.id, first);
+    adjacency.set(candidate.second.id, second);
+  }
+
+  const visited = new Set<string>();
+  const groups: DuplicateCandidateGroup[] = [];
+  for (const startId of [...adjacency.keys()].sort((a, b) => a.localeCompare(b))) {
+    if (visited.has(startId)) continue;
+    const stack = [startId];
+    const memberIds: string[] = [];
+    visited.add(startId);
+    while (stack.length > 0) {
+      const current = stack.pop()!;
+      memberIds.push(current);
+      for (const neighbor of adjacency.get(current) ?? []) {
+        if (visited.has(neighbor)) continue;
+        visited.add(neighbor);
+        stack.push(neighbor);
+      }
+    }
+    memberIds.sort((a, b) => a.localeCompare(b));
+    const memberSet = new Set(memberIds);
+    const groupCandidates = candidates.filter((candidate) =>
+      memberSet.has(candidate.first.id) && memberSet.has(candidate.second.id)
+    );
+    groups.push({
+      key: memberIds.join("\u0001"),
+      members: memberIds.map((id) => byId.get(id)!).filter(Boolean),
+      candidates: groupCandidates,
+    });
+  }
+  return groups.sort((a, b) => a.members[0]!.id.localeCompare(b.members[0]!.id));
+}
+
 /**
  * Exact provider IDs are strong evidence, but they are not permission to merge
  * records when other identity fields contradict one another.

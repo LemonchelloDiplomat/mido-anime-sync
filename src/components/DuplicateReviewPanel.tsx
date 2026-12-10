@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AnimeIdentity, AnimeSourceEntry, ServiceId } from "../core/types.js";
-import { findAnixartOnlyDuplicateCandidatesAsync, findDuplicateCandidatesAsync, isSafeAutomaticAnixartMergeMatch, isSafeAutomaticExactTitleMatch, type DuplicateCandidate } from "../core/identity-reconciliation.js";
+import { findAnixartOnlyDuplicateCandidatesAsync, findDuplicateCandidatesAsync, getExactIdentityDuplicateConflicts, groupDuplicateCandidates, isSafeAutomaticAnixartMergeMatch, isSafeAutomaticExactTitleMatch, type DuplicateCandidate } from "../core/identity-reconciliation.js";
 import type { AnimeMergePreview } from "../storage/browser-repository.js";
 import type { AnimeRepositoryPort } from "../storage/anime-repository-port.js";
 import { createCatalogueLookupSession, createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "../services/anime-metadata-enrichment.js";
@@ -62,6 +62,35 @@ async function downloadMergeBackup(snapshot: Awaited<ReturnType<AnimeRepositoryP
 
 function candidateKey(candidate: DuplicateCandidate): string {
   return [candidate.first.id, candidate.second.id].sort().join("\u0000");
+}
+
+function getConnectedBatchMembers(candidates: readonly DuplicateCandidate[]): AnimeIdentity[] {
+  if (candidates.length === 0) return [];
+  const byId = new Map<string, AnimeIdentity>();
+  const adjacency = new Map<string, Set<string>>();
+  for (const candidate of candidates) {
+    byId.set(candidate.first.id, candidate.first);
+    byId.set(candidate.second.id, candidate.second);
+    const first = adjacency.get(candidate.first.id) ?? new Set<string>();
+    const second = adjacency.get(candidate.second.id) ?? new Set<string>();
+    first.add(candidate.second.id);
+    second.add(candidate.first.id);
+    adjacency.set(candidate.first.id, first);
+    adjacency.set(candidate.second.id, second);
+  }
+  const start = candidates[0]!.first.id;
+  const visited = new Set<string>([start]);
+  const queue = [start];
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    for (const neighbor of adjacency.get(current) ?? []) {
+      if (visited.has(neighbor)) continue;
+      visited.add(neighbor);
+      queue.push(neighbor);
+    }
+  }
+  if (visited.size !== byId.size) return [];
+  return [...visited].sort((a, b) => a.localeCompare(b)).map((id) => byId.get(id)!);
 }
 
 function classificationLabel(classification: DuplicateCandidate["classification"]): string {
@@ -354,6 +383,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
   const [catalogueSourceId, setCatalogueSourceId] = useState("");
   const [scanning, setScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState<{ completed: number; total: number } | null>(null);
+  const [catalogueVerifyProgress, setCatalogueVerifyProgress] = useState<{ completed: number; total: number } | null>(null);
   const [selectedKey, setSelectedKey] = useState("");
   const [batchSelection, setBatchSelection] = useState<string[]>([]);
   const [batchTargetId, setBatchTargetId] = useState("");
@@ -382,15 +412,10 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     setPreview(null);
   }, [library.length]);
 
+  const candidateGroups = groupDuplicateCandidates(candidates);
   const selected = candidates.find((candidate) => candidateKey(candidate) === selectedKey);
   const selectedBatchCandidates = candidates.filter((candidate) => batchSelection.includes(candidateKey(candidate)));
-  const batchTargetOptions = selectedBatchCandidates.length === 0
-    ? []
-    : [selectedBatchCandidates[0]!.first, selectedBatchCandidates[0]!.second].filter((anime) =>
-        selectedBatchCandidates.every((candidate) =>
-          candidate.first.id === anime.id || candidate.second.id === anime.id
-        ),
-      );
+  const batchTargetOptions = getConnectedBatchMembers(selectedBatchCandidates);
 
   const anixartOnlyItems = library.filter((item) =>
     Boolean(item.externalIds.anixart?.trim()) &&
@@ -541,6 +566,143 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     } finally {
       setScanning(false);
       setScanProgress(null);
+    }
+  }
+
+  async function verifyCandidateGroupsAgainstCatalogues() {
+    if (scanning || busy || candidateGroups.length === 0) return;
+    const providers = createDefaultMetadataLookupProviders();
+    const lookupSession = createCatalogueLookupSession();
+    const total = candidateGroups.reduce((sum, group) => sum + group.members.length, 0);
+    const updated = new Map(candidates.map((candidate) => [candidateKey(candidate), {
+      ...candidate,
+      evidence: [...candidate.evidence],
+      sharedServices: [...candidate.sharedServices],
+      sharedExternalIds: [...(candidate.sharedExternalIds ?? [])],
+    }]));
+    const providerErrors = new Map<string, Set<string>>();
+    let completed = 0;
+    let newlyConfirmedPairs = 0;
+    let searchedRecords = 0;
+
+    setScanning(true);
+    setScanMode("catalogue");
+    setCatalogueVerifyProgress({ completed: 0, total });
+    setError("");
+    setMessage("");
+
+    try {
+      for (const group of candidateGroups) {
+        for (const source of group.members) {
+          const targets = group.members.filter((item) => {
+            if (item.id === source.id) return false;
+            const existingPair = group.candidates.find((candidate) =>
+              (candidate.first.id === source.id && candidate.second.id === item.id) ||
+              (candidate.second.id === source.id && candidate.first.id === item.id),
+            );
+            return !existingPair ||
+              (existingPair.sharedServices.length === 0 && !(existingPair.sharedExternalIds?.length));
+          });
+          // Only query a provider when at least one side lacks its native ID.
+          // Two different known IDs are a hard reason to skip that provider.
+          const relevantProviders = providers.filter((provider) =>
+            targets.some((target) => {
+              const sourceId = source.externalIds[provider.service]?.trim();
+              const targetId = target.externalIds[provider.service]?.trim();
+              return !(sourceId && targetId);
+            }),
+          );
+
+          if (relevantProviders.length > 0 && targets.length > 0) {
+            searchedRecords += 1;
+            try {
+              const matches = await discoverSharedCatalogueMatches(
+                source,
+                targets,
+                relevantProviders,
+                {
+                  limit: targets.length,
+                  candidateLimit: Math.max(12, targets.length),
+                  session: lookupSession,
+                  onProviderError: (provider, message) => {
+                    const errors = providerErrors.get(provider) ?? new Set<string>();
+                    errors.add(message);
+                    providerErrors.set(provider, errors);
+                  },
+                },
+              );
+
+              for (const match of matches) {
+                const key = [source.id, match.anime.id].sort().join("\u0000");
+                const existing = updated.get(key);
+                const conflicts = getExactIdentityDuplicateConflicts(source, match.anime);
+                const evidence = [
+                  ...match.reasons,
+                  ...match.sharedExternalIds.map((item) => `Общий ID каталога: ${item.service} = ${item.id}`),
+                  ...conflicts,
+                  "Найдено адресным поиском внутри локальной группы. Объединение не выполняется автоматически.",
+                ];
+                if (existing) {
+                  const before = existing.sharedExternalIds?.length ?? 0;
+                  existing.sharedServices = [...new Set([...existing.sharedServices, ...match.providers])];
+                  existing.sharedExternalIds = [...(existing.sharedExternalIds ?? [])];
+                  for (const sharedId of match.sharedExternalIds) {
+                    if (!existing.sharedExternalIds.some((item) => item.service === sharedId.service && item.id === sharedId.id)) {
+                      existing.sharedExternalIds.push(sharedId);
+                    }
+                  }
+                  existing.confidence = Math.max(existing.confidence, match.score);
+                  existing.classification = conflicts.length > 0
+                    ? "manual_review"
+                    : existing.sharedExternalIds.length > 0 ? "confirmed" : existing.classification;
+                  existing.evidence = [...new Set([...existing.evidence, ...evidence])];
+                  if ((existing.sharedExternalIds?.length ?? 0) > before) newlyConfirmedPairs += 1;
+                } else {
+                  updated.set(key, {
+                    first: source,
+                    second: match.anime,
+                    classification: conflicts.length > 0 ? "manual_review" : "confirmed",
+                    confidence: match.score,
+                    sharedServices: [...match.providers],
+                    sharedExternalIds: [...match.sharedExternalIds],
+                    evidence,
+                  });
+                  newlyConfirmedPairs += 1;
+                }
+              }
+            } catch (lookupError) {
+              const errors = providerErrors.get("catalogue-search") ?? new Set<string>();
+              errors.add(lookupError instanceof Error ? lookupError.message : String(lookupError));
+              providerErrors.set("catalogue-search", errors);
+            }
+          }
+          completed += 1;
+          setCatalogueVerifyProgress({ completed, total });
+        }
+      }
+
+      const rank = (candidate: DuplicateCandidate) =>
+        candidate.classification === "confirmed" ? 0 : candidate.classification === "likely" ? 1 : 2;
+      const nextCandidates = [...updated.values()].sort((a, b) =>
+        rank(a) - rank(b) ||
+        b.confidence - a.confidence ||
+        a.first.id.localeCompare(b.first.id) ||
+        a.second.id.localeCompare(b.second.id),
+      );
+      setCandidates(nextCandidates);
+      setScanned(true);
+      const errors = [...providerErrors.entries()].map(([provider, messages]) =>
+        `${serviceLabels[provider] ?? provider}: ${[...messages].join(" / ")}`,
+      );
+      const unresolved = nextCandidates.filter((candidate) => candidate.sharedServices.length === 0 && !(candidate.sharedExternalIds?.length));
+      setMessage(
+        `Углублённая проверка завершена. Локальных групп: ${candidateGroups.length}. Карточек в группах: ${total}. Карточек, для которых понадобился поиск: ${searchedRecords}. Новых подтверждений общими ID: ${newlyConfirmedPairs}. Осталось без общего ID: ${unresolved.length}. ${errors.length > 0 ? `Ошибки/неполные ответы: ${errors.length}. ${errors.slice(0, 3).join(" | ")}. Отсутствие совпадения при ошибке не считается доказанным.` : "Ошибок каталогов не обнаружено."} Библиотека не изменена.`,
+      );
+    } catch (lookupError) {
+      setError(lookupError instanceof Error ? lookupError.message : "Не удалось выполнить углублённую проверку групп.");
+    } finally {
+      setScanning(false);
+      setCatalogueVerifyProgress(null);
     }
   }
 
@@ -1000,16 +1162,28 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     if (busy || selectedBatchCandidates.length < 2 || !batchTargetOptions.some((item) => item.id === batchTargetId)) return;
 
     const target = batchTargetOptions.find((item) => item.id === batchTargetId)!;
-    const sourceCandidates = new Map<string, DuplicateCandidate>();
-    for (const candidate of selectedBatchCandidates) {
-      const source = candidate.first.id === batchTargetId ? candidate.second : candidate.first;
-      if (source.id !== batchTargetId) sourceCandidates.set(source.id, candidate);
+    const memberIds = new Set(batchTargetOptions.map((item) => item.id));
+    const remaining = new Set([...memberIds].filter((id) => id !== batchTargetId));
+    const mergedIds = new Set([batchTargetId]);
+    const orderedSources: Array<{ sourceId: string; candidate: DuplicateCandidate }> = [];
+    while (remaining.size > 0) {
+      const connectingEdge = selectedBatchCandidates.find((candidate) =>
+        (mergedIds.has(candidate.first.id) && remaining.has(candidate.second.id)) ||
+        (mergedIds.has(candidate.second.id) && remaining.has(candidate.first.id)),
+      );
+      if (!connectingEdge) break;
+      const sourceId = mergedIds.has(connectingEdge.first.id)
+        ? connectingEdge.second.id
+        : connectingEdge.first.id;
+      orderedSources.push({ sourceId, candidate: connectingEdge });
+      mergedIds.add(sourceId);
+      remaining.delete(sourceId);
     }
-    const sources = [...sourceCandidates.keys()];
-    if (sources.length < 2) {
-      setError("Для объединения нескольких карточек выбери не менее двух разных исходных записей и одну общую основную карточку.");
+    if (remaining.size > 0 || orderedSources.length < 2) {
+      setError("Выбранные связи должны образовывать одну группу минимум из трёх карточек. Выбери все связи нужной группы.");
       return;
     }
+    const sources = orderedSources.map((item) => item.sourceId);
 
     if (!window.confirm(`Объединить ${sources.length} карточки в одну запись «${animeTitle(target)}»? Перед изменениями будет создана резервная копия. Каждая карточка пройдёт отдельный предпросмотр; конфликтующие записи останутся в библиотеке без изменений.`)) return;
 
@@ -1026,8 +1200,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
         return;
       }
 
-      for (const sourceId of sources) {
-        const candidate = sourceCandidates.get(sourceId)!;
+      for (const { sourceId, candidate } of orderedSources) {
         try {
           const currentTarget = await repository.getAnime(batchTargetId);
           if (!currentTarget) throw new Error("Основная карточка больше не существует.");
@@ -1341,8 +1514,38 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       ) : candidates.length === 0 ? (
         <p className="duplicate-muted">Кандидатов на объединение не найдено.</p>
       ) : (
+        <>
+        <div className="duplicate-catalogue-verification">
+          <div>
+            <strong>Локальный этап завершён: {candidateGroups.length} групп, {candidateGroups.reduce((sum, group) => sum + group.members.length, 0)} уникальных карточек.</strong>
+            <p className="duplicate-muted">Сеть не использовалась при первичном сканировании. Углублённый поиск проверяет только карточки внутри найденных групп и только каталоги, где не хватает внешнего ID.</p>
+          </div>
+          <button type="button" className="primary-button" onClick={() => void verifyCandidateGroupsAgainstCatalogues()} disabled={scanning || busy}>
+            {scanning && scanMode === "catalogue" ? "Проверяем локальные группы..." : "Углублённая проверка найденных групп"}
+          </button>
+          {catalogueVerifyProgress && (
+            <div className="duplicate-scan-progress" role="status" aria-live="polite">
+              <div className="duplicate-scan-progress-label">
+                <strong>Проверка каталогов только для кандидатов</strong>
+                <span>{Math.round(catalogueVerifyProgress.completed / Math.max(1, catalogueVerifyProgress.total) * 100)}%</span>
+              </div>
+              <progress max={catalogueVerifyProgress.total} value={catalogueVerifyProgress.completed} />
+              <small>Обработано карточек групп: {catalogueVerifyProgress.completed} из {catalogueVerifyProgress.total}. Повторные запросы используют общий кэш.</small>
+            </div>
+          )}
+        </div>
         <div className="duplicate-candidate-list">
-          {candidates.map((candidate) => (
+          {candidateGroups.map((group, groupIndex) => (
+            <section className="duplicate-candidate-group" key={group.key}>
+              <div className="duplicate-candidate-group-heading">
+                <strong>Группа {groupIndex + 1}: {group.members.length} карточек · {group.candidates.length} связей</strong>
+                <button type="button" className="secondary-button" onClick={() => {
+                  const keys = group.candidates.map(candidateKey);
+                  setBatchSelection((current) => [...new Set([...current, ...keys])]);
+                  setBatchTargetId("");
+                }} disabled={busy || scanning}>Выбрать всю группу</button>
+              </div>
+              {group.candidates.map((candidate) => (
             <article className={selectedKey === candidateKey(candidate) ? "duplicate-candidate is-selected" : "duplicate-candidate"} key={candidateKey(candidate)}>
               <label className="duplicate-batch-select">
                 <input
@@ -1383,15 +1586,17 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
                 </div>
               )}
             </article>
+              ))}
+            </section>
           ))}
           {selectedBatchCandidates.length > 0 && (
             <div className="duplicate-batch-merge">
-              <p><strong>Выбрано пар: {selectedBatchCandidates.length}.</strong> Чтобы собрать их в одну запись, выбери карточку, которая присутствует во всех отмеченных парах. Все остальные карточки будут переноситься в неё по очереди.</p>
+              <p><strong>Выбрано связей: {selectedBatchCandidates.length}.</strong> Они образуют одну связанную группу из {batchTargetOptions.length} карточек. Выбери любую основную карточку. Остальные будут переноситься в неё последовательно по цепочке подтверждённых связей.</p>
               <select value={batchTargetId} onChange={(event) => setBatchTargetId(event.target.value)} disabled={busy || batchTargetOptions.length === 0} aria-label="Основная карточка для группового объединения">
-                <option value="">Выбрать общую основную карточку...</option>
+                <option value="">Выбрать основную карточку...</option>
                 {batchTargetOptions.map((item) => <option key={item.id} value={item.id}>{animeTitle(item)} · {item.id}</option>)}
               </select>
-              {batchTargetOptions.length === 0 && <p className="duplicate-muted">Отмеченные пары не имеют одной общей карточки. Выбери пары, связанные с одним и тем же тайтлом.</p>}
+              {batchTargetOptions.length === 0 && <p className="duplicate-muted">Выбранные связи не образуют одну непрерывную группу. Выбери все связи одной группы или убери несвязанные пары.</p>}
               <button type="button" className="primary-button" onClick={() => void mergeSelectedIntoOne()} disabled={busy || selectedBatchCandidates.length < 2 || !batchTargetOptions.some((item) => item.id === batchTargetId)}>
                 {busy ? "Объединяем..." : "Объединить выбранные карточки в одну запись"}
               </button>
@@ -1399,6 +1604,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
             </div>
           )}
         </div>
+        </>
       )}
 
       {preview && (
