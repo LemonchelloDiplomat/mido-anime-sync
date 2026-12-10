@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findAnixartOnlyDuplicateCandidates, findAnixartOnlyDuplicateCandidatesAsync, findDuplicateCandidates, findDuplicateCandidatesAsync, groupDuplicateCandidates, findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts } from "../src/core/identity-reconciliation.js";
+import { getAnimeIdentityHardConflicts, findAnimeMatches } from "../src/core/matching.js";
 import type { AnimeIdentity } from "../src/core/types.js";
 
 function anime(
@@ -376,6 +377,64 @@ describe("responsive duplicate scanning", () => {
     const records = [anixartOnly, canonical, anime("other", {})];
     const asyncResults = await findAnixartOnlyDuplicateCandidatesAsync(records);
     expect(asyncResults).toEqual(findAnixartOnlyDuplicateCandidates(records));
+  });
+});
+
+describe("work identity boundaries", () => {
+  const record = (id: string, title: string, format?: AnimeIdentity["format"], year = 2020): AnimeIdentity => ({
+    ...anime(id, {}),
+    titles: { english: title, synonyms: [] },
+    year,
+    ...(format ? { format } : {}),
+  });
+
+  it("rejects a franchise spin-off subtitle such as Explosion as a duplicate", () => {
+    const main = record("main", "По велению адской сестры", "TV");
+    const explosion = record("explosion", "По велению адской сестры Взрыв", "TV");
+    expect(getAnimeIdentityHardConflicts(main, explosion)).toContain("Различаются подзаголовки произведений");
+    expect(findAnimeMatches(main, [explosion])).toEqual([]);
+  });
+
+  it("separates a TV season from its OVA", () => {
+    const series = record("oregairu-tv2", "Розовая пора моей школьной жизни сплошной обман 2", "TV");
+    const ova = record("oregairu-ova", "Розовая пора моей школьной жизни сплошной обман 2 OVA", "OVA");
+    expect(getAnimeIdentityHardConflicts(series, ova)).toContain("Тип произведения различается");
+    expect(findAnimeMatches(series, [ova])).toEqual([]);
+  });
+
+  it("keeps alternate names of the same OVA compatible", () => {
+    const first = record("ova-a", "Как и ожидалось, моя школьная романтическая жизнь не удалась 2 OVA", "OVA");
+    const second = record("ova-b", "Розовая пора моей школьной жизни сплошной обман ТВ-2 OVA", "OVA");
+    expect(getAnimeIdentityHardConflicts(first, second)).toEqual([]);
+    expect(findAnimeMatches(first, [second])).toHaveLength(1);
+  });
+
+  it("keeps High School DxD episode 13 separate from New OVA", () => {
+    const episode = record("dxd-episode", "Старшая школа DxD: Рождение — Эпизод 13", "SPECIAL");
+    const ova = record("dxd-ova", "Старшая школа DxD New OVA", "OVA");
+    expect(getAnimeIdentityHardConflicts(episode, ova)).toContain("Тип произведения различается");
+    expect(findAnimeMatches(episode, [ova])).toEqual([]);
+  });
+
+  it("separates a movie from an OVA in the same franchise", () => {
+    const movie = record("konosuba-movie", "Богиня благословляет этот прекрасный мир: Багровая легенда", "MOVIE");
+    const ova = record("konosuba-ova", "Этот замечательный мир! OVA", "OVA");
+    expect(getAnimeIdentityHardConflicts(movie, ova)).toContain("Тип произведения различается");
+    expect(findAnimeMatches(movie, [ova])).toEqual([]);
+  });
+
+  it("does not merge a connected chain when the endpoints conflict", () => {
+    const a = record("a", "По велению адской сестры", "TV");
+    const b = record("b", "По велению адской сестры", "TV");
+    const c = record("c", "По велению адской сестры Взрыв", "TV");
+    const candidate = (first: AnimeIdentity, second: AnimeIdentity) => ({
+      first, second, classification: "manual_review" as const, confidence: 80,
+      evidence: [], sharedServices: [],
+    });
+    const groups = groupDuplicateCandidates([candidate(a, b), candidate(b, c)]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.members.map((item) => item.id)).toEqual(["a", "b"]);
+    expect(groups[0]?.candidates).toHaveLength(1);
   });
 });
 
