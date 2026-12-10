@@ -331,7 +331,8 @@ export function getAniListMetadataCandidates(
       malId &&
       /^\d+$/.test(malId) &&
       Number.isSafeInteger(Number(malId)) &&
-      Number(malId) > 0,
+      Number(malId) > 0 &&
+      !anime.externalIds.anilist,
     );
   });
 }
