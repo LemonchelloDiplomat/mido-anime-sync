@@ -627,7 +627,7 @@ const DETAILS_QUERY = `
       duration
       coverImage { extraLarge large }
       studios(isMain: true) {
-        nodes { name }
+        nodes { id name isAnimationStudio }
       }
       relations {
         edges {
