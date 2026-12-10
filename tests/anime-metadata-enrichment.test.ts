@@ -70,27 +70,24 @@ describe("external ID metadata enrichment", () => {
     expect(report.candidates).toHaveLength(0);
   });
 
-  it("bridges different catalogue titles through a shared exact MAL ID", async () => {
+  it("does not bridge unrelated catalogue titles through a shared exact MAL ID alone", async () => {
     const source = anime("animego:214", "animego", "214", {
-      titles: { english: "Localized Streaming Title", synonyms: [] },
+      titles: { english: "Blue Box Season 2", synonyms: [] },
       externalIds: { animego: "214", myanimelist: "12345" },
+      year: 2026,
+      format: "TV",
     });
     const candidate = anime("anilist:999", "anilist", "999", {
-      titles: { romaji: "Different Official Catalogue Title", synonyms: [] },
+      titles: { romaji: "Grand Blue Season 2", synonyms: [] },
       externalIds: { anilist: "999", myanimelist: "12345" },
+      year: 2026,
+      format: "TV",
     });
     const report = await discoverExternalIdEnrichment(source, [{
       service: "anilist",
       searchByTitle: async () => [candidate],
     }]);
-    expect(report.candidates).toHaveLength(1);
-    expect(report.candidates[0]).toMatchObject({
-      externalId: "999",
-      score: 90,
-      status: "review",
-    });
-    expect(report.candidates[0]?.reasons).toContain("Совпадает точный MyAnimeList ID при разных названиях");
-    expect(report.candidates[0]?.reasons).toContain("MyAnimeList ID может объединять несколько записей сезонов: нужна ручная проверка");
+    expect(report.candidates).toHaveLength(0);
   });
 
   it("keeps fuzzy title candidates at manual-review confidence only", async () => {
