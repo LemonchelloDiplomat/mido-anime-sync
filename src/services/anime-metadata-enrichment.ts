@@ -713,20 +713,17 @@ export async function discoverSharedCatalogueMatches(
 
   const canonicalServices: ServiceId[] = ["anilist", "myanimelist", "shikimori"];
   const searchableCandidates = localCandidates
-    .filter(candidate =>
-      candidate.id !== source.id &&
-      compatibleIdentities(source, candidate) &&
-      // The source and local candidate must independently describe the same
-      // work. A shared catalogue ID alone can bridge unrelated franchise titles.
-      evaluateCandidate(source, candidate) !== null
-    )
+    .filter(candidate => candidate.id !== source.id && compatibleIdentities(source, candidate))
     .map(candidate => ({
       candidate,
       similarity: Math.max(0, ...sourceTitles.flatMap(left =>
         catalogueTitles(candidate).map(right => titleSimilarity(left, right)))),
       hasCanonicalId: canonicalServices.some(service => Boolean(candidate.externalIds[service]?.trim())),
     }))
-    .filter(item => item.hasCanonicalId || item.similarity >= 0.2)
+    // A known catalogue ID is not permission to compare unrelated titles.
+    // Keep a small discovery floor for cross-language aliases such as Kuroko,
+    // but reject near-zero overlap such as Blue Box vs Grand Blue.
+    .filter(item => item.similarity >= 0.2)
     .sort((a, b) => Number(b.hasCanonicalId) - Number(a.hasCanonicalId) || b.similarity - a.similarity);
 
   // If no local record independently resembles the source work, a catalogue
