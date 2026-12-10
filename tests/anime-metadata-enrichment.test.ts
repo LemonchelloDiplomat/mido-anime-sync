@@ -3,6 +3,7 @@ import type { AnimeIdentity, ServiceId } from "../src/core/types.js";
 import {
   applyApprovedMetadataEnrichment,
   discoverExternalIdEnrichment,
+  findAniListMetadataMatch,
   type AnimeMetadataLookupProvider,
   shikimoriTitleLookupProvider,
   aniListTitleLookupProvider,
@@ -662,6 +663,60 @@ describe("external ID metadata enrichment", () => {
 
     expect(matches).toHaveLength(1);
     expect(matches[0]?.anime.id).toBe(local.id);
+  });
+
+  it("matches cross-language season titles from an exact local search hit with corroborating identity fields", async () => {
+    const source = anime("animego:100-girls-s3", "animego", "100-girls-s3", {
+      titles: { english: "Сто девушек, которые очень-очень-очень-очень-очень сильно тебя любят 3", synonyms: [] },
+      year: 2026,
+      format: "TV",
+      episodes: 12,
+    });
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const request = JSON.parse(String(init?.body ?? "{}")) as { variables?: { search?: string } };
+      expect(request.variables?.search).toContain("Сто девушек");
+      return new Response(JSON.stringify({ data: { Page: { media: [{
+        id: 300001,
+        idMal: 999001,
+        title: {
+          romaji: "Kimi no Koto ga Daidaidaidaidaisuki na 100-nin no Kanojo 3rd Season",
+          english: "The 100 Girlfriends Who Really, Really, Really, Really, Really Love You Season 3",
+          native: "君のことが大大大大大好きな100人の彼女 3期",
+        },
+        synonyms: ["Hyakkano 3rd Season"],
+        format: "TV",
+        status: "NOT_YET_RELEASED",
+        episodes: 12,
+        seasonYear: 2026,
+        startDate: { year: 2026, month: 7, day: 1 },
+        endDate: { year: null, month: null, day: null },
+        season: "SUMMER",
+        source: "MANGA",
+        duration: 24,
+        averageScore: 0,
+        meanScore: 0,
+        popularity: 1000,
+        favourites: 10,
+        description: "Season three synopsis.",
+        bannerImage: null,
+        countryOfOrigin: "JP",
+        genres: ["Comedy", "Romance"],
+        tags: [],
+        studios: { nodes: [{ id: 1, name: "Bibury Animation Studios" }] },
+        coverImage: { extraLarge: "https://example.com/100-girls.jpg", large: null },
+      }] } } }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await findAniListMetadataMatch(source);
+    expect(result?.metadata.externalIds).toMatchObject({ anilist: "300001", myanimelist: "999001" });
+    expect(result?.metadata.titles).toMatchObject({
+      english: source.titles.english,
+      romaji: "Kimi no Koto ga Daidaidaidaidaisuki na 100-nin no Kanojo 3rd Season",
+      native: "君のことが大大大大大好きな100人の彼女 3期",
+    });
+    expect(result?.metadata.titles.synonyms).toContain("Hyakkano 3rd Season");
+    expect(result?.score).toBeGreaterThanOrEqual(75);
   });
 
 });
