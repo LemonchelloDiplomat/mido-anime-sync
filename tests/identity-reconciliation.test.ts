@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts } from "../src/core/identity-reconciliation.js";
+import { findAnixartOnlyDuplicateCandidates, findAnixartOnlyDuplicateCandidatesAsync, findDuplicateCandidates, findDuplicateCandidatesAsync, findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts } from "../src/core/identity-reconciliation.js";
 import type { AnimeIdentity } from "../src/core/types.js";
 
 function anime(
@@ -332,6 +332,52 @@ describe("exact identity reconciliation", () => {
   });
 });
 
+
+describe("responsive duplicate scanning", () => {
+  it("returns the same candidates as the synchronous matcher and reports both progress phases", async () => {
+    const records = [
+      { ...anime("one", { myanimelist: "same-id" }), titles: { english: "Death Note", synonyms: [] }, year: 2006, format: "TV" as const },
+      { ...anime("two", { myanimelist: "same-id" }), titles: { romaji: "Death Note", synonyms: [] }, year: 2006, format: "TV" as const },
+      { ...anime("three", {}), titles: { english: "Fullmetal Alchemist", synonyms: [] }, year: 2003, format: "TV" as const },
+      { ...anime("four", {}), titles: { romaji: "Fullmetal Alchemist", synonyms: [] }, year: 2003, format: "TV" as const },
+      anime("five", {}),
+      anime("six", {}),
+    ];
+    const progress: Array<{ completed: number; total: number }> = [];
+    const asyncResults = await findDuplicateCandidatesAsync(records, (value) => progress.push(value));
+
+    expect(asyncResults).toEqual(findDuplicateCandidates(records));
+    expect(progress[0]).toEqual({ completed: 1, total: records.length * 2 });
+    expect(progress.at(-1)).toEqual({ completed: records.length * 2, total: records.length * 2 });
+    expect(progress.some((value) => value.completed === records.length)).toBe(true);
+  });
+
+  it("yields to the UI event loop during a full-library scan", async () => {
+    const records = Array.from({ length: 12 }, (_, index) => anime(`record-${index}`, {}));
+    let timerRan = false;
+    globalThis.setTimeout(() => { timerRan = true; }, 0);
+    await findDuplicateCandidatesAsync(records);
+    expect(timerRan).toBe(true);
+  });
+
+  it("keeps the Anixart-only async queue equivalent to the synchronous queue", async () => {
+    const anixartOnly = {
+      ...anime("anixart:1", { anixart: "1" }),
+      titles: { english: "Example Anime", synonyms: [] },
+      year: 2020,
+      format: "TV" as const,
+    };
+    const canonical = {
+      ...anime("mal:1", { myanimelist: "1" }),
+      titles: { romaji: "Example Anime", synonyms: [] },
+      year: 2020,
+      format: "TV" as const,
+    };
+    const records = [anixartOnly, canonical, anime("other", {})];
+    const asyncResults = await findAnixartOnlyDuplicateCandidatesAsync(records);
+    expect(asyncResults).toEqual(findAnixartOnlyDuplicateCandidates(records));
+  });
+});
 
 describe("safe automatic Anixart merge evidence", () => {
   it("accepts one exact canonical catalogue ID when metadata has no contradictions", async () => {
