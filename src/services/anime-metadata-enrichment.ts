@@ -523,7 +523,7 @@ function mapAniListLookupRow(row: Record<string, unknown>): AnimeIdentity | null
       ...(popularity != null ? { popularity } : {}),
       ...(favorites != null ? { favorites } : {}),
     } },
-    releaseStatus,
+    ...(releaseStatus ? { releaseStatus } : {}),
   };
 }
 
