@@ -788,14 +788,20 @@ describe("external ID metadata enrichment", () => {
   });
 
   it("accepts a unique exact-title result for an Anixart-only sparse local record", async () => {
-    const source = anime("local:anixart-only", "anixart", "1952", {
+    const source: AnimeIdentity = {
+      id: "local:anixart-only",
       titles: { english: "Редкое русское название", synonyms: [] },
-      year: null, format: undefined, episodes: null,
-    });
-    const candidate = anime("catalogue:animego:77", "animego", "77", {
+      externalIds: { anixart: "1952" },
+      year: null,
+      episodes: null,
+    };
+    const candidate: AnimeIdentity = {
+      id: "catalogue:animego:77",
       titles: { romaji: "Редкое русское название", synonyms: [] },
-      year: null, format: undefined, episodes: null,
-    });
+      externalIds: { animego: "77" },
+      year: null,
+      episodes: null,
+    };
     const report = await discoverExternalIdEnrichment(source, [{
       service: "animego", searchByTitle: async () => [candidate],
     }]);
