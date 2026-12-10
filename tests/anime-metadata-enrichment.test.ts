@@ -803,7 +803,7 @@ describe("external ID metadata enrichment", () => {
 
   it("uses the exact local search alias to validate cross-language catalogue hits", async () => {
     const source = anime("local:anixart-only", "anixart", "1952", {
-      titles: { english: "Русское название третьего сезона", synonyms: [] },
+      titles: { english: "Русское название 3 сезон", synonyms: [] },
       year: 2026, format: "TV", episodes: 12,
     });
     const candidate = anime("catalogue:shikimori:300", "shikimori", "300", {
@@ -816,7 +816,7 @@ describe("external ID metadata enrichment", () => {
       service: "shikimori",
       searchByTitle: async (query) => { searched.push(query); return [candidate]; },
     }]);
-    expect(searched).toContain("Русское название третьего сезона");
+    expect(searched).toContain("Русское название 3 сезон");
     expect(report.candidates).toHaveLength(1);
     expect(report.candidates[0]).toMatchObject({ externalId: "300", status: "suggested", score: 100 });
   });
