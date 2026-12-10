@@ -101,6 +101,37 @@ describe("Anixart catalogue candidate quality", () => {
     });
   });
 
+
+  it("does not accept unrelated titles merely because their MAL IDs are shared", async () => {
+    const source = {
+      ...anime("anixart:blue-box-2", "Голубая шкатулка 2", {
+        anixart: "blue-box-2",
+        myanimelist: "12345",
+      }, 2026),
+    };
+    const unrelatedCatalogueHit = {
+      ...anime("metadata:shikimori:grand-blue-2", "Необъятный океан 2", {
+        shikimori: "2222",
+        myanimelist: "12345",
+      }, 2026),
+    };
+    const localTarget = {
+      ...anime("animego:grand-blue-2", "Необъятный океан 2", {
+        animego: "grand-blue-2",
+        shikimori: "2222",
+        myanimelist: "12345",
+      }, 2026),
+    };
+
+    const matches = await discoverSharedCatalogueMatches(
+      source,
+      [localTarget],
+      [providerReturning(() => [unrelatedCatalogueHit])],
+    );
+
+    expect(matches).toEqual([]);
+  });
+
   it("does not bridge an unnumbered OVA to a separately numbered OVA", async () => {
     const source = {
       ...anime("anixart:ova-1", "KonoSuba OVA", { anixart: "ova-1" }),
