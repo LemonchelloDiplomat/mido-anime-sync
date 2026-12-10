@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AnimeIdentity, AnimeSourceEntry, ServiceId } from "../core/types.js";
-import { findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, isSafeAutomaticAnixartMergeMatch, isSafeAutomaticExactTitleMatch, type DuplicateCandidate } from "../core/identity-reconciliation.js";
+import { findAnixartOnlyDuplicateCandidatesAsync, findDuplicateCandidatesAsync, isSafeAutomaticAnixartMergeMatch, isSafeAutomaticExactTitleMatch, type DuplicateCandidate } from "../core/identity-reconciliation.js";
 import type { AnimeMergePreview } from "../storage/browser-repository.js";
 import type { AnimeRepositoryPort } from "../storage/anime-repository-port.js";
 import { createCatalogueLookupSession, createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "../services/anime-metadata-enrichment.js";
@@ -353,6 +353,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
   const [scanMode, setScanMode] = useState<"all" | "anixart-only" | "catalogue">("all");
   const [catalogueSourceId, setCatalogueSourceId] = useState("");
   const [scanning, setScanning] = useState(false);
+  const [scanProgress, setScanProgress] = useState<{ completed: number; total: number } | null>(null);
   const [selectedKey, setSelectedKey] = useState("");
   const [batchSelection, setBatchSelection] = useState<string[]>([]);
   const [batchTargetId, setBatchTargetId] = useState("");
@@ -515,26 +516,32 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     }
   }
 
-  function scanCandidates(mode: "all" | "anixart-only" = "all") {
+  async function scanCandidates(mode: "all" | "anixart-only" = "all") {
     if (scanning) return;
     setScanMode(mode);
     setScanning(true);
+    setScanProgress({ completed: 0, total: library.length * 2 });
     setError("");
     setMessage("");
+    setCandidates([]);
+    setScanned(false);
 
-    // Let React paint the busy state before starting the CPU-heavy matcher.
-    window.setTimeout(() => {
-      try {
-        setCandidates(mode === "anixart-only"
-          ? findAnixartOnlyDuplicateCandidates(library)
-          : findDuplicateCandidates(library));
-        setScanned(true);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Не удалось проверить дубликаты.");
-      } finally {
-        setScanning(false);
-      }
-    }, 0);
+    try {
+      const onProgress = (progress: { completed: number; total: number }) => {
+        setScanProgress(progress);
+      };
+      const results = mode === "anixart-only"
+        ? await findAnixartOnlyDuplicateCandidatesAsync(library, onProgress)
+        : await findDuplicateCandidatesAsync(library, onProgress);
+      setCandidates(results);
+      setScanned(true);
+      setMessage(`Проверка завершена. Проверено карточек: ${library.length}. Найдено пар-кандидатов: ${results.length}. Библиотека не изменена.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось проверить дубликаты.");
+    } finally {
+      setScanning(false);
+      setScanProgress(null);
+    }
   }
 
   async function searchAnixartCatalogueMatch() {
@@ -1311,6 +1318,17 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       {!scanned ? (
         <div className="duplicate-scan-prompt">
           <p className="duplicate-muted">Можно также выполнить локальный поиск по названию, году и формату.</p>
+          {scanning && scanProgress && (
+            <div className="duplicate-scan-progress" role="status" aria-live="polite">
+              <div className="duplicate-scan-progress-label">
+                <strong>Проверяем дубликаты...</strong>
+                <span>{Math.round(scanProgress.completed / Math.max(1, scanProgress.total) * 100)}%</span>
+              </div>
+              <progress max={scanProgress.total} value={scanProgress.completed} />
+              <small>Этап {scanProgress.completed <= library.length ? "1/2: поиск совпадающих внешних ID" : "2/2: сравнение названий и метаданных"} · {Math.min(library.length, Math.floor(scanProgress.completed / 2))} из {library.length} карточек</small>
+              <small>Проверка выполняется частями. Интерфейс должен оставаться доступным.</small>
+            </div>
+          )}
           <div className="duplicate-preview-actions">
             <button type="button" className="primary-button" onClick={() => scanCandidates("anixart-only")} disabled={scanning || anixartOnlyCount === 0}>
               {scanning && scanMode === "anixart-only" ? "Ищем Anixart-соответствия..." : "Найти соответствия Anixart-only"}
