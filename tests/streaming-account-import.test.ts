@@ -355,4 +355,42 @@ describe("streaming account import reconciliation", () => {
     expect(result.anime.map((anime) => anime.id)).toEqual(["anixart:9101"]);
   });
 
+  it("preserves all localized title aliases and external IDs during account import", () => {
+    const incoming = identity("anilist:300001", {
+      anilist: "300001",
+      myanimelist: "999001",
+    });
+    incoming.titles = {
+      romaji: "Kimi no Koto ga Daidaidaidaidaisuki na 100-nin no Kanojo 3rd Season",
+      english: "The 100 Girlfriends Who Really, Really, Really, Really, Really Love You Season 3",
+      native: "君のことが大大大大大好きな100人の彼女 3期",
+      synonyms: ["Hyakkano 3rd Season"],
+    };
+    incoming.year = 2026;
+    incoming.format = "TV";
+    incoming.episodes = 12;
+    const local = identity("animego:3438", { animego: "3438", anixart: "20534" });
+    local.titles = {
+      english: "Сто девушек, которые очень-очень-очень-очень-очень сильно тебя любят 3",
+      synonyms: [],
+    };
+    local.year = 2026;
+    local.format = "TV";
+    local.episodes = 12;
+
+    const result = reconcileStreamingAccountSnapshot(snapshot(incoming), [local]);
+    expect(result.anime).toHaveLength(1);
+    expect(result.anime[0]?.titles.english).toBe(local.titles.english);
+    expect(result.anime[0]?.titles.romaji).toBe(incoming.titles.romaji);
+    expect(result.anime[0]?.titles.native).toBe(incoming.titles.native);
+    expect(result.anime[0]?.titles.synonyms).toContain(incoming.titles.english);
+    expect(result.anime[0]?.titles.synonyms).toContain("Hyakkano 3rd Season");
+    expect(result.anime[0]?.externalIds).toMatchObject({
+      animego: "3438",
+      anixart: "20534",
+      anilist: "300001",
+      myanimelist: "999001",
+    });
+  });
+
 });
