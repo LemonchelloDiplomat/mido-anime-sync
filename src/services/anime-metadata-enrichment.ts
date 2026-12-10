@@ -36,7 +36,7 @@ function titleSet(anime: AnimeIdentity): Set<string> {
     .map(normalizeAnimeTitle).filter(Boolean));
 }
 
-function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
+function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity, searchQuery = "") {
   const sourceTitles = titleSet(source);
   const candidateTitles = titleSet(candidate);
   const exactTitle = [...sourceTitles].some((title) => candidateTitles.has(title));
@@ -56,6 +56,22 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
   const fuzzyTitle = !exactTitle && similarity >= 0.78 && sameKnownYear && sameKnownFormat;
   const reasons: string[] = [];
   const seasonEvidence = getAnimeSeasonEvidence(source, candidate);
+  // AniList can return a valid cross-language result for a Russian/Japanese
+  // query even when that localized title is absent from its returned aliases.
+  // Trust the search hit only when the exact local alias was queried and
+  // year, format, episode count and any explicit season markers corroborate it.
+  const queriedLocalAlias = Boolean(searchQuery.trim()) &&
+    sourceTitles.has(normalizeAnimeTitle(searchQuery));
+  const alignedSeasonMarkers = seasonEvidence.sourceMarkers.length === 0 &&
+    seasonEvidence.candidateMarkers.length === 0
+    ? true
+    : seasonEvidence.sourceMarkers.length > 0 &&
+      seasonEvidence.candidateMarkers.length > 0 &&
+      !seasonEvidence.conflict && !seasonEvidence.ambiguous;
+  const catalogueSearchConfirmed = queriedLocalAlias &&
+    sameKnownYear && sameKnownFormat &&
+    source.episodes != null && candidate.episodes === source.episodes &&
+    alignedSeasonMarkers;
   // A one-sided season/part marker is uncertainty, not a safe catalogue bridge.
   // Do not turn a base-title hit into a candidate for a numbered sequel.
   if (seasonEvidence.conflict || seasonEvidence.ambiguous) return null;
@@ -71,12 +87,15 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
   // A shared MAL ID is corroborating evidence only. MAL may group seasons
   // or related entries that another catalogue splits, so an ID alone must
   // never turn unrelated titles into a candidate.
-  if (!exactTitle && !fuzzyTitle) return null;
+  if (!exactTitle && !fuzzyTitle && !catalogueSearchConfirmed) return null;
 
   let score = 0;
   if (exactTitle) {
     score += 60;
     reasons.push("Совпадает нормализованное название или синоним");
+  } else if (catalogueSearchConfirmed) {
+    score += 60;
+    reasons.push("AniList вернул результат по точному локальному названию; год, формат, сезон и число эпизодов подтверждают совпадение");
   } else if (sharedMalId) {
     // MAL IDs are not globally one-to-one with AniList entries; keep this
     // bridge review-only when localized titles do not independently match.
@@ -125,7 +144,7 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
     reasons,
     // Fuzzy-title and MAL-bridge matches are useful review suggestions, but
     // must never become automatic proof even if another provider adds points.
-    automaticEligible: exactTitle && !seasonEvidence.ambiguous,
+    automaticEligible: (exactTitle || catalogueSearchConfirmed) && !seasonEvidence.ambiguous,
   };
 }
 
@@ -200,7 +219,7 @@ export async function findAniListMetadataMatch(
   for (const query of queries) {
     const rows = await aniListTitleLookupProvider.searchByTitle(query);
     for (const row of rows) {
-      const evaluation = evaluateCandidate(anime, row);
+      const evaluation = evaluateCandidate(anime, row, query);
       if (!evaluation?.automaticEligible || evaluation.score < 75) continue;
       const id = row.externalIds.anilist;
       if (!id) continue;
@@ -209,7 +228,8 @@ export async function findAniListMetadataMatch(
         found.set(id, { anime: row, score: evaluation.score, reasons: evaluation.reasons });
       }
     }
-    if (found.size > 0) break;
+    // Search every primary alias. Localized aliases may resolve to different
+    // result sets, and early exit can hide a better or ambiguous candidate.
   }
   const ranked = [...found.values()].sort((a, b) => b.score - a.score);
   const best = ranked[0];
