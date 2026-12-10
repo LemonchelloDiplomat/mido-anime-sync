@@ -785,4 +785,55 @@ describe("external ID metadata enrichment", () => {
     expect(result?.reasons).toContain("Русское название подтверждено каталогом Shikimori, AniList найден по точному MAL ID");
   });
 
+  it("accepts a unique exact-title result for an Anixart-only sparse local record", async () => {
+    const source = anime("local:anixart-only", "anixart", "1952", {
+      titles: { english: "Редкое русское название", synonyms: [] },
+      year: null, format: undefined, episodes: null,
+    });
+    const candidate = anime("catalogue:animego:77", "animego", "77", {
+      titles: { romaji: "Редкое русское название", synonyms: [] },
+      year: null, format: undefined, episodes: null,
+    });
+    const report = await discoverExternalIdEnrichment(source, [{
+      service: "animego", searchByTitle: async () => [candidate],
+    }]);
+    expect(report.candidates).toHaveLength(1);
+    expect(report.candidates[0]).toMatchObject({ externalId: "77", status: "suggested", score: 60 });
+  });
+
+  it("uses the exact local search alias to validate cross-language catalogue hits", async () => {
+    const source = anime("local:anixart-only", "anixart", "1952", {
+      titles: { english: "Русское название третьего сезона", synonyms: [] },
+      year: 2026, format: "TV", episodes: 12,
+    });
+    const candidate = anime("catalogue:anilist:300", "anilist", "300", {
+      titles: { romaji: "Japanese Romaji Season 3", english: "English Season 3", native: "日本語 第三期", synonyms: [] },
+      year: 2026, format: "TV", episodes: 12,
+    });
+    const searched: string[] = [];
+    const report = await discoverExternalIdEnrichment(source, [{
+      service: "anilist",
+      searchByTitle: async (query) => { searched.push(query); return [candidate]; },
+    }]);
+    expect(searched).toContain("Русское название третьего сезона");
+    expect(report.candidates).toHaveLength(1);
+    expect(report.candidates[0]).toMatchObject({ externalId: "300", status: "suggested", score: 100 });
+  });
+
+  it("can search only missing provider IDs without re-querying already linked catalogues", async () => {
+    const source = anime("local:partial", "anixart", "1952", {
+      externalIds: { anixart: "1952", animego: "77" },
+    });
+    const alreadyLinked = vi.fn(async () => [anime("animego:77", "animego", "77")]);
+    const missingProvider = vi.fn(async () => [anime("anilist:300", "anilist", "300")]);
+    const report = await discoverExternalIdEnrichment(source, [
+      { service: "animego", searchByTitle: alreadyLinked },
+      { service: "anilist", searchByTitle: missingProvider },
+    ], "", { onlyMissingIds: true, maxQueries: 2, stopAfterStrongMatch: true });
+    expect(alreadyLinked).not.toHaveBeenCalled();
+    expect(missingProvider).toHaveBeenCalledTimes(1);
+    expect(report.skippedProviders).toContain("animego");
+    expect(report.candidates[0]?.externalId).toBe("300");
+  });
+
 });
