@@ -542,10 +542,10 @@ export function buildCatalogueSearchQueries(anime: AnimeIdentity): string[] {
   // evaluation, so a parent work cannot be accepted as its sequel.
   for (const title of primary) {
     const seasonless = title
-      .replace(/\s+(?:season|saison|сезон)\s*[-:#]?\s*\\d{1,2}\s*$/iu, "")
-      .replace(/\s+(?:tv|part|cour)\s*[-:#]?\s*\\d{1,2}\s*$/iu, "")
-      .replace(/\s+\\d{1,2}(?:st|nd|rd|th)\s+season\s*$/iu, "")
-      .replace(/\s+(?:ii|iii|iv|v|\\d{1,2})\s*$/iu, "")
+      .replace(/\s+(?:season|saison|сезон)\s*[-:#]?\s*\d{1,2}\s*$/iu, "")
+      .replace(/\s+(?:tv|part|cour)\s*[-:#]?\s*\d{1,2}\s*$/iu, "")
+      .replace(/\s+\d{1,2}(?:st|nd|rd|th)\s+season\s*$/iu, "")
+      .replace(/\s+(?:ii|iii|iv|v|\d{1,2})\s*$/iu, "")
       .trim();
     if (seasonless !== title && normalizeAnimeTitle(seasonless).length >= 4) add(seasonless);
   }
