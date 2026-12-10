@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import type { AnimeIdentity, ServiceId } from "../core/types.js";
-import { createDefaultMetadataLookupProviders, discoverExternalIdEnrichment, type MetadataEnrichmentCandidate, type MetadataEnrichmentReport } from "../services/anime-metadata-enrichment.js";
+import { createDefaultMetadataLookupProviders, createStaticMetadataLookupProvider, discoverExternalIdEnrichment, type MetadataEnrichmentCandidate, type MetadataEnrichmentReport } from "../services/anime-metadata-enrichment.js";
 type Props = { library: AnimeIdentity[]; onApply: (target: AnimeIdentity, ids: Partial<Record<ServiceId,string>>) => Promise<void> };
-const providers = ["myanimelist","anilist","shikimori","animego","yummyanime"] as const;
+const providers = ["myanimelist","anilist","shikimori","animego","yummyanime","anixart"] as const;
 type CatalogueProvider = (typeof providers)[number];
-const labels: Record<CatalogueProvider,string> = { myanimelist:"MyAnimeList",anilist:"AniList",shikimori:"Shikimori",animego:"AnimeGO",yummyanime:"YummyAnime" };
+const labels: Record<CatalogueProvider,string> = { myanimelist:"MyAnimeList",anilist:"AniList",shikimori:"Shikimori",animego:"AnimeGO",yummyanime:"YummyAnime",anixart:"Anixart" };
 const titleOf=(a:AnimeIdentity)=>a.titles.english??a.titles.romaji??a.titles.native??a.id;
 const keyOf=(c:MetadataEnrichmentCandidate)=>c.provider+":"+c.externalId;
 const idOf=(a:AnimeIdentity,p:ServiceId)=>a.externalIds[p]?.trim()||"—";
