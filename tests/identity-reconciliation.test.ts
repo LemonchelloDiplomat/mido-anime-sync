@@ -379,6 +379,27 @@ describe("responsive duplicate scanning", () => {
   });
 });
 
+describe("duplicate candidate grouping", () => {
+  it("groups connected pair matches into one title group and keeps disconnected matches separate", () => {
+    const a = anime("a", { animego: "a" });
+    const b = anime("b", { myanimelist: "b" });
+    const c = anime("c", { anixart: "c" });
+    const d = anime("d", { anilist: "d" });
+    const e = anime("e", { shikimori: "e" });
+    const candidate = (first: AnimeIdentity, second: AnimeIdentity) => ({
+      first, second, classification: "manual_review" as const, confidence: 80,
+      evidence: [], sharedServices: [],
+    });
+    const groups = groupDuplicateCandidates([
+      candidate(a, b), candidate(b, c), candidate(d, e),
+    ]);
+    expect(groups).toHaveLength(2);
+    expect(groups[0]?.members.map((item) => item.id)).toEqual(["a", "b", "c"]);
+    expect(groups[0]?.candidates).toHaveLength(2);
+    expect(groups[1]?.members.map((item) => item.id)).toEqual(["d", "e"]);
+  });
+});
+
 describe("safe automatic Anixart merge evidence", () => {
   it("accepts one exact canonical catalogue ID when metadata has no contradictions", async () => {
     const { isSafeAutomaticAnixartMergeMatch } = await import("../src/core/identity-reconciliation.js");
