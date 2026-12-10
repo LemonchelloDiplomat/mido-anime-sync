@@ -453,7 +453,11 @@ export function getAnimeIdentityHardConflicts(first: AnimeIdentity, second: Anim
   const firstOnly = [...firstTokens].filter((token) => !secondTokens.has(token));
   const secondOnly = [...secondTokens].filter((token) => !firstTokens.has(token));
   const overlapRatio = common.length / Math.max(1, Math.min(firstTokens.size, secondTokens.size));
-  if (common.length >= 2 && overlapRatio >= 0.6 && firstOnly.length > 0 && secondOnly.length > 0) {
+  const hasDistinctiveSuffix = firstOnly.length > 0 && secondOnly.length > 0;
+  const hasShortAddedSubtitle = (firstOnly.length === 0 || secondOnly.length === 0) &&
+    firstOnly.length + secondOnly.length > 0 &&
+    firstOnly.length + secondOnly.length <= 3;
+  if (common.length >= 2 && overlapRatio >= 0.6 && (hasDistinctiveSuffix || hasShortAddedSubtitle)) {
     conflicts.push("Различаются подзаголовки произведений");
   }
 
