@@ -728,12 +728,15 @@ export const animeGoTitleLookupProvider: AnimeMetadataLookupProvider = {
   async searchByTitle(title) {
     const catalog = new AnimeGoCatalogProvider();
     const result = await catalog.search({ query: title, page: 1 });
-    const details = await Promise.all(result.items.slice(0, 8).map(async (item) => {
-      if (item.identity) return item.identity;
-      try { return (await catalog.getMetadata(item.externalId)).identity; }
-      catch { return null; }
-    }));
-    return details.filter((row): row is AnimeIdentity => row !== null);
+    const identities: AnimeIdentity[] = [];
+    for (const item of result.items.slice(0, 5)) {
+      if (item.identity) identities.push(item.identity);
+      else {
+        try { identities.push((await catalog.getMetadata(item.externalId)).identity); }
+        catch { /* One unavailable detail page must not hide other search hits. */ }
+      }
+    }
+    return identities;
   },
 };
 
@@ -741,12 +744,17 @@ export const yummyAnimeTitleLookupProvider: AnimeMetadataLookupProvider = {
   service: "yummyanime",
   async searchByTitle(title) {
     const result = await searchYummyAnime(title, 1);
-    const details = await Promise.all(result.items.slice(0, 8).map(async (item) => {
-      if (item.identity) return item.identity;
-      try { return (await getYummyAnimeTitle(item.externalId)).identity ?? null; }
-      catch { return null; }
-    }));
-    return details.filter((row): row is AnimeIdentity => row !== null);
+    const identities: AnimeIdentity[] = [];
+    for (const item of result.items.slice(0, 5)) {
+      if (item.identity) identities.push(item.identity);
+      else {
+        try {
+          const details = await getYummyAnimeTitle(item.externalId);
+          if (details.identity) identities.push(details.identity);
+        } catch { /* Keep the rest of the catalogue results usable. */ }
+      }
+    }
+    return identities;
   },
 };
 
