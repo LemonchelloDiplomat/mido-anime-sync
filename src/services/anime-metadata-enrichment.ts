@@ -497,11 +497,11 @@ function titleSimilarity(first: string, second: string): number {
 
 function catalogueIdentityTitleSimilarity(first: string, second: string): number {
   const stripIdentityMarkers = (value: string) => normalizeAnimeTitle(value)
-    .replace(/\\b(?:season|saison|сезон)\\s*\\d{1,2}\\b/gu, " ")
-    .replace(/\\b(?:tv|part|cour|часть)\\s*[-:#]?\\s*\\d{1,2}\\b/gu, " ")
-    .replace(/\\b\\d{1,2}(?:st|nd|rd|th)?\\b/gu, " ")
-    .replace(/\\b(?:ova|ona|special|specials|movie|film|спешл|спецвыпуск|ова|она|фильм)\\b/gu, " ")
-    .replace(/\\s+/g, " ")
+    .replace(/\b(?:season|saison|сезон)\s*\d{1,2}\b/gu, " ")
+    .replace(/\b(?:tv|part|cour|часть)\s*[-:#]?\s*\d{1,2}\b/gu, " ")
+    .replace(/\b\d{1,2}(?:st|nd|rd|th)?\b/gu, " ")
+    .replace(/\b(?:ova|ona|special|specials|movie|film|спешл|спецвыпуск|ова|она|фильм)\b/gu, " ")
+    .replace(/\s+/g, " ")
     .trim();
   return titleSimilarity(stripIdentityMarkers(first), stripIdentityMarkers(second));
 }
