@@ -806,13 +806,14 @@ describe("external ID metadata enrichment", () => {
       titles: { english: "Русское название третьего сезона", synonyms: [] },
       year: 2026, format: "TV", episodes: 12,
     });
-    const candidate = anime("catalogue:anilist:300", "anilist", "300", {
+    const candidate = anime("catalogue:shikimori:300", "shikimori", "300", {
       titles: { romaji: "Japanese Romaji Season 3", english: "English Season 3", native: "日本語 第三期", synonyms: [] },
+      externalIds: { shikimori: "300", myanimelist: "12345" },
       year: 2026, format: "TV", episodes: 12,
     });
     const searched: string[] = [];
     const report = await discoverExternalIdEnrichment(source, [{
-      service: "anilist",
+      service: "shikimori",
       searchByTitle: async (query) => { searched.push(query); return [candidate]; },
     }]);
     expect(searched).toContain("Русское название третьего сезона");
