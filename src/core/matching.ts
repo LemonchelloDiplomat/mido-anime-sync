@@ -662,8 +662,13 @@ function compareAnime(
   const hasConflicts =
     yearConflict || formatConflict || externalIdConflict;
 
+  const hasMissingIdentityEvidence =
+    source.year == null ||
+    candidate.year == null ||
+    !formatsComparable ||
+    seasonEvidence.ambiguous;
   const confidence: MatchConfidence =
-    !hasConflicts && score >= 90 ? "high" : "review";
+    !hasConflicts && !hasMissingIdentityEvidence && score >= 90 ? "high" : "review";
 
   return {
     anime: candidate,
