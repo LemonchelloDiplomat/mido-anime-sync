@@ -149,7 +149,10 @@ export async function discoverExternalIdEnrichment(
     // Search every catalogue, including providers that already have a stored ID.
     // This lets the user verify existing links instead of silently hiding those catalogues.
 
-    const titles = [...new Set([...(manualSearchTerm ? [manualSearchTerm] : []), ...titleSet(anime)])].slice(0, 3);
+    const titles = [...new Set([
+      ...(manualSearchTerm ? [manualSearchTerm] : []),
+      ...buildCatalogueSearchQueries(searchIdentity),
+    ])].slice(0, 8);
     const found = new Map<string, AnimeIdentity>();
     for (const title of titles) {
       try {
@@ -499,11 +502,54 @@ function catalogueTitles(anime: AnimeIdentity): string[] {
     if (!normalized || seen.has(normalized)) continue;
     seen.add(normalized);
     titles.push(title);
-    // Include localized aliases and the first useful synonyms without
-    // allowing a long synonym list to multiply catalogue traffic.
-    if (titles.length >= 5) break;
+    // Preserve all primary localized titles and a wider, bounded synonym
+    // window. Search coverage improves without allowing unbounded API fan-out.
+    if (titles.length >= 8) break;
   }
   return titles;
+}
+
+/**
+ * Produces bounded catalogue queries from every useful title alias.
+ * Derived franchise-root / seasonless queries are discovery-only: all returned
+ * rows are still evaluated against the original identity, including season,
+ * part, year, format and external-ID conflicts.
+ */
+export function buildCatalogueSearchQueries(anime: AnimeIdentity): string[] {
+  const primary = catalogueTitles(anime);
+  const queries: string[] = [];
+  const seen = new Set<string>();
+  const add = (value: string | undefined) => {
+    const title = value?.trim().replace(/\\s+/g, " ");
+    const normalized = title ? normalizeAnimeTitle(title) : "";
+    if (!title || normalized.length < 3 || seen.has(normalized) || queries.length >= 8) return;
+    seen.add(normalized);
+    queries.push(title);
+  };
+
+  for (const title of primary) add(title);
+
+  // Search the franchise root as a lower-priority query when a subtitle is
+  // present. The original title remains first and the evaluator rejects
+  // unrelated seasons / movies / OVAs returned for the broader query.
+  for (const title of primary) {
+    const root = title.split(/\\s*[:：]\\s*|\\s+[–—-]\\s+/u)[0]?.trim();
+    if (root && normalizeAnimeTitle(root).length >= 4 && root !== title) add(root);
+  }
+
+  // A seasonless query can surface catalogues that index the season number
+  // separately from the title. It never removes the marker from identity
+  // evaluation, so a parent work cannot be accepted as its sequel.
+  for (const title of primary) {
+    const seasonless = title
+      .replace(/\\s+(?:season|saison|сезон)\\s*[-:#]?\\s*\\d{1,2}\\s*$/iu, "")
+      .replace(/\\s+(?:tv|part|cour)\\s*[-:#]?\\s*\\d{1,2}\\s*$/iu, "")
+      .replace(/\\s+\\d{1,2}(?:st|nd|rd|th)\\s+season\\s*$/iu, "")
+      .replace(/\\s+(?:ii|iii|iv|v|\\d{1,2})\\s*$/iu, "")
+      .trim();
+    if (seasonless !== title && normalizeAnimeTitle(seasonless).length >= 4) add(seasonless);
+  }
+  return queries;
 }
 
 /** Resolves differently named records only through a shared external catalogue ID. */
@@ -633,7 +679,7 @@ export async function discoverSharedCatalogueMatches(
     onProviderError?: (provider: ServiceId, message: string) => void;
   } = {},
 ): Promise<CatalogueIdentityMatch[]> {
-  const sourceTitles = catalogueTitles(source);
+  const sourceTitles = buildCatalogueSearchQueries(source);
   if (sourceTitles.length === 0 || providers.length === 0) return [];
 
   const compatibleIdentities = (first: AnimeIdentity, second: AnimeIdentity) => {
@@ -747,9 +793,17 @@ export async function discoverSharedCatalogueMatches(
       if (!fallbackCandidates.some(item => item.candidate.id === candidate.id)) continue;
       const candidateIds = new Map<string, number>();
       const candidateStrongIds = new Set<string>();
-      // One representative title is enough for the reverse lookup. The full
-      // source-title search above and exact shared IDs remain the primary path.
-      for (const title of catalogueTitles(candidate).slice(0, 1)) {
+      // Try the best-aligned candidate aliases first. A single primary alias
+      // may be a localized title unsupported by the catalogue search endpoint.
+      const reverseQueries = buildCatalogueSearchQueries(candidate)
+        .map(title => ({
+          title,
+          similarity: Math.max(0, ...sourceTitles.map(sourceTitle => titleSimilarity(sourceTitle, title))),
+        }))
+        .sort((a, b) => b.similarity - a.similarity)
+        .slice(0, 2)
+        .map(item => item.title);
+      for (const title of reverseQueries) {
         for (const row of await search(title)) {
           const id = row.externalIds[provider.service]?.trim();
           const evaluation = evaluateCandidate(candidate, row);
