@@ -818,7 +818,7 @@ describe("external ID metadata enrichment", () => {
       service: "shikimori",
       searchByTitle: async (query) => { searched.push(query); return [candidate]; },
     }]);
-    expect(searched).toContain("Русское название 3 сезон");
+    expect(searched).toContain("Русское название сезон 3");
     expect(report.candidates).toHaveLength(1);
     expect(report.candidates[0]).toMatchObject({ externalId: "300", status: "suggested", score: 100 });
   });
