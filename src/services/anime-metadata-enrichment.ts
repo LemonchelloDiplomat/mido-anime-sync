@@ -39,6 +39,22 @@ function titleSet(anime: AnimeIdentity): Set<string> {
     .map(normalizeAnimeTitle).filter(Boolean));
 }
 
+function titleScript(value: string): "cyrillic" | "japanese" | "latin" | "other" {
+  if (/[\\u0400-\\u052f]/u.test(value)) return "cyrillic";
+  if (/[\\u3040-\\u30ff\\u3400-\\u9fff]/u.test(value)) return "japanese";
+  if (/[a-z]/i.test(value)) return "latin";
+  return "other";
+}
+
+function isCrossScriptSearch(query: string, candidate: AnimeIdentity): boolean {
+  const queryScript = titleScript(query);
+  if (queryScript === "other") return false;
+  const titles = [candidate.titles.english, candidate.titles.romaji, candidate.titles.native, ...candidate.titles.synonyms]
+    .filter((value): value is string => Boolean(value));
+  const scripts = titles.map(titleScript);
+  return scripts.length > 0 && !scripts.includes(queryScript);
+}
+
 function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity, searchQuery = "", allowVerifiedCrossLanguage = false) {
   const sourceTitles = titleSet(source);
   const candidateTitles = titleSet(candidate);
@@ -238,7 +254,7 @@ export async function findAniListMetadataMatch(
   for (const query of queries) {
     const rows = await aniListTitleLookupProvider.searchByTitle(query);
     for (const row of rows) {
-      const evaluation = evaluateCandidate(anime, row, query);
+      const evaluation = evaluateCandidate(anime, row, query, isCrossScriptSearch(query, row));
       if (!evaluation?.automaticEligible || evaluation.score < 60) continue;
       const id = row.externalIds.anilist;
       if (!id) continue;
@@ -301,7 +317,7 @@ export async function findAniListMetadataMatch(
 export function validateCatalogueIdentity(source: AnimeIdentity, candidate: AnimeIdentity, allowVerifiedCrossLanguage = false): { score: number; reasons: string[] } | null {
   let best: { score: number; reasons: string[] } | null = null;
   for (const query of buildCatalogueSearchQueries(source)) {
-    const evaluation = evaluateCandidate(source, candidate, query, allowVerifiedCrossLanguage);
+    const evaluation = evaluateCandidate(source, candidate, query, allowVerifiedCrossLanguage || isCrossScriptSearch(query, candidate));
     if (evaluation?.automaticEligible && evaluation.score >= 60 && (!best || evaluation.score > best.score)) {
       best = { score: evaluation.score, reasons: evaluation.reasons };
     }
