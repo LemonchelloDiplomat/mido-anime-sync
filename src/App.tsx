@@ -1118,7 +1118,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         !anime.format || anime.format === "UNKNOWN" ||
         anime.episodes == null ||
         !anime.startDate ||
-        !anime.endDate ||
+        (!anime.endDate && anime.releaseStatus === "RELEASED") ||
         !anime.season ||
         anime.durationMinutes == null ||
         !anime.sourceMaterial ||
