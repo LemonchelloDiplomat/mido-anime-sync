@@ -1138,6 +1138,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
       setMetadataProgress({ provider: aniListMetadataProvider.name, completed: 0, total: candidates.length, matched: 0, missing: 0 });
       const enrichedIds = new Set<string>();
+      const lookupFailures: string[] = [];
       let matched = 0;
       let missing = 0;
 
@@ -1164,7 +1165,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             matched,
             missing,
           });
-        } catch {
+        } catch (error) {
+          lookupFailures.push(
+            `AniList ID ${anilistId}: ${error instanceof Error ? error.message : "ошибка запроса"}`,
+          );
           // A stale provider ID must not prevent a safe MAL/title fallback.
         }
       }
@@ -1204,8 +1208,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           } else {
             missing += 1;
           }
-        } catch {
+        } catch (error) {
           missing += 1;
+          lookupFailures.push(
+            `${anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? anime.id}: ${error instanceof Error ? error.message : "ошибка каталога"}`,
+          );
         }
         fallbackProcessed += 1;
         setMetadataProgress({
@@ -1219,7 +1226,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
       await refreshLibrary();
       if (matched === 0 && missing > 0) {
-        setMetadataEnrichmentError("AniList не нашёл достаточно надёжных совпадений. Локальные карточки не изменены.");
+        const diagnostic = lookupFailures.length > 0
+          ? ` Первые ошибки: ${lookupFailures.slice(0, 3).join(" | ")}`
+          : " Каталог не вернул совпадений, прошедших проверку названия, сезона, года, формата и эпизодов.";
+        setMetadataEnrichmentError(
+          `AniList не нашёл достаточно надёжных совпадений для ${missing} записей. Локальные карточки не изменены.${diagnostic}`,
+        );
       }
     } catch (err) {
       setMetadataEnrichmentError(err instanceof Error ? err.message : "Не удалось обновить данные каталога.");
