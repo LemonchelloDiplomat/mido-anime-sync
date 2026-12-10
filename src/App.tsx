@@ -1113,21 +1113,16 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
     try {
       const currentItems = await db.getAll();
+      // Only core fields determine whether a record needs another metadata pass.
+      // Tags, studios, producers, season/date precision and duration are optional
+      // and may legitimately be absent from every catalogue.
       const needsMetadata = (anime: AnimeIdentity) =>
         anime.year == null ||
         !anime.format || anime.format === "UNKNOWN" ||
         anime.episodes == null ||
-        !anime.startDate ||
-        (!anime.endDate && anime.releaseStatus === "RELEASED") ||
-        !anime.season ||
-        anime.durationMinutes == null ||
-        !anime.sourceMaterial ||
         !anime.synopsis?.trim() ||
         !(anime.genres?.length) ||
-        !(anime.studios?.length) ||
-        !anime.posterUrl ||
-        !anime.releaseStatus ||
-        !(anime.tags?.length);
+        !anime.posterUrl;
 
       const providerErrors: string[] = [];
       const additionalProviders: AnimeMetadataLookupProvider[] = [];
@@ -1170,7 +1165,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         return;
       }
 
-      setMetadataProgress({ provider: "AniList + каталоги", completed: 0, total: candidates.length, matched: 0, missing: 0 });
+      setMetadataProgress({ provider: "Все доступные каталоги", completed: 0, total: candidates.length, matched: 0, missing: 0 });
       const metadataByAnimeId = new Map<string, AnimeIdentity>();
       const originalByCandidateId = new Map(candidates.map((anime) => [anime.id, anime]));
       const aniListResolved = new Set<string>();
@@ -1292,7 +1287,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       for (const record of updatedRecords) await db.updateAnimeMetadata(record.id, record.anime);
       await refreshLibrary();
 
-      if (missing > 0 || providerErrors.length > 0) {
+      if (providerErrors.length > 0) {
         const summary = [
           "Обновлено карточек: " + matched + " из " + candidates.length + ".",
           "Без подтверждённых изменений: " + missing + ".",
