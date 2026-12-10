@@ -58,7 +58,7 @@ import { reconcileUnfinishedSyncOperations } from "./core/sync-recovery.js";
 import { mergeSharedMetadataIntoProviderMetadata } from "./core/shared-entry-metadata.js";
 import { reconcileInterruptedSyncSessions } from "./core/sync-session-recovery.js";
 import { mergeAnimeMetadata } from "./core/anime-metadata.js";
-import { createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "./services/anime-metadata-enrichment.js";
+import { createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches, findAniListMetadataMatch } from "./services/anime-metadata-enrichment.js";
 import { getProviderLabel, getProviderServiceId } from "./core/provider-capabilities.js";
 import { createWatchSourceEntry, findExactAnimeTitleMatches, validateWatchEvent, type WatchEvent } from "./core/watch-events.js";
 
@@ -1113,60 +1113,83 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
     try {
       const currentItems = await db.getAll();
-      const identities = currentItems.map((item) => item.anime);
-      const validMalIds = new Set(
-        identities
-          .map((anime) => anime.externalIds.myanimelist)
-          .filter((id): id is string => Boolean(id && /^\d+$/.test(id))),
-      );
-      if (validMalIds.size === 0) {
-        setMetadataProgress(null);
-        setMetadataEnrichmentError("В библиотеке нет записей с корректным MAL ID для поиска в AniList.");
-        return;
-      }
+      const needsMetadata = (anime: AnimeIdentity) =>
+        anime.year == null ||
+        !anime.format || anime.format === "UNKNOWN" ||
+        anime.episodes == null ||
+        !anime.startDate ||
+        !anime.endDate ||
+        !anime.season ||
+        anime.durationMinutes == null ||
+        !anime.sourceMaterial ||
+        !anime.synopsis?.trim() ||
+        !(anime.genres?.length) ||
+        !(anime.studios?.length) ||
+        !anime.posterUrl ||
+        !anime.releaseStatus ||
+        !(anime.tags?.length) ||
+        !(anime.producers?.length);
 
-      const total = getAniListMetadataCandidates(identities).length;
-      if (total === 0) {
-        setMetadataProgress({
-          provider: aniListMetadataProvider.name,
-          completed: 0,
-          total: 0,
-          matched: 0,
-          missing: 0,
-        });
+      const candidates = currentItems.map((item) => item.anime).filter(needsMetadata);
+      if (candidates.length === 0) {
+        setMetadataProgress({ provider: aniListMetadataProvider.name, completed: 0, total: 0, matched: 0, missing: 0 });
         await refreshLibrary();
         return;
       }
 
-      setMetadataProgress({
-        provider: aniListMetadataProvider.name,
-        completed: 0,
-        total,
-        matched: 0,
-        missing: 0,
-      });
+      setMetadataProgress({ provider: aniListMetadataProvider.name, completed: 0, total: candidates.length, matched: 0, missing: 0 });
+      let matched = 0;
+      let missing = 0;
 
-      await aniListMetadataProvider.enrich(identities, {
-        onBatch: async (batch) => {
-          for (const match of batch.matches) {
-            await db.updateAnimeMetadata(match.animeId, match.metadata);
+      for (let index = 0; index < candidates.length; index += 1) {
+        const anime = candidates[index]!;
+        try {
+          let metadata: AnimeIdentity | null = null;
+
+          // Exact MAL-ID enrichment remains the first choice when available.
+          if (anime.externalIds.myanimelist?.trim()) {
+            const exactMatches: AnimeIdentity[] = [];
+            await aniListMetadataProvider.enrich([anime], {
+              onBatch: async (batch) => {
+                for (const item of batch.matches) {
+                  if (item.animeId === anime.id) exactMatches.push(item.metadata);
+                }
+              },
+            });
+            metadata = exactMatches[0] ?? null;
           }
 
-          setMetadataProgress((previous) => ({
-            provider: aniListMetadataProvider.name,
-            completed: batch.completed,
-            total: batch.total,
-            matched: (previous?.matched ?? 0) + batch.matched,
-            missing: (previous?.missing ?? 0) + batch.missing,
-          }));
-        },
-      });
+          // AnimeGO/Anixart-only cards can now be enriched by an exact,
+          // season-compatible AniList title match without requiring a MAL ID.
+          if (!metadata) {
+            metadata = (await findAniListMetadataMatch(anime))?.metadata ?? null;
+          }
+
+          if (metadata) {
+            await db.updateAnimeMetadata(anime.id, metadata);
+            matched += 1;
+          } else {
+            missing += 1;
+          }
+        } catch {
+          missing += 1;
+        }
+
+        setMetadataProgress({
+          provider: aniListMetadataProvider.name,
+          completed: index + 1,
+          total: candidates.length,
+          matched,
+          missing,
+        });
+      }
 
       await refreshLibrary();
+      if (matched === 0 && missing > 0) {
+        setMetadataEnrichmentError("AniList не нашёл достаточно надёжных совпадений. Локальные карточки не изменены.");
+      }
     } catch (err) {
-      setMetadataEnrichmentError(
-        err instanceof Error ? err.message : "Не удалось обновить данные каталога.",
-      );
+      setMetadataEnrichmentError(err instanceof Error ? err.message : "Не удалось обновить данные каталога.");
       await refreshLibrary();
     } finally {
       setMetadataEnriching(false);
