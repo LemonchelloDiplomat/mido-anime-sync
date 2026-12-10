@@ -1193,7 +1193,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         try {
           const details = await fetchAniListAnimeDetails(Number(anilistId));
           if (details.anime.externalIds.anilist !== anilistId) throw new Error("AniList вернул другой ID вместо запрошенного.");
-          if (!validateCatalogueIdentity(anime, details.anime)) {
+          if (!validateCatalogueIdentity(anime, details.anime, Boolean(anime.externalIds.shikimori))) {
             throw new Error("ID существует, но карточка не прошла проверку названия, сезона и формата.");
           }
           metadataByAnimeId.set(anime.id, mergeAnimeMetadata(anime, details.anime, { preferIncoming: false }));
@@ -1211,7 +1211,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           onBatch: async (batch) => {
             for (const item of batch.matches) {
               const original = originalByCandidateId.get(item.animeId);
-              if (!original || !validateCatalogueIdentity(original, item.metadata)) {
+              if (!original || !validateCatalogueIdentity(original, item.metadata, Boolean(original.externalIds.shikimori))) {
                 providerErrors.push("MAL ID для " + item.animeId + ": AniList вернул запись, не прошедшую проверку идентичности; пропущено.");
                 continue;
               }
