@@ -599,7 +599,14 @@ const DETAILS_QUERY = `
       episodes
       seasonYear
       startDate { year month day }
+      endDate { year month day }
       averageScore
+      meanScore
+      popularity
+      favourites
+      countryOfOrigin
+      tags { name rank isGeneralSpoiler isAdultSpoiler category }
+      staff { edges { role node { id name { full } } } }
       genres
       description(asHtml: false)
       bannerImage
