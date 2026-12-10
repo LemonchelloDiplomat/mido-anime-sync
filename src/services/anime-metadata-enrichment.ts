@@ -164,6 +164,7 @@ export async function discoverExternalIdEnrichment(
   anime: AnimeIdentity,
   providers: AnimeMetadataLookupProvider[],
   searchText = "",
+  options: { onlyMissingIds?: boolean; maxQueries?: number; stopAfterStrongMatch?: boolean } = {},
 ): Promise<MetadataEnrichmentReport> {
   const manualSearchTerm = searchText.trim();
   const searchIdentity: AnimeIdentity = manualSearchTerm ? {
@@ -173,50 +174,57 @@ export async function discoverExternalIdEnrichment(
   const candidates: MetadataEnrichmentCandidate[] = [];
   const skippedProviders: ServiceId[] = [];
   const errors: Array<{ provider: ServiceId; message: string }> = [];
-
   for (const provider of providers) {
-    // Search every catalogue, including providers that already have a stored ID.
-    // This lets the user verify existing links instead of silently hiding those catalogues.
-
-    const titles = [...new Set([
-      ...(manualSearchTerm ? [manualSearchTerm] : []),
-      ...buildCatalogueSearchQueries(searchIdentity),
-    ])].slice(0, 8);
-    const found = new Map<string, AnimeIdentity>();
+    if (options.onlyMissingIds && anime.externalIds[provider.service]?.trim()) {
+      skippedProviders.push(provider.service);
+      continue;
+    }
+    const titles = [...new Set([...(manualSearchTerm ? [manualSearchTerm] : []), ...buildCatalogueSearchQueries(searchIdentity)])]
+      .slice(0, Math.max(1, Math.min(8, options.maxQueries ?? 8)));
+    const found = new Map<string, { anime: AnimeIdentity; query: string }>();
     for (const title of titles) {
       try {
         const rows = await provider.searchByTitle(title);
         for (const row of rows) {
           const externalId = row.externalIds[provider.service]?.trim();
-          if (externalId) found.set(externalId, row);
+          if (!externalId) continue;
+          const previous = found.get(externalId);
+          if (!previous) found.set(externalId, { anime: row, query: title });
+          else {
+            const previousEvaluation = evaluateCandidate(searchIdentity, previous.anime, previous.query);
+            const nextEvaluation = evaluateCandidate(searchIdentity, row, title);
+            if (nextEvaluation && (!previousEvaluation || nextEvaluation.score > previousEvaluation.score)) {
+              found.set(externalId, { anime: row, query: title });
+            }
+          }
         }
+        if (options.stopAfterStrongMatch && [...found.values()].some(({ anime: row, query }) =>
+          evaluateCandidate(searchIdentity, row, query)?.automaticEligible)) break;
       } catch (error) {
-        errors.push({
-          provider: provider.service,
-          message: error instanceof Error ? error.message : "Неизвестная ошибка поиска",
-        });
+        errors.push({ provider: provider.service, message: error instanceof Error ? error.message : "Неизвестная ошибка поиска" });
         break;
       }
     }
-
-    for (const [externalId, row] of found) {
-      const evaluation = evaluateCandidate(searchIdentity, row);
+    const providerCandidates: MetadataEnrichmentCandidate[] = [];
+    for (const [externalId, item] of found) {
+      const evaluation = evaluateCandidate(searchIdentity, item.anime, item.query);
       if (!evaluation) continue;
-      candidates.push({
-        provider: provider.service,
-        externalId,
-        anime: row,
-        score: evaluation.score,
-        reasons: evaluation.reasons,
-        status: evaluation.score === 100 ? "suggested" : "review",
+      providerCandidates.push({
+        provider: provider.service, externalId, anime: item.anime, score: evaluation.score,
+        reasons: evaluation.reasons, status: evaluation.automaticEligible ? "suggested" : "review",
       });
     }
+    providerCandidates.sort((x, y) => y.score - x.score);
+    if (providerCandidates.length > 1 && providerCandidates[1]!.score >= providerCandidates[0]!.score - 3) {
+      for (const candidate of providerCandidates) {
+        if (candidate.score >= providerCandidates[0]!.score - 3) candidate.status = "review";
+      }
+    }
+    candidates.push(...providerCandidates);
   }
-
-  candidates.sort((a, b) => b.score - a.score);
+  candidates.sort((x, y) => y.score - x.score);
   return { animeId: anime.id, candidates, skippedProviders, errors };
 }
-
 /** Exact, unambiguous AniList title lookup for filling missing catalogue fields. */
 export async function findAniListMetadataMatch(
   anime: AnimeIdentity,
@@ -227,7 +235,7 @@ export async function findAniListMetadataMatch(
     const rows = await aniListTitleLookupProvider.searchByTitle(query);
     for (const row of rows) {
       const evaluation = evaluateCandidate(anime, row, query);
-      if (!evaluation?.automaticEligible || evaluation.score < 75) continue;
+      if (!evaluation?.automaticEligible || evaluation.score < 60) continue;
       const id = row.externalIds.anilist;
       if (!id) continue;
       const current = found.get(id);
@@ -248,13 +256,13 @@ export async function findAniListMetadataMatch(
       const shikimoriRows = await shikimoriTitleLookupProvider.searchByTitle(query);
       for (const shikimoriRow of shikimoriRows) {
         const shikimoriMatch = evaluateCandidate(anime, shikimoriRow, query);
-        if (!shikimoriMatch?.automaticEligible || shikimoriMatch.score < 75) continue;
+        if (!shikimoriMatch?.automaticEligible || shikimoriMatch.score < 60) continue;
         const malId = shikimoriRow.externalIds.myanimelist;
         if (!malId) continue;
         const aniListRecord = await fetchAniListAnimeByMalId(malId);
         if (!aniListRecord) continue;
         const canonicalMatch = evaluateCandidate(anime, aniListRecord, query);
-        if (!canonicalMatch?.automaticEligible || canonicalMatch.score < 75) continue;
+        if (!canonicalMatch?.automaticEligible || canonicalMatch.score < 60) continue;
         const id = aniListRecord.externalIds.anilist;
         if (!id) continue;
         const current = found.get(id);
