@@ -1,6 +1,6 @@
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 import { attachResolvedExternalIds } from "../core/external-id-resolver.js";
-import { getAnimeSeasonEvidence, normalizeAnimeTitle } from "../core/matching.js";
+import { getAnimeIdentityHardConflicts, getAnimeSeasonEvidence, normalizeAnimeTitle } from "../core/matching.js";
 import type { AnimeFormat, AnimeIdentity, ServiceId } from "../core/types.js";
 import { withCatalogueRateLimit } from "./catalogue-request-queue.js";
 
@@ -59,6 +59,9 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
   // A one-sided season/part marker is uncertainty, not a safe catalogue bridge.
   // Do not turn a base-title hit into a candidate for a numbered sequel.
   if (seasonEvidence.conflict || seasonEvidence.ambiguous) return null;
+  // Franchise-related works (spin-offs, OVAs, movies, specials and episodes)
+  // must not pass merely because a catalogue reuses a title alias or MAL ID.
+  if (getAnimeIdentityHardConflicts(source, candidate).length > 0) return null;
   for (const service of Object.keys(source.externalIds) as ServiceId[]) {
     const sourceId = source.externalIds[service]?.trim();
     const candidateId = candidate.externalIds[service]?.trim();
@@ -492,6 +495,17 @@ function titleSimilarity(first: string, second: string): number {
   return left.size + right.size ? 2 * overlap / (left.size + right.size) : 0;
 }
 
+function catalogueIdentityTitleSimilarity(first: string, second: string): number {
+  const stripIdentityMarkers = (value: string) => normalizeAnimeTitle(value)
+    .replace(/\b(?:season|saison|сезон)\s*\d{1,2}\b/gu, " ")
+    .replace(/\b(?:tv|part|cour|часть)\s*[-:#]?\s*\d{1,2}\b/gu, " ")
+    .replace(/\b\d{1,2}(?:st|nd|rd|th)?\b/gu, " ")
+    .replace(/\b(?:ova|ona|special|specials|movie|film|спешл|спецвыпуск|ова|она|фильм)\b/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return titleSimilarity(stripIdentityMarkers(first), stripIdentityMarkers(second));
+}
+
 function catalogueTitles(anime: AnimeIdentity): string[] {
   const seen = new Set<string>();
   const titles: string[] = [];
@@ -689,7 +703,8 @@ export async function discoverSharedCatalogueMatches(
     const seasonEvidence = getAnimeSeasonEvidence(first, second);
     // A missing season/part marker on one side must not silently pair a
     // numbered sequel, split cour, OVA or special with its parent work.
-    return !seasonEvidence.conflict && !seasonEvidence.ambiguous;
+    if (seasonEvidence.conflict || seasonEvidence.ambiguous) return false;
+    return getAnimeIdentityHardConflicts(first, second).length === 0;
   };
 
   // Provider ranking is useful for discovery, but not enough to establish
@@ -713,11 +728,18 @@ export async function discoverSharedCatalogueMatches(
     .map(candidate => ({
       candidate,
       similarity: Math.max(0, ...sourceTitles.flatMap(left =>
-        catalogueTitles(candidate).map(right => titleSimilarity(left, right)))),
+        catalogueTitles(candidate).map(right => catalogueIdentityTitleSimilarity(left, right)))),
       hasCanonicalId: canonicalServices.some(service => Boolean(candidate.externalIds[service]?.trim())),
     }))
-    .filter(item => item.hasCanonicalId || item.similarity >= 0.2)
+    // A known catalogue ID is not permission to compare unrelated titles.
+    // Keep a small discovery floor for cross-language aliases such as Kuroko,
+    // but reject franchise-root overlap such as Blue Box vs Grand Blue.
+    .filter(item => item.similarity >= 0.58)
     .sort((a, b) => Number(b.hasCanonicalId) - Number(a.hasCanonicalId) || b.similarity - a.similarity);
+
+  // If no local record independently resembles the source work, a catalogue
+  // lookup cannot make it a duplicate. Avoid unnecessary network requests.
+  if (searchableCandidates.length === 0) return [];
 
   const results: CatalogueIdentityMatch[] = [];
   const providerErrors: Array<{ provider: ServiceId; message: string }> = [];

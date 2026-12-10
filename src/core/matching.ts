@@ -416,9 +416,17 @@ function getExplicitWorkFormats(anime: AnimeIdentity): Set<ExplicitWorkFormat> {
   return formats;
 }
 
+const NUMBER_WORD_TITLE_TOKENS = new Set([
+  "один", "одна", "одно", "одни", "два", "две", "три", "четыре", "пять",
+  "шесть", "семь", "восемь", "девять", "десять", "сто",
+]);
+
 function getDistinctiveTitleTokens(title: string): Set<string> {
   return new Set(normalizeAnimeTitle(title).split(" ").filter((token) =>
-    token.length >= 2 && !NON_DISTINCTIVE_TITLE_TOKENS.has(token) && !/^\d+$/.test(token)
+    token.length >= 2 &&
+    !NON_DISTINCTIVE_TITLE_TOKENS.has(token) &&
+    !NUMBER_WORD_TITLE_TOKENS.has(token) &&
+    !/^\d+(?:st|nd|rd|th)?$/.test(token)
   ));
 }
 
