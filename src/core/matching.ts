@@ -471,6 +471,11 @@ export function getAnimeWorkTypeConflicts(first: AnimeIdentity, second: AnimeIde
 /** Hard conflicts used to keep incompatible records out of the same merge group. */
 export function getAnimeIdentityHardConflicts(first: AnimeIdentity, second: AnimeIdentity): string[] {
   const conflicts = getAnimeWorkTypeConflicts(first, second);
+  const firstKnownFormat = Boolean(first.format && first.format !== "UNKNOWN");
+  const secondKnownFormat = Boolean(second.format && second.format !== "UNKNOWN");
+  if (firstKnownFormat && secondKnownFormat && first.format !== second.format) {
+    conflicts.push("Форматы различаются");
+  }
   const firstYear = first.year ?? first.seasonYear ?? null;
   const secondYear = second.year ?? second.seasonYear ?? null;
   if (firstYear != null && secondYear != null && firstYear !== secondYear) {
