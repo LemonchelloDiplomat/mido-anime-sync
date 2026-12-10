@@ -1,6 +1,6 @@
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 import { attachResolvedExternalIds } from "../core/external-id-resolver.js";
-import { getAnimeSeasonEvidence, normalizeAnimeTitle } from "../core/matching.js";
+import { getAnimeIdentityHardConflicts, getAnimeSeasonEvidence, normalizeAnimeTitle } from "../core/matching.js";
 import type { AnimeFormat, AnimeIdentity, ServiceId } from "../core/types.js";
 import { withCatalogueRateLimit } from "./catalogue-request-queue.js";
 
@@ -59,6 +59,9 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
   // A one-sided season/part marker is uncertainty, not a safe catalogue bridge.
   // Do not turn a base-title hit into a candidate for a numbered sequel.
   if (seasonEvidence.conflict || seasonEvidence.ambiguous) return null;
+  // Franchise-related works (spin-offs, OVAs, movies, specials and episodes)
+  // must not pass merely because a catalogue reuses a title alias or MAL ID.
+  if (getAnimeIdentityHardConflicts(source, candidate).length > 0) return null;
   for (const service of Object.keys(source.externalIds) as ServiceId[]) {
     const sourceId = source.externalIds[service]?.trim();
     const candidateId = candidate.externalIds[service]?.trim();
@@ -689,7 +692,8 @@ export async function discoverSharedCatalogueMatches(
     const seasonEvidence = getAnimeSeasonEvidence(first, second);
     // A missing season/part marker on one side must not silently pair a
     // numbered sequel, split cour, OVA or special with its parent work.
-    return !seasonEvidence.conflict && !seasonEvidence.ambiguous;
+    if (seasonEvidence.conflict || seasonEvidence.ambiguous) return false;
+    return getAnimeIdentityHardConflicts(first, second).length === 0;
   };
 
   // Provider ranking is useful for discovery, but not enough to establish
@@ -709,7 +713,13 @@ export async function discoverSharedCatalogueMatches(
 
   const canonicalServices: ServiceId[] = ["anilist", "myanimelist", "shikimori"];
   const searchableCandidates = localCandidates
-    .filter(candidate => candidate.id !== source.id && compatibleIdentities(source, candidate))
+    .filter(candidate =>
+      candidate.id !== source.id &&
+      compatibleIdentities(source, candidate) &&
+      // The source and local candidate must independently describe the same
+      // work. A shared catalogue ID alone can bridge unrelated franchise titles.
+      evaluateCandidate(source, candidate) !== null
+    )
     .map(candidate => ({
       candidate,
       similarity: Math.max(0, ...sourceTitles.flatMap(left =>
