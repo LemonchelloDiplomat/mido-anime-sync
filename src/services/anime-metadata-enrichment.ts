@@ -3,6 +3,7 @@ import { attachResolvedExternalIds } from "../core/external-id-resolver.js";
 import { getAnimeIdentityHardConflicts, getAnimeSeasonEvidence, normalizeAnimeTitle } from "../core/matching.js";
 import type { AnimeFormat, AnimeIdentity, ServiceId } from "../core/types.js";
 import { withCatalogueRateLimit } from "./catalogue-request-queue.js";
+import { fetchAniListAnimeByMalId } from "./anilist.js";
 
 export interface AnimeMetadataLookupProvider {
   service: ServiceId;
@@ -68,9 +69,13 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity, sear
     : seasonEvidence.sourceMarkers.length > 0 &&
       seasonEvidence.candidateMarkers.length > 0 &&
       !seasonEvidence.conflict && !seasonEvidence.ambiguous;
+  const sameEpisodeCount = source.episodes != null &&
+    candidate.episodes === source.episodes;
+  const sameExplicitSeason = seasonEvidence.sourceMarkers.length > 0 &&
+    seasonEvidence.candidateMarkers.length > 0 && alignedSeasonMarkers;
   const catalogueSearchConfirmed = queriedLocalAlias &&
-    sameKnownYear && sameKnownFormat &&
-    source.episodes != null && candidate.episodes === source.episodes &&
+    sameKnownFormat && sameEpisodeCount &&
+    (sameKnownYear || sameExplicitSeason) &&
     alignedSeasonMarkers;
   // A one-sided season/part marker is uncertainty, not a safe catalogue bridge.
   // Do not turn a base-title hit into a candidate for a numbered sequel.
@@ -231,6 +236,41 @@ export async function findAniListMetadataMatch(
     // Search every primary alias. Localized aliases may resolve to different
     // result sets, and early exit can hide a better or ambiguous candidate.
   }
+
+  // AniList search is weak for some localized Russian titles. Shikimori's
+  // Russian-title index can provide a verified MAL bridge; resolve that ID
+  // through AniList's exact idMal lookup rather than guessing by translation.
+  if (found.size === 0) {
+    for (const query of queries) {
+      if (!titleSet(anime).has(normalizeAnimeTitle(query))) continue;
+      const shikimoriRows = await shikimoriTitleLookupProvider.searchByTitle(query);
+      for (const shikimoriRow of shikimoriRows) {
+        const shikimoriMatch = evaluateCandidate(anime, shikimoriRow, query);
+        if (!shikimoriMatch?.automaticEligible || shikimoriMatch.score < 75) continue;
+        const malId = shikimoriRow.externalIds.myanimelist;
+        if (!malId) continue;
+        const aniListRecord = await fetchAniListAnimeByMalId(malId);
+        if (!aniListRecord) continue;
+        const canonicalMatch = evaluateCandidate(anime, aniListRecord, query);
+        if (!canonicalMatch?.automaticEligible || canonicalMatch.score < 75) continue;
+        const id = aniListRecord.externalIds.anilist;
+        if (!id) continue;
+        const current = found.get(id);
+        if (!current || current.score < canonicalMatch.score) {
+          found.set(id, {
+            anime: aniListRecord,
+            score: canonicalMatch.score,
+            reasons: [
+              ...canonicalMatch.reasons,
+              "Русское название подтверждено каталогом Shikimori, AniList найден по точному MAL ID",
+            ],
+          });
+        }
+      }
+      if (found.size > 0) break;
+    }
+  }
+
   const ranked = [...found.values()].sort((a, b) => b.score - a.score);
   const best = ranked[0];
   if (!best || (ranked[1] && ranked[1].score >= best.score - 3)) return null;
