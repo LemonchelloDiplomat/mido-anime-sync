@@ -268,4 +268,43 @@ describe("provider-aware anime metadata", () => {
     });
   });
 
+  it("round-trips multilingual title aliases and provider metadata through library export validation", () => {
+    const merged = mergeAnimeMetadata({
+      ...base,
+      titles: { english: "Русское название", synonyms: [] },
+      externalIds: { animego: "3438", anixart: "20534" },
+    }, {
+      ...base,
+      titles: {
+        romaji: "Romaji Title",
+        english: "English Title",
+        native: "日本語タイトル",
+        synonyms: ["Short Alias"],
+      },
+      externalIds: { anilist: "300001", myanimelist: "999001" },
+      providerMetadata: { anilist: { popularity: 123, rawMedia: { id: 300001 } } },
+    }, { preferIncoming: false });
+    const restored = validateSnapshot({
+      schemaVersion: 4,
+      exportedAt: "2026-12-10T00:00:00.000Z",
+      anime: [merged],
+      entries: [],
+      sourceEntries: [],
+      conflictResolutions: [],
+      animeRelations: [],
+    });
+
+    expect(restored.anime[0]?.titles).toEqual(merged.titles);
+    expect(restored.anime[0]?.externalIds).toMatchObject({
+      animego: "3438",
+      anixart: "20534",
+      anilist: "300001",
+      myanimelist: "999001",
+    });
+    expect(restored.anime[0]?.providerMetadata?.anilist).toMatchObject({
+      popularity: 123,
+      rawMedia: { id: 300001 },
+    });
+  });
+
 });
