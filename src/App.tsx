@@ -3783,8 +3783,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   <>
                     <progress value={metadataProgress.completed} max={metadataProgress.total || 1} />
                     <p>
-                      Источник: {metadataProgress.provider}. Найдено: {metadataProgress.matched}.
-                      Не найдено: {metadataProgress.missing}.
+                      Каталоги: {metadataProgress.provider}. Обновлено карточек: {metadataProgress.matched}.
+                      Без подтверждённых изменений: {metadataProgress.missing}.
                     </p>
                   </>
                 )}
@@ -3795,7 +3795,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   </button>
                 )}
                 {!metadataEnriching && !metadataEnrichmentError && metadataProgress && metadataProgress.completed === metadataProgress.total && (
-                  <p className="metadata-progress-success">Обогащение завершено. Личные статусы, оценки и прогресс сохранены.</p>
+                  <p className="metadata-progress-success">Обновление завершено. Неизменённые карточки не означают потерю записей. Личные статусы, оценки и прогресс сохранены.</p>
                 )}
               </div>
             )}
