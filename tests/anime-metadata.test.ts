@@ -232,4 +232,40 @@ describe("provider-aware anime metadata", () => {
       entries: [],
     })).toThrow(/too large|storage limit/i);
   });
+  it("preserves Russian, romaji, English, native-script and short aliases across provider merges", () => {
+    const local: AnimeIdentity = {
+      ...base,
+      titles: {
+        english: "Сто девушек, которые очень-очень-очень-очень-очень сильно тебя любят 3",
+        synonyms: [],
+      },
+      externalIds: { animego: "3438", anixart: "20534" },
+    };
+    const catalogue: AnimeIdentity = {
+      ...base,
+      titles: {
+        romaji: "Kimi no Koto ga Daidaidaidaidaisuki na 100-nin no Kanojo 3rd Season",
+        english: "The 100 Girlfriends Who Really, Really, Really, Really, Really Love You Season 3",
+        native: "君のことが大大大大大好きな100人の彼女 3期",
+        synonyms: ["Hyakkano 3rd Season"],
+      },
+      externalIds: { anilist: "300001", myanimelist: "999001" },
+    };
+
+    const merged = mergeAnimeMetadata(local, catalogue, { preferIncoming: false });
+    expect(merged.titles.english).toBe(local.titles.english);
+    expect(merged.titles.romaji).toBe(catalogue.titles.romaji);
+    expect(merged.titles.native).toBe(catalogue.titles.native);
+    expect(merged.titles.synonyms).toEqual(expect.arrayContaining([
+      catalogue.titles.english,
+      "Hyakkano 3rd Season",
+    ]));
+    expect(merged.externalIds).toMatchObject({
+      animego: "3438",
+      anixart: "20534",
+      anilist: "300001",
+      myanimelist: "999001",
+    });
+  });
+
 });
