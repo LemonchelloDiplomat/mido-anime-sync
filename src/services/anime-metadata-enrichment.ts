@@ -729,6 +729,10 @@ export async function discoverSharedCatalogueMatches(
     .filter(item => item.hasCanonicalId || item.similarity >= 0.2)
     .sort((a, b) => Number(b.hasCanonicalId) - Number(a.hasCanonicalId) || b.similarity - a.similarity);
 
+  // If no local record independently resembles the source work, a catalogue
+  // lookup cannot make it a duplicate. Avoid unnecessary network requests.
+  if (searchableCandidates.length === 0) return [];
+
   const results: CatalogueIdentityMatch[] = [];
   const providerErrors: Array<{ provider: ServiceId; message: string }> = [];
   let successfulProviderQueries = 0;
