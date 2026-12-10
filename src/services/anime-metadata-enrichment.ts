@@ -317,7 +317,7 @@ export async function findAniListMetadataMatch(
 export function validateCatalogueIdentity(source: AnimeIdentity, candidate: AnimeIdentity, allowVerifiedCrossLanguage = false): { score: number; reasons: string[] } | null {
   let best: { score: number; reasons: string[] } | null = null;
   for (const query of buildCatalogueSearchQueries(source)) {
-    const evaluation = evaluateCandidate(source, candidate, query, allowVerifiedCrossLanguage || isCrossScriptSearch(query, candidate));
+    const evaluation = evaluateCandidate(source, candidate, query, allowVerifiedCrossLanguage);
     if (evaluation?.automaticEligible && evaluation.score >= 60 && (!best || evaluation.score > best.score)) {
       best = { score: evaluation.score, reasons: evaluation.reasons };
     }
