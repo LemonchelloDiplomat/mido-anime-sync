@@ -47,6 +47,7 @@ import { AnimeGoCatalogProvider } from "./services/animego.js";
 import { animeGoProviderWriteQueue, ProviderWriteQueueRunner } from "./services/durable-provider-write-queue.js";
 import { commitAnimeGoWrite, listAnimeGoConflicts, reconcileAnimeGoEntry, resolveAnimeGoConflict, saveAnimeGoBaseline, type AnimeGoConflictChoice } from "./services/animego-sync-state.js";
 import { parseAnixartBookmarkExport } from "./services/anixart-export-import.js";
+import { getYummyAnimeStatus } from "./services/yummyanime-api.js";
 import { normalizeAnixartAccountList } from "./services/anixart-account-import.js";
 import { migrateStoredAnixartMetadata } from "./services/anixart-metadata-migration.js";
 import type { AnixartAccountListSnapshot } from "./services/anixart-mobile-api.js";
@@ -58,7 +59,7 @@ import { reconcileUnfinishedSyncOperations } from "./core/sync-recovery.js";
 import { mergeSharedMetadataIntoProviderMetadata } from "./core/shared-entry-metadata.js";
 import { reconcileInterruptedSyncSessions } from "./core/sync-session-recovery.js";
 import { mergeAnimeMetadata } from "./core/anime-metadata.js";
-import { createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches, findAniListMetadataMatch } from "./services/anime-metadata-enrichment.js";
+import { createDefaultMetadataLookupProviders, createStaticMetadataLookupProvider, discoverExternalIdEnrichment, discoverSharedCatalogueMatches, findAniListMetadataByMalId, findAniListMetadataMatch, validateCatalogueIdentity, type AnimeMetadataLookupProvider } from "./services/anime-metadata-enrichment.js";
 import { getProviderLabel, getProviderServiceId } from "./core/provider-capabilities.js";
 import { createWatchSourceEntry, findExactAnimeTitleMatches, validateWatchEvent, type WatchEvent } from "./core/watch-events.js";
 
@@ -1106,7 +1107,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
   async function runMetadataEnrichment() {
     if (!repository || metadataEnriching) return;
-
     const db = repository;
     setMetadataEnriching(true);
     setMetadataEnrichmentError("");
@@ -1129,109 +1129,176 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         !anime.releaseStatus ||
         !(anime.tags?.length);
 
-      const candidates = currentItems.map((item) => item.anime).filter(needsMetadata);
+      const providerErrors: string[] = [];
+      const additionalProviders: AnimeMetadataLookupProvider[] = [];
+      const excludedProviders: ServiceId[] = [];
+
+      try {
+        const yummyStatus = await getYummyAnimeStatus();
+        if (!yummyStatus.configured) excludedProviders.push("yummyanime");
+      } catch (error) {
+        excludedProviders.push("yummyanime");
+        providerErrors.push("YummyAnime: " + (error instanceof Error ? error.message : "не удалось проверить доступность каталога"));
+      }
+
+      // Anixart currently exposes a supported personal-list API, not a public
+      // catalogue search. Use that read-only list as an ID index when connected.
+      try {
+        const accounts = activeStreamingRuntime?.accounts;
+        if (accounts?.hasAdapter("anixart") && accounts.fetchList) {
+          const status = await accounts.restore("anixart");
+          if (status.connected) {
+            const snapshot = await accounts.fetchList("anixart") as AnixartAccountListSnapshot;
+            const normalized = normalizeAnixartAccountList(snapshot);
+            additionalProviders.push(createStaticMetadataLookupProvider("anixart", normalized.snapshot.anime));
+          }
+        }
+      } catch (error) {
+        providerErrors.push("Anixart: " + (error instanceof Error ? error.message : "не удалось прочитать список аккаунта"));
+      }
+
+      const lookupProviders = createDefaultMetadataLookupProviders(additionalProviders, excludedProviders);
+      const searchableProviderIds = lookupProviders.map((provider) => provider.service);
+      const candidates = currentItems.map((item) => item.anime).filter((anime) =>
+        needsMetadata(anime) || searchableProviderIds.some((service) => !anime.externalIds[service]?.trim()),
+      );
+
       if (candidates.length === 0) {
-        setMetadataProgress({ provider: aniListMetadataProvider.name, completed: 0, total: 0, matched: 0, missing: 0 });
+        setMetadataProgress({ provider: "Все каталоги", completed: 0, total: 0, matched: 0, missing: 0 });
         await refreshLibrary();
+        if (providerErrors.length) setMetadataEnrichmentError(providerErrors.join(" | "));
         return;
       }
 
-      setMetadataProgress({ provider: aniListMetadataProvider.name, completed: 0, total: candidates.length, matched: 0, missing: 0 });
-      const enrichedIds = new Set<string>();
-      const lookupFailures: string[] = [];
-      let matched = 0;
-      let missing = 0;
+      setMetadataProgress({ provider: "AniList + каталоги", completed: 0, total: candidates.length, matched: 0, missing: 0 });
+      const metadataByAnimeId = new Map<string, AnimeIdentity>();
+      const originalByCandidateId = new Map(candidates.map((anime) => [anime.id, anime]));
+      const aniListResolved = new Set<string>();
 
-      // Existing AniList IDs are authoritative references: resolve them directly
-      // instead of excluding them from the MAL batch and trying title search again.
+      // Resolve existing AniList IDs individually; a stale or mismatched ID
+      // becomes a per-record diagnostic, never a reason to abort the whole run.
       for (const anime of candidates) {
         const anilistId = anime.externalIds.anilist?.trim();
-        if (!anilistId || !/^\\d+$/.test(anilistId) || !Number.isSafeInteger(Number(anilistId)) || Number(anilistId) <= 0) continue;
+        if (!anilistId || !/^\d+$/.test(anilistId) || !Number.isSafeInteger(Number(anilistId)) || Number(anilistId) <= 0) continue;
         try {
           const details = await fetchAniListAnimeDetails(Number(anilistId));
-          if (details.anime.externalIds.anilist !== anilistId) {
-            throw new Error("AniList вернул другой ID вместо запрошенного.");
+          if (details.anime.externalIds.anilist !== anilistId) throw new Error("AniList вернул другой ID вместо запрошенного.");
+          if (!validateCatalogueIdentity(anime, details.anime)) {
+            throw new Error("ID существует, но карточка не прошла проверку названия, сезона и формата.");
           }
-          await db.updateAnimeMetadata(
-            anime.id,
-            mergeAnimeMetadata(anime, details.anime, { preferIncoming: false }),
-          );
-          enrichedIds.add(anime.id);
-          matched += 1;
-          setMetadataProgress({
-            provider: aniListMetadataProvider.name,
-            completed: enrichedIds.size,
-            total: candidates.length,
-            matched,
-            missing,
-          });
+          metadataByAnimeId.set(anime.id, mergeAnimeMetadata(anime, details.anime, { preferIncoming: false }));
+          aniListResolved.add(anime.id);
         } catch (error) {
-          lookupFailures.push(
-            `AniList ID ${anilistId}: ${error instanceof Error ? error.message : "ошибка запроса"}`,
-          );
-          // A stale provider ID must not prevent a safe MAL/title fallback.
+          providerErrors.push("AniList ID " + anilistId + ": " + (error instanceof Error ? error.message : "ошибка запроса"));
         }
       }
 
-      // Resolve remaining MAL IDs in one bounded batch. The provider itself
-      // skips already-linked AniList IDs, which were handled in the direct pass.
-      await aniListMetadataProvider.enrich(candidates.filter((anime) => !enrichedIds.has(anime.id)), {
-        onBatch: async (batch) => {
-          for (const item of batch.matches) {
-            await db.updateAnimeMetadata(item.animeId, item.metadata);
-            enrichedIds.add(item.animeId);
-            matched += 1;
-          }
-          setMetadataProgress({
-            provider: aniListMetadataProvider.name,
-            completed: Math.min(candidates.length, enrichedIds.size),
-            total: candidates.length,
-            matched,
-            missing,
-          });
-        },
-      });
+      // Batch-resolve MAL IDs. Each returned AniList record must also pass
+      // local identity validation before it is allowed to enrich the library.
+      try {
+        await aniListMetadataProvider.enrich(candidates.filter((anime) =>
+          !aniListResolved.has(anime.id) && !anime.externalIds.anilist?.trim()), {
+          onBatch: async (batch) => {
+            for (const item of batch.matches) {
+              const original = originalByCandidateId.get(item.animeId);
+              if (!original || !validateCatalogueIdentity(original, item.metadata)) {
+                providerErrors.push("MAL ID для " + item.animeId + ": AniList вернул запись, не прошедшую проверку идентичности; пропущено.");
+                continue;
+              }
+              const current = metadataByAnimeId.get(item.animeId) ?? original;
+              metadataByAnimeId.set(item.animeId, mergeAnimeMetadata(current, item.metadata, { preferIncoming: false }));
+              aniListResolved.add(item.animeId);
+            }
+          },
+        });
+      } catch (error) {
+        providerErrors.push("AniList MAL batch: " + (error instanceof Error ? error.message : "ошибка пакетного запроса"));
+      }
 
-      // Cards with AnimeGO/Anixart IDs but no MAL ID, and MAL lookups that
-      // returned no result, can still be resolved by strict AniList title search.
-      const exactMatchedCount = enrichedIds.size;
-      const fallback = candidates.filter((anime) => !enrichedIds.has(anime.id));
-      let fallbackProcessed = 0;
-      for (let index = 0; index < fallback.length; index += 1) {
-        const anime = fallback[index]!;
+      // Title search is the fallback for every record not resolved by a verified ID.
+      for (const anime of candidates) {
+        if (aniListResolved.has(anime.id)) continue;
         try {
-          const result = await findAniListMetadataMatch(anime);
+          const current = metadataByAnimeId.get(anime.id) ?? anime;
+          const result = await findAniListMetadataMatch(current);
           if (result) {
-            await db.updateAnimeMetadata(anime.id, result.metadata);
-            enrichedIds.add(anime.id);
-            matched += 1;
-          } else {
-            missing += 1;
+            metadataByAnimeId.set(anime.id, mergeAnimeMetadata(current, result.metadata, { preferIncoming: false }));
+            aniListResolved.add(anime.id);
           }
         } catch (error) {
-          missing += 1;
-          lookupFailures.push(
-            `${anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? anime.id}: ${error instanceof Error ? error.message : "ошибка каталога"}`,
-          );
+          providerErrors.push("AniList title search (" + (anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? anime.id) + "): " +
+            (error instanceof Error ? error.message : "ошибка каталога"));
         }
-        fallbackProcessed += 1;
+      }
+
+      let matched = 0;
+      let missing = 0;
+      const updatedRecords: Array<{ id: string; anime: AnimeIdentity }> = [];
+
+      for (let index = 0; index < candidates.length; index += 1) {
+        const original = candidates[index]!;
+        let working = metadataByAnimeId.get(original.id) ?? original;
+        try {
+          const report = await discoverExternalIdEnrichment(
+            working, lookupProviders, "",
+            { onlyMissingIds: true, maxQueries: 4, stopAfterStrongMatch: true },
+          );
+          for (const issue of report.errors) {
+            providerErrors.push(issue.provider + " / " + (original.titles.english ?? original.titles.romaji ?? original.id) + ": " + issue.message);
+          }
+
+          for (const candidate of report.candidates.filter((item) => item.status === "suggested")) {
+            const proposedIds = Object.entries(candidate.anime.externalIds)
+              .filter((entry): entry is [ServiceId, string] => Boolean(entry[1]?.trim()));
+            const conflictingLocalId = proposedIds.find(([service, externalId]) => {
+              const existingId = working.externalIds[service]?.trim();
+              if (existingId && existingId !== externalId) return true;
+              return currentItems.some((item) =>
+                item.anime.id !== original.id && item.anime.externalIds[service]?.trim() === externalId);
+            });
+            if (conflictingLocalId) {
+              providerErrors.push(candidate.provider + " ID " + candidate.externalId +
+                ": конфликт с другой локальной карточкой или уже сохранённым ID; пропущено.");
+              continue;
+            }
+            working = mergeAnimeMetadata(working, candidate.anime, { preferIncoming: false });
+          }
+
+          // A Shikimori/YummyAnime match may reveal a MAL ID not present locally.
+          // Resolve it to AniList only after the exact MAL result passes identity checks.
+          if (!working.externalIds.anilist && working.externalIds.myanimelist) {
+            const resolved = await findAniListMetadataByMalId(working);
+            if (resolved) working = mergeAnimeMetadata(working, resolved.metadata, { preferIncoming: false });
+          }
+        } catch (error) {
+          providerErrors.push((original.titles.english ?? original.titles.romaji ?? original.id) + ": " +
+            (error instanceof Error ? error.message : "ошибка поиска внешних ID"));
+        }
+
+        if (JSON.stringify(working) !== JSON.stringify(original)) {
+          updatedRecords.push({ id: original.id, anime: working });
+          matched += 1;
+        } else {
+          missing += 1;
+        }
         setMetadataProgress({
-          provider: aniListMetadataProvider.name,
-          completed: Math.min(candidates.length, exactMatchedCount + fallbackProcessed),
-          total: candidates.length,
-          matched,
-          missing,
+          provider: "AniList + MAL + Shikimori + AnimeGO + YummyAnime" + (additionalProviders.length ? " + Anixart" : ""),
+          completed: index + 1, total: candidates.length, matched, missing,
         });
       }
 
+      // Only AnimeIdentity metadata is persisted. Watch entries, progress,
+      // ratings, favorites, provider account state and sync baselines are untouched.
+      for (const record of updatedRecords) await db.updateAnimeMetadata(record.id, record.anime);
       await refreshLibrary();
-      if (matched === 0 && missing > 0) {
-        const diagnostic = lookupFailures.length > 0
-          ? ` Первые ошибки: ${lookupFailures.slice(0, 3).join(" | ")}`
-          : " Каталог не вернул совпадений, прошедших проверку названия, сезона, года, формата и эпизодов.";
-        setMetadataEnrichmentError(
-          `AniList не нашёл достаточно надёжных совпадений для ${missing} записей. Локальные карточки не изменены.${diagnostic}`,
-        );
+
+      if (missing > 0 || providerErrors.length > 0) {
+        const summary = [
+          "Обновлено карточек: " + matched + " из " + candidates.length + ".",
+          "Без подтверждённых изменений: " + missing + ".",
+          providerErrors.length ? "Диагностика: " + providerErrors.slice(0, 6).join(" | ") : "",
+        ].filter(Boolean).join(" ");
+        setMetadataEnrichmentError(summary);
       }
     } catch (err) {
       setMetadataEnrichmentError(err instanceof Error ? err.message : "Не удалось обновить данные каталога.");
