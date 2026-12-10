@@ -420,8 +420,8 @@ function getDistinctiveTitleTokens(anime: AnimeIdentity): Set<string> {
   return tokens;
 }
 
-/** Franchise-related titles with different explicit work types/subtitles are not duplicates. */
-export function getAnimeIdentityHardConflicts(first: AnimeIdentity, second: AnimeIdentity): string[] {
+/** Work-type and subtitle contradictions exclude title-only duplicate suggestions. */
+export function getAnimeWorkTypeConflicts(first: AnimeIdentity, second: AnimeIdentity): string[] {
   const conflicts: string[] = [];
   const firstFormats = getExplicitWorkFormats(first);
   const secondFormats = getExplicitWorkFormats(second);
@@ -430,6 +430,25 @@ export function getAnimeIdentityHardConflicts(first: AnimeIdentity, second: Anim
     conflicts.push("Тип произведения различается");
   }
 
+  const firstTokens = getDistinctiveTitleTokens(first);
+  const secondTokens = getDistinctiveTitleTokens(second);
+  const common = [...firstTokens].filter((token) => secondTokens.has(token));
+  const firstOnly = [...firstTokens].filter((token) => !secondTokens.has(token));
+  const secondOnly = [...secondTokens].filter((token) => !firstTokens.has(token));
+  const overlapRatio = common.length / Math.max(1, Math.min(firstTokens.size, secondTokens.size));
+  const hasDistinctiveSuffix = firstOnly.length > 0 && secondOnly.length > 0;
+  const hasShortAddedSubtitle = (firstOnly.length === 0 || secondOnly.length === 0) &&
+    firstOnly.length + secondOnly.length > 0 &&
+    firstOnly.length + secondOnly.length <= 3;
+  if (common.length >= 2 && overlapRatio >= 0.6 && (hasDistinctiveSuffix || hasShortAddedSubtitle)) {
+    conflicts.push("Различаются подзаголовки произведений");
+  }
+  return [...new Set(conflicts)];
+}
+
+/** Hard conflicts used to keep incompatible records out of the same merge group. */
+export function getAnimeIdentityHardConflicts(first: AnimeIdentity, second: AnimeIdentity): string[] {
+  const conflicts = getAnimeWorkTypeConflicts(first, second);
   const firstYear = first.year ?? first.seasonYear ?? null;
   const secondYear = second.year ?? second.seasonYear ?? null;
   if (firstYear != null && secondYear != null && firstYear !== secondYear) {
@@ -445,20 +464,6 @@ export function getAnimeIdentityHardConflicts(first: AnimeIdentity, second: Anim
     if (firstId && secondId && firstId !== secondId) {
       conflicts.push(`Внешние ID различаются: ${service}`);
     }
-  }
-
-  const firstTokens = getDistinctiveTitleTokens(first);
-  const secondTokens = getDistinctiveTitleTokens(second);
-  const common = [...firstTokens].filter((token) => secondTokens.has(token));
-  const firstOnly = [...firstTokens].filter((token) => !secondTokens.has(token));
-  const secondOnly = [...secondTokens].filter((token) => !firstTokens.has(token));
-  const overlapRatio = common.length / Math.max(1, Math.min(firstTokens.size, secondTokens.size));
-  const hasDistinctiveSuffix = firstOnly.length > 0 && secondOnly.length > 0;
-  const hasShortAddedSubtitle = (firstOnly.length === 0 || secondOnly.length === 0) &&
-    firstOnly.length + secondOnly.length > 0 &&
-    firstOnly.length + secondOnly.length <= 3;
-  if (common.length >= 2 && overlapRatio >= 0.6 && (hasDistinctiveSuffix || hasShortAddedSubtitle)) {
-    conflicts.push("Различаются подзаголовки произведений");
   }
 
   const season = getAnimeSeasonEvidence(first, second);
@@ -545,7 +550,8 @@ function compareAnime(
 
   // Explicit format, season, part or subtitle contradictions are franchise
   // relationships, not duplicate identities.
-  if (getAnimeIdentityHardConflicts(source, candidate).length > 0) return null;
+  if (getAnimeWorkTypeConflicts(source, candidate).length > 0 ||
+      getAnimeSeasonEvidence(source, candidate).conflict) return null;
 
   // Fuzzy title comparison is intentionally narrow. Synopsis and catalogue
   // metadata can strengthen a near-title match, but cannot create one alone.
