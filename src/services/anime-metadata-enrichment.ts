@@ -520,7 +520,7 @@ export function buildCatalogueSearchQueries(anime: AnimeIdentity): string[] {
   const queries: string[] = [];
   const seen = new Set<string>();
   const add = (value: string | undefined) => {
-    const title = value?.trim().replace(/\\s+/g, " ");
+    const title = value?.trim().replace(/\s+/g, " ");
     const normalized = title ? normalizeAnimeTitle(title) : "";
     if (!title || normalized.length < 3 || seen.has(normalized) || queries.length >= 8) return;
     seen.add(normalized);
@@ -533,7 +533,7 @@ export function buildCatalogueSearchQueries(anime: AnimeIdentity): string[] {
   // present. The original title remains first and the evaluator rejects
   // unrelated seasons / movies / OVAs returned for the broader query.
   for (const title of primary) {
-    const root = title.split(/\\s*[:：]\\s*|\\s+[–—-]\\s+/u)[0]?.trim();
+    const root = title.split(/\s*[:：]\s*|\s+[–—-]\s+/u)[0]?.trim();
     if (root && normalizeAnimeTitle(root).length >= 4 && root !== title) add(root);
   }
 
@@ -542,10 +542,10 @@ export function buildCatalogueSearchQueries(anime: AnimeIdentity): string[] {
   // evaluation, so a parent work cannot be accepted as its sequel.
   for (const title of primary) {
     const seasonless = title
-      .replace(/\\s+(?:season|saison|сезон)\\s*[-:#]?\\s*\\d{1,2}\\s*$/iu, "")
-      .replace(/\\s+(?:tv|part|cour)\\s*[-:#]?\\s*\\d{1,2}\\s*$/iu, "")
-      .replace(/\\s+\\d{1,2}(?:st|nd|rd|th)\\s+season\\s*$/iu, "")
-      .replace(/\\s+(?:ii|iii|iv|v|\\d{1,2})\\s*$/iu, "")
+      .replace(/\s+(?:season|saison|сезон)\s*[-:#]?\s*\\d{1,2}\s*$/iu, "")
+      .replace(/\s+(?:tv|part|cour)\s*[-:#]?\s*\\d{1,2}\s*$/iu, "")
+      .replace(/\s+\\d{1,2}(?:st|nd|rd|th)\s+season\s*$/iu, "")
+      .replace(/\s+(?:ii|iii|iv|v|\\d{1,2})\s*$/iu, "")
       .trim();
     if (seasonless !== title && normalizeAnimeTitle(seasonless).length >= 4) add(seasonless);
   }
