@@ -1241,6 +1241,15 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         }
       }
 
+      for (const [localId, enriched] of metadataByAnimeId) {
+        for (const [service, externalId] of Object.entries(enriched.externalIds)) {
+          if (!externalId?.trim()) continue;
+          const key = service + ":" + externalId.trim();
+          const previousOwner = externalIdOwners.get(key);
+          externalIdOwners.set(key, previousOwner && previousOwner !== localId ? "__conflict__" : localId);
+        }
+      }
+
       let matched = 0;
       let missing = 0;
       let idsAdded = 0;
