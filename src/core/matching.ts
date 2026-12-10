@@ -430,6 +430,23 @@ export function getAnimeIdentityHardConflicts(first: AnimeIdentity, second: Anim
     conflicts.push("Тип произведения различается");
   }
 
+  const firstYear = first.year ?? first.seasonYear ?? null;
+  const secondYear = second.year ?? second.seasonYear ?? null;
+  if (firstYear != null && secondYear != null && firstYear !== secondYear) {
+    conflicts.push("Годы выхода различаются");
+  }
+  const services = new Set([
+    ...Object.keys(first.externalIds),
+    ...Object.keys(second.externalIds),
+  ] as ServiceId[]);
+  for (const service of services) {
+    const firstId = first.externalIds[service]?.trim();
+    const secondId = second.externalIds[service]?.trim();
+    if (firstId && secondId && firstId !== secondId) {
+      conflicts.push(`Внешние ID различаются: ${service}`);
+    }
+  }
+
   const firstTokens = getDistinctiveTitleTokens(first);
   const secondTokens = getDistinctiveTitleTokens(second);
   const common = [...firstTokens].filter((token) => secondTokens.has(token));
