@@ -165,6 +165,137 @@ export function findExactIdentityDuplicatePairs(
  * contradictions are respected by findAnimeMatches. Episode totals are not
  * used as identity evidence because providers count episodes differently.
  */
+export type DuplicateScanProgress = { completed: number; total: number };
+
+function yieldToBrowser(): Promise<void> {
+  return new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+}
+
+/**
+ * Responsive counterpart to findDuplicateCandidates. The matching rules and
+ * output ordering are identical, but the quadratic work is split into small
+ * slices so WebView can paint progress and continue processing user input.
+ */
+export async function findDuplicateCandidatesAsync(
+  anime: AnimeIdentity[],
+  onProgress?: (progress: DuplicateScanProgress) => void,
+): Promise<DuplicateCandidate[]> {
+  const total = anime.length * 2;
+  let completed = 0;
+  const exactPairs: ExactIdentityDuplicatePair[] = [];
+
+  for (let firstIndex = 0; firstIndex < anime.length; firstIndex += 1) {
+    const first = anime[firstIndex];
+    if (first) {
+      for (let secondIndex = firstIndex + 1; secondIndex < anime.length; secondIndex += 1) {
+        const second = anime[secondIndex];
+        if (!second || first.id === second.id) continue;
+        const sharedServices = Object.entries(first.externalIds)
+          .filter(([service, externalId]) => {
+            if (!externalId?.trim()) return false;
+            const otherId = second.externalIds[service as keyof AnimeIdentity["externalIds"]];
+            return Boolean(otherId?.trim() && otherId.trim() === externalId.trim());
+          })
+          .map(([service]) => service);
+        if (sharedServices.length > 0) exactPairs.push({ first, second, sharedServices });
+      }
+    }
+    completed += 1;
+    onProgress?.({ completed, total });
+    if (firstIndex % 4 === 3) await yieldToBrowser();
+  }
+
+  const exactKeys = new Set(exactPairs.map(({ first, second }) => pairKey(first.id, second.id)));
+  const candidates: DuplicateCandidate[] = exactPairs.map((pair) => {
+    const conflicts = getExactIdentityDuplicateConflicts(pair.first, pair.second);
+    return {
+      first: pair.first,
+      second: pair.second,
+      classification: conflicts.length > 0 ? "manual_review" : "confirmed",
+      confidence: conflicts.length > 0 ? 70 : 100,
+      sharedServices: pair.sharedServices,
+      evidence: [
+        `Совпадает внешний ID: ${pair.sharedServices.join(", ")}`,
+        ...conflicts,
+        ...(conflicts.length > 0
+          ? ["Автоматическое объединение запрещено до ручной проверки"]
+          : ["Совпадение ID не имеет известных противоречий"]),
+      ],
+    };
+  });
+
+  for (let index = 0; index < anime.length; index += 1) {
+    const first = anime[index];
+    if (first) {
+      const matches = findAnimeMatches(first, anime.slice(index + 1));
+      for (const match of matches) {
+        const second = match.anime;
+        const key = pairKey(first.id, second.id);
+        if (exactKeys.has(key)) continue;
+        const classification: DuplicateCandidateClass =
+          match.confidence === "high" && match.score >= 90 ? "likely" : "manual_review";
+        candidates.push({
+          first,
+          second,
+          classification,
+          confidence: match.score,
+          sharedServices: [],
+          evidence: match.reasons,
+        });
+      }
+    }
+    completed += 1;
+    onProgress?.({ completed, total });
+    if (index % 4 === 3) await yieldToBrowser();
+  }
+
+  const rank: Record<DuplicateCandidateClass, number> = {
+    confirmed: 0,
+    likely: 1,
+    manual_review: 2,
+  };
+  return candidates
+    .filter((candidate) => candidate.sharedServices.length > 0 || isSafeTitleSuggestion(candidate))
+    .sort((a, b) =>
+      rank[a.classification] - rank[b.classification] ||
+      b.confidence - a.confidence ||
+      a.first.id.localeCompare(b.first.id) ||
+      a.second.id.localeCompare(b.second.id),
+    );
+}
+
+export async function findAnixartOnlyDuplicateCandidatesAsync(
+  anime: AnimeIdentity[],
+  onProgress?: (progress: DuplicateScanProgress) => void,
+): Promise<DuplicateCandidate[]> {
+  const isAnixartOnly = (item: AnimeIdentity) =>
+    Boolean(item.externalIds.anixart?.trim()) &&
+    !(["myanimelist", "anilist", "shikimori", "animego", "yummyanime"] as const)
+      .some((service) => Boolean(item.externalIds[service]?.trim()));
+  const anixartOnlyIds = new Set(anime.filter(isAnixartOnly).map((item) => item.id));
+  if (anixartOnlyIds.size === 0) return [];
+  const candidates = await findDuplicateCandidatesAsync(anime, onProgress);
+  return candidates.filter((candidate) => {
+    const crossesAnixartBoundary =
+      anixartOnlyIds.has(candidate.first.id) !== anixartOnlyIds.has(candidate.second.id);
+    if (!crossesAnixartBoundary) return false;
+    if (candidate.sharedServices.length > 0) return true;
+    if (candidate.confidence < 65) return false;
+    const firstYear = candidate.first.year ?? candidate.first.seasonYear ?? null;
+    const secondYear = candidate.second.year ?? candidate.second.seasonYear ?? null;
+    if (firstYear != null && secondYear != null && firstYear !== secondYear) return false;
+    const firstFormat = candidate.first.format;
+    const secondFormat = candidate.second.format;
+    if (
+      firstFormat && firstFormat !== "UNKNOWN" &&
+      secondFormat && secondFormat !== "UNKNOWN" &&
+      firstFormat !== secondFormat
+    ) return false;
+    const { conflict } = getAnimeSeasonEvidence(candidate.first, candidate.second);
+    return !conflict;
+  });
+}
+
 export function findDuplicateCandidates(
   anime: AnimeIdentity[],
 ): DuplicateCandidate[] {
