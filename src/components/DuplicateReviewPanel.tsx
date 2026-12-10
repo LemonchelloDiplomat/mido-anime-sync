@@ -1325,7 +1325,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
                 <span>{Math.round(scanProgress.completed / Math.max(1, scanProgress.total) * 100)}%</span>
               </div>
               <progress max={scanProgress.total} value={scanProgress.completed} />
-              <small>Этап {scanProgress.completed <= library.length ? "1/2: поиск совпадающих внешних ID" : "2/2: сравнение названий и метаданных"} · {Math.min(library.length, Math.floor(scanProgress.completed / 2))} из {library.length} карточек</small>
+              <small>Этап {scanProgress.completed <= library.length ? "1/2: поиск совпадающих внешних ID" : "2/2: сравнение названий и метаданных"} · {scanProgress.completed <= library.length ? scanProgress.completed : scanProgress.completed - library.length} из {library.length} карточек</small>
               <small>Проверка выполняется частями. Интерфейс должен оставаться доступным.</small>
             </div>
           )}
