@@ -369,7 +369,7 @@ describe("streaming account import reconciliation", () => {
     incoming.year = 2026;
     incoming.format = "TV";
     incoming.episodes = 12;
-    const local = identity("animego:3438", { animego: "3438", anixart: "20534" });
+    const local = identity("animego:3438", { animego: "3438", anixart: "20534", myanimelist: "999001" });
     local.titles = {
       english: "Сто девушек, которые очень-очень-очень-очень-очень сильно тебя любят 3",
       synonyms: [],
