@@ -398,7 +398,7 @@ describe("work identity boundaries", () => {
   it("separates a TV season from its OVA", () => {
     const series = record("oregairu-tv2", "Розовая пора моей школьной жизни сплошной обман 2", "TV");
     const ova = record("oregairu-ova", "Розовая пора моей школьной жизни сплошной обман 2 OVA", "OVA");
-    expect(getAnimeIdentityHardConflicts(series, ova)).toContain("Тип произведения различается");
+    expect(getAnimeIdentityHardConflicts(series, ova)).toContain("Форматы различаются");
     expect(findAnimeMatches(series, [ova])).toEqual([]);
   });
 
@@ -419,14 +419,14 @@ describe("work identity boundaries", () => {
   it("keeps High School DxD episode 13 separate from New OVA", () => {
     const episode = record("dxd-episode", "Старшая школа DxD: Рождение — Эпизод 13", "SPECIAL");
     const ova = record("dxd-ova", "Старшая школа DxD New OVA", "OVA");
-    expect(getAnimeIdentityHardConflicts(episode, ova)).toContain("Тип произведения различается");
+    expect(getAnimeIdentityHardConflicts(episode, ova)).toContain("Форматы различаются");
     expect(findAnimeMatches(episode, [ova])).toEqual([]);
   });
 
   it("separates a movie from an OVA in the same franchise", () => {
     const movie = record("konosuba-movie", "Богиня благословляет этот прекрасный мир: Багровая легенда", "MOVIE");
     const ova = record("konosuba-ova", "Этот замечательный мир! OVA", "OVA");
-    expect(getAnimeIdentityHardConflicts(movie, ova)).toContain("Тип произведения различается");
+    expect(getAnimeIdentityHardConflicts(movie, ova)).toContain("Форматы различаются");
     expect(findAnimeMatches(movie, [ova])).toEqual([]);
   });
 
