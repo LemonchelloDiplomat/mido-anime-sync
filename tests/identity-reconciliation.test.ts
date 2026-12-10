@@ -403,8 +403,15 @@ describe("work identity boundaries", () => {
   });
 
   it("keeps alternate names of the same OVA compatible", () => {
-    const first = record("ova-a", "Как и ожидалось, моя школьная романтическая жизнь не удалась 2 OVA", "OVA");
-    const second = record("ova-b", "Розовая пора моей школьной жизни сплошной обман ТВ-2 OVA", "OVA");
+    const secondTitle = "Розовая пора моей школьной жизни сплошной обман ТВ-2 OVA";
+    const first = {
+      ...record("ova-a", "Как и ожидалось, моя школьная романтическая жизнь не удалась 2 OVA", "OVA"),
+      titles: { english: "Как и ожидалось, моя школьная романтическая жизнь не удалась 2 OVA", synonyms: [secondTitle] },
+    };
+    const second = {
+      ...record("ova-b", secondTitle, "OVA"),
+      titles: { english: secondTitle, synonyms: ["Как и ожидалось, моя школьная романтическая жизнь не удалась 2 OVA"] },
+    };
     expect(getAnimeIdentityHardConflicts(first, second)).toEqual([]);
     expect(findAnimeMatches(first, [second])).toHaveLength(1);
   });
