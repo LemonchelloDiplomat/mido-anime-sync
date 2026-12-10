@@ -1138,35 +1138,40 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }
 
       setMetadataProgress({ provider: aniListMetadataProvider.name, completed: 0, total: candidates.length, matched: 0, missing: 0 });
+      const enrichedIds = new Set<string>();
       let matched = 0;
       let missing = 0;
 
-      for (let index = 0; index < candidates.length; index += 1) {
-        const anime = candidates[index]!;
+      // Resolve all known MAL IDs in one bounded batch instead of issuing one
+      // network request per card. This also refreshes records already linked to AniList.
+      await aniListMetadataProvider.enrich(candidates, {
+        onBatch: async (batch) => {
+          for (const item of batch.matches) {
+            await db.updateAnimeMetadata(item.animeId, item.metadata);
+            enrichedIds.add(item.animeId);
+            matched += 1;
+          }
+          missing += batch.missing;
+          setMetadataProgress({
+            provider: aniListMetadataProvider.name,
+            completed: Math.min(candidates.length, enrichedIds.size),
+            total: candidates.length,
+            matched,
+            missing,
+          });
+        },
+      });
+
+      // Cards with AnimeGO/Anixart IDs but no MAL ID, and MAL lookups that
+      // returned no result, can still be resolved by strict AniList title search.
+      const fallback = candidates.filter((anime) => !enrichedIds.has(anime.id));
+      for (let index = 0; index < fallback.length; index += 1) {
+        const anime = fallback[index]!;
         try {
-          let metadata: AnimeIdentity | null = null;
-
-          // Exact MAL-ID enrichment remains the first choice when available.
-          if (anime.externalIds.myanimelist?.trim()) {
-            const exactMatches: AnimeIdentity[] = [];
-            await aniListMetadataProvider.enrich([anime], {
-              onBatch: async (batch) => {
-                for (const item of batch.matches) {
-                  if (item.animeId === anime.id) exactMatches.push(item.metadata);
-                }
-              },
-            });
-            metadata = exactMatches[0] ?? null;
-          }
-
-          // AnimeGO/Anixart-only cards can now be enriched by an exact,
-          // season-compatible AniList title match without requiring a MAL ID.
-          if (!metadata) {
-            metadata = (await findAniListMetadataMatch(anime))?.metadata ?? null;
-          }
-
-          if (metadata) {
-            await db.updateAnimeMetadata(anime.id, metadata);
+          const result = await findAniListMetadataMatch(anime);
+          if (result) {
+            await db.updateAnimeMetadata(anime.id, result.metadata);
+            enrichedIds.add(anime.id);
             matched += 1;
           } else {
             missing += 1;
@@ -1174,10 +1179,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         } catch {
           missing += 1;
         }
-
         setMetadataProgress({
           provider: aniListMetadataProvider.name,
-          completed: index + 1,
+          completed: Math.min(candidates.length, enrichedIds.size + index + 1),
           total: candidates.length,
           matched,
           missing,
@@ -3656,7 +3660,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               }}
             />
 
-            {library.some((item) => item.anime.externalIds.myanimelist) && (
+            {library.length > 0 && (
               <button
                 className="secondary-button metadata-refresh-button"
                 onClick={() => void runMetadataEnrichment()}
