@@ -495,6 +495,17 @@ function titleSimilarity(first: string, second: string): number {
   return left.size + right.size ? 2 * overlap / (left.size + right.size) : 0;
 }
 
+function catalogueIdentityTitleSimilarity(first: string, second: string): number {
+  const stripIdentityMarkers = (value: string) => normalizeAnimeTitle(value)
+    .replace(/\\b(?:season|saison|сезон)\\s*\\d{1,2}\\b/gu, " ")
+    .replace(/\\b(?:tv|part|cour|часть)\\s*[-:#]?\\s*\\d{1,2}\\b/gu, " ")
+    .replace(/\\b\\d{1,2}(?:st|nd|rd|th)?\\b/gu, " ")
+    .replace(/\\b(?:ova|ona|special|specials|movie|film|спешл|спецвыпуск|ова|она|фильм)\\b/gu, " ")
+    .replace(/\\s+/g, " ")
+    .trim();
+  return titleSimilarity(stripIdentityMarkers(first), stripIdentityMarkers(second));
+}
+
 function catalogueTitles(anime: AnimeIdentity): string[] {
   const seen = new Set<string>();
   const titles: string[] = [];
@@ -717,13 +728,13 @@ export async function discoverSharedCatalogueMatches(
     .map(candidate => ({
       candidate,
       similarity: Math.max(0, ...sourceTitles.flatMap(left =>
-        catalogueTitles(candidate).map(right => titleSimilarity(left, right)))),
+        catalogueTitles(candidate).map(right => catalogueIdentityTitleSimilarity(left, right)))),
       hasCanonicalId: canonicalServices.some(service => Boolean(candidate.externalIds[service]?.trim())),
     }))
     // A known catalogue ID is not permission to compare unrelated titles.
     // Keep a small discovery floor for cross-language aliases such as Kuroko,
-    // but reject near-zero overlap such as Blue Box vs Grand Blue.
-    .filter(item => item.similarity >= 0.2)
+    // but reject franchise-root overlap such as Blue Box vs Grand Blue.
+    .filter(item => item.similarity >= 0.58)
     .sort((a, b) => Number(b.hasCanonicalId) - Number(a.hasCanonicalId) || b.similarity - a.similarity);
 
   // If no local record independently resembles the source work, a catalogue
