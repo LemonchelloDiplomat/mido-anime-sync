@@ -371,12 +371,12 @@ export function getAnimeSeasonEvidence(
 type ExplicitWorkFormat = "TV" | "OVA" | "ONA" | "MOVIE" | "SPECIAL" | "EPISODE";
 
 const FORMAT_TITLE_PATTERNS: Array<{ format: ExplicitWorkFormat; pattern: RegExp }> = [
-  { format: "OVA", pattern: /(?:^|\\s)(?:ova|o\\.v\\.a\\.|ова)(?:$|\\s)/iu },
-  { format: "ONA", pattern: /(?:^|\\s)(?:ona|o\\.n\\.a\\.|она)(?:$|\\s)/iu },
-  { format: "MOVIE", pattern: /(?:^|\\s)(?:movie|film|gekijouban|gekijoban|theatrical|фильм|кинофильм)(?:$|\\s)/iu },
-  { format: "SPECIAL", pattern: /(?:^|\\s)(?:special|specials|sp\\.|спешл|спецвыпуск|спецэпизод)(?:$|\\s)/iu },
-  { format: "EPISODE", pattern: /(?:^|\\s)(?:episode|ep)\\s*\\d{1,3}(?:$|\\s)|(?:^|\\s)эпизод\\s*\\d{1,3}(?:$|\\s)/iu },
-  { format: "TV", pattern: /(?:^|\\s)(?:tv\\s+series|телесериал)(?:$|\\s)/iu },
+  { format: "OVA", pattern: /(?:^|\s)(?:ova|o\\.v\\.a\\.|ова)(?:$|\s)/iu },
+  { format: "ONA", pattern: /(?:^|\s)(?:ona|o\\.n\\.a\\.|она)(?:$|\s)/iu },
+  { format: "MOVIE", pattern: /(?:^|\s)(?:movie|film|gekijouban|gekijoban|theatrical|фильм|кинофильм)(?:$|\s)/iu },
+  { format: "SPECIAL", pattern: /(?:^|\s)(?:special|specials|sp\\.|спешл|спецвыпуск|спецэпизод)(?:$|\s)/iu },
+  { format: "EPISODE", pattern: /(?:^|\s)(?:episode|ep)\s*\d{1,3}(?:$|\s)|(?:^|\s)эпизод\s*\d{1,3}(?:$|\s)/iu },
+  { format: "TV", pattern: /(?:^|\s)(?:tv\s+series|телесериал)(?:$|\s)/iu },
 ];
 
 const NON_DISTINCTIVE_TITLE_TOKENS = new Set([
@@ -418,7 +418,7 @@ function getExplicitWorkFormats(anime: AnimeIdentity): Set<ExplicitWorkFormat> {
 
 function getDistinctiveTitleTokens(title: string): Set<string> {
   return new Set(normalizeAnimeTitle(title).split(" ").filter((token) =>
-    token.length >= 2 && !NON_DISTINCTIVE_TITLE_TOKENS.has(token) && !/^\\d+$/.test(token)
+    token.length >= 2 && !NON_DISTINCTIVE_TITLE_TOKENS.has(token) && !/^\d+$/.test(token)
   ));
 }
 
