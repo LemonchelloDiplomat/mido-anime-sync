@@ -562,4 +562,77 @@ describe("external ID metadata enrichment", () => {
     expect(failedSearch).toHaveBeenCalled();
   });
 
+
+  it("rejects unrelated sequel titles before a shared catalogue ID can connect them", async () => {
+    const source = anime("anixart:blue-box", "anixart", "blue-box", {
+      titles: { english: "Blue Box Season 2", synonyms: [] },
+      year: 2026,
+      format: "TV",
+    });
+    const unrelated = anime("animego:grand-blue", "animego", "grand-blue", {
+      titles: { english: "Grand Blue Season 2", synonyms: [] },
+      year: 2026,
+      format: "TV",
+    });
+    const search = vi.fn(async () => [anime("catalogue:shared", "anilist", "shared", {
+      titles: { english: "Blue Box Season 2", synonyms: [] },
+      year: 2026,
+      format: "TV",
+    })]);
+    const { discoverSharedCatalogueMatches } = await import("../src/services/anime-metadata-enrichment.js");
+
+    expect(await discoverSharedCatalogueMatches(source, [unrelated], [{
+      service: "anilist",
+      searchByTitle: search,
+    }])).toEqual([]);
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it("rejects a franchise spin-off subtitle even when year and format match", async () => {
+    const source = anime("anixart:konosuba", "anixart", "konosuba", {
+      titles: { english: "По велению адской сестры", synonyms: [] },
+      year: 2015,
+      format: "TV",
+    });
+    const spinOff = anime("animego:explosion", "animego", "explosion", {
+      titles: { english: "По велению адской сестры Взрыв", synonyms: [] },
+      year: 2015,
+      format: "TV",
+    });
+    const search = vi.fn(async () => [source]);
+    const { discoverSharedCatalogueMatches } = await import("../src/services/anime-metadata-enrichment.js");
+
+    expect(await discoverSharedCatalogueMatches(source, [spinOff], [{
+      service: "shikimori",
+      searchByTitle: search,
+    }])).toEqual([]);
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it("keeps translated numeric titles reviewable when catalogue identity independently agrees", async () => {
+    const source = anime("anixart:100-girls", "anixart", "100-girls", {
+      titles: { english: "100 девушек, которые очень-очень-очень-очень-очень сильно тебя любят", synonyms: [] },
+      year: 2023,
+      format: "TV",
+    });
+    const local = anime("animego:100-girls", "animego", "100-girls", {
+      titles: { english: "Сто девушек, которые очень-очень-очень-очень-очень сильно тебя любят", synonyms: [] },
+      year: 2023,
+      format: "TV",
+    });
+    const canonical = anime("catalogue:100-girls", "anilist", "100-girls", {
+      titles: { english: "100 девушек, которые очень-очень-очень-очень-очень сильно тебя любят", synonyms: [] },
+      year: 2023,
+      format: "TV",
+    });
+    const { discoverSharedCatalogueMatches } = await import("../src/services/anime-metadata-enrichment.js");
+    const matches = await discoverSharedCatalogueMatches(source, [local], [{
+      service: "anilist",
+      searchByTitle: async () => [canonical],
+    }]);
+
+    expect(matches).toHaveLength(1);
+    expect(matches[0]?.anime.id).toBe(local.id);
+  });
+
 });
