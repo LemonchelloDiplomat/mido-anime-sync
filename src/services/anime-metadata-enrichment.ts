@@ -76,7 +76,7 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity, sear
   const sameExplicitSeason = seasonEvidence.sourceMarkers.length > 0 &&
     seasonEvidence.candidateMarkers.length > 0 && alignedSeasonMarkers;
   const catalogueSearchConfirmed = queriedLocalAlias &&
-    (allowVerifiedCrossLanguage || similarity >= 0.55) &&
+    allowVerifiedCrossLanguage &&
     !fuzzyTitle &&
     sameKnownFormat && sameEpisodeCount &&
     (sameKnownYear || sameExplicitSeason) &&
@@ -193,8 +193,8 @@ export async function discoverExternalIdEnrichment(
           const previous = found.get(externalId);
           if (!previous) found.set(externalId, { anime: row, query: title });
           else {
-            const previousEvaluation = evaluateCandidate(searchIdentity, previous.anime, previous.query);
-            const nextEvaluation = evaluateCandidate(searchIdentity, row, title);
+            const previousEvaluation = evaluateCandidate(searchIdentity, previous.anime, previous.query, provider.service === "shikimori");
+            const nextEvaluation = evaluateCandidate(searchIdentity, row, title, provider.service === "shikimori");
             if (nextEvaluation && (!previousEvaluation || nextEvaluation.score > previousEvaluation.score)) {
               found.set(externalId, { anime: row, query: title });
             }
