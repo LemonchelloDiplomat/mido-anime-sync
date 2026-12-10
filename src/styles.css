@@ -3084,3 +3084,28 @@ button:disabled {
 @media (max-width: 420px) {
   .anime-identifiers-grid { grid-template-columns: 1fr; }
 }
+
+
+/* Grouped local duplicate review and targeted catalogue verification. */
+.duplicate-candidate-group {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border-color, #51436e);
+  border-radius: 12px;
+}
+.duplicate-candidate-group-heading,
+.duplicate-catalogue-verification {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.duplicate-catalogue-verification {
+  display: grid;
+  padding: 14px;
+  margin-bottom: 14px;
+  border: 1px solid var(--border-color, #51436e);
+  border-radius: 12px;
+}
