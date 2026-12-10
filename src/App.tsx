@@ -83,6 +83,7 @@ type MetadataEnrichmentProgress = {
   total: number;
   matched: number;
   missing: number;
+  idsAdded?: number;
 };
 
 type ImportIdentityDiagnostics = {
@@ -1228,6 +1229,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
       let matched = 0;
       let missing = 0;
+      let idsAdded = 0;
       const updatedRecords: Array<{ id: string; anime: AnimeIdentity }> = [];
 
       for (let index = 0; index < candidates.length; index += 1) {
@@ -1270,6 +1272,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             (error instanceof Error ? error.message : "ошибка поиска внешних ID"));
         }
 
+        for (const service of Object.keys(working.externalIds) as ServiceId[]) {
+          if (!original.externalIds[service]?.trim() && working.externalIds[service]?.trim()) idsAdded += 1;
+        }
         if (JSON.stringify(working) !== JSON.stringify(original)) {
           updatedRecords.push({ id: original.id, anime: working });
           matched += 1;
@@ -1278,7 +1283,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         }
         setMetadataProgress({
           provider: "AniList + MAL + Shikimori + AnimeGO + YummyAnime" + (additionalProviders.length ? " + Anixart" : ""),
-          completed: index + 1, total: candidates.length, matched, missing,
+          completed: index + 1, total: candidates.length, matched, missing, idsAdded,
         });
       }
 
@@ -1290,6 +1295,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       if (providerErrors.length > 0) {
         const summary = [
           "Обновлено карточек: " + matched + " из " + candidates.length + ".",
+          "Добавлено внешних ID: " + idsAdded + ".",
           "Без подтверждённых изменений: " + missing + ".",
           providerErrors.length ? "Диагностика: " + providerErrors.slice(0, 6).join(" | ") : "",
         ].filter(Boolean).join(" ");
@@ -3783,8 +3789,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   <>
                     <progress value={metadataProgress.completed} max={metadataProgress.total || 1} />
                     <p>
-                      Каталоги: {metadataProgress.provider}. Обновлено карточек: {metadataProgress.matched}.
-                      Без подтверждённых изменений: {metadataProgress.missing}.
+                      Каталоги: {metadataProgress.provider}. Карточек обновлено: {metadataProgress.matched}.
+                      Новых внешних ID: {metadataProgress.idsAdded ?? 0}. Без подтверждённых изменений: {metadataProgress.missing}.
                     </p>
                   </>
                 )}
