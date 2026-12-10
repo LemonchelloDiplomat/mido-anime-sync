@@ -198,8 +198,10 @@ export async function discoverExternalIdEnrichment(
             }
           }
         }
-        if (options.stopAfterStrongMatch && [...found.values()].some(({ anime: row, query }) =>
-          evaluateCandidate(searchIdentity, row, query)?.automaticEligible)) break;
+        if (options.stopAfterStrongMatch && [...found.values()].some(({ anime: row, query }) => {
+          const evaluation = evaluateCandidate(searchIdentity, row, query);
+          return Boolean(evaluation?.automaticEligible && evaluation.score >= 75);
+        })) break;
       } catch (error) {
         errors.push({ provider: provider.service, message: error instanceof Error ? error.message : "Неизвестная ошибка поиска" });
         break;
