@@ -1127,8 +1127,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         !(anime.studios?.length) ||
         !anime.posterUrl ||
         !anime.releaseStatus ||
-        !(anime.tags?.length) ||
-        !(anime.producers?.length);
+        !(anime.tags?.length);
 
       const candidates = currentItems.map((item) => item.anime).filter(needsMetadata);
       if (candidates.length === 0) {
@@ -1142,9 +1141,37 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       let matched = 0;
       let missing = 0;
 
-      // Resolve all known MAL IDs in one bounded batch instead of issuing one
-      // network request per card. This also refreshes records already linked to AniList.
-      await aniListMetadataProvider.enrich(candidates, {
+      // Existing AniList IDs are authoritative references: resolve them directly
+      // instead of excluding them from the MAL batch and trying title search again.
+      for (const anime of candidates) {
+        const anilistId = anime.externalIds.anilist?.trim();
+        if (!anilistId || !/^\\d+$/.test(anilistId) || !Number.isSafeInteger(Number(anilistId)) || Number(anilistId) <= 0) continue;
+        try {
+          const details = await fetchAniListAnimeDetails(Number(anilistId));
+          if (details.anime.externalIds.anilist !== anilistId) {
+            throw new Error("AniList вернул другой ID вместо запрошенного.");
+          }
+          await db.updateAnimeMetadata(
+            anime.id,
+            mergeAnimeMetadata(anime, details.anime, { preferIncoming: false }),
+          );
+          enrichedIds.add(anime.id);
+          matched += 1;
+          setMetadataProgress({
+            provider: aniListMetadataProvider.name,
+            completed: enrichedIds.size,
+            total: candidates.length,
+            matched,
+            missing,
+          });
+        } catch {
+          // A stale provider ID must not prevent a safe MAL/title fallback.
+        }
+      }
+
+      // Resolve remaining MAL IDs in one bounded batch. The provider itself
+      // skips already-linked AniList IDs, which were handled in the direct pass.
+      await aniListMetadataProvider.enrich(candidates.filter((anime) => !enrichedIds.has(anime.id)), {
         onBatch: async (batch) => {
           for (const item of batch.matches) {
             await db.updateAnimeMetadata(item.animeId, item.metadata);
