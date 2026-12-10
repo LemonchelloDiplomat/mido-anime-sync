@@ -1794,7 +1794,7 @@ describe("BrowserAnimeRepository catalog metadata", () => {
         english: "Example Anime",
         romaji: "Rei Anime",
         native: "例アニメ",
-        synonyms: ["Example"],
+        synonyms: ["Anime mal:100", "Example"],
       },
       externalIds: { anilist: "123", myanimelist: "100" },
       year: 2023,
