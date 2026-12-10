@@ -73,7 +73,7 @@ export function mergeAnimeGoTitleMetadata(
   const currentPoster = isUsablePoster(current.posterUrl) ? current.posterUrl : null;
   const incomingPoster = isUsablePoster(incoming.posterUrl) ? incoming.posterUrl : null;
   return {
-    ...mergeAnimeMetadata(current, incoming),
+    ...mergeAnimeMetadata(current, incoming, { preferIncoming: false }),
     externalIds: { ...incoming.externalIds, ...current.externalIds },
     year: current.year ?? incoming.year ?? null,
     ...((current.format ?? incoming.format) ? { format: current.format ?? incoming.format! } : {}),
