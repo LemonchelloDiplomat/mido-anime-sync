@@ -65,9 +65,10 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
     if (sourceId && candidateId && sourceId !== candidateId) return null;
   }
 
-  // A shared MAL ID can bridge different localized titles, but it is not
-  // sufficient by itself: MAL may group seasons that another catalogue splits.
-  if (!exactTitle && !sharedMalId && !fuzzyTitle) return null;
+  // A shared MAL ID is corroborating evidence only. MAL may group seasons
+  // or related entries that another catalogue splits, so an ID alone must
+  // never turn unrelated titles into a candidate.
+  if (!exactTitle && !fuzzyTitle) return null;
 
   let score = 0;
   if (exactTitle) {
@@ -653,32 +654,11 @@ export async function discoverSharedCatalogueMatches(
     const strict = evaluateCandidate(source, candidate);
     if (strict) return strict;
 
-    // A catalogue's search ranking alone is not identity evidence. Previously
-    // any hit within one release year could enter the candidate pool, even if
-    // its title was unrelated (for example Volleyball vs Kuroko's Basketball).
-    // Keep only review-level cross-language/variant bridges with measurable
-    // title overlap and independently matching known year and format.
-    const similarity = Math.max(0, ...sourceTitles.flatMap((left) =>
-      catalogueTitles(candidate).map((right) => titleSimilarity(left, right))));
-    const sameKnownYear = source.year != null && candidate.year != null &&
-      Math.abs(source.year - candidate.year) <= 1;
-    const sameKnownFormat = Boolean(
-      source.format && source.format !== "UNKNOWN" &&
-      candidate.format && candidate.format !== "UNKNOWN" &&
-      source.format === candidate.format
-    );
-    if (similarity < 0.52 || !sameKnownYear || !sameKnownFormat) return null;
-
-    return {
-      score: 65,
-      reasons: [
-        "Названия частично совпадают, но не являются точным совпадением",
-        "Год выхода совпадает или отличается не более чем на год",
-        "Формат совпадает",
-        "Требуется ручная проверка; автоматическое объединение запрещено",
-      ],
-      automaticEligible: false,
-    };
+    // Do not add a second, weaker acceptance path here. The strict evaluator
+    // already permits review-only fuzzy matches when title similarity, exact
+    // known year and known format all agree. Search ranking, a one-year window,
+    // or a shared MAL ID must not manufacture identity evidence.
+    return null;
   };
 
   const canonicalServices: ServiceId[] = ["anilist", "myanimelist", "shikimori"];
