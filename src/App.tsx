@@ -1291,7 +1291,22 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           // Resolve it to AniList only after the exact MAL result passes identity checks.
           if (!working.externalIds.anilist && working.externalIds.myanimelist) {
             const resolved = await findAniListMetadataByMalId(working);
-            if (resolved) working = mergeAnimeMetadata(working, resolved.metadata, { preferIncoming: false });
+            if (resolved) {
+              const conflictingResolvedId = Object.entries(resolved.metadata.externalIds).find(([service, externalId]) => {
+                if (!externalId?.trim()) return false;
+                const owner = externalIdOwners.get(service + ":" + externalId.trim());
+                return Boolean(owner && owner !== original.id);
+              });
+              if (conflictingResolvedId) {
+                providerErrors.push("AniList ID " + resolved.metadata.externalIds.anilist +
+                  ": ID уже связан с другой локальной карточкой; пропущено.");
+              } else {
+                working = mergeAnimeMetadata(working, resolved.metadata, { preferIncoming: false });
+                for (const [service, externalId] of Object.entries(working.externalIds)) {
+                  if (externalId?.trim()) externalIdOwners.set(service + ":" + externalId.trim(), original.id);
+                }
+              }
+            }
           }
         } catch (error) {
           providerErrors.push((original.titles.english ?? original.titles.romaji ?? original.id) + ": " +
