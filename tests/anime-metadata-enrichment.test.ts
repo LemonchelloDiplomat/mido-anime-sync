@@ -719,4 +719,70 @@ describe("external ID metadata enrichment", () => {
     expect(result?.score).toBeGreaterThanOrEqual(75);
   });
 
+  it("bridges Russian-only catalogue titles through Shikimori and resolves AniList by exact MAL ID", async () => {
+    const source = anime("animego:100-girls-s3", "animego", "100-girls-s3", {
+      titles: { english: "Сто девушек, которые очень-очень-очень-очень-очень сильно тебя любят 3", synonyms: [] },
+      year: 2026,
+      format: "TV",
+      episodes: 12,
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("graphql.anilist.co")) {
+        const body = String(init?.body ?? "");
+        if (body.includes("SearchAnimeIdentity")) {
+          return new Response(JSON.stringify({ data: { Page: { media: [] } } }), { status: 200 });
+        }
+        expect(body).toContain("EnrichAnimeByMalIds");
+        return new Response(JSON.stringify({ data: { anime0: {
+          id: 300001,
+          idMal: 999001,
+          title: {
+            romaji: "Kimi no Koto ga Daidaidaidaidaisuki na 100-nin no Kanojo 3rd Season",
+            english: "The 100 Girlfriends Who Really, Really, Really, Really, Really Love You Season 3",
+            native: "君のことが大大大大大好きな100人の彼女 3期",
+          },
+          synonyms: ["Hyakkano 3rd Season"],
+          format: "TV",
+          status: "NOT_YET_RELEASED",
+          episodes: 12,
+          seasonYear: 2026,
+          startDate: { year: 2026, month: 7, day: 1 },
+          endDate: { year: null, month: null, day: null },
+          averageScore: 0,
+          meanScore: 0,
+          popularity: 1000,
+          favourites: 10,
+          description: "Season three synopsis.",
+          season: "SUMMER",
+          duration: 24,
+          countryOfOrigin: "JP",
+          source: "MANGA",
+          bannerImage: null,
+          tags: [],
+          studios: { nodes: [{ id: 1, name: "Bibury Animation Studios", isAnimationStudio: true }] },
+          staff: { edges: [] },
+          genres: ["Comedy", "Romance"],
+          coverImage: { extraLarge: "https://example.com/100-girls.jpg", large: null },
+        } } }), { status: 200 });
+      }
+      expect(url).toContain("https://shikimori.io/api/animes?search=");
+      return new Response(JSON.stringify([{
+        id: 700001,
+        mal_id: 999001,
+        name: "Kimi no Koto ga Daidaidaidaidaisuki na 100-nin no Kanojo 3rd Season",
+        russian: source.titles.english,
+        kind: "tv",
+        episodes: 12,
+        year: 2026,
+      }]), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await findAniListMetadataMatch(source);
+    expect(result?.metadata.externalIds).toMatchObject({ anilist: "300001", myanimelist: "999001" });
+    expect(result?.metadata.synopsis).toBe("Season three synopsis.");
+    expect(result?.reasons).toContain("Русское название подтверждено каталогом Shikimori, AniList найден по точному MAL ID");
+  });
+
 });
