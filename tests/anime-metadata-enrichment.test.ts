@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnimeIdentity, ServiceId } from "../src/core/types.js";
 import {
   applyApprovedMetadataEnrichment,
+  createDefaultMetadataLookupProviders,
+  createStaticMetadataLookupProvider,
   discoverExternalIdEnrichment,
   findAniListMetadataMatch,
   type AnimeMetadataLookupProvider,
@@ -835,6 +837,22 @@ describe("external ID metadata enrichment", () => {
     expect(missingProvider).toHaveBeenCalledTimes(1);
     expect(report.skippedProviders).toContain("animego");
     expect(report.candidates[0]?.externalId).toBe("300");
+  });
+
+  it("registers all five public catalogue lookup providers", () => {
+    expect(createDefaultMetadataLookupProviders().map((provider) => provider.service)).toEqual([
+      "anilist", "myanimelist", "shikimori", "animego", "yummyanime",
+    ]);
+  });
+
+  it("can discover Anixart IDs from connected/imported account-list identities", async () => {
+    const indexed = anime("anixart:1952", "anixart", "1952", {
+      titles: { english: "Русское название", romaji: "Original title", synonyms: ["Alternate title"] },
+    });
+    const provider = createStaticMetadataLookupProvider("anixart", [indexed]);
+    const results = await provider.searchByTitle("Alternate title");
+    expect(results).toHaveLength(1);
+    expect(results[0]?.externalIds.anixart).toBe("1952");
   });
 
 });
