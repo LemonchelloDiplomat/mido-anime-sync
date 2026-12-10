@@ -426,7 +426,7 @@ function getDistinctiveTitleTokens(title: string): Set<string> {
     token.length >= 2 &&
     !NON_DISTINCTIVE_TITLE_TOKENS.has(token) &&
     !NUMBER_WORD_TITLE_TOKENS.has(token) &&
-    !/^\d+$/.test(token)
+    !/^\d+(?:st|nd|rd|th)?$/.test(token)
   ));
 }
 
