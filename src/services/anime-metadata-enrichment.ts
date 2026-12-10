@@ -191,6 +191,37 @@ export async function discoverExternalIdEnrichment(
   return { animeId: anime.id, candidates, skippedProviders, errors };
 }
 
+/** Exact, unambiguous AniList title lookup for filling missing catalogue fields. */
+export async function findAniListMetadataMatch(
+  anime: AnimeIdentity,
+): Promise<{ metadata: AnimeIdentity; score: number; reasons: string[] } | null> {
+  const queries = buildCatalogueSearchQueries(anime).slice(0, 4);
+  const found = new Map<string, { anime: AnimeIdentity; score: number; reasons: string[] }>();
+  for (const query of queries) {
+    const rows = await aniListTitleLookupProvider.searchByTitle(query);
+    for (const row of rows) {
+      const evaluation = evaluateCandidate(anime, row);
+      if (!evaluation?.automaticEligible || evaluation.score < 75) continue;
+      const id = row.externalIds.anilist;
+      if (!id) continue;
+      const current = found.get(id);
+      if (!current || current.score < evaluation.score) {
+        found.set(id, { anime: row, score: evaluation.score, reasons: evaluation.reasons });
+      }
+    }
+    if (found.size > 0) break;
+  }
+  const ranked = [...found.values()].sort((a, b) => b.score - a.score);
+  const best = ranked[0];
+  if (!best || (ranked[1] && ranked[1].score >= best.score - 3)) return null;
+  return {
+    metadata: mergeAnimeMetadata(anime, best.anime, { preferIncoming: false }),
+    score: best.score,
+    reasons: best.reasons,
+  };
+}
+
+
 /** Apply one user-approved suggestion, preserving every already-known ID. */
 export function applyApprovedMetadataEnrichment(
   target: AnimeIdentity,
@@ -384,9 +415,25 @@ const ANILIST_IDENTITY_SEARCH_QUERY = `
         title { romaji english native }
         synonyms
         format
+        status
         episodes
         seasonYear
-        startDate { year }
+        startDate { year month day }
+        endDate { year month day }
+        season
+        source
+        duration
+        averageScore
+        meanScore
+        popularity
+        favourites
+        description(asHtml: false)
+        bannerImage
+        countryOfOrigin
+        genres
+        tags { name rank isGeneralSpoiler isAdultSpoiler category }
+        studios(isMain: true) { nodes { id name } }
+        coverImage { extraLarge large }
       }
     }
   }
@@ -395,36 +442,88 @@ const ANILIST_IDENTITY_SEARCH_QUERY = `
 function mapAniListLookupRow(row: Record<string, unknown>): AnimeIdentity | null {
   const rawId = row.id;
   const id = typeof rawId === "number" || typeof rawId === "string" ? String(rawId).trim() : "";
-  if (!/^\d+$/.test(id) || Number(id) <= 0) return null;
-  const title = row.title && typeof row.title === "object"
-    ? row.title as Record<string, unknown>
-    : {};
+  if (!/^\\d+$/.test(id) || Number(id) <= 0) return null;
+  const title = row.title && typeof row.title === "object" ? row.title as Record<string, unknown> : {};
   const romaji = typeof title.romaji === "string" ? title.romaji : undefined;
   const english = typeof title.english === "string" ? title.english : undefined;
   const native = typeof title.native === "string" ? title.native : undefined;
-  const synonyms = Array.isArray(row.synonyms)
-    ? row.synonyms.filter((value): value is string => typeof value === "string")
-    : [];
+  const synonyms = Array.isArray(row.synonyms) ? row.synonyms.filter((value): value is string => typeof value === "string") : [];
   if (!romaji && !english && !native) return null;
-  const startDate = row.startDate && typeof row.startDate === "object"
-    ? row.startDate as Record<string, unknown>
-    : {};
-  const year = typeof startDate.year === "number"
-    ? startDate.year
-    : typeof row.seasonYear === "number" ? row.seasonYear : null;
-  const rawMalId = row.idMal;
-  const malId = typeof rawMalId === "number" && Number.isSafeInteger(rawMalId) && rawMalId > 0
-    ? String(rawMalId)
-    : undefined;
-  const format = lookupFormat(row.format);
+
+  const startDate = row.startDate && typeof row.startDate === "object" ? row.startDate as Record<string, unknown> : {};
+  const endDate = row.endDate && typeof row.endDate === "object" ? row.endDate as Record<string, unknown> : {};
+  const toDateParts = (value: Record<string, unknown>) => ({
+    ...(typeof value.year === "number" ? { year: value.year } : {}),
+    ...(typeof value.month === "number" ? { month: value.month } : {}),
+    ...(typeof value.day === "number" ? { day: value.day } : {}),
+  });
+  const dateString = (value: Record<string, unknown>) => {
+    if (typeof value.year !== "number") return null;
+    const year = String(value.year).padStart(4, "0");
+    if (typeof value.month !== "number") return year;
+    const month = String(value.month).padStart(2, "0");
+    return typeof value.day === "number" ? `${year}-${month}-${String(value.day).padStart(2, "0")}` : `${year}-${month}`;
+  };
+  const malId = typeof row.idMal === "number" && Number.isSafeInteger(row.idMal) && row.idMal > 0 ? String(row.idMal) : undefined;
+  const status = typeof row.status === "string" ? row.status : "";
+  const releaseStatus = status === "RELEASING" ? "ONGOING"
+    : status === "NOT_YET_RELEASED" ? "ANNOUNCED"
+      : ["FINISHED", "CANCELLED", "HIATUS"].includes(status) ? "RELEASED" : undefined;
+  const season = typeof row.season === "string" && ["WINTER", "SPRING", "SUMMER", "FALL"].includes(row.season)
+    ? row.season as "WINTER" | "SPRING" | "SUMMER" | "FALL" : null;
+  const tags = Array.isArray(row.tags) ? row.tags.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const tag = item as Record<string, unknown>;
+    if (typeof tag.name !== "string" || !tag.name.trim()) return [];
+    return [{
+      name: tag.name,
+      ...(typeof tag.category === "string" ? { category: tag.category } : {}),
+      ...(typeof tag.rank === "number" ? { rank: tag.rank } : {}),
+      ...(typeof tag.isGeneralSpoiler === "boolean" ? { isSpoiler: tag.isGeneralSpoiler } : {}),
+      ...(typeof tag.isAdultSpoiler === "boolean" ? { isAdult: tag.isAdultSpoiler } : {}),
+    }];
+  }) : [];
+  const studioNodes = row.studios && typeof row.studios === "object" && Array.isArray((row.studios as Record<string, unknown>).nodes)
+    ? (row.studios as { nodes: Array<Record<string, unknown>> }).nodes : [];
+  const studios = studioNodes.flatMap((studio) => typeof studio.name === "string" && studio.name.trim()
+    ? [{ name: studio.name, ...(studio.id != null ? { externalId: String(studio.id) } : {}), role: "MAIN" }]
+    : []);
+  const cover = row.coverImage && typeof row.coverImage === "object" ? row.coverImage as Record<string, unknown> : {};
+  const averageScore = typeof row.averageScore === "number" ? row.averageScore / 10 : null;
+  const meanScore = typeof row.meanScore === "number" ? row.meanScore / 10 : null;
+  const popularity = typeof row.popularity === "number" ? row.popularity : null;
+  const favorites = typeof row.favourites === "number" ? row.favourites : null;
+
   return {
     id: `metadata:anilist:${id}`,
     titles: { ...(romaji ? { romaji } : {}), ...(english ? { english } : {}), ...(native ? { native } : {}), synonyms },
     externalIds: { anilist: id, ...(malId ? { myanimelist: malId } : {}) },
-    year,
-    format,
+    year: typeof startDate.year === "number" ? startDate.year : typeof row.seasonYear === "number" ? row.seasonYear : null,
+    format: lookupFormat(row.format),
     episodes: typeof row.episodes === "number" ? row.episodes : null,
-    averageScore: null,
+    startDate: dateString(startDate),
+    startDateParts: toDateParts(startDate),
+    endDate: dateString(endDate),
+    endDateParts: toDateParts(endDate),
+    season,
+    seasonYear: typeof row.seasonYear === "number" ? row.seasonYear : null,
+    durationMinutes: typeof row.duration === "number" ? row.duration : null,
+    sourceMaterial: typeof row.source === "string" ? row.source : null,
+    countryOfOrigin: typeof row.countryOfOrigin === "string" ? row.countryOfOrigin : null,
+    synopsis: typeof row.description === "string" ? row.description.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim() : null,
+    bannerUrl: typeof row.bannerImage === "string" ? row.bannerImage : null,
+    posterUrl: typeof cover.extraLarge === "string" ? cover.extraLarge : typeof cover.large === "string" ? cover.large : null,
+    genres: Array.isArray(row.genres) ? row.genres.filter((value): value is string => typeof value === "string") : [],
+    tags,
+    studios,
+    averageScore,
+    providerScores: { anilist: {
+      ...(typeof row.averageScore === "number" ? { averageScore: { value: row.averageScore, scale: 100, normalizedValue: row.averageScore, kind: "average" as const } } : {}),
+      ...(typeof row.meanScore === "number" ? { meanScore: { value: row.meanScore, scale: 100, normalizedValue: row.meanScore, kind: "mean" as const } } : {}),
+      ...(popularity != null ? { popularity } : {}),
+      ...(favorites != null ? { favorites } : {}),
+    } },
+    releaseStatus,
   };
 }
 
