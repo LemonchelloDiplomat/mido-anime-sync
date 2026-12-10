@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findAnixartOnlyDuplicateCandidates, findAnixartOnlyDuplicateCandidatesAsync, findDuplicateCandidates, findDuplicateCandidatesAsync, findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts } from "../src/core/identity-reconciliation.js";
+import { findAnixartOnlyDuplicateCandidates, findAnixartOnlyDuplicateCandidatesAsync, findDuplicateCandidates, findDuplicateCandidatesAsync, groupDuplicateCandidates, findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts } from "../src/core/identity-reconciliation.js";
 import type { AnimeIdentity } from "../src/core/types.js";
 
 function anime(
