@@ -594,7 +594,15 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
     try {
       for (const group of candidateGroups) {
         for (const source of group.members) {
-          const targets = group.members.filter((item) => item.id !== source.id);
+          const targets = group.members.filter((item) => {
+            if (item.id === source.id) return false;
+            const existingPair = group.candidates.find((candidate) =>
+              (candidate.first.id === source.id && candidate.second.id === item.id) ||
+              (candidate.second.id === source.id && candidate.first.id === item.id),
+            );
+            return !existingPair ||
+              (existingPair.sharedServices.length === 0 && !(existingPair.sharedExternalIds?.length));
+          });
           // Only query a provider when at least one side lacks its native ID.
           // Two different known IDs are a hard reason to skip that provider.
           const relevantProviders = providers.filter((provider) =>
@@ -686,7 +694,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
       const errors = [...providerErrors.entries()].map(([provider, messages]) =>
         `${serviceLabels[provider] ?? provider}: ${[...messages].join(" / ")}`,
       );
-      const unresolved = nextCandidates.filter((candidate) => !(candidate.sharedExternalIds?.length));
+      const unresolved = nextCandidates.filter((candidate) => candidate.sharedServices.length === 0 && !(candidate.sharedExternalIds?.length));
       setMessage(
         `Углублённая проверка завершена. Локальных групп: ${candidateGroups.length}. Карточек в группах: ${total}. Карточек, для которых понадобился поиск: ${searchedRecords}. Новых подтверждений общими ID: ${newlyConfirmedPairs}. Осталось без общего ID: ${unresolved.length}. ${errors.length > 0 ? `Ошибки/неполные ответы: ${errors.length}. ${errors.slice(0, 3).join(" | ")}. Отсутствие совпадения при ошибке не считается доказанным.` : "Ошибок каталогов не обнаружено."} Библиотека не изменена.`,
       );
@@ -1530,7 +1538,7 @@ export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
           {candidateGroups.map((group, groupIndex) => (
             <section className="duplicate-candidate-group" key={group.key}>
               <div className="duplicate-candidate-group-heading">
-                <strong>Группа {groupIndex + 1}: {group.members.length} карточки · {group.candidates.length} связей</strong>
+                <strong>Группа {groupIndex + 1}: {group.members.length} карточек · {group.candidates.length} связей</strong>
                 <button type="button" className="secondary-button" onClick={() => {
                   const keys = group.candidates.map(candidateKey);
                   setBatchSelection((current) => [...new Set([...current, ...keys])]);
