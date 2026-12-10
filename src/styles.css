@@ -2690,6 +2690,36 @@ button:disabled {
   border-radius: 12px;
   background: #1c1b26;
 }
+.duplicate-batch-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 15px 0;
+  color: #aaa7b8;
+  font-size: 11px;
+  cursor: pointer;
+}
+.duplicate-batch-select input {
+  accent-color: #9b7ce9;
+}
+.duplicate-batch-merge {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #4b3d69;
+  border-radius: 10px;
+  background: #211d2d;
+}
+.duplicate-batch-merge p {
+  margin: 0;
+  color: #c4c0d0;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.duplicate-batch-merge select {
+  width: 100%;
+  min-width: 0;
+}
 .duplicate-candidate.is-selected {
   border-color: #8868d5;
 }

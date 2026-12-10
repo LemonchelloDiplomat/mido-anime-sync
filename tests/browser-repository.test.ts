@@ -3165,6 +3165,60 @@ describe("three-tracker import order integration", () => {
 
 
 describe("BrowserAnimeRepository merge preview", () => {
+  it("can merge several duplicate cards sequentially into one canonical record", async () => {
+    const repo = await createRepository();
+    const target = makeAnime("canonical-anime");
+    target.externalIds = { myanimelist: "100" };
+    const sourceOne = makeAnime("duplicate-anilist");
+    sourceOne.externalIds = { anilist: "200" };
+    const sourceTwo = makeAnime("duplicate-shikimori");
+    sourceTwo.externalIds = { shikimori: "300" };
+    await repo.saveAnime(target);
+    await repo.saveAnime(sourceOne);
+    await repo.saveAnime(sourceTwo);
+
+    await repo.saveSourceEntries([
+      {
+        ...makeEntry(target.id, 3, "2026-11-18T10:00:00.000Z"),
+        source: "myanimelist",
+      },
+      {
+        ...makeEntry(sourceOne.id, 5, "2026-11-18T11:00:00.000Z"),
+        source: "anilist",
+      },
+      {
+        ...makeEntry(sourceTwo.id, 8, "2026-11-18T12:00:00.000Z"),
+        source: "shikimori",
+      },
+    ]);
+
+    const firstPreview = await repo.previewAnimeMerge(sourceOne.id, target.id);
+    expect(firstPreview.canMerge).toBe(true);
+    await repo.confirmAnimeMerge(firstPreview);
+
+    // A new preview is mandatory after each merge because the fingerprint
+    // changes as the canonical record accumulates provider IDs and entries.
+    const secondPreview = await repo.previewAnimeMerge(sourceTwo.id, target.id);
+    expect(secondPreview.canMerge).toBe(true);
+    await repo.confirmAnimeMerge(secondPreview);
+
+    const result = await repo.snapshot();
+    expect(result.anime).toHaveLength(1);
+    expect(result.anime[0]?.id).toBe(target.id);
+    expect(result.anime[0]?.externalIds).toEqual({
+      myanimelist: "100",
+      anilist: "200",
+      shikimori: "300",
+    });
+    expect(result.sourceEntries).toHaveLength(3);
+    expect(result.sourceEntries.map((entry) => entry.source).sort()).toEqual([
+      "anilist",
+      "myanimelist",
+      "shikimori",
+    ]);
+    expect(result.sourceEntries.every((entry) => entry.animeId === target.id)).toBe(true);
+  });
+
   it("previews a safe merge without changing the library, then applies it after confirmation", async () => {
     const repo = await createRepository();
     const target = makeAnime("target-anime");
