@@ -4,6 +4,8 @@ import { getAnimeIdentityHardConflicts, getAnimeSeasonEvidence, normalizeAnimeTi
 import type { AnimeFormat, AnimeIdentity, ServiceId } from "../core/types.js";
 import { withCatalogueRateLimit } from "./catalogue-request-queue.js";
 import { fetchAniListAnimeByMalId } from "./anilist.js";
+import { AnimeGoCatalogProvider } from "./animego.js";
+import { getYummyAnimeTitle, searchYummyAnime } from "./yummyanime-api.js";
 
 export interface AnimeMetadataLookupProvider {
   service: ServiceId;
@@ -333,37 +335,77 @@ function lookupFormat(value: unknown): AnimeFormat {
   return formats.includes(kind as AnimeFormat) ? kind as AnimeFormat : "UNKNOWN";
 }
 
+function lookupText(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+function lookupNames(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (typeof item === "string") return [item.trim()].filter(Boolean);
+    if (!item || typeof item !== "object") return [];
+    const record = item as Record<string, unknown>;
+    return [lookupText(record.russian), lookupText(record.name), lookupText(record.title)].filter((entry): entry is string => Boolean(entry));
+  });
+}
+function lookupDate(value: unknown): string | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString().slice(0, 10);
+}
 function mapLookupRow(service: "myanimelist" | "shikimori", row: Record<string, unknown>): AnimeIdentity | null {
   const rawId = row[service === "myanimelist" ? "mal_id" : "id"];
   const rawIdValue = typeof rawId === "number" || typeof rawId === "string" ? String(rawId).trim() : "";
-  // Shikimori URLs may expose a legacy "z" prefix; the API identity is numeric.
   const id = service === "shikimori" ? rawIdValue.replace(/^z(?=\d+$)/i, "") : rawIdValue;
   if (!id || !/^\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0) return null;
-  const titleValue = row.title ?? row.name;
-  const romaji = typeof titleValue === "string" ? titleValue : undefined;
-  const englishValue = row.english ?? row.title_english;
-  const english = typeof englishValue === "string" ? englishValue : undefined;
-  const nativeValue = row.title_japanese ?? row.japanese;
-  const native = typeof nativeValue === "string" ? nativeValue : undefined;
+  const romaji = lookupText(row.title ?? row.name);
+  const english = lookupText(row.english ?? row.title_english);
+  const native = lookupText(row.title_japanese ?? row.japanese);
   if (!romaji && !english && !native) return null;
-  const aired = row.aired && typeof row.aired === "object" ? (row.aired as Record<string, unknown>).from : row.aired_on;
+  const aired = row.aired && typeof row.aired === "object" ? (row.aired as Record<string, unknown>).from : row.aired_on ?? row.start_date;
   const airedText = typeof aired === "string" ? aired : "";
   const year = typeof row.year === "number" ? row.year : airedText.length >= 4 ? Number(airedText.slice(0, 4)) || null : null;
-  const synonymValues = [...(Array.isArray(row.synonyms) ? row.synonyms : []), ...(Array.isArray(row.title_synonyms) ? row.title_synonyms : []), ...(typeof row.russian === "string" ? [row.russian] : [])];
-  const synonyms = synonymValues.filter((value): value is string => typeof value === "string");
+  const synonyms = [...new Set([...lookupNames(row.synonyms), ...lookupNames(row.title_synonyms), ...[lookupText(row.russian)].filter((value): value is string => Boolean(value))])];
   const rawMalId = row.mal_id ?? row.malId ?? row.myanimelist_id;
   const malIdValue = typeof rawMalId === "number" || typeof rawMalId === "string" ? String(rawMalId).trim() : "";
   const malId = /^\d+$/.test(malIdValue) && Number.isSafeInteger(Number(malIdValue)) && Number(malIdValue) > 0 ? malIdValue : undefined;
+  const score = typeof row.score === "number" && Number.isFinite(row.score) && row.score > 0 ? row.score : null;
+  const genres = lookupNames(row.genres);
+  const studios = lookupNames(row.studios).map((name) => ({ name }));
+  const producers = lookupNames(row.producers).map((name) => ({ name }));
+  const synopsis = lookupText(row.synopsis ?? row.description);
+  const images = row.images && typeof row.images === "object" ? row.images as Record<string, unknown> : null;
+  const jpg = images?.jpg && typeof images.jpg === "object" ? images.jpg as Record<string, unknown> : null;
+  const poster = lookupText(jpg?.large_image_url ?? jpg?.image_url ?? row.image_url ?? row.poster_url);
+  const duration = typeof row.duration === "number" ? row.duration : null;
+  const startDate = lookupDate(airedText);
+  const endDate = lookupDate(typeof row.aired === "object" && row.aired ? (row.aired as Record<string, unknown>).to : row.released_on ?? row.end_date);
+  const statusText = String(row.status ?? "").toLowerCase();
+  const releaseStatus = /currently airing|ongoing/.test(statusText) ? "ONGOING"
+    : /not yet aired|announced|upcoming/.test(statusText) ? "ANNOUNCED"
+    : /finished airing|released|finished/.test(statusText) ? "RELEASED" : undefined;
+  const format = lookupFormat(row.type ?? row.kind);
+  const rawRating = lookupText(row.rating);
+  const ageRating = rawRating === "G" || rawRating === "PG" || rawRating === "PG13" || rawRating === "R17" || rawRating === "R+" || rawRating === "RX" ? rawRating : null;
   return {
     id: "metadata:" + service + ":" + id,
     titles: { ...(romaji ? { romaji } : {}), ...(english ? { english } : {}), ...(native ? { native } : {}), synonyms },
-    // Shikimori's native ID and MAL ID are distinct fields. Only attach the
-    // MAL identity when the API explicitly supplies a valid mapping.
     externalIds: { [service]: id, ...(service === "shikimori" && malId ? { myanimelist: malId } : {}) },
     year,
-    format: lookupFormat(row.type ?? row.kind),
+    ...(format !== "UNKNOWN" ? { format } : {}),
     episodes: typeof row.episodes === "number" ? row.episodes : null,
-    averageScore: typeof row.score === "number" ? row.score : null,
+    ...(duration !== null ? { durationMinutes: duration } : {}),
+    ...(startDate ? { startDate } : {}),
+    ...(endDate ? { endDate } : {}),
+    ...(synopsis ? { synopsis } : {}),
+    ...(genres.length ? { genres } : {}),
+    ...(studios.length ? { studios } : {}),
+    ...(producers.length ? { producers } : {}),
+    ...(poster ? { posterUrl: poster } : {}),
+    ...(ageRating ? { ageRating } : {}),
+    ...(releaseStatus ? { releaseStatus } : {}),
+    averageScore: score,
+    ...(score !== null ? { providerScores: { [service]: { averageScore: { value: score, scale: 10, normalizedValue: score * 10, kind: "average" as const } } } } : {}),
+    providerMetadata: { [service]: { status: row.status ?? null, source: row.source ?? null, rating: row.rating ?? null, rank: row.rank ?? null, popularity: row.popularity ?? null, members: row.members ?? null, favorites: row.favorites ?? row.favorites_count ?? null } },
   };
 }
 
