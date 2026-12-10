@@ -803,7 +803,7 @@ describe("external ID metadata enrichment", () => {
 
   it("uses the exact local search alias to validate cross-language catalogue hits", async () => {
     const source = anime("local:anixart-only", "anixart", "1952", {
-      titles: { english: "Русское название 3 сезон", synonyms: [] },
+      titles: { english: "Русское название сезон 3", synonyms: [] },
       year: 2026, format: "TV", episodes: 12,
     });
     const candidate = anime("catalogue:shikimori:300", "shikimori", "300", {
