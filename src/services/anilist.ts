@@ -517,6 +517,18 @@ async function fetchAniListMetadataBatch(
   }
 }
 
+/** Resolve a MAL ID to the canonical AniList record without relying on title language. */
+export async function fetchAniListAnimeByMalId(malId: string): Promise<AnimeIdentity | null> {
+  const normalized = malId.trim();
+  if (!/^\\d+$/.test(normalized) || !Number.isSafeInteger(Number(normalized)) || Number(normalized) <= 0) {
+    throw new Error("Некорректный MyAnimeList ID.");
+  }
+  const result = await fetchAniListMetadataBatch([normalized]);
+  const media = result.get(normalized);
+  if (!media || String(media.idMal ?? "") !== normalized) return null;
+  return mapMedia(media);
+}
+
 /**
  * AniList provider. It resolves MAL records by exact MAL ID, never by title.
  * Several IDs are queried in one GraphQL request to avoid one request per anime.
