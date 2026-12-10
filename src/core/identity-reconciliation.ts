@@ -1,5 +1,5 @@
 import type { AnimeIdentity, AnimeSourceEntry, ServiceId } from "./types.js";
-import { findAnimeMatches, getAnimeSeasonEvidence, normalizeAnimeTitle, type AnimeMatch } from "./matching.js";
+import { findAnimeMatches, getAnimeIdentityHardConflicts, getAnimeSeasonEvidence, normalizeAnimeTitle, type AnimeMatch } from "./matching.js";
 
 export interface ExactIdentityDuplicatePair {
   first: AnimeIdentity;
@@ -26,7 +26,7 @@ export interface DuplicateCandidateGroup {
   candidates: DuplicateCandidate[];
 }
 
-/** Groups pairwise suggestions into deterministic connected components. */
+/** Groups suggestions only when every pair across the merged clusters is identity-compatible. */
 export function groupDuplicateCandidates(candidates: readonly DuplicateCandidate[]): DuplicateCandidateGroup[] {
   const byId = new Map<string, AnimeIdentity>();
   const adjacency = new Map<string, Set<string>>();
@@ -41,23 +41,32 @@ export function groupDuplicateCandidates(candidates: readonly DuplicateCandidate
     adjacency.set(candidate.second.id, second);
   }
 
-  const visited = new Set<string>();
+  const clusters: string[][] = [...adjacency.keys()].sort((a, b) => a.localeCompare(b)).map((id) => [id]);
+  const findCluster = (id: string) => clusters.findIndex((cluster) => cluster.includes(id));
+  const orderedCandidates = [...candidates].sort((a, b) =>
+    b.confidence - a.confidence ||
+    a.first.id.localeCompare(b.first.id) ||
+    a.second.id.localeCompare(b.second.id),
+  );
+
+  for (const candidate of orderedCandidates) {
+    const firstIndex = findCluster(candidate.first.id);
+    const secondIndex = findCluster(candidate.second.id);
+    if (firstIndex < 0 || secondIndex < 0 || firstIndex === secondIndex) continue;
+    const firstCluster = clusters[firstIndex]!;
+    const secondCluster = clusters[secondIndex]!;
+    const compatible = firstCluster.every((firstId) => secondCluster.every((secondId) => {
+      const first = byId.get(firstId);
+      const second = byId.get(secondId);
+      return Boolean(first && second && getAnimeIdentityHardConflicts(first, second).length === 0);
+    }));
+    if (!compatible) continue;
+    clusters[firstIndex] = [...firstCluster, ...secondCluster].sort((a, b) => a.localeCompare(b));
+    clusters.splice(secondIndex, 1);
+  }
+
   const groups: DuplicateCandidateGroup[] = [];
-  for (const startId of [...adjacency.keys()].sort((a, b) => a.localeCompare(b))) {
-    if (visited.has(startId)) continue;
-    const stack = [startId];
-    const memberIds: string[] = [];
-    visited.add(startId);
-    while (stack.length > 0) {
-      const current = stack.pop()!;
-      memberIds.push(current);
-      for (const neighbor of adjacency.get(current) ?? []) {
-        if (visited.has(neighbor)) continue;
-        visited.add(neighbor);
-        stack.push(neighbor);
-      }
-    }
-    memberIds.sort((a, b) => a.localeCompare(b));
+  for (const memberIds of clusters.filter((cluster) => cluster.length > 1)) {
     const memberSet = new Set(memberIds);
     const groupCandidates = candidates.filter((candidate) =>
       memberSet.has(candidate.first.id) && memberSet.has(candidate.second.id)
@@ -591,8 +600,7 @@ function isSafeTitleSuggestion(candidate: DuplicateCandidate): boolean {
     return false;
   }
 
-  const { conflict } = getAnimeSeasonEvidence(first, second);
-  return !conflict;
+  return getAnimeIdentityHardConflicts(first, second).length === 0;
 }
 
 function pairKey(firstId: string, secondId: string): string {

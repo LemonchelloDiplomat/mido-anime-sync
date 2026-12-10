@@ -368,6 +368,137 @@ export function getAnimeSeasonEvidence(
 /**
  * Проверяет противоречия между характеристиками двух аниме.
  */
+type ExplicitWorkFormat = "TV" | "OVA" | "ONA" | "MOVIE" | "SPECIAL" | "EPISODE";
+
+const FORMAT_TITLE_PATTERNS: Array<{ format: ExplicitWorkFormat; pattern: RegExp }> = [
+  { format: "OVA", pattern: /(?:^|\s)(?:ova|o\\.v\\.a\\.|ова)(?:$|\s)/iu },
+  { format: "ONA", pattern: /(?:^|\s)(?:ona|o\\.n\\.a\\.|она)(?:$|\s)/iu },
+  { format: "MOVIE", pattern: /(?:^|\s)(?:movie|film|gekijouban|gekijoban|theatrical|фильм|кинофильм)(?:$|\s)/iu },
+  { format: "SPECIAL", pattern: /(?:^|\s)(?:special|specials|sp\\.|спешл|спецвыпуск|спецэпизод)(?:$|\s)/iu },
+  { format: "EPISODE", pattern: /(?:^|\s)(?:episode|ep)\s*\d{1,3}(?:$|\s)|(?:^|\s)эпизод\s*\d{1,3}(?:$|\s)/iu },
+  { format: "TV", pattern: /(?:^|\s)(?:tv\s+series|телесериал)(?:$|\s)/iu },
+];
+
+const NON_DISTINCTIVE_TITLE_TOKENS = new Set([
+  "tv", "series", "season", "saison", "сезон", "part", "cour", "часть",
+  "ova", "ona", "special", "specials", "sp", "movie", "film", "gekijouban",
+  "gekijoban", "theatrical", "episode", "ep", "эпизод", "ова", "она",
+  "фильм", "кинофильм", "спешл", "спецвыпуск", "спецэпизод",
+]);
+
+function getTitleVariants(anime: AnimeIdentity): string[] {
+  return [
+    anime.titles.english, anime.titles.romaji, anime.titles.native, ...anime.titles.synonyms,
+  ].filter((value): value is string => Boolean(value?.trim()));
+}
+
+function getTitleWorkFormats(anime: AnimeIdentity): Set<ExplicitWorkFormat> {
+  const formats = new Set<ExplicitWorkFormat>();
+  for (const title of getTitleVariants(anime)) {
+    const normalized = normalizeAnimeTitle(title);
+    for (const item of FORMAT_TITLE_PATTERNS) {
+      if (item.pattern.test(normalized)) formats.add(item.format);
+    }
+  }
+  return formats;
+}
+
+function getExplicitWorkFormats(anime: AnimeIdentity): Set<ExplicitWorkFormat> {
+  const formats = new Set<ExplicitWorkFormat>();
+  if (anime.format && anime.format !== "UNKNOWN") {
+    if (anime.format === "TV" || anime.format === "TV_SHORT") formats.add("TV");
+    else if (anime.format === "OVA") formats.add("OVA");
+    else if (anime.format === "ONA") formats.add("ONA");
+    else if (anime.format === "MOVIE") formats.add("MOVIE");
+    else if (anime.format === "SPECIAL" || anime.format === "TV_SPECIAL") formats.add("SPECIAL");
+  }
+  for (const format of getTitleWorkFormats(anime)) formats.add(format);
+  return formats;
+}
+
+function getDistinctiveTitleTokens(title: string): Set<string> {
+  return new Set(normalizeAnimeTitle(title).split(" ").filter((token) =>
+    token.length >= 2 && !NON_DISTINCTIVE_TITLE_TOKENS.has(token) && !/^\d+$/.test(token)
+  ));
+}
+
+function hasDistinctiveSubtitleConflict(first: AnimeIdentity, second: AnimeIdentity): boolean {
+  for (const firstTitle of getTitleVariants(first)) {
+    const firstNormalized = normalizeAnimeTitle(firstTitle);
+    const firstTokens = getDistinctiveTitleTokens(firstTitle);
+    for (const secondTitle of getTitleVariants(second)) {
+      const secondNormalized = normalizeAnimeTitle(secondTitle);
+      if (!firstNormalized || firstNormalized === secondNormalized) continue;
+      const secondTokens = getDistinctiveTitleTokens(secondTitle);
+      const common = [...firstTokens].filter((token) => secondTokens.has(token));
+      const firstOnly = [...firstTokens].filter((token) => !secondTokens.has(token));
+      const secondOnly = [...secondTokens].filter((token) => !firstTokens.has(token));
+      const overlapRatio = common.length / Math.max(1, Math.min(firstTokens.size, secondTokens.size));
+      if (common.length < 2 || overlapRatio < 0.6 || firstOnly.length + secondOnly.length === 0) continue;
+
+      // A one-token spelling variation (e.g. Brotherhood/Broterhood) is not
+      // a subtitle. Distinctive suffixes such as Explosion, Born or Crimson
+      // Legend remain hard boundaries.
+      const unmatched = [...firstOnly, ...secondOnly];
+      const typoLike = firstOnly.length === 1 && secondOnly.length === 1 &&
+        levenshteinDistance(firstOnly[0]!, secondOnly[0]!) <=
+          Math.max(1, Math.floor(Math.max(firstOnly[0]!.length, secondOnly[0]!.length) * 0.25));
+      if (typoLike) continue;
+
+      const shortAddedSubtitle = (firstOnly.length === 0 || secondOnly.length === 0) &&
+        unmatched.length <= 3;
+      if ((firstOnly.length > 0 && secondOnly.length > 0) || shortAddedSubtitle) return true;
+    }
+  }
+  return false;
+}
+
+export function getAnimeWorkTypeConflicts(first: AnimeIdentity, second: AnimeIdentity): string[] {
+  const conflicts: string[] = [];
+  const firstFormats = getExplicitWorkFormats(first);
+  const secondFormats = getExplicitWorkFormats(second);
+  const hasExplicitTitleFormat = getTitleWorkFormats(first).size > 0 || getTitleWorkFormats(second).size > 0;
+  if (hasExplicitTitleFormat && firstFormats.size > 0 && secondFormats.size > 0 &&
+      ![...firstFormats].some((format) => secondFormats.has(format))) {
+    conflicts.push("Тип произведения различается");
+  }
+  if (hasDistinctiveSubtitleConflict(first, second)) {
+    conflicts.push("Различаются подзаголовки произведений");
+  }
+  return [...new Set(conflicts)];
+}
+
+/** Hard conflicts used to keep incompatible records out of the same merge group. */
+export function getAnimeIdentityHardConflicts(first: AnimeIdentity, second: AnimeIdentity): string[] {
+  const conflicts = getAnimeWorkTypeConflicts(first, second);
+  const firstKnownFormat = Boolean(first.format && first.format !== "UNKNOWN");
+  const secondKnownFormat = Boolean(second.format && second.format !== "UNKNOWN");
+  if (firstKnownFormat && secondKnownFormat && first.format !== second.format) {
+    conflicts.push("Форматы различаются");
+  }
+  const firstYear = first.year ?? first.seasonYear ?? null;
+  const secondYear = second.year ?? second.seasonYear ?? null;
+  if (firstYear != null && secondYear != null && firstYear !== secondYear) {
+    conflicts.push("Годы выхода различаются");
+  }
+  const services = new Set([
+    ...Object.keys(first.externalIds),
+    ...Object.keys(second.externalIds),
+  ] as ServiceId[]);
+  for (const service of services) {
+    const firstId = first.externalIds[service]?.trim();
+    const secondId = second.externalIds[service]?.trim();
+    if (firstId && secondId && firstId !== secondId) {
+      conflicts.push(`Внешние ID различаются: ${service}`);
+    }
+  }
+
+  const season = getAnimeSeasonEvidence(first, second);
+  if (season.partConflict) conflicts.push("Номера частей различаются");
+  else if (season.conflict) conflicts.push("Номера сезонов различаются");
+  return [...new Set(conflicts)];
+}
+
 function getIdentityConflicts(
   first: AnimeIdentity,
   second: AnimeIdentity,
@@ -397,12 +528,7 @@ function getIdentityConflicts(
     conflicts.push("Форматы различаются");
   }
 
-  const seasonEvidence = getAnimeSeasonEvidence(first, second);
-  if (seasonEvidence.partConflict) {
-    conflicts.push("Номера частей различаются");
-  } else if (seasonEvidence.conflict) {
-    conflicts.push("Номера сезонов различаются");
-  }
+  conflicts.push(...getAnimeIdentityHardConflicts(first, second));
 
   // Episode counts are provider-dependent (shorts, recaps, split episodes,
   // alternate cuts). They are metadata, not identity evidence.
@@ -449,10 +575,10 @@ function compareAnime(
   const sharedTitles = getSharedTitles(source, candidate);
   const titleSimilarity = sharedTitles.length > 0 ? 1 : getTitleSimilarity(source, candidate);
 
-  // A clearly different sequel/season is a different work, not a fuzzy match.
-  if (getAnimeSeasonEvidence(source, candidate).conflict) {
-    return null;
-  }
+  // Explicit format, season, part or subtitle contradictions are franchise
+  // relationships, not duplicate identities.
+  if (getAnimeWorkTypeConflicts(source, candidate).length > 0 ||
+      getAnimeSeasonEvidence(source, candidate).conflict) return null;
 
   // Fuzzy title comparison is intentionally narrow. Synopsis and catalogue
   // metadata can strengthen a near-title match, but cannot create one alone.
