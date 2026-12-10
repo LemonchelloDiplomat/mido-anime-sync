@@ -1154,6 +1154,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }
 
       const lookupProviders = createDefaultMetadataLookupProviders(additionalProviders, excludedProviders);
+      const providerNames: Partial<Record<ServiceId, string>> = {
+        anilist: "AniList", myanimelist: "MAL", shikimori: "Shikimori",
+        animego: "AnimeGO", yummyanime: "YummyAnime", anixart: "Anixart",
+      };
+      const providerLabel = lookupProviders.map((provider) => providerNames[provider.service] ?? provider.service).join(" + ");
       const searchableProviderIds = lookupProviders.map((provider) => provider.service);
       const candidates = currentItems.map((item) => item.anime).filter((anime) =>
         needsMetadata(anime) || searchableProviderIds.some((service) => !anime.externalIds[service]?.trim()),
@@ -1166,7 +1171,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         return;
       }
 
-      setMetadataProgress({ provider: "Все доступные каталоги", completed: 0, total: candidates.length, matched: 0, missing: 0 });
+      setMetadataProgress({ provider: providerLabel || "Все доступные каталоги", completed: 0, total: candidates.length, matched: 0, missing: 0 });
       const metadataByAnimeId = new Map<string, AnimeIdentity>();
       const originalByCandidateId = new Map(candidates.map((anime) => [anime.id, anime]));
       const aniListResolved = new Set<string>();
@@ -1282,7 +1287,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           missing += 1;
         }
         setMetadataProgress({
-          provider: "AniList + MAL + Shikimori + AnimeGO + YummyAnime" + (additionalProviders.length ? " + Anixart" : ""),
+          provider: providerLabel || "Все доступные каталоги",
           completed: index + 1, total: candidates.length, matched, missing, idsAdded,
         });
       }
