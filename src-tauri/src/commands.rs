@@ -1122,7 +1122,8 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
         loop {
             let base_url = reqwest::Url::parse(ANIMEGO_ORIGIN)
                 .map_err(|_| "Некорректный адрес AnimeGO.".to_string())?;
-            let parsed = parse_animego_mylist_page(&page.text, &base_url, list_type)\n                .map_err(|error| format!("AnimeGO list category {list_type}, page {} parse: {error}", page_count + 1))?;
+            let parsed = parse_animego_mylist_page(&page.text, &base_url, list_type)
+                .map_err(|error| format!("AnimeGO list category {list_type}, page {} parse: {error}", page_count + 1))?;
 
             // A valid page may contain overlapping entries, but an identical
             // page payload repeated in the same category means pagination is stuck.
