@@ -317,7 +317,8 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
     try {
       const authApi = await authorizedApi();
       const limit = Math.max(1, Math.min(500, Number(url.searchParams.get("limit")) || 100));
-      const offset = Math.max(0, Number(url.searchParams.get("offset")) || 0);
+      const requestedOffset = Number(url.searchParams.get("offset")) || 0;
+      const offset = Number.isSafeInteger(requestedOffset) ? Math.max(0, requestedOffset) : 0;
       const history = unwrap(await authApi("/video/watch-history?" + new URLSearchParams({ limit: String(limit), offset: String(offset) })));
       if (!Array.isArray(history)) throw new Error("YummyAnime вернул историю просмотра в неожиданном формате.");
       return sendJson(response, 200, { entries: history, count: history.length, limit, offset });
