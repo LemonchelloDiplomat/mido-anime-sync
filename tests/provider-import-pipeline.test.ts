@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AnimeIdentity, AnimeListEntry, ServiceId } from "../src/core/types.js";
-import { buildProviderImportBatch } from "../src/services/provider-import-pipeline.js";
+import { buildProviderImportBatch, fetchProviderImportBatch } from "../src/services/provider-import-pipeline.js";
 
 function anime(id: string, provider: ServiceId, externalId: string, title = "Example Anime"): AnimeIdentity {
   return {
@@ -28,6 +28,28 @@ describe("shared provider import pipeline", () => {
   const providers: ServiceId[] = [
     "myanimelist", "anilist", "shikimori", "animego", "yummyanime", "anixart",
   ];
+
+  it("executes adapter fetch and parse in order and forwards the abort signal", async () => {
+    const controller = new AbortController();
+    const incoming = anime("remote:1", "myanimelist", "123");
+    const calls: string[] = [];
+    const batch = await fetchProviderImportBatch({
+      provider: "myanimelist",
+      async fetch(signal) {
+        expect(signal).toBe(controller.signal);
+        calls.push("fetch");
+        return { rows: 1 };
+      },
+      parse(payload, signal) {
+        expect(payload).toEqual({ rows: 1 });
+        expect(signal).toBe(controller.signal);
+        calls.push("parse");
+        return [{ anime: incoming, entry: entry(incoming.id, "myanimelist") }];
+      },
+    }, [], { signal: controller.signal, now: () => "2026-12-12T00:00:00.000Z" });
+    expect(calls).toEqual(["fetch", "parse"]);
+    expect(batch.summary.accepted).toBe(1);
+  });
 
   it.each(providers)("accepts a provider-owned row for %s", (provider) => {
     const rowAnime = anime("remote:1", provider, "123");
