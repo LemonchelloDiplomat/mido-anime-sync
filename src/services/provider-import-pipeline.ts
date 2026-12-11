@@ -2,6 +2,7 @@ import type { AnimeIdentity, AnimeListEntry, AnimeSnapshotV4, ServiceId } from "
 import { isSafeAutomaticExactTitleMatch } from "../core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 import { attachResolvedExternalIds, resolveExternalId } from "../core/external-id-resolver.js";
+import { providerFieldSupports } from "../core/adapter-capabilities-v2.js";
 
 export interface ProviderImportRow {
   anime: AnimeIdentity;
@@ -37,7 +38,8 @@ function hasExternalId(anime: AnimeIdentity, provider: ServiceId): string | null
   return value || null;
 }
 
-function fieldKnown(entry: AnimeListEntry, field: ProviderImportField): boolean {
+function fieldKnown(provider: ServiceId, entry: AnimeListEntry, field: ProviderImportField): boolean {
+  if (!providerFieldSupports(provider, field, "read")) return false;
   const key = field + "Known";
   return entry.sourceMetadata?.[key] !== false;
 }
@@ -148,7 +150,7 @@ export function buildProviderImportBatch(
     else newRecords++;
 
     for (const field of Object.keys(fieldCoverage) as ProviderImportField[]) {
-      fieldCoverage[field][fieldKnown(row.entry, field) ? "known" : "unknown"]++;
+      fieldCoverage[field][fieldKnown(provider, row.entry, field) ? "known" : "unknown"]++;
     }
   }
 
