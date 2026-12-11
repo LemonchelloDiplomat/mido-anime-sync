@@ -42,16 +42,15 @@ describe("streaming tracker sync",()=>{
  it("reports concurrent changes on the same field",()=>{const a=anime("l","Example","77");const plan=createStreamingTrackerSyncPlan("yummyanime",[{anime:a,entry:entry("l",6),baseline:entry("l",4)}],[{anime:anime("r","Example","77"),entry:entry("r",5)}]);expect(plan.conflicts[0]?.field).toBe("progress");expect(plan.remoteUpdates).toHaveLength(0);});
  it("applies independent fields while keeping conflicting fields untouched on both sides",()=>{
   const a=anime("l","Example","77");
-  const baseline={...entry("l",4),"status":"WATCHING" as const};
-  const localEntry={...entry("l",6),"status":"WATCHING" as const};
-  const remoteEntry={...entry("r",5),"status":"COMPLETED" as const};
+  const baseline={...entry("l",4),"status":"WATCHING" as const,"favorite":false};
+  const localEntry={...entry("l",4),"status":"COMPLETED" as const,"favorite":true};
+  const remoteEntry={...entry("r",4),"status":"DROPPED" as const,"favorite":false};
   const plan=createStreamingTrackerSyncPlan("yummyanime",[{anime:a,entry:localEntry,baseline}],[{anime:anime("r","Example","77"),entry:remoteEntry}]);
-  expect(plan.conflicts).toEqual([{animeId:"l",field:"progress",localValue:6,remoteValue:5,baselineValue:4}]);
-  expect(plan.localUpdates).toHaveLength(1);
-  expect(plan.localUpdates[0]?.fields).toEqual(["status"]);
-  expect(plan.localUpdates[0]?.entry.status).toBe("COMPLETED");
-  expect(plan.localUpdates[0]?.entry.progress).toBe(6);
-  expect(plan.remoteUpdates).toHaveLength(0);
+  expect(plan.conflicts).toEqual([{animeId:"l",field:"status",localValue:"COMPLETED",remoteValue:"DROPPED",baselineValue:"WATCHING"}]);
+  expect(plan.localUpdates).toHaveLength(0);
+  expect(plan.remoteUpdates[0]?.fields).toEqual(["favorite"]);
+  expect(plan.remoteUpdates[0]?.entry.status).toBe("DROPPED");
+  expect(plan.remoteUpdates[0]?.entry.favorite).toBe(true);
  });
  it("keeps each outgoing entry based on its own side when independent fields change in both directions",()=>{
   const a=anime("l","Example","77");
