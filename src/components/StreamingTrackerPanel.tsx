@@ -6,6 +6,7 @@ import { createStreamingTrackerSyncPlan } from "../services/streaming-tracker-sy
 import { buildProviderExportPayload } from "../services/provider-export-pipeline.js";
 import { fetchAllYummyAnimeHistory } from "../services/yummyanime-api.js";
 import { mergeYummyAccountEntries } from "../services/yummyanime.js";
+import { withAccountSyncLock } from "../services/account-sync-lock.js";
 
 type LibraryRow = { anime: AnimeIdentity; entry: AnimeListEntry | undefined };
 type NormalizedRow = { anime: AnimeIdentity; entry: AnimeListEntry };
@@ -114,7 +115,7 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
     catch(e){setError(e instanceof Error?e.message:"Не удалось импортировать список.");}
     finally{setBusy(false);}
   }
-  async function syncStatuses(){
+  async function performSyncStatuses(){
     setBusy(true);setError("");setMessage("");
     try{
       const [payload,historyResult]=await Promise.all([
@@ -324,6 +325,13 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
       );
     }catch(e){setError(e instanceof Error?e.message:"Не удалось синхронизировать список YummyAnime.");}
     finally{setBusy(false);}
+  }
+  async function syncStatuses(){
+    try{
+      await withAccountSyncLock(performSyncStatuses);
+    }catch(e){
+      setError(e instanceof Error?e.message:"Не удалось получить блокировку синхронизации.");
+    }
   }
   async function retryFailedWrites(){
     if(failedWriteCount===0||busy)return;

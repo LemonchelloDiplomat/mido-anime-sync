@@ -5,6 +5,7 @@ import type { StreamingRuntime } from "../services/platform/streaming-runtime.js
 import type { AnimeGoAccountListResponse } from "../services/platform/web-streaming-account-manager.js";
 import type { AnimeGoConflictChoice, AnimeGoSyncConflict } from "../services/animego-sync-state.js";
 import type { AnixartAccountListSnapshot } from "../services/anixart-mobile-api.js";
+import { withAccountSyncLock } from "../services/account-sync-lock.js";
 
 interface ProviderCard {
   id: StreamingProviderId;
@@ -284,7 +285,7 @@ export function StreamingAccountManagerPanel({
     setError("");
     setSyncMessage("");
     try {
-      const result = await onSyncAnimeGo();
+      const result = await withAccountSyncLock(onSyncAnimeGo);
       if (onGetAnimeGoConflicts) setSyncConflicts(await onGetAnimeGoConflicts());
       setSyncMessage(
         `Синхронизация завершена. Получено/обновлено: ${result.imported}. Удалено из библиотеки: ${result.deleted ?? 0}. В очереди отправки: ${result.queued}. Конфликты: ${result.conflicts === undefined ? "пока не проверяются" : result.conflicts}.`,
