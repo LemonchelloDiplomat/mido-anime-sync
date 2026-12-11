@@ -208,8 +208,8 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
         }
       }
 
-      // A local title with a known YummyAnime ID but no remote list row is a
-      // create candidate. Only status/favorite are writable by this adapter.
+      // A local title with a known YummyAnime ID but no remote row is a create candidate.
+      // The adapter supports status, episode-count progress, rating and favorite writes.
       for(const anime of plan.unmatchedLocal){
         const local=localById.get(anime.id);
         if(!local?.entry)continue;
@@ -256,13 +256,14 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
 
       if(!operations.length&&!localUpdates.length&&!plan.unmatchedRemote.length){
         if(plan.conflicts.length){
+          await onImport(safeRemoteRows);
           setMessage("Обнаружены конфликты, они оставлены без изменений.\\n"+conflictPreview+
             (plan.conflicts.length>10?"\\n…и ещё "+(plan.conflicts.length-10):""));
           return;
         }
         await onImport(safeRemoteRows);
         setMessage("Изменений нет. Базовый снимок YummyAnime обновлён."+
-          (unsupportedSummary?". Локально сохранены неподдерживаемые изменения прогресса/оценок: "+unsupportedSummary:""));
+          (unsupportedSummary?". Локально сохранены неподдерживаемые изменения: "+unsupportedSummary:"")+(historyWarning?"\\n"+historyWarning:""));
         return;
       }
 
@@ -276,7 +277,7 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
         (unmappedStatuses.size?"\\nСтатусы без сопоставленного списка: "+[...unmappedStatuses].map(value=>STATUS_LABELS[value]).join(", "):"")+
         "\\n\\n"+preview+(operations.length>20?"\\n…и ещё "+(operations.length-20):"")+
         (plan.conflicts.length?"\\n\\nКонфликты:\\n"+conflictPreview:"")+
-        "\\n\\nПрогресс и оценки не отправляются. Продолжить?"
+        "\\n\\nПрогресс синхронизируется по истории эпизодов, оценки преобразуются в шкалу 1–10."+(historyWarning?"\\n"+historyWarning:"")+"\\nПродолжить?"
       );
       if(!confirmed){setMessage("Синхронизация отменена. Ничего не изменено.");return;}
 
