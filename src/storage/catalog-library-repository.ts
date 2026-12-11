@@ -526,10 +526,8 @@ export class CatalogLibraryRepository {
       const libraryStore = transaction.objectStore("libraryEntries");
       const providerStore = transaction.objectStore("providerEntries");
       const sidecarStore = transaction.objectStore("migrationSidecar");
-      const [entries, providerEntries, deletionCollection] = await Promise.all([
-        libraryStore.getAll(),
-        providerStore.getAll(),
-        sidecarStore.get("providerDeletionIntents"),
+      const [entries, providerEntries, sidecars] = await Promise.all([
+        libraryStore.getAll(), providerStore.getAll(), sidecarStore.getAll(),
       ]);
       const matches = entries.filter((entry) =>
         entry.userId === userId && entry.catalogAnimeId === catalogAnimeId
@@ -543,6 +541,8 @@ export class CatalogLibraryRepository {
         return false;
       }
 
+      const collections = new Map(sidecars.map((collection) => [collection.key, collection]));
+      const deletionCollection = collections.get("providerDeletionIntents");
       const intents = deletionCollection ? [...deletionCollection.records] : [];
       const existingIntentKeys = new Set(intents.flatMap((record) => {
         if (!record || typeof record !== "object") return [];
@@ -570,10 +570,52 @@ export class CatalogLibraryRepository {
         intents.push(clone(intent));
         existingIntentKeys.add(key);
       }
-      await libraryStore.delete(existing.id);
+
+      const operationsCollection = collections.get("otherStore:syncOperations");
+      const sessionsCollection = collections.get("otherStore:syncSessions");
+      const allOperations = (operationsCollection?.records ?? []) as Array<Record<string, unknown>>;
+      const allSessions = (sessionsCollection?.records ?? []) as Array<Record<string, unknown>>;
+      const interruptedSessionIds = new Set(allOperations
+        .filter((operation) => operation.animeId === catalogAnimeId &&
+          (operation.status === "pending" || operation.status === "in_progress"))
+        .map((operation) => String(operation.sessionId)));
+      const cancelledAt = new Date().toISOString();
+      const updatedOperations = allOperations.map((operation) => {
+        if (!interruptedSessionIds.has(String(operation.sessionId)) ||
+            (operation.status !== "pending" && operation.status !== "in_progress")) return operation;
+        return {
+          ...operation,
+          status: "cancelled",
+          error: "Операция прервана удалением записи из личной библиотеки.",
+          updatedAt: cancelledAt,
+        };
+      });
+      const updatedSessions = allSessions.map((session) => {
+        if (!interruptedSessionIds.has(String(session.sessionId))) return session;
+        const related = updatedOperations.filter((operation) => operation.sessionId === session.sessionId);
+        return {
+          ...session,
+          status: "cancelled",
+          finishedAt: cancelledAt,
+          operationCount: related.length,
+          succeededCount: related.filter((operation) => operation.status === "succeeded").length,
+          failedCount: related.filter((operation) => operation.status === "failed").length,
+          pendingCount: 0,
+          error: "Сессия прервана удалением записи из личной библиотеки.",
+        };
+      });
+
+      const updates: Promise<unknown>[] = [libraryStore.delete(existing.id)];
       if (intents.length > 0 || deletionCollection) {
-        await sidecarStore.put({ key: "providerDeletionIntents", records: intents });
+        updates.push(sidecarStore.put({ key: "providerDeletionIntents", records: intents }));
       }
+      if (operationsCollection) {
+        updates.push(sidecarStore.put({ key: operationsCollection.key, records: updatedOperations }));
+      }
+      if (sessionsCollection) {
+        updates.push(sidecarStore.put({ key: sessionsCollection.key, records: updatedSessions }));
+      }
+      await Promise.all(updates);
       await done;
       return true;
     } catch (error) {
@@ -1104,20 +1146,22 @@ export class CatalogLibraryRepository {
       const libraryStore = transaction.objectStore("libraryEntries");
       const providerStore = transaction.objectStore("providerEntries");
       const sidecarStore = transaction.objectStore("migrationSidecar");
-      const [entries, providers, collection] = await Promise.all([
-        libraryStore.getAll(), providerStore.getAll(), sidecarStore.get("providerDeletionIntents"),
+      const [entries, providers, sidecars] = await Promise.all([
+        libraryStore.getAll(), providerStore.getAll(), sidecarStore.getAll(),
       ]);
       const ownedEntries = entries.filter((entry) => entry.userId === userId);
       const ownedCatalogIds = new Set(ownedEntries.map((entry) => entry.catalogAnimeId));
-      const intents = collection ? [...collection.records] : [];
+      const collections = new Map(sidecars.map((collection) => [collection.key, collection]));
+      const deletionCollection = collections.get("providerDeletionIntents");
+      const intents = deletionCollection ? [...deletionCollection.records] : [];
       const intentKeys = new Set(intents.flatMap((record) => {
         if (!record || typeof record !== "object") return [];
         const intent = record as Partial<ProviderLibraryDeletionIntent>;
-        return intent.userId === userId ? [`${intent.provider}:${intent.externalId}`] : [];
+        return intent.userId === userId ? [`${intent.catalogAnimeId}:${intent.provider}:${intent.externalId}`] : [];
       }));
       for (const provider of providers) {
         if (provider.userId !== userId || !ownedCatalogIds.has(provider.catalogAnimeId)) continue;
-        const key = `${provider.provider}:${provider.externalId}`;
+        const key = `${provider.catalogAnimeId}:${provider.provider}:${provider.externalId}`;
         if (intentKeys.has(key)) continue;
         intents.push({
           id: `provider-delete:${globalThis.crypto.randomUUID()}`,
@@ -1131,12 +1175,52 @@ export class CatalogLibraryRepository {
         } satisfies ProviderLibraryDeletionIntent);
         intentKeys.add(key);
       }
-      await Promise.all([
-        ...ownedEntries.map((entry) => libraryStore.delete(entry.id)),
-        ...(ownedEntries.length || intents.length ? [sidecarStore.put({
-          key: "providerDeletionIntents", records: intents,
-        })] : []),
-      ]);
+
+      const operationsCollection = collections.get("otherStore:syncOperations");
+      const sessionsCollection = collections.get("otherStore:syncSessions");
+      const allOperations = (operationsCollection?.records ?? []) as Array<Record<string, unknown>>;
+      const allSessions = (sessionsCollection?.records ?? []) as Array<Record<string, unknown>>;
+      const interruptedSessionIds = new Set(allOperations
+        .filter((operation) => ownedCatalogIds.has(String(operation.animeId)) &&
+          (operation.status === "pending" || operation.status === "in_progress"))
+        .map((operation) => String(operation.sessionId)));
+      const cancelledAt = new Date().toISOString();
+      const updatedOperations = allOperations.map((operation) => {
+        if (!interruptedSessionIds.has(String(operation.sessionId)) ||
+            (operation.status !== "pending" && operation.status !== "in_progress")) return operation;
+        return {
+          ...operation,
+          status: "cancelled",
+          error: "Операция прервана удалением записи из личной библиотеки.",
+          updatedAt: cancelledAt,
+        };
+      });
+      const updatedSessions = allSessions.map((session) => {
+        if (!interruptedSessionIds.has(String(session.sessionId))) return session;
+        const related = updatedOperations.filter((operation) => operation.sessionId === session.sessionId);
+        return {
+          ...session,
+          status: "cancelled",
+          finishedAt: cancelledAt,
+          operationCount: related.length,
+          succeededCount: related.filter((operation) => operation.status === "succeeded").length,
+          failedCount: related.filter((operation) => operation.status === "failed").length,
+          pendingCount: 0,
+          error: "Сессия прервана очисткой личной библиотеки.",
+        };
+      });
+
+      const updates: Promise<unknown>[] = ownedEntries.map((entry) => libraryStore.delete(entry.id));
+      if (ownedEntries.length || intents.length) {
+        updates.push(sidecarStore.put({ key: "providerDeletionIntents", records: intents }));
+      }
+      if (operationsCollection) {
+        updates.push(sidecarStore.put({ key: operationsCollection.key, records: updatedOperations }));
+      }
+      if (sessionsCollection) {
+        updates.push(sidecarStore.put({ key: sessionsCollection.key, records: updatedSessions }));
+      }
+      await Promise.all(updates);
       await done;
     } catch (error) {
       try { transaction.abort(); } catch { /* transaction may already be inactive */ }
