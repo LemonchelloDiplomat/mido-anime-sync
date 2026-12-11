@@ -1181,7 +1181,8 @@ export class CatalogLibraryRepository {
       const allOperations = (operationsCollection?.records ?? []) as Array<Record<string, unknown>>;
       const allSessions = (sessionsCollection?.records ?? []) as Array<Record<string, unknown>>;
       const interruptedSessionIds = new Set(allOperations
-        .filter((operation) => ownedCatalogIds.has(String(operation.animeId)) &&
+        .filter((operation) => typeof operation.animeId === "string" &&
+          ownedCatalogIds.has(operation.animeId as CatalogAnimeId) &&
           (operation.status === "pending" || operation.status === "in_progress"))
         .map((operation) => String(operation.sessionId)));
       const cancelledAt = new Date().toISOString();
