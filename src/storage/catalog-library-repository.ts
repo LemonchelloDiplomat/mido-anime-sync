@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import {
   applyCatalogMetadataEnrichment as applyCatalogMetadataEnrichmentToRecord,
+  createUserLibraryEntry,
   validateCatalogMetadataProvenance,
 } from "../core/catalog-library-model.js";
 import type {
@@ -8,9 +9,11 @@ import type {
   CatalogMetadataField,
   CatalogMetadataProvenanceMap,
   ProviderLibraryEntry,
+  ProviderLibraryDeletionIntent,
   UserLibraryEntry,
+  CreateUserLibraryEntryInput,
 } from "../core/catalog-library-model.js";
-import type { AnimeIdentity, ServiceId, SyncDeletionIntent } from "../core/types.js";
+import type { AnimeIdentity, AnimeStatus, ServiceId, SharedAnimeEntryMetadata, SyncDeletionIntent } from "../core/types.js";
 import type { LegacyMigrationPlan } from "./legacy-migration-mapper.js";
 
 type RelationRecord = LegacyMigrationPlan["relations"][number];
@@ -48,6 +51,20 @@ function clone<T>(value: T): T {
 function assertRecordId(value: unknown, label: string): asserts value is string {
   if (typeof value !== "string" || value.trim() === "") {
     throw new Error(`${label} must have a non-empty ID.`);
+  }
+}
+
+function assertValidTimestamp(value: string, label: string): void {
+  if (typeof value !== "string" || !Number.isFinite(Date.parse(value))) {
+    throw new Error(`${label} must be a valid timestamp.`);
+  }
+}
+
+function assertNotStaleUpdate(incoming: string, current: string): void {
+  assertValidTimestamp(incoming, "Personal library updatedAt");
+  assertValidTimestamp(current, "Stored personal library updatedAt");
+  if (Date.parse(incoming) < Date.parse(current)) {
+    throw new Error("Stale personal library update rejected; a newer local change already exists.");
   }
 }
 
@@ -236,13 +253,28 @@ export class CatalogLibraryRepository {
     if (entry.score !== null && (!Number.isFinite(entry.score) || entry.score < 0 || entry.score > 100)) {
       throw new Error("Library score must be between 0 and 100, or null.");
     }
+    assertValidTimestamp(entry.updatedAt, "Personal library updatedAt");
 
     const transaction = this.db.transaction(["catalog", "libraryEntries"], "readwrite");
     const done = transaction.done;
     try {
       const catalogRecord = await transaction.objectStore("catalog").get(entry.catalogAnimeId);
       if (!catalogRecord) throw new Error(`Unknown catalogAnimeId: ${entry.catalogAnimeId}`);
-      await transaction.objectStore("libraryEntries").put(clone(entry));
+      const libraryStore = transaction.objectStore("libraryEntries");
+      const existingEntries = await libraryStore.getAll();
+      const duplicate = existingEntries.find((candidate) =>
+        candidate.id !== entry.id &&
+        candidate.userId === entry.userId &&
+        candidate.catalogAnimeId === entry.catalogAnimeId
+      );
+      if (duplicate) {
+        throw new Error(`A personal library entry already exists for user "${entry.userId}" and catalog anime "${entry.catalogAnimeId}".`);
+      }
+      const current = existingEntries.find((candidate) =>
+        candidate.userId === entry.userId && candidate.catalogAnimeId === entry.catalogAnimeId
+      );
+      if (current) assertNotStaleUpdate(entry.updatedAt, current.updatedAt);
+      await libraryStore.put(clone(entry));
       await done;
     } catch (error) {
       try { transaction.abort(); } catch { /* transaction may already be inactive */ }
@@ -251,9 +283,319 @@ export class CatalogLibraryRepository {
     }
   }
 
-  /** Removes only the user's list row. The catalog and provider rows remain. */
+  /**
+   * Adds a title to the user's library or updates its personal watch state.
+   * Status is required for creation; omitted optional fields preserve existing
+   * values. Catalog metadata and provider-owned rows are never written.
+   */
+  async upsertUserLibraryEntry(input: CreateUserLibraryEntryInput): Promise<UserLibraryEntry> {
+    assertRecordId(input.userId, "Library owner");
+    assertRecordId(input.catalogAnimeId, "Library catalog reference");
+    const validStatuses: readonly AnimeStatus[] = [
+      "PLANNING", "WATCHING", "COMPLETED", "ON_HOLD", "DROPPED", "REWATCHING",
+    ];
+    if (!validStatuses.includes(input.status)) throw new Error("Unsupported personal library status.");
+    const now = input.now ?? new Date().toISOString();
+    assertValidTimestamp(now, "Personal library updatedAt");
+    const transaction = this.db.transaction(["catalog", "libraryEntries", "migrationSidecar"], "readwrite");
+    const done = transaction.done;
+    try {
+      const catalogStore = transaction.objectStore("catalog");
+      const libraryStore = transaction.objectStore("libraryEntries");
+      const [catalogRecord, entries, deletionCollection] = await Promise.all([
+        catalogStore.get(input.catalogAnimeId),
+        libraryStore.getAll(),
+        transaction.objectStore("migrationSidecar").get("providerDeletionIntents"),
+      ]);
+      if (!catalogRecord) throw new Error(`Unknown catalogAnimeId: ${input.catalogAnimeId}`);
+      const matchingEntries = entries.filter((entry) =>
+        entry.userId === input.userId && entry.catalogAnimeId === input.catalogAnimeId
+      );
+      if (matchingEntries.length > 1) {
+        throw new Error("Duplicate personal library rows must be resolved before updating.");
+      }
+      const existing = matchingEntries[0];
+      if (existing) assertNotStaleUpdate(now, existing.updatedAt);
+      const updated: UserLibraryEntry = existing
+        ? {
+            ...existing,
+            status: input.status,
+            progress: input.progress ?? existing.progress,
+            score: input.score !== undefined ? input.score : existing.score,
+            favorite: input.favorite ?? existing.favorite,
+            ...(input.sharedMetadata !== undefined
+              ? { sharedMetadata: clone(input.sharedMetadata) }
+              : {}),
+            ...(input.notes !== undefined ? { notes: input.notes } : {}),
+            updatedAt: now,
+          }
+        : createUserLibraryEntry(input);
+      if (!Number.isInteger(updated.progress) || updated.progress < 0) {
+        throw new Error("Library progress must be a non-negative whole number.");
+      }
+      if (updated.score !== null && (!Number.isFinite(updated.score) || updated.score < 0 || updated.score > 100)) {
+        throw new Error("Library score must be between 0 and 100, or null.");
+      }
+      await libraryStore.put(clone(updated));
+      if (deletionCollection) {
+        const remainingIntents = deletionCollection.records.filter((record) => {
+          if (!record || typeof record !== "object") return true;
+          const intent = record as Partial<ProviderLibraryDeletionIntent>;
+          return !(intent.userId === input.userId && intent.catalogAnimeId === input.catalogAnimeId);
+        });
+        await transaction.objectStore("migrationSidecar").put({
+          key: "providerDeletionIntents",
+          records: remainingIntents,
+        });
+      }
+      await done;
+      return clone(updated);
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /**
+   * Updates personal fields only. A missing entry is created only when the
+   * caller supplies a status, preventing a progress/score toggle from silently
+   * inventing a default status.
+   */
+  async updateUserLibraryEntry(
+    userId: string,
+    catalogAnimeId: string,
+    patch: {
+      status?: AnimeStatus;
+      progress?: number;
+      score?: number | null;
+      favorite?: boolean;
+      sharedMetadata?: SharedAnimeEntryMetadata;
+      notes?: string;
+    },
+    now = new Date().toISOString(),
+  ): Promise<UserLibraryEntry> {
+    assertRecordId(userId, "Library owner");
+    assertRecordId(catalogAnimeId, "Library catalog reference");
+    assertValidTimestamp(now, "Personal library updatedAt");
+    if (patch.progress !== undefined && (!Number.isInteger(patch.progress) || patch.progress < 0)) {
+      throw new Error("Library progress must be a non-negative whole number.");
+    }
+    if (patch.score !== undefined && patch.score !== null &&
+        (!Number.isFinite(patch.score) || patch.score < 0 || patch.score > 100)) {
+      throw new Error("Library score must be between 0 and 100, or null.");
+    }
+    const validStatuses: readonly AnimeStatus[] = [
+      "PLANNING", "WATCHING", "COMPLETED", "ON_HOLD", "DROPPED", "REWATCHING",
+    ];
+    if (patch.status !== undefined && !validStatuses.includes(patch.status)) {
+      throw new Error("Unsupported personal library status.");
+    }
+
+    const transaction = this.db.transaction(["catalog", "libraryEntries", "migrationSidecar"], "readwrite");
+    const done = transaction.done;
+    try {
+      const [catalogRecord, entries, deletionCollection] = await Promise.all([
+        transaction.objectStore("catalog").get(catalogAnimeId),
+        transaction.objectStore("libraryEntries").getAll(),
+        transaction.objectStore("migrationSidecar").get("providerDeletionIntents"),
+      ]);
+      if (!catalogRecord) throw new Error(`Unknown catalogAnimeId: ${catalogAnimeId}`);
+      const matchingEntries = entries.filter((entry) =>
+        entry.userId === userId && entry.catalogAnimeId === catalogAnimeId
+      );
+      if (matchingEntries.length > 1) {
+        throw new Error("Duplicate personal library rows must be resolved before updating.");
+      }
+      const existing = matchingEntries[0];
+      if (existing) assertNotStaleUpdate(now, existing.updatedAt);
+      if (!existing && patch.status === undefined) {
+        throw new Error("A status is required when adding a title to the personal library.");
+      }
+      const updated: UserLibraryEntry = existing
+        ? {
+            ...existing,
+            ...patch,
+            ...(patch.sharedMetadata !== undefined
+              ? { sharedMetadata: clone(patch.sharedMetadata) }
+              : {}),
+            updatedAt: now,
+          }
+        : createUserLibraryEntry({
+            userId: userId as UserLibraryEntry["userId"],
+            catalogAnimeId: catalogAnimeId as UserLibraryEntry["catalogAnimeId"],
+            status: patch.status!,
+            ...(patch.progress !== undefined ? { progress: patch.progress } : {}),
+            ...(patch.score !== undefined ? { score: patch.score } : {}),
+            ...(patch.favorite !== undefined ? { favorite: patch.favorite } : {}),
+            ...(patch.sharedMetadata !== undefined ? { sharedMetadata: patch.sharedMetadata } : {}),
+            ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+            now,
+          });
+      await transaction.objectStore("libraryEntries").put(clone(updated));
+      if (deletionCollection) {
+        const remainingIntents = deletionCollection.records.filter((record) => {
+          if (!record || typeof record !== "object") return true;
+          const intent = record as Partial<ProviderLibraryDeletionIntent>;
+          return !(intent.userId === userId && intent.catalogAnimeId === catalogAnimeId);
+        });
+        await transaction.objectStore("migrationSidecar").put({
+          key: "providerDeletionIntents",
+          records: remainingIntents,
+        });
+      }
+      await done;
+      return clone(updated);
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /** Removes only the user's row for this title. Catalog and provider rows survive. */
+  async removeUserLibraryEntry(userId: string, catalogAnimeId: string): Promise<boolean> {
+    assertRecordId(userId, "Library owner");
+    assertRecordId(catalogAnimeId, "Library catalog reference");
+    const transaction = this.db.transaction(
+      ["libraryEntries", "providerEntries", "migrationSidecar"],
+      "readwrite",
+    );
+    const done = transaction.done;
+    try {
+      const libraryStore = transaction.objectStore("libraryEntries");
+      const providerStore = transaction.objectStore("providerEntries");
+      const sidecarStore = transaction.objectStore("migrationSidecar");
+      const [entries, providerEntries, deletionCollection] = await Promise.all([
+        libraryStore.getAll(),
+        providerStore.getAll(),
+        sidecarStore.get("providerDeletionIntents"),
+      ]);
+      const matches = entries.filter((entry) =>
+        entry.userId === userId && entry.catalogAnimeId === catalogAnimeId
+      );
+      if (matches.length > 1) {
+        throw new Error("Duplicate personal library rows must be resolved before removal.");
+      }
+      const existing = matches[0];
+      if (!existing) {
+        await done;
+        return false;
+      }
+
+      const intents = deletionCollection ? [...deletionCollection.records] : [];
+      const existingIntentKeys = new Set(intents.flatMap((record) => {
+        if (!record || typeof record !== "object") return [];
+        const intent = record as Partial<ProviderLibraryDeletionIntent>;
+        return intent.userId === userId && intent.catalogAnimeId === catalogAnimeId
+          ? [`${intent.provider}:${intent.externalId}`]
+          : [];
+      }));
+      for (const providerEntry of providerEntries) {
+        if (providerEntry.userId !== userId || providerEntry.catalogAnimeId !== catalogAnimeId) continue;
+        const key = `${providerEntry.provider}:${providerEntry.externalId}`;
+        if (existingIntentKeys.has(key)) continue;
+        const intent: ProviderLibraryDeletionIntent = {
+          id: `provider-delete:${globalThis.crypto.randomUUID()}`,
+          userId: providerEntry.userId,
+          catalogAnimeId: providerEntry.catalogAnimeId,
+          provider: providerEntry.provider,
+          externalId: providerEntry.externalId,
+          providerEntryRecordId: providerEntry.id,
+          ...(providerEntry.providerEntryId !== undefined
+            ? { providerEntryId: providerEntry.providerEntryId }
+            : {}),
+          requestedAt: new Date().toISOString(),
+        };
+        intents.push(clone(intent));
+        existingIntentKeys.add(key);
+      }
+      await libraryStore.delete(existing.id);
+      if (intents.length > 0 || deletionCollection) {
+        await sidecarStore.put({ key: "providerDeletionIntents", records: intents });
+      }
+      await done;
+      return true;
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async listProviderDeletionIntents(userId?: string): Promise<ProviderLibraryDeletionIntent[]> {
+    const collection = await this.db.get("migrationSidecar", "providerDeletionIntents");
+    const records = collection?.records ?? [];
+    return records
+      .filter((record): record is ProviderLibraryDeletionIntent =>
+        Boolean(record && typeof record === "object" &&
+          (userId === undefined || (record as ProviderLibraryDeletionIntent).userId === userId))
+      )
+      .map(clone);
+  }
+
+  /**
+   * Acknowledges a successful remote deletion. The provider snapshot is removed
+   * only if the title has not been re-added to the user's Mido library meanwhile.
+   */
+  async acknowledgeProviderDeletionIntent(id: string): Promise<boolean> {
+    assertRecordId(id, "Provider deletion intent ID");
+    const transaction = this.db.transaction(
+      ["libraryEntries", "providerEntries", "migrationSidecar"],
+      "readwrite",
+    );
+    const done = transaction.done;
+    try {
+      const libraryStore = transaction.objectStore("libraryEntries");
+      const providerStore = transaction.objectStore("providerEntries");
+      const sidecarStore = transaction.objectStore("migrationSidecar");
+      const [libraryEntries, providerEntries, collection] = await Promise.all([
+        libraryStore.getAll(),
+        providerStore.getAll(),
+        sidecarStore.get("providerDeletionIntents"),
+      ]);
+      const records = collection?.records ?? [];
+      const intent = records.find((record) =>
+        Boolean(record && typeof record === "object" &&
+          (record as ProviderLibraryDeletionIntent).id === id)
+      ) as ProviderLibraryDeletionIntent | undefined;
+      if (!intent) {
+        await done;
+        return false;
+      }
+      const titleWasReAdded = libraryEntries.some((entry) =>
+        entry.userId === intent.userId && entry.catalogAnimeId === intent.catalogAnimeId
+      );
+      if (!titleWasReAdded) {
+        const providerEntry = providerEntries.find((entry) =>
+          entry.id === intent.providerEntryRecordId &&
+          entry.userId === intent.userId &&
+          entry.catalogAnimeId === intent.catalogAnimeId &&
+          entry.provider === intent.provider &&
+          entry.externalId === intent.externalId
+        );
+        if (providerEntry) await providerStore.delete(providerEntry.id);
+      }
+      await sidecarStore.put({
+        key: "providerDeletionIntents",
+        records: records.filter((record) =>
+          !record || typeof record !== "object" ||
+          (record as ProviderLibraryDeletionIntent).id !== id
+        ),
+      });
+      await done;
+      return true;
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /** Removes only the user's list row and queues linked provider deletions. */
   async deleteLibraryEntry(id: string): Promise<void> {
-    await this.db.delete("libraryEntries", id);
+    const entry = await this.getLibraryEntry(id);
+    if (entry) await this.removeUserLibraryEntry(entry.userId, entry.catalogAnimeId);
   }
 
   async getProviderEntry(id: string): Promise<ProviderLibraryEntry | undefined> {
@@ -596,6 +938,7 @@ export class CatalogLibraryRepository {
       if (entry.score !== null && (!Number.isFinite(entry.score) || entry.score < 0 || entry.score > 100)) {
         throw new Error("Library score must be between 0 and 100, or null.");
       }
+      assertValidTimestamp(entry.updatedAt, "Personal library updatedAt");
     }
     for (const entry of providers) {
       assertRecordId(entry.id, "Provider entry");
@@ -609,14 +952,16 @@ export class CatalogLibraryRepository {
     }
     if (catalog.length + library.length + providers.length === 0) return;
 
-    const transaction = this.db.transaction(["catalog", "libraryEntries", "providerEntries"], "readwrite");
+    const transaction = this.db.transaction(["catalog", "libraryEntries", "providerEntries", "migrationSidecar"], "readwrite");
     const done = transaction.done;
     try {
       const catalogStore = transaction.objectStore("catalog");
       const libraryStore = transaction.objectStore("libraryEntries");
       const providerStore = transaction.objectStore("providerEntries");
-      const [existingCatalog, existingLibrary, existingProviders] = await Promise.all([
+      const sidecarStore = transaction.objectStore("migrationSidecar");
+      const [existingCatalog, existingLibrary, existingProviders, deletionCollection] = await Promise.all([
         catalogStore.getAll(), libraryStore.getAll(), providerStore.getAll(),
+        library.length ? sidecarStore.get("providerDeletionIntents") : Promise.resolve(undefined),
       ]);
       const allCatalog = [...existingCatalog.filter(row => !catalog.some(next => next.id === row.id)), ...catalog];
       const catalogIds = new Set(allCatalog.map(row => row.id));
@@ -630,6 +975,12 @@ export class CatalogLibraryRepository {
           if (owner && owner !== record.id) throw new Error(`External ID conflict for ${provider}: "${externalId}" is assigned to multiple catalog records.`);
           externalOwners.set(key, record.id);
         }
+      }
+      for (const entry of library) {
+        const current = existingLibrary.find((row) =>
+          row.userId === entry.userId && row.catalogAnimeId === entry.catalogAnimeId
+        );
+        if (current) assertNotStaleUpdate(entry.updatedAt, current.updatedAt);
       }
       const allLibraryEntries = [
         ...existingLibrary.filter(row => !library.some(next => next.id === row.id)),
@@ -660,6 +1011,19 @@ export class CatalogLibraryRepository {
         ...library.map(entry => libraryStore.put(entry)),
         ...providers.map(entry => providerStore.put(entry)),
       ]);
+      if (deletionCollection && library.length) {
+        const readded = new Set(library.map((entry) =>
+          JSON.stringify([entry.userId, entry.catalogAnimeId])
+        ));
+        await sidecarStore.put({
+          key: "providerDeletionIntents",
+          records: deletionCollection.records.filter((record) => {
+            if (!record || typeof record !== "object") return true;
+            const intent = record as Partial<ProviderLibraryDeletionIntent>;
+            return !readded.has(JSON.stringify([intent.userId, intent.catalogAnimeId]));
+          }),
+        });
+      }
       await done;
     } catch (error) {
       try { transaction.abort(); } catch { /* transaction may already be inactive */ }
@@ -668,15 +1032,51 @@ export class CatalogLibraryRepository {
     }
   }
 
-  /** Clears only personal entries belonging to one owner. Catalog/provider data survives. */
+  /** Clears one user's personal rows and queues deletion for their remote list entries. */
   async clearLibrary(userId: string): Promise<void> {
     assertRecordId(userId, "Library owner");
-    const transaction = this.db.transaction("libraryEntries", "readwrite");
+    const transaction = this.db.transaction(
+      ["libraryEntries", "providerEntries", "migrationSidecar"],
+      "readwrite",
+    );
     const done = transaction.done;
     try {
-      const store = transaction.objectStore("libraryEntries");
-      const entries = await store.getAll();
-      await Promise.all(entries.filter(entry => entry.userId === userId).map(entry => store.delete(entry.id)));
+      const libraryStore = transaction.objectStore("libraryEntries");
+      const providerStore = transaction.objectStore("providerEntries");
+      const sidecarStore = transaction.objectStore("migrationSidecar");
+      const [entries, providers, collection] = await Promise.all([
+        libraryStore.getAll(), providerStore.getAll(), sidecarStore.get("providerDeletionIntents"),
+      ]);
+      const ownedEntries = entries.filter((entry) => entry.userId === userId);
+      const ownedCatalogIds = new Set(ownedEntries.map((entry) => entry.catalogAnimeId));
+      const intents = collection ? [...collection.records] : [];
+      const intentKeys = new Set(intents.flatMap((record) => {
+        if (!record || typeof record !== "object") return [];
+        const intent = record as Partial<ProviderLibraryDeletionIntent>;
+        return intent.userId === userId ? [`${intent.provider}:${intent.externalId}`] : [];
+      }));
+      for (const provider of providers) {
+        if (provider.userId !== userId || !ownedCatalogIds.has(provider.catalogAnimeId)) continue;
+        const key = `${provider.provider}:${provider.externalId}`;
+        if (intentKeys.has(key)) continue;
+        intents.push({
+          id: `provider-delete:${globalThis.crypto.randomUUID()}`,
+          userId: provider.userId,
+          catalogAnimeId: provider.catalogAnimeId,
+          provider: provider.provider,
+          externalId: provider.externalId,
+          providerEntryRecordId: provider.id,
+          ...(provider.providerEntryId !== undefined ? { providerEntryId: provider.providerEntryId } : {}),
+          requestedAt: new Date().toISOString(),
+        } satisfies ProviderLibraryDeletionIntent);
+        intentKeys.add(key);
+      }
+      await Promise.all([
+        ...ownedEntries.map((entry) => libraryStore.delete(entry.id)),
+        ...(ownedEntries.length || intents.length ? [sidecarStore.put({
+          key: "providerDeletionIntents", records: intents,
+        })] : []),
+      ]);
       await done;
     } catch (error) {
       try { transaction.abort(); } catch { /* transaction may already be inactive */ }

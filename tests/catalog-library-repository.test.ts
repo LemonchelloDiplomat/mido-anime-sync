@@ -200,6 +200,243 @@ describe("CatalogLibraryRepository", () => {
     }
   });
 
+  it("atomically adds a catalog title to the personal library and updates only user-owned fields", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      const newCatalog = makeCatalog("mido:personal-new" as CatalogAnimeId);
+      newCatalog.identity.externalIds = {};
+      await repository.saveCatalogAnime(newCatalog);
+      const created = await repository.updateUserLibraryEntry(
+        ownerId,
+        newCatalog.id,
+        { status: "PLANNING" },
+        "2026-12-12T10:00:00.000Z",
+      );
+      expect(created).toMatchObject({
+        userId: ownerId,
+        catalogAnimeId: newCatalog.id,
+        status: "PLANNING",
+        progress: 0,
+        score: null,
+        favorite: false,
+        createdAt: "2026-12-12T10:00:00.000Z",
+        updatedAt: "2026-12-12T10:00:00.000Z",
+      });
+      expect(await repository.listLibraryEntries(ownerId)).toHaveLength(2);
+
+      const updated = await repository.updateUserLibraryEntry(
+        ownerId,
+        newCatalog.id,
+        { status: "WATCHING", progress: 5, score: 85, favorite: true },
+        "2026-12-12T10:05:00.000Z",
+      );
+      expect(updated).toMatchObject({
+        id: created.id,
+        status: "WATCHING",
+        progress: 5,
+        score: 85,
+        favorite: true,
+        createdAt: created.createdAt,
+        updatedAt: "2026-12-12T10:05:00.000Z",
+      });
+      expect(await repository.listLibraryEntries(ownerId)).toHaveLength(2);
+
+      const progressOnly = await repository.updateUserLibraryEntry(
+        ownerId, newCatalog.id, { progress: 6 }, "2026-12-12T10:06:00.000Z",
+      );
+      expect(progressOnly).toMatchObject({
+        status: "WATCHING", progress: 6, score: 85, favorite: true,
+      });
+      expect(await repository.getCatalogAnime(newCatalog.id)).toEqual(newCatalog);
+      expect(await repository.getProviderEntry("provider-entry:1")).toEqual(makeProviderEntry());
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("rejects stale personal updates instead of overwriting a newer local state", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      const before = await repository.getLibraryEntry("library-entry:1");
+      await expect(repository.updateUserLibraryEntry(
+        ownerId, catalogId, { status: "COMPLETED", progress: 12 },
+        "2026-11-30T23:59:59.000Z",
+      )).rejects.toThrow("Stale personal library update rejected");
+      await expect(repository.saveBatch({
+        libraryEntries: [{
+          ...before!,
+          status: "DROPPED",
+          updatedAt: "2026-11-30T23:59:59.000Z",
+        }],
+      })).rejects.toThrow("Stale personal library update rejected");
+      expect(await repository.getLibraryEntry("library-entry:1")).toEqual(before);
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("upserts an existing personal entry without resetting omitted fields", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      const before = await repository.getLibraryEntry("library-entry:1");
+      const updated = await repository.upsertUserLibraryEntry({
+        userId: ownerId,
+        catalogAnimeId: catalogId,
+        status: "COMPLETED",
+        now: "2026-12-12T11:00:00.000Z",
+      });
+      expect(updated).toMatchObject({
+        id: before!.id,
+        status: "COMPLETED",
+        progress: before!.progress,
+        score: before!.score,
+        favorite: before!.favorite,
+        createdAt: before!.createdAt,
+      });
+      expect(await repository.listLibraryEntries(ownerId)).toHaveLength(1);
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("queues provider deletion intents when a personal title is removed", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      expect(await repository.removeUserLibraryEntry(ownerId, catalogId)).toBe(true);
+      const intents = await repository.listProviderDeletionIntents(ownerId);
+      expect(intents).toHaveLength(1);
+      expect(intents[0]).toMatchObject({
+        userId: ownerId,
+        catalogAnimeId: catalogId,
+        provider: "myanimelist",
+        externalId: "100",
+        providerEntryRecordId: "provider-entry:1",
+      });
+      expect(await repository.getLibraryEntry("library-entry:1")).toBeUndefined();
+      expect(await repository.getCatalogAnime(catalogId)).toEqual(makeCatalog());
+      expect(await repository.getProviderEntry("provider-entry:1")).toEqual(makeProviderEntry());
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("cancels pending remote deletion when the title is re-added before sync", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      await repository.removeUserLibraryEntry(ownerId, catalogId);
+      const [intent] = await repository.listProviderDeletionIntents(ownerId);
+      expect(intent).toBeDefined();
+      await repository.updateUserLibraryEntry(
+        ownerId, catalogId, { status: "WATCHING", progress: 4 },
+        "2026-12-12T12:00:00.000Z",
+      );
+      expect(await repository.listProviderDeletionIntents(ownerId)).toEqual([]);
+      expect(await repository.getProviderEntry("provider-entry:1")).toEqual(makeProviderEntry());
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("cancels pending provider deletions when a local batch re-adds the title", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      await repository.removeUserLibraryEntry(ownerId, catalogId);
+      expect(await repository.listProviderDeletionIntents(ownerId)).toHaveLength(1);
+      await repository.saveBatch({ libraryEntries: [makeLibraryEntry()] });
+      expect(await repository.listProviderDeletionIntents(ownerId)).toEqual([]);
+      expect(await repository.getLibraryEntry("library-entry:1")).toEqual(makeLibraryEntry());
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("queues remote deletions when clearing one user's personal library", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      await repository.clearLibrary(ownerId);
+      expect(await repository.listLibraryEntries(ownerId)).toEqual([]);
+      expect(await repository.listProviderDeletionIntents(ownerId)).toMatchObject([
+        { provider: "myanimelist", externalId: "100", catalogAnimeId: catalogId },
+      ]);
+      expect(await repository.getCatalogAnime(catalogId)).toEqual(makeCatalog());
+      expect(await repository.getProviderEntry("provider-entry:1")).toEqual(makeProviderEntry());
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("queues provider deletion when deleting a library entry by its local ID", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      await repository.deleteLibraryEntry("library-entry:1");
+      expect(await repository.getLibraryEntry("library-entry:1")).toBeUndefined();
+      expect(await repository.listProviderDeletionIntents(ownerId)).toHaveLength(1);
+      expect(await repository.getCatalogAnime(catalogId)).toEqual(makeCatalog());
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("acknowledges remote deletion without removing a title that was re-added meanwhile", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      await repository.removeUserLibraryEntry(ownerId, catalogId);
+      const [intent] = await repository.listProviderDeletionIntents(ownerId);
+      expect(await repository.acknowledgeProviderDeletionIntent(intent!.id)).toBe(true);
+      expect(await repository.getProviderEntry("provider-entry:1")).toBeUndefined();
+      expect(await repository.listProviderDeletionIntents(ownerId)).toEqual([]);
+      expect(await repository.getCatalogAnime(catalogId)).toEqual(makeCatalog());
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("requires a status before creating an entry and rejects invalid personal values", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      const newCatalog = makeCatalog("mido:validation-new" as CatalogAnimeId);
+      newCatalog.identity.externalIds = {};
+      await repository.saveCatalogAnime(newCatalog);
+      await expect(repository.updateUserLibraryEntry(ownerId, newCatalog.id, { progress: 2 }))
+        .rejects.toThrow("A status is required when adding a title to the personal library.");
+      await expect(repository.updateUserLibraryEntry(ownerId, newCatalog.id, { status: "WATCHING", progress: -1 }))
+        .rejects.toThrow("Library progress must be a non-negative whole number.");
+      await expect(repository.updateUserLibraryEntry(ownerId, newCatalog.id, { status: "WATCHING", score: 101 }))
+        .rejects.toThrow("Library score must be between 0 and 100, or null.");
+      expect(await repository.getLibraryEntryByCatalogAnimeId(newCatalog.id, ownerId)).toBeUndefined();
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("prevents duplicate personal rows and removes only the selected user's library row", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      await expect(repository.saveLibraryEntry({
+        ...makeLibraryEntry("library-entry:duplicate" as UserLibraryEntryId),
+        status: "COMPLETED",
+      })).rejects.toThrow("A personal library entry already exists");
+      expect(await repository.removeUserLibraryEntry(ownerId, catalogId)).toBe(true);
+      expect(await repository.removeUserLibraryEntry(ownerId, catalogId)).toBe(false);
+      expect(await repository.listLibraryEntries(ownerId)).toEqual([]);
+      expect(await repository.getCatalogAnime(catalogId)).toEqual(makeCatalog());
+      expect(await repository.getProviderEntry("provider-entry:1")).toEqual(makeProviderEntry());
+    } finally {
+      repository.close();
+    }
+  });
+
   it("does not partially apply enrichment when a provider ID belongs to another catalog record", async () => {
     const name = await createSandbox();
     const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
@@ -929,6 +1166,32 @@ describe("CatalogLibraryRepository", () => {
     }
   });
 
+
+  it("round-trips pending provider library deletion intents in adapter snapshots", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      await storage.removeUserLibraryEntry(ownerId, catalogId);
+      const snapshot = await adapter.snapshot();
+      expect(snapshot.preserved.providerLibraryDeletionIntents).toHaveLength(1);
+      expect(snapshot.preserved.providerLibraryDeletionIntents[0]).toMatchObject({
+        userId: ownerId,
+        catalogAnimeId: catalogId,
+        provider: "myanimelist",
+        externalId: "100",
+      });
+
+      await storage.replaceSidecarCollection("providerDeletionIntents", []);
+      expect(await storage.listProviderDeletionIntents(ownerId)).toEqual([]);
+      await adapter.restoreSnapshot(snapshot);
+      expect(await storage.listProviderDeletionIntents(ownerId)).toEqual(
+        snapshot.preserved.providerLibraryDeletionIntents,
+      );
+    } finally {
+      adapter.close();
+    }
+  });
 
   it("round-trips audit-only legacy rows that are not attached to a canonical catalog card", async () => {
     const name = await createSandbox();

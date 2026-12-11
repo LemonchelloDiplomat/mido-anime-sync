@@ -25,6 +25,7 @@ import {
   type ProviderEntryId,
   type LibraryOwnerId,
   type ProviderLibraryEntry,
+  type ProviderLibraryDeletionIntent,
   type UserLibraryEntry,
   type UserLibraryEntryId,
 } from "../core/catalog-library-model.js";
@@ -49,6 +50,7 @@ function stableSerialize(value: unknown): string {
 type PreservedSnapshotRows = {
   localSourceEntries: AnimeSourceEntry[];
   unresolvedProviderEntries: AnimeSourceEntry[];
+  providerLibraryDeletionIntents: ProviderLibraryDeletionIntent[];
 };
 
 function readPreservedSnapshot(value: unknown): PreservedSnapshotRows | undefined {
@@ -59,13 +61,34 @@ function readPreservedSnapshot(value: unknown): PreservedSnapshotRows | undefine
       !Array.isArray((preserved as Record<string, unknown>).unresolvedProviderEntries)) {
     throw new Error("Invalid preserved snapshot collections.");
   }
+  const raw = preserved as Record<string, unknown>;
+  if (raw.providerLibraryDeletionIntents !== undefined &&
+      !Array.isArray(raw.providerLibraryDeletionIntents)) {
+    throw new Error("Invalid preserved provider library deletion intents.");
+  }
   const localSourceEntries = structuredClone((preserved as PreservedSnapshotRows).localSourceEntries);
   const unresolvedProviderEntries = structuredClone((preserved as PreservedSnapshotRows).unresolvedProviderEntries);
+  const providerLibraryDeletionIntents = structuredClone(
+    (raw.providerLibraryDeletionIntents ?? []) as ProviderLibraryDeletionIntent[],
+  );
+  const validProviders: readonly ServiceId[] = [
+    "myanimelist", "anilist", "shikimori", "anixart", "animego", "yummyanime",
+  ];
   if (localSourceEntries.some((entry) => !entry || typeof entry !== "object" || entry.source !== "local") ||
-      unresolvedProviderEntries.some((entry) => !entry || typeof entry !== "object" || entry.source === "local")) {
-    throw new Error("Preserved snapshot rows have invalid source identities.");
+      unresolvedProviderEntries.some((entry) => !entry || typeof entry !== "object" || entry.source === "local") ||
+      providerLibraryDeletionIntents.some((intent) =>
+        !intent || typeof intent !== "object" ||
+        typeof intent.id !== "string" || !intent.id.trim() ||
+        typeof intent.userId !== "string" || !intent.userId.trim() ||
+        typeof intent.catalogAnimeId !== "string" || !intent.catalogAnimeId.trim() ||
+        !validProviders.includes(intent.provider) ||
+        typeof intent.externalId !== "string" || !intent.externalId.trim() ||
+        typeof intent.providerEntryRecordId !== "string" || !intent.providerEntryRecordId.trim() ||
+        typeof intent.requestedAt !== "string" || !Number.isFinite(Date.parse(intent.requestedAt))
+      )) {
+    throw new Error("Preserved snapshot rows have invalid source identities or deletion intents.");
   }
-  return { localSourceEntries, unresolvedProviderEntries };
+  return { localSourceEntries, unresolvedProviderEntries, providerLibraryDeletionIntents };
 }
 
 function mergePreservedRows(...groups: AnimeSourceEntry[][]): AnimeSourceEntry[] {
@@ -114,6 +137,7 @@ function mergeFingerprint(snapshot: {
     preserved: {
       localSourceEntries: stable(snapshot.preserved?.localSourceEntries ?? []),
       unresolvedProviderEntries: stable(snapshot.preserved?.unresolvedProviderEntries ?? []),
+      providerLibraryDeletionIntents: stable(snapshot.preserved?.providerLibraryDeletionIntents ?? []),
     },
     syncOperations: stable(snapshot.operational?.syncOperations ?? []),
     syncSessions: stable(snapshot.operational?.syncSessions ?? []),
@@ -793,6 +817,12 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         unresolvedProviderEntries: current.preserved.unresolvedProviderEntries.map((entry) => ({
           ...entry, animeId: entry.animeId === sourceId ? targetId : entry.animeId,
         })),
+        providerLibraryDeletionIntents: current.preserved.providerLibraryDeletionIntents.map((intent) => ({
+          ...intent,
+          catalogAnimeId: intent.catalogAnimeId === sourceId
+            ? targetId as ProviderLibraryDeletionIntent["catalogAnimeId"]
+            : intent.catalogAnimeId,
+        })),
       },
       operational,
     };
@@ -871,13 +901,14 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
   }
 
   async snapshot() {
+    const ownerId = await this.getOwnerId();
     const [items, catalog, library, providers, relations, resolutions, operations, sessions, deletions,
-      preservedLocalRows, unresolvedProviderRows] =
+      preservedLocalRows, unresolvedProviderRows, providerLibraryDeletionIntents] =
       await Promise.all([
         this.getAll(),
         this.repository.listCatalogAnime(),
-        this.repository.listLibraryEntries(await this.getOwnerId()),
-        this.repository.listProviderEntries({ userId: await this.getOwnerId() }),
+        this.repository.listLibraryEntries(ownerId),
+        this.repository.listProviderEntries({ userId: ownerId }),
         this.repository.listRelations(),
         this.repository.listConflictResolutions(),
         this.getSyncOperations(),
@@ -885,6 +916,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         this.getDeletionIntents(),
         this.sidecar.getPreservedLocalSourceEntries(),
         this.sidecar.getUnresolvedProviderEntries(),
+        this.repository.listProviderDeletionIntents(ownerId),
       ]);
     const sourceEntries: AnimeSourceEntry[] = [];
     for (const item of items) sourceEntries.push(...await this.getSourceEntries(item.anime.id));
@@ -903,6 +935,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       preserved: {
         localSourceEntries: preservedLocalRows,
         unresolvedProviderEntries: unresolvedProviderRows,
+        providerLibraryDeletionIntents,
       },
       operational: { syncOperations: operations, syncSessions: sessions },
     };
@@ -1027,6 +1060,12 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       preserved: {
         localSourceEntries: mergePreservedRows(current.preserved.localSourceEntries, incomingPreserved?.localSourceEntries ?? []),
         unresolvedProviderEntries: mergePreservedRows(current.preserved.unresolvedProviderEntries, incomingPreserved?.unresolvedProviderEntries ?? []),
+        providerLibraryDeletionIntents: [
+          ...new Map([
+            ...current.preserved.providerLibraryDeletionIntents,
+            ...(incomingPreserved?.providerLibraryDeletionIntents ?? []),
+          ].map((intent) => [intent.id, intent])).values(),
+        ],
       },
       operational: {
         syncOperations: [...operationById.values()],
@@ -1153,6 +1192,9 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         })),
         unresolvedProviderEntries: (incomingPreserved?.unresolvedProviderEntries ?? []).map((entry) => ({
           ...entry, animeId: remap(entry.animeId),
+        })),
+        providerLibraryDeletionIntents: (incomingPreserved?.providerLibraryDeletionIntents ?? []).map((intent) => ({
+          ...intent, catalogAnimeId: remap(intent.catalogAnimeId) as ProviderLibraryDeletionIntent["catalogAnimeId"],
         })),
       },
       operational,
@@ -1355,6 +1397,9 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     const fallbackUnresolvedRows = preservedInput
       ? []
       : await this.sidecar.getUnresolvedProviderEntries();
+    const fallbackProviderLibraryDeletionIntents = preservedInput
+      ? []
+      : await this.repository.listProviderDeletionIntents(await this.getOwnerId());
     const localSourceEntries = mergePreservedRows(
       preservedInput?.localSourceEntries ?? fallbackLocalRows,
       snapshot.sourceEntries.filter((entry) => entry.source === "local"),
@@ -1363,6 +1408,11 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       preservedInput?.unresolvedProviderEntries ?? fallbackUnresolvedRows,
       unresolvedProviderEntries,
     );
+    const providerLibraryDeletionIntents = [
+      ...new Map([
+        ...(preservedInput?.providerLibraryDeletionIntents ?? fallbackProviderLibraryDeletionIntents),
+      ].map((intent) => [intent.id, intent])).values(),
+    ];
 
     await this.repository.replaceSnapshotData({
       catalog,
@@ -1376,6 +1426,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         { key: "deletionIntents", records: snapshot.deletionIntents ?? [] },
         { key: "localSourceEntries", records: localSourceEntries },
         { key: "unresolvedProviderEntries", records: preservedUnresolvedRows },
+        { key: "providerDeletionIntents", records: providerLibraryDeletionIntents },
       ],
     });
   }
