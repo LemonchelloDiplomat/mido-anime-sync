@@ -78,6 +78,7 @@ export async function logDiagnostic(input: Omit<DiagnosticEvent, "id" | "timesta
     message: redactDiagnosticText(input.message).slice(0, 2_000),
     ...(input.details ? { details: redactDiagnosticDetails(input.details) as Record<string, unknown> } : {}),
   };
+  await writeNativeEvent(event);
   writeTail = writeTail.then(async () => {
     try {
       const db = await openDiagnosticsDatabase();
@@ -142,6 +143,24 @@ export async function withDiagnosticSpan<T>(
 
 export async function getDiagnosticEvents(limit = DEFAULT_LIMIT): Promise<DiagnosticEvent[]> {
   const db = await openDiagnosticsDatabase();
+  const stored = await new Promise<DiagnosticEvent[]>((resolve, reject) => {
+    const request = db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).getAll();
+    request.onsuccess = () => resolve(request.result as DiagnosticEvent[]);
+    request.onerror = () => reject(request.error);
+  });
+  const native = await readNativeEvents();
+  const unique = new Map<string, DiagnosticEvent>();
+  for (const event of [...stored, ...native]) {
+    const key = [event.timestamp, event.level, event.category, event.operation, event.message].join("|");
+    unique.set(key, event);
+  }
+  return [...unique.values()]
+    .sort((a, b) => b.timestamp.localeCompare(a.timestamp) || (b.id ?? 0) - (a.id ?? 0))
+    .slice(0, Math.max(1, Math.min(MAX_EVENTS, limit)));
+}
+
+async function unusedPreviousImplementation(limit: number): Promise<DiagnosticEvent[]> {
+  const db = await openDiagnosticsDatabase();
   return new Promise((resolve, reject) => {
     const request = db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).getAll();
     request.onsuccess = () => {
@@ -154,6 +173,7 @@ export async function getDiagnosticEvents(limit = DEFAULT_LIMIT): Promise<Diagno
 }
 
 export async function clearDiagnosticEvents(): Promise<void> {
+  await invokeNativeDiagnostics("diagnostics_clear_logs").catch(() => undefined);
   const db = await openDiagnosticsDatabase();
   await new Promise<void>((resolve, reject) => {
     const transaction = db.transaction(STORE_NAME, "readwrite");
@@ -194,7 +214,40 @@ export function installGlobalDiagnosticHandlers(): void {
   });
 }
 
-function openDiagnosticsDatabase(): Promise<IDBDatabase> {
+
+interface DiagnosticsHost {
+  __TAURI__?: { core?: { invoke?: (command: string, args?: Record<string, unknown>) => Promise<unknown> } };
+}
+
+function invokeNativeDiagnostics(command: string, args?: Record<string, unknown>): Promise<unknown> {
+  if (typeof window === "undefined") return Promise.reject(new Error("Native bridge unavailable."));
+  const invoke = (window as Window & DiagnosticsHost).__TAURI__?.core?.invoke;
+  if (!invoke) return Promise.reject(new Error("Native bridge unavailable."));
+  return invoke(command, args);
+}
+
+async function writeNativeEvent(event: DiagnosticEvent): Promise<void> {
+  try { await invokeNativeDiagnostics("diagnostics_write_log", { event }); }
+  catch { /* Browser-only runs keep their IndexedDB diagnostics. */ }
+}
+
+async function readNativeEvents(): Promise<DiagnosticEvent[]> {
+  try {
+    const raw = await invokeNativeDiagnostics("diagnostics_read_logs");
+    if (typeof raw !== "string" || !raw.trim()) return [];
+    return raw.split(/\\r?\\n/).filter(Boolean).flatMap((line) => {
+      try {
+        const event = JSON.parse(line) as DiagnosticEvent;
+        if (event.timestamp.startsWith("unix-ms:")) {
+          event.timestamp = new Date(Number(event.timestamp.slice("unix-ms:".length))).toISOString();
+        }
+        if (!event.level || !event.category || !event.operation || !event.message || !event.timestamp) return [];
+        return [event];
+      } catch { return []; }
+    });
+  } catch { return []; }
+}
+\nfunction openDiagnosticsDatabase(): Promise<IDBDatabase> {
   if (typeof indexedDB === "undefined") return Promise.reject(new Error("IndexedDB is unavailable."));
   if (databasePromise) return databasePromise;
   databasePromise = new Promise((resolve, reject) => {
