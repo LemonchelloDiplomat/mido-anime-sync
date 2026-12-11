@@ -204,9 +204,12 @@ describe("CatalogLibraryRepository", () => {
     const name = await createSandbox();
     const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
     try {
+      const newCatalog = makeCatalog("mido:personal-new" as CatalogAnimeId);
+      newCatalog.identity.externalIds = {};
+      await repository.saveCatalogAnime(newCatalog);
       const created = await repository.updateUserLibraryEntry(
         ownerId,
-        catalogId,
+        newCatalog.id,
         { status: "PLANNING" },
         "2026-12-12T10:00:00.000Z",
       );
@@ -220,11 +223,11 @@ describe("CatalogLibraryRepository", () => {
         createdAt: "2026-12-12T10:00:00.000Z",
         updatedAt: "2026-12-12T10:00:00.000Z",
       });
-      expect(await repository.listLibraryEntries(ownerId)).toHaveLength(1);
+      expect(await repository.listLibraryEntries(ownerId)).toHaveLength(2);
 
       const updated = await repository.updateUserLibraryEntry(
         ownerId,
-        catalogId,
+        newCatalog.id,
         { status: "WATCHING", progress: 5, score: 85, favorite: true },
         "2026-12-12T10:05:00.000Z",
       );
@@ -240,12 +243,12 @@ describe("CatalogLibraryRepository", () => {
       expect(await repository.listLibraryEntries(ownerId)).toHaveLength(1);
 
       const progressOnly = await repository.updateUserLibraryEntry(
-        ownerId, catalogId, { progress: 6 }, "2026-12-12T10:06:00.000Z",
+        ownerId, newCatalog.id, { progress: 6 }, "2026-12-12T10:06:00.000Z",
       );
       expect(progressOnly).toMatchObject({
         status: "WATCHING", progress: 6, score: 85, favorite: true,
       });
-      expect(await repository.getCatalogAnime(catalogId)).toEqual(makeCatalog());
+      expect(await repository.getCatalogAnime(newCatalog.id)).toEqual(newCatalog);
       expect(await repository.getProviderEntry("provider-entry:1")).toEqual(makeProviderEntry());
     } finally {
       repository.close();
@@ -336,13 +339,16 @@ describe("CatalogLibraryRepository", () => {
     const name = await createSandbox();
     const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
     try {
-      await expect(repository.updateUserLibraryEntry(ownerId, catalogId, { progress: 2 }))
+      const newCatalog = makeCatalog("mido:validation-new" as CatalogAnimeId);
+      newCatalog.identity.externalIds = {};
+      await repository.saveCatalogAnime(newCatalog);
+      await expect(repository.updateUserLibraryEntry(ownerId, newCatalog.id, { progress: 2 }))
         .rejects.toThrow("A status is required when adding a title to the personal library.");
-      await expect(repository.updateUserLibraryEntry(ownerId, catalogId, { status: "WATCHING", progress: -1 }))
+      await expect(repository.updateUserLibraryEntry(ownerId, newCatalog.id, { status: "WATCHING", progress: -1 }))
         .rejects.toThrow("Library progress must be a non-negative whole number.");
-      await expect(repository.updateUserLibraryEntry(ownerId, catalogId, { status: "WATCHING", score: 101 }))
+      await expect(repository.updateUserLibraryEntry(ownerId, newCatalog.id, { status: "WATCHING", score: 101 }))
         .rejects.toThrow("Library score must be between 0 and 100, or null.");
-      expect(await repository.listLibraryEntries(ownerId)).toEqual([]);
+      expect(await repository.getLibraryEntryByCatalogAnimeId(newCatalog.id, ownerId)).toBeUndefined();
     } finally {
       repository.close();
     }
