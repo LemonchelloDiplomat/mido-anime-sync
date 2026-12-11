@@ -3817,6 +3817,7 @@ describe("BrowserAnimeRepository full user-data backups", () => {
 
     const backup = await source.fullBackupSnapshot();
     expect(backup.library.anime).toHaveLength(1);
+    expect(backup.library.libraryMembership).toEqual([anime.id]);
     expect(backup.syncOperations).toHaveLength(1);
     expect(backup.syncSessions).toHaveLength(1);
     expect(backup.importHistory).toHaveLength(1);
@@ -3825,6 +3826,7 @@ describe("BrowserAnimeRepository full user-data backups", () => {
 
     expect(await restored.getAnime(anime.id)).toMatchObject({ titles: { english: anime.titles.english } });
     expect(await restored.getEntry(anime.id)).toMatchObject({ progress: 4 });
+    expect(await restored.getAll()).toHaveLength(1);
     expect(await restored.getSyncOperations()).toMatchObject([
       { id: operation.id, status: "cancelled" },
     ]);
