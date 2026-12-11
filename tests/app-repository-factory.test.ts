@@ -104,6 +104,34 @@ describe("application repository factory", () => {
         status: "WATCHING", progress: 4, score: 85, favorite: true,
       });
 
+      const providerAnime = {
+        id: "catalog:provider-import",
+        titles: { english: "Imported provider title", synonyms: [] },
+        externalIds: { animego: "ag-77" },
+        episodes: 10,
+      };
+      await repository.saveAnimeWithEntry(providerAnime, {
+        animeId: providerAnime.id,
+        source: "animego",
+        status: "WATCHING",
+        progress: 2,
+        score: null,
+        favorite: false,
+        updatedAt: "2026-12-12T11:00:00.000Z",
+      });
+      expect(await repository.getEntry(providerAnime.id)).toMatchObject({
+        status: "WATCHING", progress: 2,
+      });
+      expect((await repository.getAll()).some((item) => item.anime.id === providerAnime.id)).toBe(true);
+
+      await repository.deleteAnime(providerAnime.id);
+      expect(await repository.getAnime(providerAnime.id)).toMatchObject({
+        titles: { english: "Imported provider title" },
+      });
+      expect(await repository.getEntry(providerAnime.id)).toBeUndefined();
+      expect(await repository.getSourceEntries(providerAnime.id)).toHaveLength(1);
+      expect((await repository.getAll()).some((item) => item.anime.id === providerAnime.id)).toBe(false);
+
       const production = await openDB("midahoshi-anime-sync-catalog");
       const metadata = await production.get("migrationMetadata", "migration");
       production.close();
