@@ -1949,7 +1949,16 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         entries: importBatch.snapshot.sourceEntries,
         sourceEntries: importBatch.snapshot.sourceEntries,
       };
-      const localItems = await Promise.all(baseItems.map(async (item) => {
+      const importedIdentityById = new Map(importBatch.snapshot.anime.map((anime) => [anime.id, anime]));
+      const baseItemsWithResolvedIds = await Promise.all(baseItems.map(async (item) => {
+        const resolved = importedIdentityById.get(item.anime.id);
+        if (resolved && JSON.stringify(resolved.externalIds) !== JSON.stringify(item.anime.externalIds)) {
+          await activeRepository.updateAnimeExternalIds(item.anime.id, resolved.externalIds);
+          return { ...item, anime: { ...item.anime, externalIds: resolved.externalIds } };
+        }
+        return item;
+      }));
+      const localItems = await Promise.all(baseItemsWithResolvedIds.map(async (item) => {
         const sourceEntries = await activeRepository.getSourceEntries(item.anime.id);
         return {
           ...item,
