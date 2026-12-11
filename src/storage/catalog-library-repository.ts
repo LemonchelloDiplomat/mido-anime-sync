@@ -11,7 +11,7 @@ import type {
   ProviderLibraryEntry,
   ProviderLibraryDeletionIntent,
   UserLibraryEntry,
-  type CreateUserLibraryEntryInput,
+  CreateUserLibraryEntryInput,
 } from "../core/catalog-library-model.js";
 import type { AnimeIdentity, AnimeStatus, ServiceId, SharedAnimeEntryMetadata, SyncDeletionIntent } from "../core/types.js";
 import type { LegacyMigrationPlan } from "./legacy-migration-mapper.js";
