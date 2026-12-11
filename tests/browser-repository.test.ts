@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 
 import { afterEach, describe, expect, it } from "vitest";
 import { BrowserAnimeRepository } from "../src/storage/browser-repository.js";
+import { createProviderMetadataProvenance } from "../src/core/catalog-library-model.js";
 import { createImportPreview } from "../src/core/import-preview.js";
 import type {
   AnimeIdentity,
@@ -154,6 +155,87 @@ describe("BrowserAnimeRepository external ID uniqueness", () => {
       externalIds: { myanimelist: "12345" },
     });
     expect(await repo.getAnime("other-provider-anime")).toEqual(otherProvider);
+  });
+});
+
+describe("BrowserAnimeRepository provenance-aware metadata enrichment", () => {
+  it("stores provider provenance atomically without changing personal watch data", async () => {
+    const repo = await createRepository();
+    const anime = makeAnime("provenance-target");
+    anime.externalIds = { anilist: "100" };
+    anime.synopsis = "Legacy synopsis";
+    await repo.saveAnime(anime);
+    await repo.saveSourceEntry({
+      animeId: anime.id, source: "anilist", progress: 4, status: "WATCHING",
+      score: 86, favorite: true, updatedAt: "2026-12-10T10:00:00.000Z",
+    });
+    const beforeEntry = await repo.getEntry(anime.id);
+    const fetchedAt = "2026-12-11T10:00:00.000Z";
+    const providerPayload: AnimeIdentity = {
+      id: "provider:100",
+      titles: { english: "Provider title", synonyms: ["Provider alias"] },
+      externalIds: { anilist: "100" },
+      episodes: 24,
+      synopsis: "Provider synopsis",
+      genres: ["Drama"],
+    };
+
+    await repo.enrichAnimeMetadata(anime.id, providerPayload, "anilist", "100", fetchedAt);
+
+    expect(await repo.getAnime(anime.id)).toMatchObject({
+      id: anime.id,
+      titles: { english: "Provider title" },
+      episodes: 24,
+      synopsis: "Provider synopsis",
+      externalIds: { anilist: "100" },
+    });
+    expect(await repo.getEntry(anime.id)).toEqual(beforeEntry);
+
+    const internal = repo as unknown as {
+      db: { get: (store: string, key: string) => Promise<{ value: string } | undefined> };
+    };
+    const provenanceRow = await internal.db.get("appMetadata", `catalogMetadataProvenance:${anime.id}`);
+    const provenance = JSON.parse(provenanceRow!.value) as Record<string, { origin: string; provider: string; externalId: string }>;
+    expect(provenance.synopsis).toMatchObject({
+      origin: "provider", provider: "anilist", externalId: "100",
+    });
+    expect(provenance.episodes).toMatchObject({
+      origin: "provider", provider: "anilist", externalId: "100",
+    });
+  });
+
+  it("does not overwrite a verified field from another provider without review", async () => {
+    const repo = await createRepository();
+    const anime = makeAnime("provenance-protected");
+    anime.externalIds = { anilist: "100", myanimelist: "200" };
+    anime.synopsis = "AniList verified synopsis";
+    await repo.saveAnime(anime);
+    const firstPayload: AnimeIdentity = {
+      ...anime, id: "anilist:100", synopsis: "AniList verified synopsis",
+    };
+    await repo.enrichAnimeMetadata(anime.id, firstPayload, "anilist", "100", "2026-12-11T10:00:00.000Z");
+    const secondPayload: AnimeIdentity = {
+      ...anime, id: "mal:200", synopsis: "MAL replacement synopsis",
+    };
+    await repo.enrichAnimeMetadata(anime.id, secondPayload, "myanimelist", "200", "2026-12-12T10:00:00.000Z");
+    expect((await repo.getAnime(anime.id))?.synopsis).toBe("AniList verified synopsis");
+  });
+
+  it("rejects provider ID conflicts without partially writing metadata", async () => {
+    const repo = await createRepository();
+    const anime = makeAnime("provenance-id-conflict");
+    anime.externalIds = { anilist: "100" };
+    await repo.saveAnime(anime);
+    const before = await repo.getAnime(anime.id);
+    const conflicting: AnimeIdentity = {
+      id: "provider:999",
+      titles: { english: "Wrong identity", synonyms: [] },
+      externalIds: { anilist: "999" },
+      synopsis: "Must not be saved",
+    };
+    await expect(repo.enrichAnimeMetadata(anime.id, conflicting, "anilist", "999", "2026-12-11T10:00:00.000Z"))
+      .rejects.toThrow(/conflicting anilist ID/i);
+    expect(await repo.getAnime(anime.id)).toEqual(before);
   });
 });
 
