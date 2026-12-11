@@ -3360,12 +3360,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     } else if (typeof conflict.localValue === "number" && conflict.localValue > 0) {
                       await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "rating", externalId: conflict.externalId, titleUrl: conflict.titleUrl, payload: { rating: Math.max(1, Math.min(10, Math.round(conflict.localValue / 10))) } });
                     }
-                    await animeGoQueueRunnerRef.current?.wake();
                   }
                   await refreshLibrary();
                   return listAnimeGoConflicts();
                 }}
                 onSyncAnimeGo={async () => {
+                  animeGoQueueRunnerRef.current?.stop();
                   const accounts = activeStreamingRuntime?.accounts;
                   if (!accounts?.fetchList) throw new Error("Нативное подключение AnimeGO недоступно.");
                   let providerDeletionSucceeded = 0;

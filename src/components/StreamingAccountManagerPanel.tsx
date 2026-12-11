@@ -70,7 +70,7 @@ export function StreamingAccountManagerPanel({
   const [retryingWrites, setRetryingWrites] = useState(false);
   const [syncConflicts, setSyncConflicts] = useState<AnimeGoSyncConflict[]>([]);
   const [resolvingConflict, setResolvingConflict] = useState<string | null>(null);
-  const syncCallbackRef = useRef(onSyncAnimeGo);
+  const syncAnimeGoRef = useRef<() => Promise<void>>(async () => undefined);
   const syncInFlightRef = useRef(false);
   const [listImporting, setListImporting] = useState(false);
   const [listImportMessage, setListImportMessage] = useState("");
@@ -301,7 +301,7 @@ export function StreamingAccountManagerPanel({
     }
   }
 
-  useEffect(() => { syncCallbackRef.current = onSyncAnimeGo; }, [onSyncAnimeGo]);
+  useEffect(() => { syncAnimeGoRef.current = syncAnimeGo; }, [syncAnimeGo]);
 
   useEffect(() => {
     if (!onGetAnimeGoConflicts) return;
@@ -313,7 +313,9 @@ export function StreamingAccountManagerPanel({
     setResolvingConflict(conflictId);
     setError("");
     try {
-      setSyncConflicts(await onResolveAnimeGoConflict(conflictId, choice));
+      const remaining = await onResolveAnimeGoConflict(conflictId, choice);
+      setSyncConflicts(remaining);
+      if (remaining.length === 0) await onWakeAnimeGoQueue?.();
       setSyncMessage(choice === "local"
         ? "Выбрана локальная версия. Изменение отправлено в очередь AnimeGO."
         : "Применена версия AnimeGO к локальной библиотеке.");
@@ -330,14 +332,7 @@ export function StreamingAccountManagerPanel({
     let timer: ReturnType<typeof setInterval> | null = null;
     const run = () => {
       if (disposed || document.visibilityState !== "visible" || !navigator.onLine) return;
-      if (syncInFlightRef.current) return;
-      syncInFlightRef.current = true;
-      void syncCallbackRef.current?.()
-        .then(async () => {
-          if (onGetAnimeGoConflicts) setSyncConflicts(await onGetAnimeGoConflicts());
-        })
-        .catch(() => undefined)
-        .finally(() => { syncInFlightRef.current = false; });
+      void syncAnimeGoRef.current();
     };
     timer = setInterval(run, 5 * 60 * 1000);
     window.addEventListener("online", run);
@@ -349,7 +344,7 @@ export function StreamingAccountManagerPanel({
       window.removeEventListener("online", run);
       document.removeEventListener("visibilitychange", run);
     };
-  }, [Boolean(onSyncAnimeGo), statuses.animego?.connected, onGetAnimeGoConflicts]);
+  }, [Boolean(onSyncAnimeGo), statuses.animego?.connected]);
 
   async function retryFailedWrites() {
     if (!onRetryFailedWrites || failedWriteCount === 0 || retryingWrites) return;

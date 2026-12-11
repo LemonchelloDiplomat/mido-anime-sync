@@ -120,6 +120,7 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
   }
   async function performSyncStatuses(){
     setBusy(true);setError("");setMessage("");
+    yummyRunnerRef.current?.stop();
     try{
       const [payload,historyResult]=await Promise.all([
         yummyTrackerApi.lists(),
