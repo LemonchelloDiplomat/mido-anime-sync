@@ -80,11 +80,6 @@ export function reconcileStreamingAccountSnapshot(
       // missing shared field and unioning provider metadata from the import.
       ...mergeAnimeMetadata(existing, incoming, { preferIncoming: false }),
       id: targetId,
-      titles: {
-        ...incoming.titles,
-        ...existing.titles,
-        synonyms: [...new Set([...incoming.titles.synonyms, ...existing.titles.synonyms])],
-      },
       externalIds: attachResolvedExternalIds(existing, incoming).externalIds,
       year: existing.year ?? incoming.year ?? null,
       episodes: existing.episodes ?? incoming.episodes ?? null,
@@ -97,15 +92,7 @@ export function reconcileStreamingAccountSnapshot(
     } : { ...incoming, id: targetId };
     const previous = animeById.get(targetId);
     if (previous) {
-      animeById.set(targetId, {
-        ...previous,
-        externalIds: { ...merged.externalIds, ...previous.externalIds },
-        titles: {
-          ...merged.titles,
-          ...previous.titles,
-          synonyms: [...new Set([...merged.titles.synonyms, ...previous.titles.synonyms])],
-        },
-      });
+      animeById.set(targetId, mergeAnimeMetadata(previous, merged, { preferIncoming: false }));
     } else animeById.set(targetId, merged);
   }
 

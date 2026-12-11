@@ -39,9 +39,7 @@ const SEARCH_QUERY = `
         meanScore
         popularity
         favourites
-        tags { name rank isGeneralSpoiler isAdultSpoiler category }
         studios { nodes { id name isAnimationStudio } }
-        staff { edges { role node { id name { full } } } }
         genres
         coverImage {
           extraLarge
@@ -300,7 +298,8 @@ export async function searchAniListAnime(
   }
 
   if (!response.ok) {
-    throw new Error(`AniList вернул ошибку HTTP ${response.status}.`);
+    const body = (await response.text()).replace(/\\s+/g, " ").slice(0, 400).trim();
+    throw new Error(`AniList вернул ошибку HTTP ${response.status}.${body ? " Ответ сервера: " + body : ""}`);
   }
 
   const payload = (await response.json()) as AniListSearchResponse;
@@ -317,7 +316,7 @@ export async function searchAniListAnime(
 }
 
 
-const MAL_METADATA_BATCH_SIZE = 20;
+const MAL_METADATA_BATCH_SIZE = 8;
 const ANILIST_METADATA_MIN_INTERVAL_MS = 2_200;
 let lastAniListMetadataRequestAt = 0;
 
@@ -359,9 +358,7 @@ const MAL_METADATA_FRAGMENT = `
     meanScore
     popularity
     favourites
-    tags { name rank isGeneralSpoiler isAdultSpoiler category }
     studios { nodes { id name isAnimationStudio } }
-    staff { edges { role node { id name { full } } } }
     genres
     coverImage { extraLarge large }
   }
@@ -517,6 +514,18 @@ async function fetchAniListMetadataBatch(
   }
 }
 
+/** Resolve a MAL ID to the canonical AniList record without relying on title language. */
+export async function fetchAniListAnimeByMalId(malId: string): Promise<AnimeIdentity | null> {
+  const normalized = malId.trim();
+  if (!/^\d+$/.test(normalized) || !Number.isSafeInteger(Number(normalized)) || Number(normalized) <= 0) {
+    throw new Error("Некорректный MyAnimeList ID.");
+  }
+  const result = await fetchAniListMetadataBatch([normalized]);
+  const media = result.get(normalized);
+  if (!media || String(media.idMal ?? "") !== normalized) return null;
+  return mapMedia(media);
+}
+
 /**
  * AniList provider. It resolves MAL records by exact MAL ID, never by title.
  * Several IDs are queried in one GraphQL request to avoid one request per anime.
@@ -599,7 +608,12 @@ const DETAILS_QUERY = `
       episodes
       seasonYear
       startDate { year month day }
+      endDate { year month day }
       averageScore
+      meanScore
+      popularity
+      favourites
+      countryOfOrigin
       genres
       description(asHtml: false)
       bannerImage
@@ -608,7 +622,7 @@ const DETAILS_QUERY = `
       duration
       coverImage { extraLarge large }
       studios(isMain: true) {
-        nodes { name }
+        nodes { id name isAnimationStudio }
       }
       relations {
         edges {
@@ -685,7 +699,8 @@ export async function fetchAniListAnimeDetails(
     throw new Error("AniList временно ограничил частоту запросов. Попробуй через минуту.");
   }
   if (!response.ok) {
-    throw new Error(`AniList вернул ошибку HTTP ${response.status}.`);
+    const body = (await response.text()).replace(/\\s+/g, " ").slice(0, 400).trim();
+    throw new Error(`AniList вернул ошибку HTTP ${response.status}.${body ? " Ответ сервера: " + body : ""}`);
   }
 
   const payload = (await response.json()) as AniListDetailsResponse;

@@ -640,7 +640,14 @@ function compareAnime(
     score -= 15;
     reasons.push("Номер сезона подтверждён не для обеих записей");
   } else if (seasonEvidence.sourceMarkers.length > 0 && seasonEvidence.candidateMarkers.length > 0) {
-    reasons.push("Совпадает номер сезона");
+    // Matching season markers compensate for missing year/format metadata,
+    // but do not inflate already well-described records.
+    if (source.year == null || candidate.year == null || !formatsComparable) {
+      score += 15;
+      reasons.push("Совпадает номер сезона (+15)");
+    } else {
+      reasons.push("Совпадает номер сезона");
+    }
   }
 
   if (externalIdConflict) {
@@ -655,8 +662,13 @@ function compareAnime(
   const hasConflicts =
     yearConflict || formatConflict || externalIdConflict;
 
+  const hasMissingIdentityEvidence =
+    source.year == null ||
+    candidate.year == null ||
+    !formatsComparable ||
+    seasonEvidence.ambiguous;
   const confidence: MatchConfidence =
-    !hasConflicts && score >= 90 ? "high" : "review";
+    !hasConflicts && !hasMissingIdentityEvidence && score >= 90 ? "high" : "review";
 
   return {
     anime: candidate,

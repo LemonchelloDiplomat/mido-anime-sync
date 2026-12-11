@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnimeIdentity, ServiceId } from "../src/core/types.js";
 import {
   applyApprovedMetadataEnrichment,
+  createDefaultMetadataLookupProviders,
+  createStaticMetadataLookupProvider,
   discoverExternalIdEnrichment,
+  findAniListMetadataMatch,
   type AnimeMetadataLookupProvider,
   shikimoriTitleLookupProvider,
   aniListTitleLookupProvider,
@@ -136,9 +139,25 @@ describe("external ID metadata enrichment", () => {
         title: { romaji: "Example Anime", english: "Example Anime", native: "例" },
         synonyms: ["Example"],
         format: "TV",
+        status: "FINISHED",
         episodes: 12,
         seasonYear: 2013,
-        startDate: { year: 2013 },
+        startDate: { year: 2013, month: 4, day: 2 },
+        endDate: { year: 2013, month: 6, day: 18 },
+        season: "SPRING",
+        source: "MANGA",
+        duration: 24,
+        averageScore: 81,
+        meanScore: 80,
+        popularity: 1234,
+        favourites: 56,
+        description: "A complete catalogue synopsis.",
+        bannerImage: "https://example.com/banner.jpg",
+        countryOfOrigin: "JP",
+        genres: ["Comedy", "Romance"],
+        tags: [{ name: "School", rank: 85, isGeneralSpoiler: false, isAdultSpoiler: false, category: "THEME" }],
+        studios: { nodes: [{ id: 6180, name: "Bibury Animation Studios" }] },
+        coverImage: { extraLarge: "https://example.com/cover.jpg", large: "https://example.com/cover-small.jpg" },
       }] } } }), { status: 200 });
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -150,6 +169,19 @@ describe("external ID metadata enrichment", () => {
       year: 2013,
       format: "TV",
       episodes: 12,
+      startDate: "2013-04-02",
+      endDate: "2013-06-18",
+      season: "SPRING",
+      durationMinutes: 24,
+      sourceMaterial: "MANGA",
+      releaseStatus: "RELEASED",
+      synopsis: "A complete catalogue synopsis.",
+      genres: ["Comedy", "Romance"],
+      studios: [{ name: "Bibury Animation Studios", externalId: "6180", role: "MAIN" }],
+      tags: [{ name: "School", category: "THEME", rank: 85, isSpoiler: false, isAdult: false }],
+      posterUrl: "https://example.com/cover.jpg",
+      averageScore: 8.1,
+      providerScores: { anilist: { averageScore: { value: 81, scale: 100, normalizedValue: 81, kind: "average" } } },
     });
   });
 
@@ -633,6 +665,200 @@ describe("external ID metadata enrichment", () => {
 
     expect(matches).toHaveLength(1);
     expect(matches[0]?.anime.id).toBe(local.id);
+  });
+
+  it("matches cross-language season titles from an exact local search hit with corroborating identity fields", async () => {
+    const source = anime("animego:100-girls-s3", "animego", "100-girls-s3", {
+      titles: { english: "Сто девушек, которые очень-очень-очень-очень-очень сильно тебя любят 3", synonyms: [] },
+      year: 2026,
+      format: "TV",
+      episodes: 12,
+    });
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const request = JSON.parse(String(init?.body ?? "{}")) as { variables?: { search?: string } };
+      expect(request.variables?.search).toContain("Сто девушек");
+      return new Response(JSON.stringify({ data: { Page: { media: [{
+        id: 300001,
+        idMal: 999001,
+        title: {
+          romaji: "Kimi no Koto ga Daidaidaidaidaisuki na 100-nin no Kanojo 3rd Season",
+          english: "The 100 Girlfriends Who Really, Really, Really, Really, Really Love You Season 3",
+          native: "君のことが大大大大大好きな100人の彼女 3期",
+        },
+        synonyms: ["Hyakkano 3rd Season"],
+        format: "TV",
+        status: "NOT_YET_RELEASED",
+        episodes: 12,
+        seasonYear: 2026,
+        startDate: { year: 2026, month: 7, day: 1 },
+        endDate: { year: null, month: null, day: null },
+        season: "SUMMER",
+        source: "MANGA",
+        duration: 24,
+        averageScore: 0,
+        meanScore: 0,
+        popularity: 1000,
+        favourites: 10,
+        description: "Season three synopsis.",
+        bannerImage: null,
+        countryOfOrigin: "JP",
+        genres: ["Comedy", "Romance"],
+        tags: [],
+        studios: { nodes: [{ id: 1, name: "Bibury Animation Studios" }] },
+        coverImage: { extraLarge: "https://example.com/100-girls.jpg", large: null },
+      }] } } }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await findAniListMetadataMatch(source);
+    expect(result?.metadata.externalIds).toMatchObject({ anilist: "300001", myanimelist: "999001" });
+    expect(result?.metadata.titles).toMatchObject({
+      english: source.titles.english,
+      romaji: "Kimi no Koto ga Daidaidaidaidaisuki na 100-nin no Kanojo 3rd Season",
+      native: "君のことが大大大大大好きな100人の彼女 3期",
+    });
+    expect(result?.metadata.titles.synonyms).toContain("Hyakkano 3rd Season");
+    expect(result?.score).toBeGreaterThanOrEqual(75);
+  });
+
+  it("bridges Russian-only catalogue titles through Shikimori and resolves AniList by exact MAL ID", async () => {
+    const source = anime("animego:100-girls-s3", "animego", "100-girls-s3", {
+      titles: { english: "Сто девушек, которые очень-очень-очень-очень-очень сильно тебя любят 3", synonyms: [] },
+      year: 2026,
+      format: "TV",
+      episodes: 12,
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("graphql.anilist.co")) {
+        const body = String(init?.body ?? "");
+        if (body.includes("SearchAnimeIdentity")) {
+          return new Response(JSON.stringify({ data: { Page: { media: [] } } }), { status: 200 });
+        }
+        expect(body).toContain("EnrichAnimeByMalIds");
+        return new Response(JSON.stringify({ data: { anime0: {
+          id: 300001,
+          idMal: 999001,
+          title: {
+            romaji: "Kimi no Koto ga Daidaidaidaidaisuki na 100-nin no Kanojo 3rd Season",
+            english: "The 100 Girlfriends Who Really, Really, Really, Really, Really Love You Season 3",
+            native: "君のことが大大大大大好きな100人の彼女 3期",
+          },
+          synonyms: ["Hyakkano 3rd Season"],
+          format: "TV",
+          status: "NOT_YET_RELEASED",
+          episodes: 12,
+          seasonYear: 2026,
+          startDate: { year: 2026, month: 7, day: 1 },
+          endDate: { year: null, month: null, day: null },
+          averageScore: 0,
+          meanScore: 0,
+          popularity: 1000,
+          favourites: 10,
+          description: "Season three synopsis.",
+          season: "SUMMER",
+          duration: 24,
+          countryOfOrigin: "JP",
+          source: "MANGA",
+          bannerImage: null,
+          tags: [],
+          studios: { nodes: [{ id: 1, name: "Bibury Animation Studios", isAnimationStudio: true }] },
+          staff: { edges: [] },
+          genres: ["Comedy", "Romance"],
+          coverImage: { extraLarge: "https://example.com/100-girls.jpg", large: null },
+        } } }), { status: 200 });
+      }
+      expect(url).toContain("https://shikimori.io/api/animes?search=");
+      return new Response(JSON.stringify([{
+        id: 700001,
+        mal_id: 999001,
+        name: "Kimi no Koto ga Daidaidaidaidaisuki na 100-nin no Kanojo 3rd Season",
+        russian: source.titles.english,
+        kind: "tv",
+        episodes: 12,
+        year: 2026,
+      }]), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await findAniListMetadataMatch(source);
+    expect(result?.metadata.externalIds).toMatchObject({ anilist: "300001", myanimelist: "999001" });
+    expect(result?.metadata.synopsis).toBe("Season three synopsis.");
+    expect(result?.reasons).toContain("Русское название подтверждено каталогом Shikimori, AniList найден по точному MAL ID");
+  });
+
+  it("accepts a unique exact-title result for an Anixart-only sparse local record", async () => {
+    const source: AnimeIdentity = {
+      id: "local:anixart-only",
+      titles: { english: "Редкое русское название", synonyms: [] },
+      externalIds: { anixart: "1952" },
+      year: null,
+      episodes: null,
+    };
+    const candidate: AnimeIdentity = {
+      id: "catalogue:animego:77",
+      titles: { romaji: "Редкое русское название", synonyms: [] },
+      externalIds: { animego: "77" },
+      year: null,
+      episodes: null,
+    };
+    const report = await discoverExternalIdEnrichment(source, [{
+      service: "animego", searchByTitle: async () => [candidate],
+    }]);
+    expect(report.candidates).toHaveLength(1);
+    expect(report.candidates[0]).toMatchObject({ externalId: "77", status: "suggested", score: 60 });
+  });
+
+  it("uses the exact local search alias to validate cross-language catalogue hits", async () => {
+    const source = anime("local:anixart-only", "anixart", "1952", {
+      titles: { english: "Русское название сезон 3", synonyms: [] },
+      year: 2026, format: "TV", episodes: 12,
+    });
+    const candidate = anime("catalogue:shikimori:300", "shikimori", "300", {
+      titles: { romaji: "Japanese Romaji Season 3", english: "English Season 3", native: "日本語 第三期", synonyms: [] },
+      externalIds: { shikimori: "300", myanimelist: "12345" },
+      year: 2026, format: "TV", episodes: 12,
+    });
+    const searched: string[] = [];
+    const report = await discoverExternalIdEnrichment(source, [{
+      service: "shikimori",
+      searchByTitle: async (query) => { searched.push(query); return [candidate]; },
+    }]);
+    expect(searched).toContain("Русское название сезон 3");
+    expect(report.candidates).toHaveLength(1);
+    expect(report.candidates[0]).toMatchObject({ externalId: "300", status: "suggested", score: 100 });
+  });
+
+  it("can search only missing provider IDs without re-querying already linked catalogues", async () => {
+    const source = anime("local:partial", "anixart", "1952", {
+      externalIds: { anixart: "1952", animego: "77" },
+    });
+    const alreadyLinked = vi.fn(async () => [anime("animego:77", "animego", "77")]);
+    const missingProvider = vi.fn(async () => [anime("anilist:300", "anilist", "300")]);
+    const report = await discoverExternalIdEnrichment(source, [
+      { service: "animego", searchByTitle: alreadyLinked },
+      { service: "anilist", searchByTitle: missingProvider },
+    ], "", { onlyMissingIds: true, maxQueries: 2, stopAfterStrongMatch: true });
+    expect(alreadyLinked).not.toHaveBeenCalled();
+    expect(missingProvider).toHaveBeenCalledTimes(1);
+    expect(report.skippedProviders).toContain("animego");
+    expect(report.candidates[0]?.externalId).toBe("300");
+  });
+
+  it("registers all five public catalogue lookup providers", () => {
+    expect(createDefaultMetadataLookupProviders().map((provider) => provider.service)).toEqual([
+      "anilist", "myanimelist", "shikimori", "animego", "yummyanime",
+    ]);
+  });
+
+  it("can discover Anixart IDs from connected/imported account-list identities", async () => {
+    const indexed = anime("anixart:1952", "anixart", "1952", {
+      titles: { english: "Русское название", romaji: "Original title", synonyms: ["Alternate title"] },
+    });
+    const provider = createStaticMetadataLookupProvider("anixart", [indexed]);
+    const results = await provider.searchByTitle("Alternate title");
+    expect(results).toHaveLength(1);
+    expect(results[0]?.externalIds.anixart).toBe("1952");
   });
 
 });

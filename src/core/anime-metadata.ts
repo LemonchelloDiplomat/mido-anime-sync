@@ -100,12 +100,36 @@ export function mergeAnimeMetadata(
     if (values.length) Object.assign(merged, { [field]: values });
   }
 
-  merged.titles = {
-    ...incoming.titles,
-    ...existing.titles,
-    ...(preferIncoming ? incoming.titles : existing.titles),
-    synonyms: [...new Set([...(existing.titles.synonyms ?? []), ...(incoming.titles.synonyms ?? [])])],
+  const preferredTitles = preferIncoming ? incoming.titles : existing.titles;
+  const fallbackTitles = preferIncoming ? existing.titles : incoming.titles;
+  const primaryTitles = {
+    ...fallbackTitles,
+    ...preferredTitles,
   };
+  // Do not lose translated title variants when a provider fills a primary
+  // title slot already occupied by a local-language title. Keep every primary
+  // title from both records in the alias set so later imports/searches can use
+  // Russian, romaji, English and native-script names interchangeably.
+  const titleAliases = [
+    existing.titles.romaji,
+    existing.titles.english,
+    existing.titles.native,
+    incoming.titles.romaji,
+    incoming.titles.english,
+    incoming.titles.native,
+    ...(existing.titles.synonyms ?? []),
+    ...(incoming.titles.synonyms ?? []),
+  ].map((value) => value?.trim()).filter((value): value is string => Boolean(value));
+  const aliasKeys = new Set<string>();
+  const synonyms = titleAliases.filter((value) => {
+    const key = value.normalize("NFKC").toLocaleLowerCase().replace(/\\s+/gu, " ").trim();
+    if (!key || [primaryTitles.romaji, primaryTitles.english, primaryTitles.native]
+      .some((primary) => primary?.normalize("NFKC").toLocaleLowerCase().replace(/\\s+/gu, " ").trim() === key) ||
+      aliasKeys.has(key)) return false;
+    aliasKeys.add(key);
+    return true;
+  });
+  merged.titles = { ...primaryTitles, synonyms };
   merged.externalIds = { ...incoming.externalIds, ...existing.externalIds };
 
   const scoreProviders = new Set<ServiceId>([

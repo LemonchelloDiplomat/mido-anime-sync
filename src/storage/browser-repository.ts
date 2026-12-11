@@ -189,23 +189,6 @@ function mergeAnimeIdentity(
     ...mergeAnimeMetadata(existing, incoming),
     id: existing.id,
 
-    titles: {
-      ...existing.titles,
-
-      ...Object.fromEntries(
-        Object.entries(incoming.titles).filter(
-          ([key, value]) =>
-            key !== "synonyms" &&
-            typeof value === "string" &&
-            value.trim() !== "",
-        ),
-      ),
-
-      synonyms: [
-        ...new Set([...existing.titles.synonyms, ...incoming.titles.synonyms]),
-      ],
-    },
-
     externalIds: {
       ...existing.externalIds,
       ...incoming.externalIds,
@@ -265,22 +248,9 @@ function mergeAnimeForReconciliation(
   const startDate = target.startDate ?? source.startDate;
   const releaseStatus = target.releaseStatus ?? source.releaseStatus;
 
-  const english = target.titles.english || source.titles.english;
-  const romaji = target.titles.romaji || source.titles.romaji;
-  const native = target.titles.native || source.titles.native;
-
   return {
     ...mergeAnimeMetadata(target, source, { preferIncoming: false }),
     id: target.id,
-
-    titles: {
-      ...(english !== undefined ? { english } : {}),
-      ...(romaji !== undefined ? { romaji } : {}),
-      ...(native !== undefined ? { native } : {}),
-      synonyms: [
-        ...new Set([...target.titles.synonyms, ...source.titles.synonyms]),
-      ],
-    },
 
     externalIds: {
       ...source.externalIds,

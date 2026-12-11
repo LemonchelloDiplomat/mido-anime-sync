@@ -168,6 +168,26 @@ describe("anime matching", () => {
     expect(matches[0]?.reasons).not.toContain("Количество эпизодов различается");
   });
 
+  it("raises a valid same-season sequel match when year and format metadata are missing", () => {
+    const source = createAnime({
+      id: "tokyo-ghoul-re-two-local",
+      year: null,
+      format: "UNKNOWN",
+      episodes: null,
+      titles: { english: "Tokyo Ghoul:re 2", romaji: "Tokyo Ghoul:re 2", synonyms: ["Токийский гуль: Перерождение 2"] },
+    });
+    const candidate = createAnime({
+      id: "tokyo-ghoul-re-two-catalogue",
+      year: null,
+      format: "UNKNOWN",
+      episodes: null,
+      titles: { english: "Tokyo Ghoul:re 2", romaji: "Tokyo Ghoul:re 2", synonyms: ["Токийский гуль: Перерождение 2"] },
+    });
+    const [match] = findAnimeMatches(source, [candidate]);
+    expect(match?.score).toBeGreaterThanOrEqual(75);
+    expect(match?.reasons).toContain("Совпадает номер сезона (+15)");
+  });
+
   it("rejects title-only matches when explicit sequel numbers differ", () => {
     const source = createAnime({
       id: "season-two",
