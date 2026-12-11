@@ -330,13 +330,18 @@ export function parseYummyWatchHistory(
   for (const row of parseRows(payload)) {
     const raw = record(row);
     if (!raw) continue;
-    const id = number(raw.anime_id ?? raw.animeId);
-    const title = text(raw.title ?? raw.anime_title);
-    const episode = episodeNumber(raw.episode ?? raw.number);
+    const nestedAnime = record(raw.anime) ?? {};
+    const nestedVideo = record(raw.video) ?? {};
+    const id = number(raw.anime_id ?? raw.animeId ?? nestedAnime.anime_id ?? nestedAnime.id);
+    const title = text(raw.title ?? raw.anime_title ?? nestedAnime.title ?? nestedAnime.name);
+    const episode = episodeNumber(
+      raw.episode ?? raw.number ?? raw.ep_title ?? raw.episode_number ??
+      raw.episodeNumber ?? nestedVideo.number ?? nestedVideo.episode,
+    );
     if (!id || !title || !episode) continue;
     const key = String(id);
-    const poster = posterUrl(raw.poster);
-    const timestamp = number(raw.date ?? raw.updated_at);
+    const poster = posterUrl(raw.poster, nestedAnime.poster, nestedAnime.poster_url);
+    const timestamp = number(raw.date ?? raw.updated_at ?? raw.watched_at);
     const updatedAt = timestamp ? new Date(timestamp * 1000).toISOString() : exportedAt;
     const anime: AnimeIdentity = {
       id: "yummyanime:" + key,
@@ -346,9 +351,9 @@ export function parseYummyWatchHistory(
       episodes: null,
     };
     const existing = grouped.get(key);
-    const videoId = String(number(raw.video_id ?? raw.videoId) || "");
-    const time = Math.max(0, number(raw.end_time ?? raw.time) || 0);
-    const duration = Math.max(0, number(raw.duration) || 0);
+    const videoId = String(number(raw.video_id ?? raw.videoId ?? nestedVideo.video_id ?? nestedVideo.id) || "");
+    const time = Math.max(0, number(raw.end_time ?? raw.time ?? nestedVideo.end_time) || 0);
+    const duration = Math.max(0, number(raw.duration ?? nestedVideo.duration) || 0);
     if (!existing) {
       grouped.set(key, { anime, progress: episode, updatedAt, videoIds: videoId ? [videoId] : [], time, duration });
     } else {
