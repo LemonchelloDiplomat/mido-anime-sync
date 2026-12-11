@@ -118,6 +118,16 @@ export class DurableProviderWriteQueue {
     return (await database()).getAllFromIndex(STORE_NAME, "by-created");
   }
 
+  /** Atomically discard all queued writes before replacing or clearing local library state. */
+  async clearAll(): Promise<number> {
+    const db = await database();
+    const transaction = db.transaction(STORE_NAME, "readwrite");
+    const jobs = await transaction.store.getAll();
+    await transaction.store.clear();
+    await transaction.done;
+    return jobs.length;
+  }
+
   async pendingCount(): Promise<number> {
     return (await database()).countFromIndex(STORE_NAME, "by-state", "pending");
   }
@@ -251,6 +261,12 @@ export class ProviderWriteQueueRunner {
     this.timer = null;
     if (typeof window !== "undefined") window.removeEventListener("online", this.onOnline);
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", this.onVisible);
+  }
+
+  /** Stop scheduling new writes and wait for any already-running request to settle. */
+  async stopAndWait(): Promise<void> {
+    this.stop();
+    await this.wakePromise;
   }
 
   async wake(): Promise<void> {
