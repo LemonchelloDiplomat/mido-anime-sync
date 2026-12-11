@@ -1385,7 +1385,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     }
   }
 
-  async function createUserBackupSnapshot(): Promise<AnimeSnapshot | AnimeFullBackupV1> {
+  async function createUserBackupSnapshot(
+    queueSnapshot?: Awaited<ReturnType<typeof animeGoProviderWriteQueue.list>>,
+  ): Promise<AnimeSnapshot | AnimeFullBackupV1> {
     if (!repository) throw new Error("Библиотека ещё не готова.");
     const snapshot = repository.fullBackupSnapshot
       ? await repository.fullBackupSnapshot()
@@ -1393,15 +1395,20 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     if ("format" in snapshot) {
       return {
         ...snapshot,
-        providerWriteQueue: await animeGoProviderWriteQueue.list(),
+        providerWriteQueue: queueSnapshot ?? await animeGoProviderWriteQueue.list(),
       };
     }
     return snapshot;
   }
 
-  async function cancelPendingAnimeGoWrites(): Promise<number> {
+  async function withCancelledAnimeGoWrites<T>(
+    operation: (
+      queuedWrites: Awaited<ReturnType<typeof animeGoProviderWriteQueue.list>>,
+      clearQueue: () => Promise<number>,
+    ) => Promise<T>,
+  ): Promise<T> {
     await animeGoQueueRunnerRef.current?.stopAndWait();
-    return animeGoProviderWriteQueue.clearAll();
+    return animeGoProviderWriteQueue.withPausedQueue(operation);
   }
 
   async function downloadSnapshot(snapshot: AnimeSnapshot | AnimeFullBackupV1): Promise<string | null> {
@@ -1616,25 +1623,27 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         throw new Error("Библиотека изменилась после предварительного просмотра. Проверь обновлённые изменения и подтверди восстановление ещё раз.");
       }
 
-      // Download a complete safety copy before replacing any local data.
-      const safetyBackup = await createUserBackupSnapshot();
-      const safetyBackupResult = await downloadSnapshot(safetyBackup);
-      if (safetyBackupResult === null) {
-        throw new Error("Восстановление отменено: сначала сохрани резервную копию текущих данных.");
-      }
-
-      // AnimeGO writes live in a separate IndexedDB database. Drain any active
-      // request and clear the queue so jobs from the previous library cannot
-      // mutate the restored library's remote counterpart.
-      discardedProviderWrites = await cancelPendingAnimeGoWrites();
-      if ("library" in restoreBackup) {
-        if (!repository.restoreFullBackup) {
-          throw new Error("Эта версия хранилища не поддерживает восстановление полной резервной копии.");
+      // Keep the separate AnimeGO queue paused from the safety snapshot
+      // through restore. This prevents another window from enqueueing or
+      // sending writes against the library while it is being replaced.
+      discardedProviderWrites = await withCancelledAnimeGoWrites(async (queuedWrites, clearQueue) => {
+        const safetyBackup = await createUserBackupSnapshot(queuedWrites);
+        const safetyBackupResult = await downloadSnapshot(safetyBackup);
+        if (safetyBackupResult === null) {
+          throw new Error("Восстановление отменено: сначала сохрани резервную копию текущих данных.");
         }
-        await repository.restoreFullBackup(restoreBackup);
-      } else {
-        await repository.restoreSnapshot(restoreBackup);
-      }
+
+        const cleared = await clearQueue();
+        if ("library" in restoreBackup) {
+          if (!repository.restoreFullBackup) {
+            throw new Error("Эта версия хранилища не поддерживает восстановление полной резервной копии.");
+          }
+          await repository.restoreFullBackup(restoreBackup);
+        } else {
+          await repository.restoreSnapshot(restoreBackup);
+        }
+        return cleared;
+      });
       await refreshLibrary();
 
       const [operations, sessions] = await Promise.all([
@@ -1688,13 +1697,16 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       if (syncInProgressRef.current || accountSyncing || restoreInProgressRef.current || metadataEnriching || importing || restoring || saving || addingCatalogId) {
         throw new Error("Появилась другая операция с библиотекой. Очистка отменена.");
       }
-      const backup = await createUserBackupSnapshot();
-      const backupResult = await downloadSnapshot(backup);
-      if (backupResult === null) {
-        throw new Error("Очистка отменена: резервная копия не была сохранена.");
-      }
-      discardedProviderWrites = await cancelPendingAnimeGoWrites();
-      await activeRepository.clearLibrary();
+      discardedProviderWrites = await withCancelledAnimeGoWrites(async (queuedWrites, clearQueue) => {
+        const backup = await createUserBackupSnapshot(queuedWrites);
+        const backupResult = await downloadSnapshot(backup);
+        if (backupResult === null) {
+          throw new Error("Очистка отменена: резервная копия не была сохранена.");
+        }
+        const cleared = await clearQueue();
+        await activeRepository.clearLibrary();
+        return cleared;
+      });
       await refreshLibrary();
 
       const [operations, sessions] = await Promise.all([
