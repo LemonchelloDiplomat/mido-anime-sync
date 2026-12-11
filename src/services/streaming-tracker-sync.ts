@@ -97,9 +97,11 @@ export function createStreamingTrackerSyncPlan(
     const localTimestamp=Date.parse(item.entry.updatedAt); const remoteTimestamp=Date.parse(other.entry.updatedAt);
     for (const field of FIELDS) {
       if (!providerFieldSupports(provider, field, "read")) continue;
+      const knownKey = field + "Known";
+      if (other.entry.sourceMetadata?.[knownKey] === false) continue;
       const canWrite = providerFieldSupports(provider, field, "write");
       const lv=item.entry[field]; const rv=other.entry[field]; if(Object.is(lv,rv)) continue; touched++;
-      if(item.baseline) {
+      if(item.baseline && item.baseline.sourceMetadata?.[knownKey] !== false) {
         const bv=item.baseline[field]; const localChanged=!Object.is(lv,bv); const remoteChanged=!Object.is(rv,bv);
         if(localChanged&&remoteChanged) {
           plan.conflicts.push({animeId:item.anime.id,field,localValue:lv,remoteValue:rv,baselineValue:bv});
