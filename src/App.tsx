@@ -1590,7 +1590,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       const safetyBackup = repository.fullBackupSnapshot
         ? await repository.fullBackupSnapshot()
         : current;
-      await downloadSnapshot(safetyBackup);
+      const safetyBackupResult = await downloadSnapshot(safetyBackup);
+      if (safetyBackupResult === null) {
+        throw new Error("Восстановление отменено: сначала сохрани резервную копию текущих данных.");
+      }
       if ("library" in restoreBackup) {
         if (!repository.restoreFullBackup) {
           throw new Error("Эта версия хранилища не поддерживает восстановление полной резервной копии.");
@@ -1646,7 +1649,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       const backup = activeRepository.fullBackupSnapshot
         ? await activeRepository.fullBackupSnapshot()
         : await activeRepository.snapshot();
-      await downloadSnapshot(backup);
+      const backupResult = await downloadSnapshot(backup);
+      if (backupResult === null) {
+        throw new Error("Очистка отменена: резервная копия не была сохранена.");
+      }
       await activeRepository.clearLibrary();
       await refreshLibrary();
 
