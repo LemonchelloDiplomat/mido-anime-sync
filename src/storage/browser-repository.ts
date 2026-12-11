@@ -2194,7 +2194,10 @@ export class BrowserAnimeRepository {
       schemaVersion: 4,
       exportedAt: new Date().toISOString(),
       anime: anime.map((item) => structuredClone(item)),
-      entries: entries.filter((item) => memberIds.has(item.animeId)).map((item) => structuredClone(item)),
+      entries: entries.map((item) => structuredClone(item)),
+      libraryMembership: memberships
+        .filter((membership) => membership.inLibrary !== false)
+        .map((membership) => membership.animeId),
       sourceEntries: sourceEntries.map((item) => structuredClone(item)),
       conflictResolutions: conflictResolutions.map((item) =>
         structuredClone(item),
@@ -2258,7 +2261,10 @@ export class BrowserAnimeRepository {
       schemaVersion: 4,
       exportedAt,
       anime: anime.map((item) => structuredClone(item)),
-      entries: entries.filter((item) => memberIds.has(item.animeId)).map((item) => structuredClone(item)),
+      entries: entries.map((item) => structuredClone(item)),
+      libraryMembership: memberships
+        .filter((membership) => membership.inLibrary !== false)
+        .map((membership) => membership.animeId),
       sourceEntries: sourceEntries.map((item) => structuredClone(item)),
       conflictResolutions: mergeConflictResolutions(sourceEntries, storedResolutions)
         .map((item) => structuredClone(item)),
