@@ -13,14 +13,16 @@ describe("streaming tracker sync",()=>{
  it("allows different IDs belonging to different providers",()=>{const incoming:AnimeIdentity={...anime("r","Fullmetal Alchemist"),externalIds:{anixart:"22"}};const local:AnimeIdentity={...anime("l","Fullmetal Alchemist"),externalIds:{animego:"55"}};expect(suggestTrackerMatches(incoming,[local])).toHaveLength(1);});
  it("keeps exact title candidates ahead of approximate title candidates",()=>{const incoming=anime("r","Fullmetal Alchemist");const exact=anime("z","Fullmetal Alchemist");const approximate=anime("a","Fullmetal Alchemist Brotherhood");const found=suggestTrackerMatches(incoming,[approximate,exact]);expect(found[0]?.anime.id).toBe("z");});
  it("plans a local-only status change as a remote update when the provider supports status writes",()=>{const a=anime("l","Example","77");const baseline={...entry("l",4),status:"WATCHING" as const};const localEntry={...entry("l",4),status:"COMPLETED" as const};const remoteEntry={...entry("r",4),status:"WATCHING" as const};const plan=createStreamingTrackerSyncPlan("yummyanime",[{anime:a,entry:localEntry,baseline}],[{anime:anime("r","Example","77"),entry:remoteEntry}]);expect(plan.remoteUpdates[0]?.entry.status).toBe("COMPLETED");expect(plan.conflicts).toHaveLength(0);});
- it("keeps YummyAnime progress and score local while still importing remote changes",()=>{
+ it("synchronizes YummyAnime status, episode count and score with a field-level baseline",()=>{
   const a=anime("l","Example","77");
   const baseline={...entry("l",4),"score":60};
   const localEntry={...entry("l",6),"score":80};
   const remoteEntry={...entry("r",4),"score":60};
   const localOnly=createStreamingTrackerSyncPlan("yummyanime",[{anime:a,entry:localEntry,baseline}],[{anime:anime("r","Example","77"),entry:remoteEntry}]);
-  expect(localOnly.remoteUpdates).toHaveLength(0);
-  expect(localOnly.unsupportedLocalChanges[0]?.fields).toEqual(["progress","score"]);
+  expect(localOnly.remoteUpdates[0]?.fields).toEqual(["progress","score"]);
+  expect(localOnly.remoteUpdates[0]?.entry.progress).toBe(6);
+  expect(localOnly.remoteUpdates[0]?.entry.score).toBe(80);
+  expect(localOnly.unsupportedLocalChanges).toHaveLength(0);
   const remoteChanged=createStreamingTrackerSyncPlan("yummyanime",[
     {anime:a,entry:entry("l",4),baseline:entry("l",4)},
   ],[{anime:anime("r","Example","77"),entry:entry("r",5)}]);
