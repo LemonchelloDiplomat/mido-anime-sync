@@ -19,8 +19,10 @@ static PROXY_URL: OnceLock<Result<String, String>> = OnceLock::new();
 /// The proxy argument is applied process-wide so every WebView2 instance uses
 /// identical environment options. This avoids WebView2 data-directory conflicts
 /// and preserves the existing shared cookie/profile store.
-pub fn initialize_before_webview() -> Result<String, String> {
-    PROXY_URL.get_or_init(start_inner).clone()
+pub fn initialize_before_webview() -> Result<reqwest::Url, String> {
+    let proxy_url = PROXY_URL.get_or_init(start_inner).clone()?;
+    reqwest::Url::parse(&proxy_url)
+        .map_err(|_| "Could not construct the local AnimeGO proxy URL.".to_string())
 }
 
 fn start_inner() -> Result<String, String> {
