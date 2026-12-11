@@ -2612,8 +2612,6 @@ export class BrowserAnimeRepository {
       const sourceEntriesStore = transaction.objectStore("sourceEntries");
       const resolutionStore = transaction.objectStore("conflictResolutions");
       const relationStore = transaction.objectStore("animeRelations");
-      const appMetadataStore = transaction.objectStore("appMetadata");
-      const catalogueMetadataRows = await appMetadataStore.getAll();
       const operationsStore = transaction.objectStore("syncOperations");
       const sessionsStore = transaction.objectStore("syncSessions");
       const deletionIntentsStore = transaction.objectStore("deletionIntents");
@@ -2688,9 +2686,6 @@ export class BrowserAnimeRepository {
         sourceEntriesStore.clear(),
         resolutionStore.clear(),
         relationStore.clear(),
-        ...catalogueMetadataRows
-          .filter((row) => row.key.startsWith("catalogMetadataProvenance:") || row.key.startsWith("catalogMetadataSources:"))
-          .map((row) => appMetadataStore.delete(row.key)),
         deletionIntentsStore.clear(),
         ...currentAppMetadata
           .filter((row) => row.key.startsWith("catalogMetadataProvenance:") || row.key.startsWith("catalogMetadataSources:"))
@@ -2767,6 +2762,7 @@ export class BrowserAnimeRepository {
         "deletionIntents",
         "syncOperations",
         "syncSessions",
+        "appMetadata",
       ],
       "readwrite",
     );
@@ -2779,6 +2775,8 @@ export class BrowserAnimeRepository {
       const sourceEntriesStore = transaction.objectStore("sourceEntries");
       const resolutionStore = transaction.objectStore("conflictResolutions");
       const relationStore = transaction.objectStore("animeRelations");
+      const appMetadataStore = transaction.objectStore("appMetadata");
+      const catalogueMetadataRows = await appMetadataStore.getAll();
       const deletionIntentsStore = transaction.objectStore("deletionIntents");
       const operationsStore = transaction.objectStore("syncOperations");
       const sessionsStore = transaction.objectStore("syncSessions");
@@ -2828,6 +2826,9 @@ export class BrowserAnimeRepository {
         sourceEntriesStore.clear(),
         resolutionStore.clear(),
         relationStore.clear(),
+        ...catalogueMetadataRows
+          .filter((row) => row.key.startsWith("catalogMetadataProvenance:") || row.key.startsWith("catalogMetadataSources:"))
+          .map((row) => appMetadataStore.delete(row.key)),
         deletionIntentsStore.clear(),
         ...updatedOperations
           .filter((operation, index) => operation !== operations[index])
