@@ -110,7 +110,7 @@ describe("legacy migration mapper", () => {
       entries: [],
       sourceEntries: [conflictingRow],
       migratedAt: "2026-12-08T00:00:00.000Z",
-    })).rejects.toThrow(/conflicting animego IDs/i);
+    })).rejects.toThrow(/conflicting_provider_external_id/i);
   });
 
   it("preserves provider rows without external IDs instead of dropping them", async () => {
