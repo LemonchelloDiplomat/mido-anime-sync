@@ -475,7 +475,7 @@ export function StreamingAccountManagerPanel({
                   <span className={"integration-state" + (connected ? " connected" : "")}>{stateLabel}</span>
                 </div>
                 <p>{provider.description}</p>
-                <small>{connected && status?.accountLabel ? "Аккаунт: " + status.accountLabel : provider.limitation}</small>
+                <small>{connected && status?.accountLabel ? "Аккаунт: " + status.accountLabel : status?.errorMessage || provider.limitation}</small>
 
                 {provider.id === "animego" && runtime?.platform === "windows-native" && supported && !connected && (
                   <div className="native-account-connect-form">
