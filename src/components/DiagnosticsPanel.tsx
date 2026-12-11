@@ -3,6 +3,7 @@ import {
   clearDiagnosticEvents,
   exportDiagnosticEvents,
   getDiagnosticEvents,
+  getDiagnosticEventKey,
   type DiagnosticEvent,
   type DiagnosticLevel,
 } from "../services/diagnostics.js";
@@ -95,10 +96,10 @@ export function DiagnosticsPanel() {
         </div>
       ) : (
         <div className="diagnostics-list">
-          {visibleEvents.map((event) => {
-            const eventKey = [event.timestamp, event.category, event.operation, event.message].join("|");
+          {visibleEvents.map((event, index) => {
+            const eventKey = getDiagnosticEventKey(event, index);
             return (
-            <article className={"diagnostic-event diagnostic-event--" + event.level.toLowerCase()} key={event.id ?? event.timestamp}>
+            <article className={"diagnostic-event diagnostic-event--" + event.level.toLowerCase()} key={eventKey}>
               <button type="button" className="diagnostic-event-main" onClick={() => setExpandedKey(expandedKey === eventKey ? null : eventKey)}>
                 <span className={"diagnostic-level diagnostic-level--" + event.level.toLowerCase()}>{event.level}</span>
                 <span className="diagnostic-event-copy">

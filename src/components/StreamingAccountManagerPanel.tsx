@@ -73,7 +73,6 @@ export function StreamingAccountManagerPanel({
   const [retryingWrites, setRetryingWrites] = useState(false);
   const [syncConflicts, setSyncConflicts] = useState<AnimeGoSyncConflict[]>([]);
   const [resolvingConflict, setResolvingConflict] = useState<string | null>(null);
-  const syncAnimeGoRef = useRef<(trigger?: "manual" | "automatic") => Promise<void>>(async () => undefined);
   const syncInFlightRef = useRef(false);
   const [listImporting, setListImporting] = useState(false);
   const [listImportMessage, setListImportMessage] = useState("");
@@ -283,7 +282,7 @@ export function StreamingAccountManagerPanel({
     }
   }
 
-  async function syncAnimeGo(trigger: "manual" | "automatic" = "manual") {
+  async function syncAnimeGo() {
     if (!networkReady) {
       setError("Сначала дождись применения выбранного DNS-сервера в настройках подключения.");
       return;
@@ -294,9 +293,9 @@ export function StreamingAccountManagerPanel({
     setError("");
     setSyncMessage("");
     try {
-      await logDiagnostic({ level: "INFO", category: "AnimeGO", operation: "account-sync", message: "Начата синхронизация аккаунта.", details: { trigger } });
+      await logDiagnostic({ level: "INFO", category: "AnimeGO", operation: "account-sync", message: "Начата синхронизация аккаунта.", details: { trigger: "manual" } });
       const result = await withAccountSyncLock(onSyncAnimeGo);
-      await logDiagnostic({ level: "INFO", category: "AnimeGO", operation: "account-sync", message: "Синхронизация завершена.", details: { trigger, imported: result.imported, queued: result.queued, deleted: result.deleted ?? 0, conflicts: result.conflicts ?? 0 } });
+      await logDiagnostic({ level: "INFO", category: "AnimeGO", operation: "account-sync", message: "Синхронизация завершена.", details: { trigger: "manual", imported: result.imported, queued: result.queued, deleted: result.deleted ?? 0, conflicts: result.conflicts ?? 0 } });
       if ((result.conflicts ?? 0) === 0) await onWakeAnimeGoQueue?.();
       if (onGetAnimeGoConflicts) setSyncConflicts(await onGetAnimeGoConflicts());
       setSyncMessage(
@@ -304,15 +303,13 @@ export function StreamingAccountManagerPanel({
       );
     } catch (cause) {
       const normalized = normalizeDiagnosticError(cause);
-      await logDiagnostic({ level: "ERROR", category: "AnimeGO", operation: "account-sync", message: normalized.message, details: { trigger, errorName: normalized.name, ...(normalized.stack ? { stack: normalized.stack } : {}) } });
-      setError((trigger === "automatic" ? "Автоматическая синхронизация AnimeGO не удалась: " : "") + (normalized.message || "Не удалось синхронизировать AnimeGO."));
+      await logDiagnostic({ level: "ERROR", category: "AnimeGO", operation: "account-sync", message: normalized.message, details: { trigger: "manual", errorName: normalized.name, ...(normalized.stack ? { stack: normalized.stack } : {}) } });
+      setError(normalized.message || "Не удалось синхронизировать AnimeGO.");
     } finally {
       syncInFlightRef.current = false;
       setSyncLoading(false);
     }
   }
-
-  useEffect(() => { syncAnimeGoRef.current = syncAnimeGo; }, [syncAnimeGo]);
 
   useEffect(() => {
     if (!onGetAnimeGoConflicts) return;
@@ -337,25 +334,6 @@ export function StreamingAccountManagerPanel({
     }
   }
 
-  useEffect(() => {
-    if (!networkReady || !onSyncAnimeGo || !statuses.animego?.connected) return;
-    let disposed = false;
-    let timer: ReturnType<typeof setInterval> | null = null;
-    const run = () => {
-      if (disposed || document.visibilityState !== "visible" || !navigator.onLine) return;
-      void syncAnimeGoRef.current("automatic");
-    };
-    timer = setInterval(run, 5 * 60 * 1000);
-    window.addEventListener("online", run);
-    document.addEventListener("visibilitychange", run);
-    run();
-    return () => {
-      disposed = true;
-      if (timer) clearInterval(timer);
-      window.removeEventListener("online", run);
-      document.removeEventListener("visibilitychange", run);
-    };
-  }, [networkReady, Boolean(onSyncAnimeGo), statuses.animego?.connected]);
 
   async function retryFailedWrites() {
     if (!onRetryFailedWrites || failedWriteCount === 0 || retryingWrites) return;
@@ -396,16 +374,24 @@ export function StreamingAccountManagerPanel({
   }
 
   async function importAnimeGoList() {
-    if (!listPreview || !onImportAnimeGoList) return;
+    if (!runtime?.accounts.fetchList || !onImportAnimeGoList || listImporting) return;
     setListImporting(true);
+    setListLoading(true);
     setError("");
     setListImportMessage("");
+    setSyncMessage("");
     try {
-      await onImportAnimeGoList(listPreview);
-      setListImportMessage("Список AnimeGO добавлен в локальную библиотеку. Удаления и запись на сайт не выполнялись.");
+      const result = await runtime.accounts.fetchList("animego") as AnimeGoAccountListResponse;
+      setListPreview(result);
+      await onImportAnimeGoList(result);
+      setListImportMessage(
+        "Импортировано из AnimeGO: " + result.items.length +
+        " записей. Данные на сайте не изменялись.",
+      );
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Не удалось импортировать список AnimeGO.");
     } finally {
+      setListLoading(false);
       setListImporting(false);
     }
   }
@@ -536,14 +522,24 @@ export function StreamingAccountManagerPanel({
                       {listLoading ? "Загружаем..." : "Получить списки"}
                     </button>
                   )}
+                  {provider.id === "animego" && onImportAnimeGoList && runtime.accounts.fetchList && (
+                    <button
+                      className="secondary-button"
+                      type="button"
+                      onClick={() => void importAnimeGoList()}
+                      disabled={listImporting || syncLoading || listLoading || disconnecting !== null}
+                    >
+                      {listImporting ? "Импортируем..." : "Импорт"}
+                    </button>
+                  )}
                   {provider.id === "animego" && onSyncAnimeGo && (
                     <button
                       className="primary-button"
                       type="button"
-                      onClick={() => void syncAnimeGo("manual")}
+                      onClick={() => void syncAnimeGo()}
                       disabled={syncLoading || listLoading || disconnecting !== null}
                     >
-                      {syncLoading ? "Синхронизируем..." : "Синхронизировать сейчас"}
+                      {syncLoading ? "Синхронизируем..." : "Синхронизировать"}
                     </button>
                   )}
                   <button
@@ -573,7 +569,8 @@ export function StreamingAccountManagerPanel({
                     {anixartImportMessage && <p role="status">{anixartImportMessage}</p>}
                   </div>
                 )}
-                {provider.id === "animego" && syncMessage && <small role="status">{syncMessage}</small>}
+                {provider.id === "animego" && listImportMessage && <small role="status">{listImportMessage}</small>}
+                                {provider.id === "animego" && syncMessage && <small role="status">{syncMessage}</small>}
                 {provider.id === "animego" && failedWriteCount > 0 && (
                   <div className="native-account-actions">
                     <small role="alert">Не удалось выполнить операций: {failedWriteCount}. Они сохранены и не будут потеряны.</small>
@@ -605,7 +602,7 @@ export function StreamingAccountManagerPanel({
                   </div>
                 )}
                 {provider.id === "animego" && runtime.platform === "windows-native" && (
-                  <small>Автосинхронизация выполняется при открытом приложении: каждые 5 минут, при возвращении в окно и после восстановления сети. Очередь локальных изменений сохраняется офлайн.</small>
+                  <small>Синхронизация запускается вручную кнопкой выше. Автоматический запуск временно отключён. Очередь локальных изменений сохраняется офлайн.</small>
                 )}
                 </>
               ) : null}

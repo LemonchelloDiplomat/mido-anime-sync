@@ -3,6 +3,7 @@ import {
   normalizeDiagnosticError,
   redactDiagnosticDetails,
   redactDiagnosticText,
+  getDiagnosticEventKey,
 } from "../src/services/diagnostics.js";
 
 describe("diagnostics redaction", () => {
@@ -38,5 +39,14 @@ describe("diagnostics redaction", () => {
       accessToken: "[REDACTED]",
       nested: { cookie: "[REDACTED]", status: 401 },
     });
+  });
+  it("creates distinct React keys for native events sharing one timestamp", () => {
+    const first = {
+      timestamp: "2026-12-11T22:35:46.042Z", level: "TRACE" as const,
+      category: "AnimeGO", operation: "native-log", message: "first event",
+    };
+    const second = { ...first, message: "second event" };
+
+    expect(getDiagnosticEventKey(first, 0)).not.toBe(getDiagnosticEventKey(second, 1));
   });
 });
