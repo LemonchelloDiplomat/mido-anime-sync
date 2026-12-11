@@ -54,6 +54,6 @@ describe("YummyAnime tracker normalization",()=>{
   ],count:1});
   expect(result).toEqual([]);
  });
- it("marks omitted source fields as unknown so imports can preserve prior values",()=>{const result=normalizeYummyLists({profile:{},lists:[{id:1,name:"Watching"}],entries:[{anime_id:9,list_id:1,title:"Unknown fields"}],count:1});expect(result[0]?.entry.sourceMetadata).toEqual({progressKnown:false,scoreKnown:false,favoriteKnown:false,yummyanimeListId:"1"});});
+ it("marks omitted source fields as unknown so imports can preserve prior values",()=>{const result=normalizeYummyLists({profile:{},lists:[{id:1,name:"Watching"}],entries:[{anime_id:9,list_id:1,title:"Unknown fields"}],count:1});expect(result[0]?.entry.sourceMetadata).toEqual({statusKnown:true,progressKnown:false,scoreKnown:false,favoriteKnown:false,yummyanimeListId:"1"});});
  it("skips malformed rows instead of inventing IDs or titles",()=>{expect(normalizeYummyLists({profile:{},lists:[{id:1,name:"Watching"}],entries:[{list_id:1,title:"No ID"},{anime_id:2,list_id:1}],count:2})).toEqual([]);});
 });
