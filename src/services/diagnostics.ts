@@ -11,6 +11,11 @@ export interface DiagnosticEvent {
   durationMs?: number;
   details?: Record<string, unknown>;
 }
+export function getDiagnosticEventKey(event: DiagnosticEvent, index: number): string {
+  return event.id != null
+    ? "diagnostic-id-" + event.id
+    : "diagnostic-" + event.timestamp + "-" + event.category + "-" + event.operation + "-" + index;
+}
 
 const DATABASE_NAME = "mido-anime-sync-diagnostics";
 const DATABASE_VERSION = 1;
