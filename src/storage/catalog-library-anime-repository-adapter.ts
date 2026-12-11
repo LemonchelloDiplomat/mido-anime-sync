@@ -146,8 +146,10 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
   }
 
   async clearLibrary(): Promise<void> {
-    await this.repository.clearAllLibraryData();
-    this.ownerId = null;
+    const ownerId = await this.getOwnerId();
+    await this.repository.clearLibrary(ownerId);
+    await this.sidecar.replacePreservedLocalSourceEntries([]);
+    await this.sidecar.saveDeletionIntents([]);
   }
 
   private async getOwnerId(): Promise<LibraryOwnerId> {
@@ -216,13 +218,24 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       this.repository.listLibraryEntries(await this.getOwnerId()),
     ]);
     const entriesByCatalogId = new Map(library.map((entry) => [entry.catalogAnimeId, entry]));
-    return Promise.all(catalog.map(async (record) => {
-      const entry = entriesByCatalogId.get(record.id);
-      return {
-        anime: await this.toIdentity(record),
-        entry: entry ? await this.toLibraryEntry(entry) : undefined,
-      };
-    }));
+    return Promise.all(catalog
+      .filter((record) => entriesByCatalogId.has(record.id))
+      .map(async (record) => {
+        const entry = entriesByCatalogId.get(record.id)!;
+        return {
+          anime: await this.toIdentity(record),
+          entry: await this.toLibraryEntry(entry),
+        };
+      }));
+  }
+
+  async getAllCatalogAnime(): Promise<AnimeIdentity[]> {
+    return Promise.all((await this.repository.listCatalogAnime()).map((record) => this.toIdentity(record)));
+  }
+
+  async findAnimeByExternalId(provider: ServiceId, externalId: string): Promise<AnimeIdentity | undefined> {
+    const record = await this.repository.findCatalogAnimeByExternalId(provider, externalId);
+    return record ? this.toIdentity(record) : undefined;
   }
 
   async getSourceEntries(animeId: string): Promise<AnimeSourceEntry[]> {
@@ -1254,6 +1267,33 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
 
   async restoreSnapshot(value: unknown): Promise<void> {
     await this.applySnapshot(value, true);
+  }
+
+  async removeFromLibrary(id: string, deletionIntents: SyncDeletionIntent[] = []): Promise<void> {
+    const ownerId = await this.getOwnerId();
+    if (deletionIntents.some((intent) => intent.animeId !== id)) {
+      throw new Error("Deletion intents must belong to the catalog title being removed from the library.");
+    }
+    if (deletionIntents.length) {
+      validateSnapshot({
+        schemaVersion: 4,
+        exportedAt: new Date().toISOString(),
+        anime: [],
+        entries: [],
+        sourceEntries: [],
+        conflictResolutions: [],
+        animeRelations: [],
+        deletionIntents,
+      });
+    }
+    const existing = await this.repository.getLibraryEntryByCatalogAnimeId(id, ownerId);
+    if (existing) await this.repository.deleteLibraryEntry(existing.id);
+    if (deletionIntents.length) {
+      const current = await this.sidecar.getDeletionIntents();
+      const merged = new Map(current.map((intent) => [intent.id, intent]));
+      for (const intent of deletionIntents) merged.set(intent.id, structuredClone(intent));
+      await this.sidecar.saveDeletionIntents([...merged.values()]);
+    }
   }
 
   async deleteAnime(id: string, deletionIntents: SyncDeletionIntent[] = []): Promise<void> {
