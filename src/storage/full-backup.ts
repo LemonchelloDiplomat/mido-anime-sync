@@ -189,7 +189,7 @@ function validateMetadataProvenance(value: unknown, animeIds: Set<string>): Anim
       if (providerOrigin !== (rawSource.provider !== null && rawSource.externalId !== null && rawSource.fetchedAt !== null)) {
         throw new Error("Источник метаданных не содержит согласованную идентичность провайдера.");
       }
-      provenance[field as CatalogMetadataField] = structuredClone(rawSource) as unknown as CatalogMetadataProvenanceMap[CatalogMetadataField];
+      provenance[field as CatalogMetadataField] = structuredClone(rawSource) as unknown as NonNullable<CatalogMetadataProvenanceMap[CatalogMetadataField]>;
     }
     const sources: CatalogMetadataSource[] = raw.sources.map((source) => {
       if (!isRecord(source) || !providers.includes(String(source.provider)) ||
