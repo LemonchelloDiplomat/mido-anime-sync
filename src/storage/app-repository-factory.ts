@@ -6,8 +6,8 @@ import { DEFAULT_DATABASE_NAME, isIsolatedTestDatabaseName } from "./database-na
 
 /**
  * Opens the repository implementation selected by the already-resolved
- * database name. The production database remains on the legacy v10 repository
- * until the separately approved migration/cutover stage.
+ * database name. Production uses the dedicated catalog/library database;
+ * the legacy v10 database is never selected implicitly or modified.
  *
  * Isolated databases are strictly inspected before opening: missing databases
  * are never created, and unsupported schema versions are rejected.
