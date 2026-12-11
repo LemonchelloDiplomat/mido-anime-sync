@@ -38,6 +38,7 @@ import { DuplicateReviewPanel } from "./components/DuplicateReviewPanel.js";
 import { StreamingTrackerPanel } from "./components/StreamingTrackerPanel.js";
 import { StreamingAccountManagerPanel } from "./components/StreamingAccountManagerPanel.js";
 import { DiagnosticsPanel } from "./components/DiagnosticsPanel.js";
+import { getTauriNativeInvoke } from "./services/platform/native-platform-adapters.js";
 import type { StreamingRuntime } from "./services/platform/streaming-runtime.js";
 import type { AnimeGoAccountListResponse } from "./services/platform/web-streaming-account-manager.js";
 import { initializeStreamingRuntimeFromHost } from "./services/platform/runtime-bootstrap.js";
@@ -334,6 +335,16 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [metadataProgress, setMetadataProgress] = useState<MetadataEnrichmentProgress | null>(null);
   const [metadataEnrichmentError, setMetadataEnrichmentError] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [dnsProvider, setDnsProvider] = useState<"system" | "cloudflare" | "google">(() => {
+    try {
+      const saved = window.localStorage.getItem("mido-anime-sync:dns-provider");
+      return saved === "cloudflare" || saved === "google" ? saved : "system";
+    } catch {
+      return "system";
+    }
+  });
+  const [dnsApplyState, setDnsApplyState] = useState<"pending" | "applied" | "error" | "unavailable">("pending");
+  const [dnsApplyError, setDnsApplyError] = useState("");
   const [appLocale, setAppLocale] = useState<AppLocale>(() => getAppLocale());
   const [integrationStatus, setIntegrationStatus] = useState<IntegrationStatus | null>(null);
   const [integrationStatusLoading, setIntegrationStatusLoading] = useState(false);
@@ -351,6 +362,44 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [historyError, setHistoryError] = useState("");
   const [historyProviderFilter, setHistoryProviderFilter] = useState<"all" | SyncProvider>("all");
   const [historyStatusFilter, setHistoryStatusFilter] = useState<"all" | SyncOperation["status"]>("all");
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("mido-anime-sync:dns-provider", dnsProvider);
+    } catch {
+      // The native setting remains active for this app session if storage is unavailable.
+    }
+
+    let invoke: ReturnType<typeof getTauriNativeInvoke>;
+    try {
+      invoke = getTauriNativeInvoke();
+    } catch {
+      setDnsApplyState("unavailable");
+      setDnsApplyError("");
+      return;
+    }
+
+    let active = true;
+    setDnsApplyState("pending");
+    setDnsApplyError("");
+    void invoke<string>("network_dns_set", { provider: dnsProvider })
+      .then(() => {
+        if (active) setDnsApplyState("applied");
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setDnsApplyState("error");
+        setDnsApplyError(
+          error instanceof Error ? error.message
+            : typeof error === "string" ? error
+              : error && typeof error === "object" && "message" in error
+                ? String((error as { message: unknown }).message)
+                : "Не удалось применить DNS-сервер."
+        );
+      });
+
+    return () => { active = false; };
+  }, [dnsProvider]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -3219,6 +3268,48 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           )}
           {settingsOpen && (
             <section className="integration-settings">
+              <div className="section-heading">
+                <div>
+                  <div className="eyebrow">СЕТЬ И ПОДКЛЮЧЕНИЕ</div>
+                  <h2>DNS для нативных запросов</h2>
+                  <p>Выбери, как Mido разрешает домены для синхронизации и других нативных HTTP-запросов.</p>
+                </div>
+              </div>
+              <article className="integration-provider">
+                <div className="integration-provider-info">
+                  <h3>DNS-сервер</h3>
+                  <p>
+                    Системный DNS учитывает фильтры Windows. Cloudflare и Google используют защищённый DNS-over-HTTPS внутри Mido.
+                  </p>
+                </div>
+                <select
+                  aria-label="DNS-сервер для нативных запросов"
+                  value={dnsProvider}
+                  onChange={(event) => setDnsProvider(
+                    event.target.value === "cloudflare" || event.target.value === "google"
+                      ? event.target.value
+                      : "system"
+                  )}
+                >
+                  <option value="system">Системный DNS Windows</option>
+                  <option value="cloudflare">Cloudflare DNS-over-HTTPS</option>
+                  <option value="google">Google DNS-over-HTTPS</option>
+                </select>
+              </article>
+              <p role="status" className={dnsApplyState === "error" ? "error-message" : "settings-note"}>
+                {dnsApplyState === "applied"
+                  ? dnsProvider === "system"
+                    ? "Для новых нативных запросов используется системный DNS Windows."
+                    : "Выбранный защищённый DNS применяется к новым нативным HTTP-запросам."
+                  : dnsApplyState === "pending"
+                    ? "Применяем настройки DNS..."
+                    : dnsApplyState === "unavailable"
+                      ? "Настройка DNS доступна в настольной версии Tauri."
+                      : dnsApplyError || "Не удалось применить DNS-сервер."}
+              </p>
+              <p className="settings-note">
+                Выбор Cloudflare или Google обходит локальные DNS-фильтры только для нативных запросов Mido. Окно авторизации WebView2 и другие приложения Windows продолжают использовать системный DNS. При выборе системного режима фильтрация uBlockDNS сохраняется.
+              </p>
               <article className="integration-provider">
                 <div className="integration-provider-info">
                   <h3>{t(appLocale, "language")}</h3>
