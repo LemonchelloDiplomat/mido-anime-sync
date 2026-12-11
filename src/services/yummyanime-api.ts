@@ -72,6 +72,47 @@ export async function fetchYummyAnimeHistory(limit = 500, offset = 0): Promise<i
   return parseYummyWatchHistory({ response: payload.entries });
 }
 
+export async function fetchAllYummyAnimeHistory(): Promise<import("../core/types.js").AnimeSnapshotV4> {
+  const animeById = new Map<string, import("../core/types.js").AnimeIdentity>();
+  const entriesById = new Map<string, import("../core/types.js").AnimeListEntry>();
+  const exportedAt = new Date().toISOString();
+  const pageSize = 500;
+  const maxPages = 200;
+  for (let page = 0; page < maxPages; page++) {
+    const snapshot = await fetchYummyAnimeHistory(pageSize, page * pageSize);
+    for (const anime of snapshot.anime) animeById.set(anime.id, anime);
+    for (const entry of snapshot.entries) {
+      const previous = entriesById.get(entry.animeId);
+      if (!previous) entriesById.set(entry.animeId, entry);
+      else entriesById.set(entry.animeId, {
+        ...previous,
+        progress: Math.max(previous.progress, entry.progress),
+        updatedAt: Date.parse(entry.updatedAt) > Date.parse(previous.updatedAt) ? entry.updatedAt : previous.updatedAt,
+        sourceMetadata: {
+          ...previous.sourceMetadata,
+          ...entry.sourceMetadata,
+          videoIds: [...new Set([
+            ...((previous.sourceMetadata?.videoIds as string[] | undefined) ?? []),
+            ...((entry.sourceMetadata?.videoIds as string[] | undefined) ?? []),
+          ])],
+        },
+      });
+    }
+    if (snapshot.entries.length < pageSize) break;
+  }
+  const anime = [...animeById.values()];
+  const entries = [...entriesById.values()];
+  return {
+    schemaVersion: 4,
+    exportedAt,
+    anime,
+    entries,
+    sourceEntries: structuredClone(entries),
+    conflictResolutions: [],
+    animeRelations: [],
+  };
+}
+
 export interface YummyAnimeProgressSyncResult {
   ok: boolean;
   animeId: string;
