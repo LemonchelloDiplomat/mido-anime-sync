@@ -771,13 +771,13 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
   }
 
   async snapshot() {
-    const [items, catalog, library, providers, relations, resolutions, operations, sessions, deletions,
+    const ownerId = await this.getOwnerId();
+    const [catalog, library, providers, relations, resolutions, operations, sessions, deletions,
       preservedLocalRows, unresolvedProviderRows] =
       await Promise.all([
-        this.getAll(),
         this.repository.listCatalogAnime(),
-        this.repository.listLibraryEntries(await this.getOwnerId()),
-        this.repository.listProviderEntries({ userId: await this.getOwnerId() }),
+        this.repository.listLibraryEntries(ownerId),
+        this.repository.listProviderEntries({ userId: ownerId }),
         this.repository.listRelations(),
         this.repository.listConflictResolutions(),
         this.getSyncOperations(),
@@ -786,16 +786,22 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         this.sidecar.getPreservedLocalSourceEntries(),
         this.sidecar.getUnresolvedProviderEntries(),
       ]);
-    const sourceEntries: AnimeSourceEntry[] = [];
-    for (const item of items) sourceEntries.push(...await this.getSourceEntries(item.anime.id));
+    const anime = await Promise.all(catalog.map((record) => this.toIdentity(record)));
+    const entries = await Promise.all(library.map((entry) => this.toLibraryEntry(entry)));
+    const sourceEntries: AnimeSourceEntry[] = [
+      ...providers.map((entry) => this.toProviderSourceEntry(entry)),
+      ...preservedLocalRows,
+      ...unresolvedProviderRows,
+    ];
     const animeRelations = relations.map(({ sourceCatalogAnimeId, targetCatalogAnimeId, ...relation }) => ({
       ...relation, sourceAnimeId: sourceCatalogAnimeId, targetAnimeId: targetCatalogAnimeId,
     }));
     return {
       schemaVersion: 4 as const,
       exportedAt: new Date().toISOString(),
-      anime: items.map((item) => item.anime),
-      entries: items.flatMap((item) => item.entry ? [item.entry] : []),
+      anime,
+      entries,
+      libraryMembership: library.map((entry) => entry.catalogAnimeId),
       sourceEntries,
       conflictResolutions: resolutions.map(({ catalogAnimeId, ...rest }) => ({ ...rest, animeId: catalogAnimeId })),
       animeRelations,
