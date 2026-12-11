@@ -1,5 +1,5 @@
 import { openDB, type IDBPDatabase } from "idb";
-import type { AnimeSnapshotV4, ServiceId } from "../core/types.js";
+import type { AnimeIdentity, AnimeListEntry, AnimeSnapshotV4, ServiceId } from "../core/types.js";
 import type { AnimeRepositoryPort } from "../storage/anime-repository-port.js";
 import type { ProviderImportBatch } from "./provider-import-pipeline.js";
 
@@ -140,17 +140,17 @@ export class ProviderImportJournal {
     if (record.state === "completed") return record;
 
     const chunkSize = Math.max(1, Math.min(200, Math.floor(options.chunkSize ?? 50)));
-    const rows = record.snapshot.sourceEntries.length > 0
+    const rows: AnimeListEntry[] = record.snapshot.sourceEntries.length > 0
       ? record.snapshot.sourceEntries
       : record.snapshot.entries;
-    const animeById = new Map(record.snapshot.anime.map((anime) => [anime.id, anime]));
+    const animeById = new Map<string, AnimeIdentity>(record.snapshot.anime.map((anime: AnimeIdentity) => [anime.id, anime]));
 
     try {
       while (record.nextRowIndex < rows.length) {
         const start = record.nextRowIndex;
-        const chunkRows = rows.slice(start, start + chunkSize);
-        const chunkAnimeIds = new Set(chunkRows.map((entry) => entry.animeId));
-        const chunkAnime = [...chunkAnimeIds].map((animeId) => {
+        const chunkRows: AnimeListEntry[] = rows.slice(start, start + chunkSize);
+        const chunkAnimeIds = new Set<string>(chunkRows.map((entry: AnimeListEntry) => entry.animeId));
+        const chunkAnime: AnimeIdentity[] = [...chunkAnimeIds].map((animeId: string) => {
           const anime = animeById.get(animeId);
           if (!anime) throw new Error("Import row references missing anime: " + animeId);
           return anime;
