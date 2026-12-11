@@ -50,6 +50,7 @@ export function redactDiagnosticText(value: string): string {
     .replace(SECRET_TEXT, "$1[REDACTED]")
     .replace(/((?:cookie|set-cookie|authorization|x-csrf-token)\s*[:=]\s*)[^\r\n,;]+/gi, "$1[REDACTED]")
     .replace(/([?&](?:token|access_token|refresh_token|key|password|secret)=)[^&#\s]*/gi, "$1[REDACTED]")
+    .replace(/((?:access_token|refresh_token|api_key|password|secret)=)[^&#\s,;]+/gi, "$1[REDACTED]")
     .slice(0, 12_000);
 }
 
