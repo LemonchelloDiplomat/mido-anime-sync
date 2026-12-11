@@ -255,6 +255,28 @@ describe("CatalogLibraryRepository", () => {
     }
   });
 
+  it("rejects stale personal updates instead of overwriting a newer local state", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      const before = await repository.getLibraryEntry("library-entry:1");
+      await expect(repository.updateUserLibraryEntry(
+        ownerId, catalogId, { status: "COMPLETED", progress: 12 },
+        "2026-11-30T23:59:59.000Z",
+      )).rejects.toThrow("Stale personal library update rejected");
+      await expect(repository.saveBatch({
+        libraryEntries: [{
+          ...before!,
+          status: "DROPPED",
+          updatedAt: "2026-11-30T23:59:59.000Z",
+        }],
+      })).rejects.toThrow("Stale personal library update rejected");
+      expect(await repository.getLibraryEntry("library-entry:1")).toEqual(before);
+    } finally {
+      repository.close();
+    }
+  });
+
   it("upserts an existing personal entry without resetting omitted fields", async () => {
     const name = await createSandbox();
     const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
