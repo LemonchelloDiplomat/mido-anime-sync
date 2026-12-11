@@ -116,7 +116,7 @@ export function createStreamingTrackerSyncPlan(
     }
     if(!touched) { plan.unchanged++; continue; }
     if(toLocal.length) plan.localUpdates.push({animeId:item.anime.id,externalId,fields:toLocal,entry:{...localDesired,animeId:item.anime.id,source:provider}});
-    if(toRemote.length) plan.remoteUpdates.push({animeId:item.anime.id,externalId,fields:toRemote,entry:{...remoteDesired,animeId:other.anime.id,source:provider}});
+    if(toRemote.length) plan.remoteUpdates.push({animeId:item.anime.id,externalId,fields:toRemote,entry:{...remoteDesired,animeId:item.anime.id,source:provider}});
   }
   for(const [externalId,item] of remoteById) if(!localById.has(externalId)) plan.unmatchedRemote.push(item.anime);
   return plan;
