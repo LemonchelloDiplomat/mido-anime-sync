@@ -13,7 +13,7 @@ import type {
 } from "../core/types.js";
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 import { findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts } from "../core/identity-reconciliation.js";
-import type { AnimeMergePreview } from "./browser-repository.js";
+import { buildMergedEntries, type AnimeMergePreview } from "./browser-repository.js";
 import type {
   CatalogAnimeId,
   CatalogAnimeRecord,
@@ -242,12 +242,16 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
   }
 
   async getEntry(animeId: string): Promise<AnimeListEntry | undefined> {
-    const entry = await this.repository.getLibraryEntryByCatalogAnimeId(animeId, await this.getOwnerId());
-    return entry ? this.toLibraryEntry(entry) : undefined;
+    const [sourceEntries, resolution] = await Promise.all([
+      this.getSourceEntries(animeId),
+      this.getConflictResolution(animeId),
+    ]);
+    return buildMergedEntries(sourceEntries, resolution ? [resolution] : [])[0];
   }
 
   async getLibraryEntry(animeId: string): Promise<AnimeListEntry | undefined> {
-    return this.getEntry(animeId);
+    const entry = await this.repository.getLibraryEntryByCatalogAnimeId(animeId, await this.getOwnerId());
+    return entry ? this.toLibraryEntry(entry) : undefined;
   }
 
   async getAll(): Promise<Array<{ anime: AnimeIdentity; entry: AnimeListEntry | undefined }>> {
@@ -282,7 +286,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       this.sidecar.getPreservedLocalSourceEntries(),
       this.sidecar.getUnresolvedProviderEntries(),
     ]);
-    const localEntry = await this.getEntry(animeId);
+    const localEntry = await this.getLibraryEntry(animeId);
     const rows: AnimeSourceEntry[] = [];
     if (localEntry) rows.push(localEntry);
     for (const provider of providers) rows.push(await this.toProviderSourceEntry(provider));
