@@ -2,7 +2,6 @@ import "fake-indexeddb/auto";
 
 import { afterEach, describe, expect, it } from "vitest";
 import { BrowserAnimeRepository } from "../src/storage/browser-repository.js";
-import { createProviderMetadataProvenance } from "../src/core/catalog-library-model.js";
 import { createImportPreview } from "../src/core/import-preview.js";
 import type {
   AnimeIdentity,
