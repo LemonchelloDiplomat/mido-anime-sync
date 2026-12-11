@@ -13,6 +13,7 @@ import type {
   UserLibraryEntryId,
 } from "../src/core/catalog-library-model.js";
 import type { LegacyMigrationPlan } from "../src/storage/legacy-migration-mapper.js";
+import { createProviderMetadataProvenance } from "../src/core/catalog-library-model.js";
 import { CatalogLibraryRepository } from "../src/storage/catalog-library-repository.js";
 import { CatalogLibraryAnimeRepositoryAdapter } from "../src/storage/catalog-library-anime-repository-adapter.js";
 
@@ -153,6 +154,90 @@ describe("CatalogLibraryRepository", () => {
       await expect(repository.saveCatalogAnime(invalid))
         .rejects.toThrow("Legacy metadata provenance must remain explicitly unknown.");
       expect(await repository.getCatalogAnime(invalid.id)).toBeUndefined();
+    } finally {
+      repository.close();
+    }
+  });
+
+
+  it("persists provenance-aware catalogue enrichment without touching personal watch state", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      const incoming = {
+        titles: { english: "Test anime", romaji: "Test Anime", synonyms: ["Example"] },
+        externalIds: { myanimelist: "100", anilist: "200" },
+        year: 2024,
+        episodes: 12,
+        synopsis: "Provider synopsis",
+        genres: ["Drama", "Mystery"],
+      };
+      const fetchedAt = "2026-12-11T16:00:00.000Z";
+      const provenance = createProviderMetadataProvenance(
+        incoming, "anilist", "200", fetchedAt,
+      );
+
+      const updated = await repository.enrichCatalogAnime(
+        catalogId, incoming, provenance, { now: fetchedAt },
+      );
+
+      expect(updated.identity.synopsis).toBe("Provider synopsis");
+      expect(updated.identity.externalIds).toEqual({ myanimelist: "100", anilist: "200" });
+      expect(updated.metadataProvenance?.synopsis).toMatchObject({
+        origin: "provider", provider: "anilist", externalId: "200", fetchedAt,
+        confidence: "verified",
+      });
+      expect(updated.metadataSources).toContainEqual({
+        provider: "anilist",
+        externalId: "200",
+        fetchedAt,
+        suppliedFields: expect.arrayContaining(["titles", "year", "episodes", "synopsis", "genres"]),
+      });
+      expect(await repository.getLibraryEntry("library-entry:1")).toEqual(makeLibraryEntry());
+      expect(await repository.getProviderEntry("provider-entry:1")).toEqual(makeProviderEntry());
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("does not partially apply enrichment when a provider ID belongs to another catalog record", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      const conflictingRecord = makeCatalog("mido:other" as CatalogAnimeId);
+      conflictingRecord.identity.externalIds = { anilist: "200" };
+      await repository.saveCatalogAnime(conflictingRecord);
+
+      const incoming = {
+        titles: { english: "Test anime", synonyms: [] },
+        externalIds: { myanimelist: "100", anilist: "200" },
+        synopsis: "Must not be saved",
+      };
+      const provenance = createProviderMetadataProvenance(
+        incoming, "anilist", "200", "2026-12-11T16:00:00.000Z",
+      );
+
+      await expect(repository.enrichCatalogAnime(catalogId, incoming, provenance))
+        .rejects.toThrow(/External ID conflict for anilist/);
+      expect((await repository.getCatalogAnime(catalogId))?.identity.synopsis).toBeUndefined();
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("refuses enrichment for an unknown catalog record", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      const incoming = {
+        titles: { english: "Missing anime", synonyms: [] },
+        externalIds: { anilist: "999" },
+      };
+      const provenance = createProviderMetadataProvenance(
+        incoming, "anilist", "999", "2026-12-11T16:00:00.000Z",
+      );
+      await expect(repository.enrichCatalogAnime("mido:missing", incoming, provenance))
+        .rejects.toThrow("Unknown catalog record: mido:missing");
     } finally {
       repository.close();
     }
