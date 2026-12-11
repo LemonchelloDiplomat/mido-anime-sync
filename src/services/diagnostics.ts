@@ -122,7 +122,7 @@ export async function withDiagnosticSpan<T>(
 ): Promise<T> {
   const correlationId = createCorrelationId();
   const startedAt = performance.now();
-  await logDiagnostic({ level: "INFO", category, operation, message: "Операция начата.", correlationId, details });
+  await logDiagnostic({ level: "INFO", category, operation, message: "Операция начата.", correlationId, ...(details ? { details } : {}) });
   try {
     const result = await task();
     await logDiagnostic({
