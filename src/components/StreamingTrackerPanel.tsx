@@ -15,27 +15,6 @@ const STATUS_LABELS: Record<AnimeStatus,string> = {
   ON_HOLD:"Отложено", DROPPED:"Брошено", REWATCHING:"Пересматриваю",
 };
 
-function UnavailableProviderRow({ id, mark, name, detail }: {
-  id: "animego" | "anixart";
-  mark: string;
-  name: string;
-  detail: string;
-}) {
-  return <article className="integration-provider streaming-provider-row" data-provider={id}>
-    <div className={"integration-provider-mark integration-provider-mark--" + id} aria-hidden="true"><span>{mark}</span></div>
-    <div className="integration-provider-info">
-      <h3>{name}</h3>
-      <p>{detail}</p>
-    </div>
-    <div className="integration-state">{id === "animego" ? "API не подтверждён" : "API недоступен"}</div>
-    <div className="streaming-provider-actions">
-      <button className="add-button" type="button" disabled title="Кнопка станет доступна после появления разрешённого API">Импорт списка</button>
-      <button className="secondary-button" type="button" disabled title="Нет подтверждённого API для синхронизации">Синхронизировать</button>
-      <button className="secondary-button" type="button" disabled>Отключить</button>
-    </div>
-  </article>;
-}
-
 export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onApplyLocalUpdates }: {
   items: LibraryRow[];
   onImport: (rows: NormalizedRow[]) => Promise<void>;
@@ -358,7 +337,7 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
       </div>}
     </article>
     {status?.connected && <div className="streaming-provider-expanded">
-      <p>Распознано записей: {importCount??"не проверено"}. Импорт и запись выполняются через API. Прогресс эпизодов пока не подтверждён ответом аккаунтного API.</p>
+      <p>Распознано записей: {importCount??"не проверено"}. Статусы, прогресс эпизодов, оценки и избранное сверяются с аккаунтом. Прогресс использует отдельную историю просмотра.</p>
       <div className="streaming-tracker-mapping">
         {STATUSES.map(value=><label key={value}>{STATUS_LABELS[value]}
           <select value={mapping[value]||""} onChange={event=>setMapping(previous=>({...previous,[value]:event.target.value}))}>
@@ -367,15 +346,13 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
           </select>
         </label>)}
       </div>
-      <p className="integration-security-note">Отправляются статусы по выбранной карте и добавление в избранное для тайтлов с точным YummyAnime ID. Снятие избранного, прогресс и оценка пока не синхронизируются.</p>
+      <p className="integration-security-note">Синхронизируются статусы по выбранной карте, прогресс эпизодов, оценки и включение/снятие избранного для тайтлов с точным YummyAnime ID. Удаление записи из аккаунта пока не поддерживается.</p>
     </div>}
     {!status?.connected && <div className="streaming-provider-login">
       <input value={login} onChange={event=>setLogin(event.target.value)} placeholder="Логин YummyAnime" autoComplete="username"/>
       <input value={password} onChange={event=>setPassword(event.target.value)} placeholder="Пароль" type="password" autoComplete="current-password"/>
       <input value={captcha} onChange={event=>setCaptcha(event.target.value)} placeholder="Ответ hCaptcha, если запрошен" autoComplete="off"/>
     </div>}
-    <UnavailableProviderRow id="animego" mark="AG" name="AnimeGO" detail="Каталог и просмотр доступны. Авторизация и управление списком через API пока не подтверждены."/>
-    <UnavailableProviderRow id="anixart" mark="AX" name="Anixart" detail="Каталог доступен. Официальный API для сторонней синхронизации не опубликован; CSV/TXT импорт отключён по твоему требованию."/>
     {message&&<p className="streaming-provider-feedback" role="status">{message}</p>}
     {error&&<p className="error-message" role="alert">{error}</p>}
   </div>;
