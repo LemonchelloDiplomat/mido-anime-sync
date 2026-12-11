@@ -1382,4 +1382,95 @@ describe("CatalogLibraryRepository", () => {
     }
   });
 
+
+  it("round-trips all six provider snapshots through the production adapter contract", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    const providers = [
+      "myanimelist", "anilist", "shikimori", "animego", "yummyanime", "anixart",
+    ] as const;
+    const animeId = "mido:six-provider-runtime" as CatalogAnimeId;
+    const externalIds = Object.fromEntries(
+      providers.map((provider) => [provider, `${provider}-external-1`]),
+    );
+
+    try {
+      await adapter.saveAnimeWithEntry({
+        id: animeId,
+        titles: { english: "Six provider runtime test", synonyms: [] },
+        externalIds,
+        episodes: 12,
+      }, {
+        animeId,
+        source: "local",
+        status: "WATCHING",
+        progress: 4,
+        score: 85,
+        favorite: true,
+        updatedAt: "2026-12-12T10:00:00.000Z",
+      });
+
+      await adapter.saveSourceEntries(providers.map((provider, index) => ({
+        animeId,
+        source: provider,
+        status: "WATCHING" as const,
+        progress: index + 1,
+        score: index + 5,
+        favorite: index === 0,
+        updatedAt: `2026-12-12T10:0${index + 1}:00.000Z`,
+        sourceMetadata: {
+          externalId: externalIds[provider],
+          statusKnown: true,
+          progressKnown: true,
+          scoreKnown: true,
+          favoriteKnown: true,
+        },
+      })));
+
+      const visible = await adapter.getAll();
+      expect(visible.filter((item) => item.anime.id === animeId)).toHaveLength(1);
+      expect(visible.find((item) => item.anime.id === animeId)).toMatchObject({
+        anime: { externalIds },
+        entry: {
+          source: "local",
+          status: "WATCHING",
+          progress: 4,
+          score: 85,
+          favorite: true,
+        },
+      });
+
+      const sourceEntries = await adapter.getSourceEntries(animeId);
+      expect(sourceEntries.map((entry) => entry.source).sort()).toEqual(
+        ["local", ...providers].sort(),
+      );
+      for (const provider of providers) {
+        expect(sourceEntries.find((entry) => entry.source === provider)).toMatchObject({
+          animeId,
+          source: provider,
+          sourceMetadata: {
+            externalId: externalIds[provider],
+            statusKnown: true,
+            progressKnown: true,
+            scoreKnown: true,
+            favoriteKnown: true,
+          },
+        });
+      }
+
+      // Provider snapshots must not overwrite user-owned watch state.
+      expect(await adapter.getEntry(animeId)).toMatchObject({
+        status: "WATCHING",
+        progress: 4,
+        score: 85,
+        favorite: true,
+      });
+      expect(await storage.listProviderEntries({ catalogAnimeId: animeId, userId: ownerId }))
+        .toHaveLength(6);
+    } finally {
+      adapter.close();
+    }
+  });
+
 });
