@@ -36,6 +36,8 @@ interface Props {
   runtimeRefreshError?: string;
   onImportAnimeGoList?: (result: AnimeGoAccountListResponse) => Promise<void>;
   onSyncAnimeGo?: () => Promise<{ imported: number; queued: number; deleted?: number; conflicts?: number }>;
+  failedWriteCount?: number;
+  onRetryFailedWrites?: () => Promise<number>;
   onGetAnimeGoConflicts?: () => Promise<AnimeGoSyncConflict[]>;
   onResolveAnimeGoConflict?: (conflictId: string, choice: AnimeGoConflictChoice) => Promise<AnimeGoSyncConflict[]>;
   onImportAnixartList?: (result: AnixartAccountListSnapshot) => Promise<void>;
@@ -48,6 +50,8 @@ export function StreamingAccountManagerPanel({
   runtimeRefreshError = "",
   onImportAnimeGoList,
   onSyncAnimeGo,
+  failedWriteCount = 0,
+  onRetryFailedWrites,
   onGetAnimeGoConflicts,
   onResolveAnimeGoConflict,
   onImportAnixartList,
@@ -60,6 +64,7 @@ export function StreamingAccountManagerPanel({
   const [listLoading, setListLoading] = useState(false);
   const [syncLoading, setSyncLoading] = useState(false);
   const [syncMessage, setSyncMessage] = useState("");
+  const [retryingWrites, setRetryingWrites] = useState(false);
   const [syncConflicts, setSyncConflicts] = useState<AnimeGoSyncConflict[]>([]);
   const [resolvingConflict, setResolvingConflict] = useState<string | null>(null);
   const syncCallbackRef = useRef(onSyncAnimeGo);
@@ -342,6 +347,20 @@ export function StreamingAccountManagerPanel({
     };
   }, [Boolean(onSyncAnimeGo), statuses.animego?.connected, onGetAnimeGoConflicts]);
 
+  async function retryFailedWrites() {
+    if (!onRetryFailedWrites || failedWriteCount === 0 || retryingWrites) return;
+    setRetryingWrites(true);
+    setError("");
+    try {
+      const count = await onRetryFailedWrites();
+      setSyncMessage("Повторно поставлено в очередь операций AnimeGO: " + count + ".");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Не удалось повторить операции AnimeGO.");
+    } finally {
+      setRetryingWrites(false);
+    }
+  }
+
   async function migrateAnixartMetadata() {
     if (!onMigrateAnixartMetadata || metadataMigrationLoading) return;
     setMetadataMigrationLoading(true);
@@ -545,6 +564,14 @@ export function StreamingAccountManagerPanel({
                   </div>
                 )}
                 {provider.id === "animego" && syncMessage && <small role="status">{syncMessage}</small>}
+                {provider.id === "animego" && failedWriteCount > 0 && (
+                  <div className="native-account-actions">
+                    <small role="alert">Не удалось выполнить операций: {failedWriteCount}. Они сохранены и не будут потеряны.</small>
+                    <button className="secondary-button" type="button" onClick={() => void retryFailedWrites()} disabled={retryingWrites || !onRetryFailedWrites}>
+                      {retryingWrites ? "Повторяем..." : "Повторить неудачные операции"}
+                    </button>
+                  </div>
+                )}
                 {provider.id === "animego" && syncConflicts.length > 0 && (
                   <div className="animego-sync-conflicts" aria-live="polite">
                     <h4>Конфликты синхронизации ({syncConflicts.length})</h4>

@@ -100,6 +100,20 @@ describe("durable provider write queue", () => {
     })).rejects.toThrow(/null or an integer from 1 to 10/i);
   });
 
+  it("notifies the owner UI when queue jobs change", async () => {
+    const queue = new DurableProviderWriteQueue();
+    await queue.enqueue(sample);
+    const observed: string[][] = [];
+    const runner = new ProviderWriteQueueRunner(
+      queue,
+      async () => undefined,
+      jobs => observed.push(jobs.map(job => job.state)),
+    );
+    await runner.start();
+    expect(observed.at(-1)).toEqual([]);
+    runner.stop();
+  });
+
   it("removes a job after successful execution", async () => {
     const queue = new DurableProviderWriteQueue();
     await queue.enqueue(sample);

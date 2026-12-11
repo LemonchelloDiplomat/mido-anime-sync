@@ -197,6 +197,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [runtimeRefreshing, setRuntimeRefreshing] = useState(false);
   const [runtimeRefreshError, setRuntimeRefreshError] = useState("");
   const animeGoQueueRunnerRef = useRef<ProviderWriteQueueRunner | null>(null);
+  const [animeGoFailedWriteCount, setAnimeGoFailedWriteCount] = useState(0);
 
   useEffect(() => {
     const accounts = activeStreamingRuntime?.accounts;
@@ -233,6 +234,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         return;
       }
       throw new Error("This AnimeGO write operation is unavailable in the current runtime.");
+    }, (jobs) => {
+      setAnimeGoFailedWriteCount(jobs.filter((job) => job.state === "failed").length);
     });
     animeGoQueueRunnerRef.current = runner;
     // Do not flush pending local writes until the first remote snapshot has
@@ -3295,6 +3298,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 );
               })}
               <StreamingAccountManagerPanel
+                failedWriteCount={animeGoFailedWriteCount}
+                onRetryFailedWrites={async () => {
+                  if (!animeGoQueueRunnerRef.current) throw new Error("Сначала восстанови подключение AnimeGO.");
+                  const count = await animeGoProviderWriteQueue.retryFailed();
+                  await animeGoQueueRunnerRef.current.wake();
+                  return count;
+                }}
                 runtime={activeStreamingRuntime}
                 onRetryRuntime={retryStreamingRuntime}
                 runtimeRefreshing={runtimeRefreshing}

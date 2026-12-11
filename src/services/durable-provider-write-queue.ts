@@ -261,6 +261,7 @@ export class ProviderWriteQueueRunner {
   constructor(
     private readonly queue: DurableProviderWriteQueue,
     private readonly execute: (job: ProviderWriteJob) => Promise<void>,
+    private readonly onQueueChanged?: (jobs: ProviderWriteJob[]) => void,
   ) {}
 
   async start(): Promise<void> {
@@ -297,6 +298,7 @@ export class ProviderWriteQueueRunner {
     await this.queue.recoverInterrupted();
     // Keep the processing lease bounded even when many writes are queued.
     await this.queue.process(this.execute, { limit: 1 });
+    this.onQueueChanged?.(await this.queue.list());
     if (!this.running) return;
     const nextAttemptAt = await this.queue.nextPendingAt();
     if (nextAttemptAt !== null) {

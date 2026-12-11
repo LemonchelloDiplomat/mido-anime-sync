@@ -32,6 +32,7 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
+  const [failedWriteCount,setFailedWriteCount]=useState(0);
   const [importCount,setImportCount]=useState<number|null>(null);
   const onImportRef=useRef(onImport);
   const yummyRunnerRef=useRef<ProviderWriteQueueRunner|null>(null);
@@ -73,7 +74,7 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
         },
       };
       await onImportRef.current([verifiedRow]);
-    });
+    },(jobs)=>setFailedWriteCount(jobs.filter(job=>job.state==="failed").length));
     yummyRunnerRef.current=runner;
     void runner.start().catch(error=>setError(error instanceof Error?error.message:"Не удалось запустить очередь YummyAnime."));
     return ()=>{runner.stop();yummyRunnerRef.current=null;};
@@ -324,6 +325,16 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
     }catch(e){setError(e instanceof Error?e.message:"Не удалось синхронизировать список YummyAnime.");}
     finally{setBusy(false);}
   }
+  async function retryFailedWrites(){
+    if(failedWriteCount===0||busy)return;
+    setBusy(true);setError("");setMessage("");
+    try{
+      const count=await yummyAnimeProviderWriteQueue.retryFailed();
+      await yummyRunnerRef.current?.wake();
+      setMessage("Повторно поставлено в очередь операций YummyAnime: "+count+".");
+    }catch(e){setError(e instanceof Error?e.message:"Не удалось повторить операции YummyAnime.");}
+    finally{setBusy(false);}
+  }
   async function disconnect(){
     setBusy(true);setError("");setMessage("");
     try{await yummyTrackerApi.logout();setStatus({...status!,connected:false,username:null});setLists([]);setMessage("Аккаунт отключён.");}
@@ -359,6 +370,10 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
         </label>)}
       </div>
       <p className="integration-security-note">Синхронизируются статусы по выбранной карте, прогресс эпизодов, оценки и включение/снятие избранного для тайтлов с точным YummyAnime ID. Удаление записи из аккаунта пока не поддерживается.</p>
+      {failedWriteCount>0&&<div className="native-account-actions">
+        <small role="alert">Не удалось выполнить операций: {failedWriteCount}. Они сохранены и не будут потеряны.</small>
+        <button className="secondary-button" disabled={busy} onClick={()=>void retryFailedWrites()}>{busy?"Повторяем...":"Повторить неудачные операции"}</button>
+      </div>}
     </div>}
     {!status?.connected && <div className="streaming-provider-login">
       <input value={login} onChange={event=>setLogin(event.target.value)} placeholder="Логин YummyAnime" autoComplete="username"/>
