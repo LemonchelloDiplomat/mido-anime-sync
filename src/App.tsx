@@ -1180,7 +1180,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             " уже принадлежит другой локальной карточке; обновление этой записи пропущено.");
           return false;
         }
-        if (JSON.stringify(enriched) !== JSON.stringify(original)) {
+        const previouslyPersisted = metadataByAnimeId.get(original.id) ?? original;
+        if (JSON.stringify(enriched) !== JSON.stringify(previouslyPersisted)) {
           await db.updateAnimeMetadata(original.id, enriched);
           metadataByAnimeId.set(original.id, enriched);
           persistedAnimeIds.add(original.id);
