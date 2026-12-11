@@ -277,6 +277,62 @@ describe("CatalogLibraryRepository", () => {
     }
   });
 
+  it("queues provider deletion intents when a personal title is removed", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      expect(await repository.removeUserLibraryEntry(ownerId, catalogId)).toBe(true);
+      const intents = await repository.listProviderDeletionIntents(ownerId);
+      expect(intents).toHaveLength(1);
+      expect(intents[0]).toMatchObject({
+        userId: ownerId,
+        catalogAnimeId: catalogId,
+        provider: "myanimelist",
+        externalId: "100",
+        providerEntryRecordId: "provider-entry:1",
+        providerEntryId: 100,
+      });
+      expect(await repository.getLibraryEntry("library-entry:1")).toBeUndefined();
+      expect(await repository.getCatalogAnime(catalogId)).toEqual(makeCatalog());
+      expect(await repository.getProviderEntry("provider-entry:1")).toEqual(makeProviderEntry());
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("cancels pending remote deletion when the title is re-added before sync", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      await repository.removeUserLibraryEntry(ownerId, catalogId);
+      const [intent] = await repository.listProviderDeletionIntents(ownerId);
+      expect(intent).toBeDefined();
+      await repository.updateUserLibraryEntry(
+        ownerId, catalogId, { status: "WATCHING", progress: 4 },
+        "2026-12-12T12:00:00.000Z",
+      );
+      expect(await repository.listProviderDeletionIntents(ownerId)).toEqual([]);
+      expect(await repository.getProviderEntry("provider-entry:1")).toEqual(makeProviderEntry());
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("acknowledges remote deletion without removing a title that was re-added meanwhile", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      await repository.removeUserLibraryEntry(ownerId, catalogId);
+      const [intent] = await repository.listProviderDeletionIntents(ownerId);
+      expect(await repository.acknowledgeProviderDeletionIntent(intent!.id)).toBe(true);
+      expect(await repository.getProviderEntry("provider-entry:1")).toBeUndefined();
+      expect(await repository.listProviderDeletionIntents(ownerId)).toEqual([]);
+      expect(await repository.getCatalogAnime(catalogId)).toEqual(makeCatalog());
+    } finally {
+      repository.close();
+    }
+  });
+
   it("requires a status before creating an entry and rejects invalid personal values", async () => {
     const name = await createSandbox();
     const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
