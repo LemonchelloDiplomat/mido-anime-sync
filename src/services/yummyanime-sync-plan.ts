@@ -2,7 +2,7 @@ import type { AnimeIdentity, AnimeListEntry, AnimeStatus } from "../core/types.j
 
 export interface YummySyncLibraryItem {
   anime: AnimeIdentity;
-  entry?: AnimeListEntry;
+  entry: AnimeListEntry | undefined;
 }
 export interface YummySyncRemoteItem {
   anime: AnimeIdentity;
