@@ -715,8 +715,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
   async function importStreamingAccountSnapshot(snapshot: AnimeSnapshotV4, provider: "animego" | "yummyanime" | "anixart") {
     if (!repository) throw new Error("Локальная библиотека ещё не готова.");
+    const importSnapshot: AnimeSnapshotV4 = {
+      ...snapshot,
+      libraryMembership: snapshot.libraryMembership ?? [
+        ...new Set(snapshot.sourceEntries.map((entry) => entry.animeId)),
+      ],
+    };
     const currentCatalog = await repository.getAllCatalogAnime();
-    const reconciled = reconcileStreamingAccountSnapshot(snapshot, currentCatalog);
+    const reconciled = reconcileStreamingAccountSnapshot(importSnapshot, currentCatalog);
     // Account-list endpoints often omit progress, score or favorite. Preserve
     // the last known provider value instead of interpreting omission as zero/null/false.
     const sourceEntries = await Promise.all(reconciled.sourceEntries.map(async (entry) => {
