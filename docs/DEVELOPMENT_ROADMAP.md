@@ -108,7 +108,7 @@
 
 ## Этап 4. Унифицировать импорт, экспорт и синхронизацию
 
-**Progress update (2026-12-12):** shared six-provider import boundary is implemented on `feature/six-provider-sync-completion`. Streaming account imports and MAL/AniList/Shikimori sync snapshots now pass through the same provider identity resolver. YummyAnime status/favorite writes now have a fresh-snapshot diff, explicit preview/confirmation and read-back verification. Additional progress (2026-12-12): the shared three-way tracker planner now uses the six-provider capability registry, separates read-only local changes from exportable fields, and allows independent fields to reconcile around conflicts. YummyAnime status/favorite writes use a provider-isolated durable queue with retry/backoff and per-operation read-back. Remaining work includes the unified export adapter contract and shared preview UI, plus end-to-end runtime verification.
+**Progress update (2026-12-12):** shared six-provider import boundary is implemented on `feature/six-provider-sync-completion`. Streaming account imports and MAL/AniList/Shikimori sync snapshots now pass through the same provider identity resolver. YummyAnime status/favorite writes now have a fresh-snapshot diff, explicit preview/confirmation and read-back verification. Additional progress (2026-12-12): the import journal now persists blocked collision reports and resumes chunked imports after interruption. A shared export payload contract is wired into the catalog account sync and YummyAnime planner; AnimeGO retains its durable native write queue, while Anixart is explicitly read-only. MAL, AniList and Shikimori server requests are throttled with serialized provider rate limiters. Remaining work is end-to-end runtime verification on the user's Windows installation and final review of the complete six-provider stack.
 
 ### 4.1 Единый import pipeline
 `Fetch → Parse → Validate → Resolve identity → Preview → Apply`
@@ -125,21 +125,23 @@
 ### 4.2 Единый export pipeline
 `Select scope → Map capabilities → Build payload → Preview → Confirm → Write → Read-back`
 
-- [ ] Разделить backup export, provider export и metadata export.
-- [ ] Provider adapters самостоятельно конвертируют score scale, status enum, dates, progress unit.
-- [ ] Remote delete только через явный intent.
-- [ ] Сохранять unsupported fields локально, не pretending they were exported.
+- [x] Разделить backup export, provider export и metadata export; provider export не включает catalog metadata.
+- [x] Ввести общий ProviderExportAdapter contract и capability-aware payload builder для всех шести сервисов.
+- [x] Provider transports конвертируют status enum, score scale, dates и episode progress; YummyAnime использует явное пользовательское сопоставление статусов.
+- [x] Remote delete выполняется только по явному deletion intent; Anixart остаётся read-only, пока нет подтверждённого write API.
+- [x] Unsupported fields остаются локальными и явно перечисляются в export payload.
 
 ### 4.3 Unified sync engine
-- [ ] Единый field-level model: status, progress, score, favorite, shared metadata, provider-only metadata.
-- [ ] Baseline per user + provider + catalog item.
-- [ ] Three-way merge: local changed / remote changed / both changed.
-- [ ] Conflict resolution UI and immutable diff preview.
-- [ ] Write queue per provider with retry, idempotency, read-back, rate limits.
-- [ ] Baseline advances only after full successful reconciliation.
-- [ ] Explicitly distinguish provider list progress from playback position.
+- [x] Единый field-level model: status, progress, score, favorite, shared metadata и provider-only metadata.
+- [x] Baseline per local user + provider + catalog item через отдельные provider snapshots.
+- [x] Three-way merge: local changed / remote changed / both changed; независимые поля применяются даже при конфликте другого поля.
+- [x] Conflict resolution UI и diff/confirmation preview перед записью; неоднозначные identity links блокируют автоматический sync.
+- [x] Provider-isolated durable queues для AnimeGO/YummyAnime; operation journal и recovery для MAL/AniList/Shikimori; read-only adapter для Anixart.
+- [x] Retry/backoff, idempotent status/list writes, read-back verification и provider throttling; AniList ограничен консервативным режимом 28 запросов/минуту.
+- [x] Baseline advances only after full successful reconciliation.
+- [x] Provider list progress отделён от playback position и player progress.
 
-**Готово, когда:** MAL/AniList/Shikimori and all streaming providers use one orchestration contract while retaining provider-specific transports/parsers.
+**Готово, когда:** все шесть сервисов проходят через общие import/export/sync contracts и capability registry, сохраняя собственные transports/parsers; неподдерживаемые операции не эмулируются.
 
 ## Этап 5. Довести Anixart до полноценной интеграции
 
