@@ -1261,7 +1261,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           const result = await findAniListMetadataMatch(current);
           if (result) {
             const enriched = mergeAnimeMetadata(current, result.metadata, { preferIncoming: false });
-            if (await persistMetadata(anime, enriched)) aniListResolved.add(anime.id);
+            const sourceAniListId = result.sourceIdentity.externalIds.anilist?.trim();
+            if (sourceAniListId && await persistMetadata(anime, enriched, {
+              identity: result.sourceIdentity,
+              provider: "anilist",
+              externalId: sourceAniListId,
+            })) aniListResolved.add(anime.id);
           }
         } catch (error) {
           providerErrors.push("AniList title search (" + (anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? anime.id) + "): " +
@@ -1314,9 +1319,16 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 ": конфликт с другой локальной карточкой или уже сохранённым ID; пропущено.");
               continue;
             }
-            working = mergeAnimeMetadata(working, candidate.anime, { preferIncoming: false });
-            for (const [service, externalId] of Object.entries(working.externalIds)) {
-              if (externalId?.trim()) externalIdOwners.set(service + ":" + externalId.trim(), original.id);
+            const enriched = mergeAnimeMetadata(working, candidate.anime, { preferIncoming: false });
+            if (await persistMetadata(original, enriched, {
+              identity: candidate.anime,
+              provider: candidate.provider,
+              externalId: candidate.externalId,
+            })) {
+              working = metadataByAnimeId.get(original.id) ?? enriched;
+              for (const [service, externalId] of Object.entries(working.externalIds)) {
+                if (externalId?.trim()) externalIdOwners.set(service + ":" + externalId.trim(), original.id);
+              }
             }
           }
 
@@ -1334,9 +1346,17 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 providerErrors.push("AniList ID " + resolved.metadata.externalIds.anilist +
                   ": ID уже связан с другой локальной карточкой; пропущено.");
               } else {
-                working = mergeAnimeMetadata(working, resolved.metadata, { preferIncoming: false });
-                for (const [service, externalId] of Object.entries(working.externalIds)) {
-                  if (externalId?.trim()) externalIdOwners.set(service + ":" + externalId.trim(), original.id);
+                const enriched = mergeAnimeMetadata(working, resolved.metadata, { preferIncoming: false });
+                const resolvedAniListId = resolved.sourceIdentity.externalIds.anilist?.trim();
+                if (resolvedAniListId && await persistMetadata(original, enriched, {
+                  identity: resolved.sourceIdentity,
+                  provider: "anilist",
+                  externalId: resolvedAniListId,
+                })) {
+                  working = metadataByAnimeId.get(original.id) ?? enriched;
+                  for (const [service, externalId] of Object.entries(working.externalIds)) {
+                    if (externalId?.trim()) externalIdOwners.set(service + ":" + externalId.trim(), original.id);
+                  }
                 }
               }
             }
@@ -1349,7 +1369,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         const newlyDiscoveredIds = (Object.keys(working.externalIds) as ServiceId[])
           .filter((service) => !original.externalIds[service]?.trim() && working.externalIds[service]?.trim()).length;
         if (JSON.stringify(working) !== JSON.stringify(original)) {
-          if (await persistMetadata(original, working)) {
+          if (persistedAnimeIds.has(original.id) || await persistMetadata(original, working)) {
             matched += 1;
             idsAdded += newlyDiscoveredIds;
           } else {
