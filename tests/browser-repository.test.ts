@@ -239,6 +239,20 @@ describe("BrowserAnimeRepository merge", () => {
     expect(snapshot.anime.map((anime) => anime.id)).toContain("anime-13");
   });
 
+  it("keeps catalog-only records out of the personal library until a local entry is added", async () => {
+    const repo = await createRepository();
+    const anime = makeAnime("catalog-only");
+    await repo.saveAnime(anime);
+
+    expect(await repo.getAll()).toEqual([]);
+    expect(await repo.getAllCatalogAnime()).toEqual([anime]);
+    expect(await repo.getEntry(anime.id)).toBeUndefined();
+
+    await repo.saveEntry(makeEntry(anime.id, 2, "2026-11-18T10:00:00.000Z"));
+    expect(await repo.getAll()).toHaveLength(1);
+    expect(await repo.getEntry(anime.id)).toMatchObject({ progress: 2 });
+  });
+
   it("backfills personal membership from legacy aggregate entries exactly once", async () => {
     const repository = await createRepository();
     const internal = repository as unknown as {
