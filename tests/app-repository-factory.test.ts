@@ -132,6 +132,26 @@ describe("application repository factory", () => {
       expect(await repository.getSourceEntries(providerAnime.id)).toHaveLength(1);
       expect((await repository.getAll()).some((item) => item.anime.id === providerAnime.id)).toBe(false);
 
+      const deletionBackup = await repository.fullBackupSnapshot?.();
+      expect(deletionBackup?.library.anime.some((item) => item.id === providerAnime.id)).toBe(true);
+      expect(deletionBackup?.providerDeletionIntents).toHaveLength(1);
+      await repository.restoreFullBackup?.(deletionBackup);
+      expect(await repository.getAnime(providerAnime.id)).toBeDefined();
+      expect((await repository.getAll()).some((item) => item.anime.id === providerAnime.id)).toBe(false);
+      expect((await repository.fullBackupSnapshot?.())?.providerDeletionIntents).toHaveLength(1);
+
+      await repository.saveEntry({
+        animeId: providerAnime.id,
+        source: "local",
+        status: "PLANNING",
+        progress: 0,
+        score: null,
+        favorite: false,
+        updatedAt: "2026-12-12T12:00:00.000Z",
+      });
+      expect((await repository.getAll()).some((item) => item.anime.id === providerAnime.id)).toBe(true);
+      expect((await repository.fullBackupSnapshot?.())?.providerDeletionIntents).toHaveLength(0);
+
       const production = await openDB("midahoshi-anime-sync-catalog");
       const metadata = await production.get("migrationMetadata", "migration");
       production.close();
