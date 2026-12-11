@@ -193,6 +193,58 @@ describe("YummyAnime adapter", () => {
     });
   });
 
+  it("preserves known fields when the provider returns an unknown list status", () => {
+    const snapshot = parseYummyAccountSnapshot({
+      response: [{
+        anime_id: 10005,
+        title: "Future Status Chronicle",
+        user: { rate: 8, list: { list: { id: 99, title: "New provider state" }, progress: 3, is_fav: true } },
+      }],
+    });
+    expect(snapshot.entries).toHaveLength(1);
+    expect(snapshot.entries[0]).toMatchObject({
+      status: "PLANNING",
+      progress: 3,
+      score: 80,
+      favorite: true,
+      sourceMetadata: {
+        statusKnown: false,
+        progressKnown: true,
+        scoreKnown: true,
+        favoriteKnown: true,
+      },
+    });
+  });
+
+  it("accepts lower and zero progress from a complete YummyAnime watch-history snapshot", () => {
+    const list = parseYummyAccountSnapshot({
+      response: [{
+        anime_id: 10006,
+        title: "Progress Reset Chronicle",
+        user: { rate: 9, list: { list: { id: 0, title: "Watching" }, progress: 5, is_fav: true } },
+      }, {
+        anime_id: 10007,
+        title: "Progress Cleared Chronicle",
+        user: { rate: 7, list: { list: { id: 0, title: "Watching" }, progress: 4 } },
+      }],
+    });
+    const history = parseYummyWatchHistory({
+      response: [{ anime_id: 10006, anime_title: "Progress Reset Chronicle", ep_title: "3", video_id: 53003 }],
+    });
+    const merged = mergeYummyAccountEntries(list.entries, history);
+    expect(merged.find((entry) => entry.animeId === "yummyanime:10006")).toMatchObject({
+      progress: 3,
+      score: 90,
+      favorite: true,
+      sourceMetadata: { progressKnown: true, scoreKnown: true, favoriteKnown: true },
+    });
+    expect(merged.find((entry) => entry.animeId === "yummyanime:10007")).toMatchObject({
+      progress: 0,
+      score: 70,
+      sourceMetadata: { progressKnown: true, scoreKnown: true },
+    });
+  });
+
   it("rejects malformed and duplicate account records instead of silently dropping them", () => {
     expect(() => parseYummyAccountSnapshot({ response: [{ title: "Missing ID" }] }))
       .toThrow("без корректного ID");
