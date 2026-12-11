@@ -88,23 +88,35 @@ export function createStreamingTrackerSyncPlan(
     if (!item.entry) continue;
     const other=remoteById.get(externalId);
     if (!other) { plan.unmatchedLocal.push(item.anime); continue; }
-    const desired={...item.entry}; const toLocal:TrackerField[]=[]; const toRemote:TrackerField[]=[]; let touched=0;
+    // Build each side from its own current snapshot. This is important when
+    // adapters serialize complete entries: a conflict in one field must not
+    // accidentally overwrite that field while applying another field's change.
+    const localDesired={...item.entry}; const remoteDesired={...other.entry};
+    const toLocal:TrackerField[]=[]; const toRemote:TrackerField[]=[]; let touched=0;
+    const localTimestamp=Date.parse(item.entry.updatedAt); const remoteTimestamp=Date.parse(other.entry.updatedAt);
     for (const field of FIELDS) {
       const lv=item.entry[field]; const rv=other.entry[field]; if(Object.is(lv,rv)) continue; touched++;
       if(item.baseline) {
-        const bv=item.baseline[field]; const lc=!Object.is(lv,bv); const rc=!Object.is(rv,bv);
-        if(lc&&rc) { plan.conflicts.push({animeId:item.anime.id,field,localValue:lv,remoteValue:rv,baselineValue:bv}); continue; }
-        if(rc) { (desired as unknown as Record<string,unknown>)[field]=rv; toLocal.push(field); } else if(lc) toRemote.push(field);
+        const bv=item.baseline[field]; const localChanged=!Object.is(lv,bv); const remoteChanged=!Object.is(rv,bv);
+        if(localChanged&&remoteChanged) {
+          plan.conflicts.push({animeId:item.anime.id,field,localValue:lv,remoteValue:rv,baselineValue:bv});
+          continue;
+        }
+        if(remoteChanged) { (localDesired as unknown as Record<string,unknown>)[field]=rv; toLocal.push(field); }
+        else if(localChanged) { (remoteDesired as unknown as Record<string,unknown>)[field]=lv; toRemote.push(field); }
       } else {
-        const lt=Date.parse(item.entry.updatedAt); const rt=Date.parse(other.entry.updatedAt);
-        if(!Number.isFinite(lt)||!Number.isFinite(rt)||Math.abs(lt-rt)<=1000) plan.conflicts.push({animeId:item.anime.id,field,localValue:lv,remoteValue:rv,baselineValue:undefined});
-        else if(rt>lt) { (desired as unknown as Record<string,unknown>)[field]=rv; toLocal.push(field); } else toRemote.push(field);
+        if(!Number.isFinite(localTimestamp)||!Number.isFinite(remoteTimestamp)||Math.abs(localTimestamp-remoteTimestamp)<=1000) {
+          plan.conflicts.push({animeId:item.anime.id,field,localValue:lv,remoteValue:rv,baselineValue:undefined});
+        } else if(remoteTimestamp>localTimestamp) {
+          (localDesired as unknown as Record<string,unknown>)[field]=rv; toLocal.push(field);
+        } else {
+          (remoteDesired as unknown as Record<string,unknown>)[field]=lv; toRemote.push(field);
+        }
       }
     }
-    if(plan.conflicts.some(conflict=>conflict.animeId===item.anime.id)) continue;
     if(!touched) { plan.unchanged++; continue; }
-    if(toLocal.length) plan.localUpdates.push({animeId:item.anime.id,externalId,fields:toLocal,entry:{...desired,animeId:item.anime.id,source:provider}});
-    if(toRemote.length) plan.remoteUpdates.push({animeId:item.anime.id,externalId,fields:toRemote,entry:{...desired,animeId:item.anime.id,source:provider}});
+    if(toLocal.length) plan.localUpdates.push({animeId:item.anime.id,externalId,fields:toLocal,entry:{...localDesired,animeId:item.anime.id,source:provider}});
+    if(toRemote.length) plan.remoteUpdates.push({animeId:item.anime.id,externalId,fields:toRemote,entry:{...remoteDesired,animeId:other.anime.id,source:provider}});
   }
   for(const [externalId,item] of remoteById) if(!localById.has(externalId)) plan.unmatchedRemote.push(item.anime);
   return plan;
