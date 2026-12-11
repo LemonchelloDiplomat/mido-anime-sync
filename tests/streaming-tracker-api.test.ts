@@ -38,7 +38,7 @@ describe("YummyAnime tracker normalization",()=>{
   });
   expect(result[0]?.entry.score).toBe(90);
  });
- it("treats zero user and catalog ratings as not rated",()=>{
+ it("treats an explicit zero user rating as known unscored and omits catalog rating",()=>{
   const result=normalizeYummyLists({profile:{},lists:[],entries:[{
    anime_id:32,title:"Unrated",list_id:1,rating:{average:0},
    user:{rating:0,list:{list:{id:1,title:"Смотрю"}}},
@@ -46,7 +46,7 @@ describe("YummyAnime tracker normalization",()=>{
   expect(result).toHaveLength(1);
   expect(result[0]?.anime.averageScore).toBeUndefined();
   expect(result[0]?.entry.score).toBeNull();
-  expect(result[0]?.entry.sourceMetadata?.scoreKnown).toBe(false);
+  expect(result[0]?.entry.sourceMetadata?.scoreKnown).toBe(true);
  });
  it("does not guess statuses from numeric IDs when list labels are unknown",()=>{
   const result=normalizeYummyLists({profile:{},lists:[{id:3,name:"Custom shelf"}],entries:[
@@ -54,6 +54,6 @@ describe("YummyAnime tracker normalization",()=>{
   ],count:1});
   expect(result).toEqual([]);
  });
- it("marks omitted source fields as unknown so imports can preserve prior values",()=>{const result=normalizeYummyLists({profile:{},lists:[{id:1,name:"Watching"}],entries:[{anime_id:9,list_id:1,title:"Unknown fields"}],count:1});expect(result[0]?.entry.sourceMetadata).toEqual({progressKnown:false,scoreKnown:false,favoriteKnown:false});});
+ it("marks omitted source fields as unknown so imports can preserve prior values",()=>{const result=normalizeYummyLists({profile:{},lists:[{id:1,name:"Watching"}],entries:[{anime_id:9,list_id:1,title:"Unknown fields"}],count:1});expect(result[0]?.entry.sourceMetadata).toEqual({statusKnown:true,progressKnown:false,scoreKnown:false,favoriteKnown:false,yummyanimeListId:"1"});});
  it("skips malformed rows instead of inventing IDs or titles",()=>{expect(normalizeYummyLists({profile:{},lists:[{id:1,name:"Watching"}],entries:[{list_id:1,title:"No ID"},{anime_id:2,list_id:1}],count:2})).toEqual([]);});
 });

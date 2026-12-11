@@ -47,8 +47,8 @@ describe("AdapterCapabilities v2", () => {
     });
     expect(ADAPTER_CAPABILITIES_V2.yummyanime.fields).toMatchObject({
       status: { read: true, write: true },
-      progress: { read: true, write: false, unit: "episodes" },
-      score: { read: true, write: false, scoreScale: 10 },
+      progress: { read: true, write: true, unit: "episodes" },
+      score: { read: true, write: true, scoreScale: 10 },
       favorite: { read: true, write: true },
     });
   });
@@ -61,7 +61,7 @@ describe("AdapterCapabilities v2", () => {
       read: true, write: false,
     });
     expect(ADAPTER_CAPABILITIES_V2.yummyanime.fields.progress).toMatchObject({
-      read: true, write: false, unit: "episodes",
+      read: true, write: true, unit: "episodes",
     });
     expect(ADAPTER_CAPABILITIES_V2.yummyanime.playbackProgress).toMatchObject({
       read: true, write: true,

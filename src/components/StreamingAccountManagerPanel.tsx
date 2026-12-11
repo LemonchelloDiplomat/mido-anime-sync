@@ -5,6 +5,7 @@ import type { StreamingRuntime } from "../services/platform/streaming-runtime.js
 import type { AnimeGoAccountListResponse } from "../services/platform/web-streaming-account-manager.js";
 import type { AnimeGoConflictChoice, AnimeGoSyncConflict } from "../services/animego-sync-state.js";
 import type { AnixartAccountListSnapshot } from "../services/anixart-mobile-api.js";
+import { withAccountSyncLock } from "../services/account-sync-lock.js";
 
 interface ProviderCard {
   id: StreamingProviderId;
@@ -36,6 +37,9 @@ interface Props {
   runtimeRefreshError?: string;
   onImportAnimeGoList?: (result: AnimeGoAccountListResponse) => Promise<void>;
   onSyncAnimeGo?: () => Promise<{ imported: number; queued: number; deleted?: number; conflicts?: number }>;
+  failedWriteCount?: number;
+  onRetryFailedWrites?: () => Promise<number>;
+  onWakeAnimeGoQueue?: () => Promise<void>;
   onGetAnimeGoConflicts?: () => Promise<AnimeGoSyncConflict[]>;
   onResolveAnimeGoConflict?: (conflictId: string, choice: AnimeGoConflictChoice) => Promise<AnimeGoSyncConflict[]>;
   onImportAnixartList?: (result: AnixartAccountListSnapshot) => Promise<void>;
@@ -48,6 +52,9 @@ export function StreamingAccountManagerPanel({
   runtimeRefreshError = "",
   onImportAnimeGoList,
   onSyncAnimeGo,
+  failedWriteCount = 0,
+  onRetryFailedWrites,
+  onWakeAnimeGoQueue,
   onGetAnimeGoConflicts,
   onResolveAnimeGoConflict,
   onImportAnixartList,
@@ -60,9 +67,10 @@ export function StreamingAccountManagerPanel({
   const [listLoading, setListLoading] = useState(false);
   const [syncLoading, setSyncLoading] = useState(false);
   const [syncMessage, setSyncMessage] = useState("");
+  const [retryingWrites, setRetryingWrites] = useState(false);
   const [syncConflicts, setSyncConflicts] = useState<AnimeGoSyncConflict[]>([]);
   const [resolvingConflict, setResolvingConflict] = useState<string | null>(null);
-  const syncCallbackRef = useRef(onSyncAnimeGo);
+  const syncAnimeGoRef = useRef<() => Promise<void>>(async () => undefined);
   const syncInFlightRef = useRef(false);
   const [listImporting, setListImporting] = useState(false);
   const [listImportMessage, setListImportMessage] = useState("");
@@ -279,7 +287,8 @@ export function StreamingAccountManagerPanel({
     setError("");
     setSyncMessage("");
     try {
-      const result = await onSyncAnimeGo();
+      const result = await withAccountSyncLock(onSyncAnimeGo);
+      if ((result.conflicts ?? 0) === 0) await onWakeAnimeGoQueue?.();
       if (onGetAnimeGoConflicts) setSyncConflicts(await onGetAnimeGoConflicts());
       setSyncMessage(
         `Синхронизация завершена. Получено/обновлено: ${result.imported}. Удалено из библиотеки: ${result.deleted ?? 0}. В очереди отправки: ${result.queued}. Конфликты: ${result.conflicts === undefined ? "пока не проверяются" : result.conflicts}.`,
@@ -292,7 +301,7 @@ export function StreamingAccountManagerPanel({
     }
   }
 
-  useEffect(() => { syncCallbackRef.current = onSyncAnimeGo; }, [onSyncAnimeGo]);
+  useEffect(() => { syncAnimeGoRef.current = syncAnimeGo; }, [syncAnimeGo]);
 
   useEffect(() => {
     if (!onGetAnimeGoConflicts) return;
@@ -304,7 +313,9 @@ export function StreamingAccountManagerPanel({
     setResolvingConflict(conflictId);
     setError("");
     try {
-      setSyncConflicts(await onResolveAnimeGoConflict(conflictId, choice));
+      const remaining = await onResolveAnimeGoConflict(conflictId, choice);
+      setSyncConflicts(remaining);
+      if (remaining.length === 0) await onWakeAnimeGoQueue?.();
       setSyncMessage(choice === "local"
         ? "Выбрана локальная версия. Изменение отправлено в очередь AnimeGO."
         : "Применена версия AnimeGO к локальной библиотеке.");
@@ -321,14 +332,7 @@ export function StreamingAccountManagerPanel({
     let timer: ReturnType<typeof setInterval> | null = null;
     const run = () => {
       if (disposed || document.visibilityState !== "visible" || !navigator.onLine) return;
-      if (syncInFlightRef.current) return;
-      syncInFlightRef.current = true;
-      void syncCallbackRef.current?.()
-        .then(async () => {
-          if (onGetAnimeGoConflicts) setSyncConflicts(await onGetAnimeGoConflicts());
-        })
-        .catch(() => undefined)
-        .finally(() => { syncInFlightRef.current = false; });
+      void syncAnimeGoRef.current();
     };
     timer = setInterval(run, 5 * 60 * 1000);
     window.addEventListener("online", run);
@@ -340,7 +344,21 @@ export function StreamingAccountManagerPanel({
       window.removeEventListener("online", run);
       document.removeEventListener("visibilitychange", run);
     };
-  }, [Boolean(onSyncAnimeGo), statuses.animego?.connected, onGetAnimeGoConflicts]);
+  }, [Boolean(onSyncAnimeGo), statuses.animego?.connected]);
+
+  async function retryFailedWrites() {
+    if (!onRetryFailedWrites || failedWriteCount === 0 || retryingWrites) return;
+    setRetryingWrites(true);
+    setError("");
+    try {
+      const count = await onRetryFailedWrites();
+      setSyncMessage("Повторно поставлено в очередь операций AnimeGO: " + count + ".");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Не удалось повторить операции AnimeGO.");
+    } finally {
+      setRetryingWrites(false);
+    }
+  }
 
   async function migrateAnixartMetadata() {
     if (!onMigrateAnixartMetadata || metadataMigrationLoading) return;
@@ -545,6 +563,14 @@ export function StreamingAccountManagerPanel({
                   </div>
                 )}
                 {provider.id === "animego" && syncMessage && <small role="status">{syncMessage}</small>}
+                {provider.id === "animego" && failedWriteCount > 0 && (
+                  <div className="native-account-actions">
+                    <small role="alert">Не удалось выполнить операций: {failedWriteCount}. Они сохранены и не будут потеряны.</small>
+                    <button className="secondary-button" type="button" onClick={() => void retryFailedWrites()} disabled={retryingWrites || !onRetryFailedWrites}>
+                      {retryingWrites ? "Повторяем..." : "Повторить неудачные операции"}
+                    </button>
+                  </div>
+                )}
                 {provider.id === "animego" && syncConflicts.length > 0 && (
                   <div className="animego-sync-conflicts" aria-live="polite">
                     <h4>Конфликты синхронизации ({syncConflicts.length})</h4>

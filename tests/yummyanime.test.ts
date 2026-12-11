@@ -4,6 +4,8 @@ import {
   parseYummyDetails,
   parseYummySearch,
   parseYummyWatchHistory,
+  mergeYummyAccountEntries,
+  markYummyProgressUnknown,
 } from "../src/services/yummyanime.js";
 
 const catalogFixture = {
@@ -140,6 +142,131 @@ describe("YummyAnime adapter", () => {
       progress: 5,
     });
     expect(snapshot.entries[0]?.sourceMetadata?.videoIds).toEqual(["50002", "50005"]);
+  });
+
+  it("treats an explicit zero account rating as a known unscored value", () => {
+    const snapshot = parseYummyAccountSnapshot({
+      response: [{
+        anime_id: 10004, title: "Unrated Chronicle",
+        user: { rate: 0, list: { list: { id: 0, title: "Watching" }, progress: 0 } },
+      }],
+    });
+    expect(snapshot.entries[0]).toMatchObject({
+      score: null,
+      sourceMetadata: { scoreKnown: true, originalScore: 0 },
+    });
+  });
+
+  it("parses the provider's nested watch-history shape with ep_title and anime metadata", () => {
+    const snapshot = parseYummyWatchHistory({
+      response: [
+        { anime: { id: 10002, title: "Nested Chronicle", poster: { huge: "https://img.example/nested.jpg" } },
+          video: { id: 51001, number: 1 }, ep_title: "1", watched_at: "2026-12-10T12:00:00.000Z" },
+        { anime_id: 10002, anime_title: "Nested Chronicle", ep_title: "2", video_id: 51002 },
+      ],
+    });
+    expect(snapshot.anime).toHaveLength(1);
+    expect(snapshot.anime[0]).toMatchObject({
+      id: "yummyanime:10002",
+      titles: { romaji: "Nested Chronicle" },
+      posterUrl: "https://img.example/nested.jpg",
+    });
+    expect(snapshot.entries[0]).toMatchObject({ animeId: "yummyanime:10002", progress: 2, sourceMetadata: { statusKnown: false, progressKnown: true, scoreKnown: false, favoriteKnown: false } });
+    expect(snapshot.entries[0]?.sourceMetadata?.videoIds).toEqual(["51001", "51002"]);
+  });
+
+  it("merges watch history into list entries without replacing status, score or favorite", () => {
+    const list = parseYummyAccountSnapshot({
+      response: [{
+        anime_id: 10003, title: "List Chronicle",
+        user: { rate: 9, list: { list: { id: 0, title: "Watching" }, progress: 2, is_fav: true } },
+      }],
+    });
+    const history = parseYummyWatchHistory({
+      response: [
+        { anime_id: 10003, anime_title: "List Chronicle", ep_title: "4", video_id: 52004 },
+      ],
+    });
+    const merged = mergeYummyAccountEntries(list.entries, history);
+    expect(merged[0]).toMatchObject({
+      status: "WATCHING", progress: 4, score: 90, favorite: true,
+      sourceMetadata: { statusKnown: true, progressKnown: true, scoreKnown: true, favoriteKnown: true },
+    });
+  });
+
+  it("preserves known fields when the provider returns an unknown list status", () => {
+    const snapshot = parseYummyAccountSnapshot({
+      response: [{
+        anime_id: 10005,
+        title: "Future Status Chronicle",
+        user: { rate: 8, list: { list: { id: 99, title: "New provider state" }, progress: 3, is_fav: true } },
+      }],
+    });
+    expect(snapshot.entries).toHaveLength(1);
+    expect(snapshot.entries[0]).toMatchObject({
+      status: "PLANNING",
+      progress: 3,
+      score: 80,
+      favorite: true,
+      sourceMetadata: {
+        statusKnown: false,
+        progressKnown: true,
+        scoreKnown: true,
+        favoriteKnown: true,
+      },
+    });
+  });
+
+  it("accepts lower and zero progress from a complete YummyAnime watch-history snapshot", () => {
+    const list = parseYummyAccountSnapshot({
+      response: [{
+        anime_id: 10006,
+        title: "Progress Reset Chronicle",
+        user: { rate: 9, list: { list: { id: 0, title: "Watching" }, progress: 5, is_fav: true } },
+      }, {
+        anime_id: 10007,
+        title: "Progress Cleared Chronicle",
+        user: { rate: 7, list: { list: { id: 0, title: "Watching" }, progress: 4 } },
+      }],
+    });
+    const history = parseYummyWatchHistory({
+      response: [{ anime_id: 10006, anime_title: "Progress Reset Chronicle", ep_title: "3", video_id: 53003 }],
+    });
+    const merged = mergeYummyAccountEntries(list.entries, history);
+    expect(merged.find((entry) => entry.animeId === "yummyanime:10006")).toMatchObject({
+      progress: 3,
+      score: 90,
+      favorite: true,
+      sourceMetadata: { progressKnown: true, scoreKnown: true, favoriteKnown: true },
+    });
+    expect(merged.find((entry) => entry.animeId === "yummyanime:10007")).toMatchObject({
+      progress: 0,
+      score: 70,
+      sourceMetadata: { progressKnown: true, scoreKnown: true },
+    });
+  });
+
+  it("marks only progress unknown when watch history cannot be fetched", () => {
+    const snapshot = parseYummyAccountSnapshot({
+      response: [{
+        anime_id: 10008,
+        title: "History Offline Chronicle",
+        user: { rate: 8, list: { list: { id: 0, title: "Watching" }, progress: 5, is_fav: true } },
+      }],
+    });
+    const [entry] = markYummyProgressUnknown(snapshot.entries);
+    expect(entry).toMatchObject({
+      status: "WATCHING",
+      progress: 5,
+      score: 80,
+      favorite: true,
+      sourceMetadata: {
+        statusKnown: true,
+        progressKnown: false,
+        scoreKnown: true,
+        favoriteKnown: true,
+      },
+    });
   });
 
   it("rejects malformed and duplicate account records instead of silently dropping them", () => {

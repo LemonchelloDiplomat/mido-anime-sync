@@ -15,6 +15,8 @@ export const yummyTrackerApi={
  /** Requires an explicit target list ID. Status-to-list mapping is never guessed. */
  setList:(animeId:string,listId:number)=>requestJson<{ok:true}>("/api/yummyanime/list",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({animeId,listId})}),
  setFavorite:(animeId:string,favorite:boolean)=>requestJson<{ok:true}>("/api/yummyanime/favorite",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({animeId,favorite})}),
+ setRating:(animeId:string,rating:number|null)=>requestJson<{ok:true}>("/api/yummyanime/rating",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({animeId,rating})}),
+ syncProgress:(animeId:string,targetProgress:number)=>requestJson<{ok:true;animeId:string;previousProgress:number;progress:number;actions:Array<{action:"watched"|"unwatched";episode:number;season?:number;videoId:string}>}>("/api/yummyanime/progress/sync",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({animeId,targetProgress})}),
 };
 const STATUS_ALIASES:Array<[RegExp,AnimeStatus]>=[
  [/complete|заверш|просмотрен|completed/i,"COMPLETED"],
@@ -119,7 +121,8 @@ export function normalizeYummyLists(payload:YummyRawLists):Array<{anime:AnimeIde
    nestedUser.progress,nestedUser.episodes_watched,nested.progress,
   );
   const progress=Math.max(0,rawProgress??0);
-  const rawScore=numberValue(row.score,row.rating,user.rating,user.rate,nested.user&&objectValue(nested.user).rating);
+  const rawScore=numberValue(row.score,user.rating,user.rate,nestedUser.rating);
+  const scoreKnown=rawScore!==null;
   const score=rawScore===null||rawScore<=0?null:Math.min(100,rawScore<=10?rawScore*10:rawScore);
   const favoriteValue=row.favorite??nested.favorite??userList.is_fav;
   const favoriteKnown=typeof favoriteValue==="boolean";
@@ -154,7 +157,7 @@ export function normalizeYummyLists(payload:YummyRawLists):Array<{anime:AnimeIde
    ...(startDate?{startDate}:{}),
    ...(releaseStatus?{releaseStatus}:{}),
   };
-  const entry:AnimeListEntry={animeId:anime.id,status,progress,score,favorite:Boolean(favoriteValue),updatedAt:textValue(row.updated_at,row.updatedAt,row.date)||new Date(0).toISOString(),source:"yummyanime",sourceMetadata:{progressKnown:rawProgress!==null,scoreKnown:rawScore!==null&&rawScore>0,favoriteKnown}};
+  const entry:AnimeListEntry={animeId:anime.id,status,progress,score,favorite:Boolean(favoriteValue),updatedAt:textValue(row.updated_at,row.updatedAt,row.date)||new Date(0).toISOString(),source:"yummyanime",sourceMetadata:{statusKnown:true,progressKnown:rawProgress!==null,scoreKnown,favoriteKnown,yummyanimeListId:listId}};
   result.push({anime,entry});
  }
  return result;

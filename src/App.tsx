@@ -40,7 +40,10 @@ import { StreamingAccountManagerPanel } from "./components/StreamingAccountManag
 import type { StreamingRuntime } from "./services/platform/streaming-runtime.js";
 import type { AnimeGoAccountListResponse } from "./services/platform/web-streaming-account-manager.js";
 import { initializeStreamingRuntimeFromHost } from "./services/platform/runtime-bootstrap.js";
-import { reconcileStreamingAccountSnapshot } from "./services/streaming-account-import.js";
+import { buildProviderImportBatch } from "./services/provider-import-pipeline.js";
+import { providerImportJournal } from "./services/provider-import-journal.js";
+import { buildProviderExportPayload, getUnknownProviderExportFields } from "./services/provider-export-pipeline.js";
+import { withAccountSyncLock } from "./services/account-sync-lock.js";
 import { mergeAnimeGoTitleMetadata, normalizeAnimeGoAccountList, normalizeAnimeGoFetchedAt, type AnimeGoAccountListPayload } from "./services/animego-account-import.js";
 import { AnimeGoCatalogProvider } from "./services/animego.js";
 import { animeGoProviderWriteQueue, ProviderWriteQueueRunner } from "./services/durable-provider-write-queue.js";
@@ -195,11 +198,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [runtimeRefreshing, setRuntimeRefreshing] = useState(false);
   const [runtimeRefreshError, setRuntimeRefreshError] = useState("");
   const animeGoQueueRunnerRef = useRef<ProviderWriteQueueRunner | null>(null);
+  const [animeGoFailedWriteCount, setAnimeGoFailedWriteCount] = useState(0);
 
   useEffect(() => {
     const accounts = activeStreamingRuntime?.accounts;
     if (!accounts?.setRating && !accounts?.setProgress && !accounts?.setStatus && !accounts?.deleteFromList) return;
-    const runner = new ProviderWriteQueueRunner(animeGoProviderWriteQueue, async (job) => {
+    const runner = new ProviderWriteQueueRunner(animeGoProviderWriteQueue, async (job) => withAccountSyncLock(async () => {
+      if (job.provider !== "animego" || !job.titleUrl) throw new Error("This job is not a valid AnimeGO write.");
       if (job.kind === "rating" && typeof job.payload.rating === "number" && accounts.setRating) {
         const result = await accounts.setRating("animego", job.titleUrl, job.payload.rating);
         if (!result.verified) throw new Error("AnimeGO has not confirmed the saved rating yet.");
@@ -230,6 +235,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         return;
       }
       throw new Error("This AnimeGO write operation is unavailable in the current runtime.");
+    }), (jobs) => {
+      setAnimeGoFailedWriteCount(jobs.filter((job) => job.state === "failed").length);
     });
     animeGoQueueRunnerRef.current = runner;
     // Do not flush pending local writes until the first remote snapshot has
@@ -702,11 +709,43 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
   async function importStreamingAccountSnapshot(snapshot: AnimeSnapshotV4, provider: "animego" | "yummyanime" | "anixart") {
     if (!repository) throw new Error("Локальная библиотека ещё не готова.");
+    // Finish any previously interrupted import before applying a newer account snapshot.
+    await providerImportJournal.resumeIncomplete(provider, repository, { chunkSize: 50 });
     const currentItems = await repository.getAll();
-    const reconciled = reconcileStreamingAccountSnapshot(
-      snapshot,
+    const providerRows = snapshot.sourceEntries.length > 0 ? snapshot.sourceEntries : snapshot.entries;
+    const animeById = new Map(snapshot.anime.map((anime) => [anime.id, anime]));
+    const importRows = providerRows.map((entry) => {
+      const anime = animeById.get(entry.animeId);
+      if (!anime) throw new Error("Запись сервиса ссылается на отсутствующую карточку: " + entry.animeId);
+      return { anime, entry };
+    });
+    const importBatch = buildProviderImportBatch(
+      provider,
+      importRows,
       currentItems.map((item) => item.anime),
+      snapshot.exportedAt,
     );
+    if (importBatch.summary.accepted !== providerRows.length) {
+      throw new Error("Импорт остановлен: часть записей не прошла проверку источника или внешнего ID.");
+    }
+    if (importBatch.warnings.length > 0) {
+      await providerImportJournal.saveBatch(importBatch, {
+        ...importBatch.snapshot,
+        entries: importBatch.snapshot.sourceEntries,
+      });
+      const details = importBatch.warnings.slice(0, 5).map((warning) =>
+        warning.externalId + ": " + warning.message
+      ).join("\\n");
+      throw new Error(
+        "Импорт остановлен до ручной проверки неоднозначных связей, чтобы не создавать дубли.\\n" +
+        details +
+        (importBatch.warnings.length > 5 ? "\\n…и ещё " + (importBatch.warnings.length - 5) : "")
+      );
+    }
+    const reconciled: AnimeSnapshotV4 = {
+      ...importBatch.snapshot,
+      entries: importBatch.snapshot.sourceEntries,
+    };
     // Account-list endpoints often omit progress, score or favorite. Preserve
     // the last known provider value instead of interpreting omission as zero/null/false.
     const sourceEntries = await Promise.all(reconciled.sourceEntries.map(async (entry) => {
@@ -720,7 +759,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         ...(entry.sourceMetadata?.favoriteKnown === false ? { favorite: previous.favorite } : {}),
       };
     }));
-    await repository.mergeSnapshot({ ...reconciled, sourceEntries });
+    await providerImportJournal.applyBatch(importBatch, repository, {
+      snapshot: { ...reconciled, sourceEntries, entries: sourceEntries },
+      chunkSize: 50,
+    });
 
     // YummyAnime does not publish an exact premiere date in its anime-card schema.
     // When it supplies an exact MAL ID, resolve missing catalog fields by that ID
@@ -847,7 +889,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         .filter((item) => item.anime.externalIds.animego)
         .map((item) => [item.anime.externalIds.animego!, item]),
     );
-    const outboundChanges: Array<{ externalId: string; titleUrl: string; field: "status" | "progress" | "score"; value: unknown }> = [];
+    const outboundChanges: Array<{ externalId: string; titleUrl: string; field: "status" | "progress" | "score"; value: unknown; entry: AnimeListEntry }> = [];
     const baselineUpdates: Awaited<ReturnType<typeof reconcileAnimeGoEntry>>["baseline"][] = [];
     let detectedConflicts = 0;
     for (const row of uniqueRows) {
@@ -891,6 +933,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             titleUrl,
             field,
             value: localValues?.[field],
+            entry: localEntry!,
           });
         }
       }
@@ -991,12 +1034,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     await importStreamingAccountSnapshot(snapshot, "animego");
     for (const baseline of baselineUpdates) await saveAnimeGoBaseline(baseline);
     for (const change of outboundChanges) {
-      if (change.field === "status") {
-        await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "status", externalId: change.externalId, titleUrl: change.titleUrl, payload: { status: change.value as AnimeStatus } });
-      } else if (change.field === "progress" && typeof change.value === "number") {
-        await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "progress", externalId: change.externalId, titleUrl: change.titleUrl, payload: { progress: change.value } });
-      } else if (change.field === "score" && typeof change.value === "number" && change.value > 0) {
-        await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "rating", externalId: change.externalId, titleUrl: change.titleUrl, payload: { rating: Math.max(1, Math.min(10, Math.round(change.value / 10))) } });
+      const exportable = buildProviderExportPayload("animego", change.externalId, change.entry);
+      if (change.field === "status" && exportable.fields.status) {
+        await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "status", externalId: change.externalId, titleUrl: change.titleUrl, payload: { status: exportable.fields.status } });
+      } else if (change.field === "progress" && typeof exportable.fields.progress === "number") {
+        await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "progress", externalId: change.externalId, titleUrl: change.titleUrl, payload: { progress: exportable.fields.progress } });
+      } else if (change.field === "score" && typeof exportable.fields.score === "number" && exportable.fields.score > 0) {
+        await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "rating", externalId: change.externalId, titleUrl: change.titleUrl, payload: { rating: Math.max(1, Math.min(10, Math.round(exportable.fields.score / 10))) } });
       }
     }
     if (outboundChanges.length) await animeGoQueueRunnerRef.current?.wake();
@@ -1856,11 +1900,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         recoveredCount: 0,
       });
       const payload = await fetchAccountList(provider);
-      const remoteSnapshot = provider === "mal"
+      const fetchedRemoteSnapshot = provider === "mal"
         ? parseMyAnimeListApiList(payload.data)
         : provider === "anilist"
           ? parseAniListAccountList(payload.data, payload.scoreFormat as AniListScoreFormat)
           : parseShikimoriAccountList(payload.data);
+      let remoteSnapshot = fetchedRemoteSnapshot;
       if (payload.count !== remoteSnapshot.entries.length) {
         throw new Error("Количество записей в ответе сервиса не совпадает с разобранным списком. Синхронизация и удаления заблокированы.");
       }
@@ -1926,7 +1971,47 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
       const baseItems = await activeRepository.getAll();
       const providerSource = getProviderServiceId(provider);
-      const localItems = await Promise.all(baseItems.map(async (item) => {
+      const remoteAnimeById = new Map(remoteSnapshot.anime.map((anime) => [anime.id, anime]));
+      const remoteImportRows = remoteSnapshot.entries.map((entry) => {
+        const anime = remoteAnimeById.get(entry.animeId);
+        if (!anime) throw new Error("Удалённая запись ссылается на отсутствующую карточку аниме: " + entry.animeId);
+        return { anime, entry };
+      });
+      const importBatch = buildProviderImportBatch(
+        providerSource,
+        remoteImportRows,
+        baseItems.map((item) => item.anime),
+        remoteSnapshot.exportedAt,
+      );
+      if (importBatch.summary.accepted !== remoteSnapshot.entries.length) {
+        throw new Error("Не все записи сервиса прошли проверку импорта. Синхронизация остановлена без записи изменений.");
+      }
+      if (importBatch.warnings.length > 0) {
+        const details = importBatch.warnings.slice(0, 5).map((warning) =>
+          warning.externalId + ": " + warning.message
+        ).join("\\n");
+        throw new Error(
+          "В удалённом списке найдены неоднозначные связи. Синхронизация остановлена до ручной проверки, чтобы не создать дубли и не перезаписать личные данные.\\n" +
+          details +
+          (importBatch.warnings.length > 5 ? "\\n…и ещё " + (importBatch.warnings.length - 5) : "")
+        );
+      }
+      remoteSnapshot = {
+        ...remoteSnapshot,
+        anime: importBatch.snapshot.anime,
+        entries: importBatch.snapshot.sourceEntries,
+        sourceEntries: importBatch.snapshot.sourceEntries,
+      };
+      const importedIdentityById = new Map(importBatch.snapshot.anime.map((anime) => [anime.id, anime]));
+      const baseItemsWithResolvedIds = await Promise.all(baseItems.map(async (item) => {
+        const resolved = importedIdentityById.get(item.anime.id);
+        if (resolved && JSON.stringify(resolved.externalIds) !== JSON.stringify(item.anime.externalIds)) {
+          await activeRepository.updateAnimeExternalIds(item.anime.id, resolved.externalIds);
+          return { ...item, anime: { ...item.anime, externalIds: resolved.externalIds } };
+        }
+        return item;
+      }));
+      const localItems = await Promise.all(baseItemsWithResolvedIds.map(async (item) => {
         const sourceEntries = await activeRepository.getSourceEntries(item.anime.id);
         return {
           ...item,
@@ -2001,9 +2086,20 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         });
         if (choice?.trim().toLowerCase() === "l") {
           resolvedConflictAnimeIds.add(animeId);
+          // Choosing one side resolves the entire entry. Remove any partial
+          // field updates first so a stale opposite-direction write cannot
+          // undo the user's explicit conflict decision.
+          remoteUpdates.splice(0, remoteUpdates.length,
+            ...remoteUpdates.filter((change) => change.externalId !== externalId));
+          localUpdates.splice(0, localUpdates.length,
+            ...localUpdates.filter((change) => change.animeId !== animeId));
           remoteUpdates.push({ externalId, entry: local.entry });
         } else if (choice?.trim().toLowerCase() === "r") {
           resolvedConflictAnimeIds.add(animeId);
+          remoteUpdates.splice(0, remoteUpdates.length,
+            ...remoteUpdates.filter((change) => change.externalId !== externalId));
+          localUpdates.splice(0, localUpdates.length,
+            ...localUpdates.filter((change) => change.animeId !== animeId));
           localUpdates.push({
             animeId: local.anime.id,
             entry: {
@@ -2137,8 +2233,20 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         }
       }
 
-      // Backup is created before the first write to either side.
-      downloadSnapshot(await activeRepository.snapshot());
+      // A cancelled native Save dialog must stop the entire sync before any
+      // provider or local mutation. Never continue after an unconfirmed backup.
+      const backupResult = await downloadSnapshot(await activeRepository.snapshot());
+      if (backupResult === null) {
+        await activeRepository.updateSyncSession(sessionId, {
+          status: "cancelled",
+          finishedAt: new Date().toISOString(),
+          unchangedCount: plan.unchanged,
+          conflictCount: plan.conflicts.length + unresolvedDeletionConflicts,
+          recoveredCount: recoveredOperations,
+        });
+        window.alert("Синхронизация отменена: резервная копия не была сохранена. Изменения не выполнялись.");
+        return;
+      }
 
       const journalCreatedAt = new Date().toISOString();
       const remoteChangesToApply = [...remoteCreates, ...remoteUpdates];
@@ -2262,12 +2370,27 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               (!Number.isSafeInteger(shikimoriRateId) || shikimoriRateId! <= 0)) {
             throw new Error("Не удалось определить Shikimori rate ID для обновления записи. Синхронизация не создаст дубликат.");
           }
+          const unknownFields = existingRemoteEntry
+            ? getUnknownProviderExportFields(providerSource, existingRemoteEntry)
+            : [];
+          if (unknownFields.length) {
+            throw new Error(
+              "Запись не отправлена: сервис не вернул поля " + unknownFields.join(", ") +
+              ". Обновление целой записи могло бы затереть эти данные. Повтори получение списка после восстановления полей."
+            );
+          }
+          const exportPayload = buildProviderExportPayload(providerSource, change.externalId, change.entry);
+          if (exportPayload.fields.status === undefined ||
+              exportPayload.fields.progress === undefined ||
+              exportPayload.fields.score === undefined) {
+            throw new Error("Провайдер не объявляет полный набор обязательных полей для обновления записи.");
+          }
           await updateAccountEntry(provider, {
-            externalId: change.externalId,
-            status: change.entry.status,
-            progress: change.entry.progress,
-            score: change.entry.score,
-            ...(provider === "anilist" ? { favorite: change.entry.favorite } : {}),
+            externalId: exportPayload.externalId,
+            status: exportPayload.fields.status,
+            progress: exportPayload.fields.progress,
+            score: exportPayload.fields.score,
+            ...(typeof exportPayload.fields.favorite === "boolean" ? { favorite: exportPayload.fields.favorite } : {}),
             sourceMetadata: mergeSharedMetadataIntoProviderMetadata(
               provider,
               change.entry.sharedMetadata,
@@ -2629,6 +2752,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     setError("");
     try {
       const anime = previous.anime;
+      const animeGoTitleUrl = anime.providerMetadata?.animego?.titleUrl;
+      const animeGoExternalId = anime.externalIds.animego;
       const entry: AnimeListEntry = {
         ...previous.entry,
         animeId: anime.id,
@@ -2652,11 +2777,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       await repository.saveEntry(entry);
 
       // Local state is durable before any remote provider write is attempted.
-      const animeGoTitleUrl = anime.providerMetadata?.animego?.titleUrl;
-      const animeGoExternalId = anime.externalIds.animego;
+      const animeGoExport = animeGoExternalId
+        ? buildProviderExportPayload("animego", animeGoExternalId, entry)
+        : null;
       const previousScore = previous.entry.score ?? null;
-      if (animeGoExternalId && typeof animeGoTitleUrl === "string" && score !== previousScore && score !== null) {
-        const animeGoRating = Math.round(score / 10);
+      if (animeGoExternalId && typeof animeGoTitleUrl === "string" &&
+          score !== previousScore && typeof animeGoExport?.fields.score === "number") {
+        const animeGoRating = Math.round(animeGoExport.fields.score / 10);
         if (animeGoRating >= 1 && animeGoRating <= 10) {
           try {
             await animeGoProviderWriteQueue.enqueue({
@@ -2683,14 +2810,15 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         }
       }
 
-      if (animeGoExternalId && typeof animeGoTitleUrl === "string" && form.status !== previous.entry.status) {
+      if (animeGoExternalId && typeof animeGoTitleUrl === "string" &&
+          form.status !== previous.entry.status && animeGoExport?.fields.status) {
         try {
           await animeGoProviderWriteQueue.enqueue({
             provider: "animego",
             kind: "status",
             externalId: animeGoExternalId,
             titleUrl: animeGoTitleUrl,
-            payload: { status: form.status },
+            payload: { status: animeGoExport.fields.status },
           });
           await animeGoQueueRunnerRef.current?.wake();
         } catch {
@@ -2698,14 +2826,15 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         }
       }
 
-      if (animeGoExternalId && typeof animeGoTitleUrl === "string" && progress !== previous.entry.progress) {
+      if (animeGoExternalId && typeof animeGoTitleUrl === "string" &&
+          progress !== previous.entry.progress && typeof animeGoExport?.fields.progress === "number") {
         try {
           await animeGoProviderWriteQueue.enqueue({
             provider: "animego",
             kind: "progress",
             externalId: animeGoExternalId,
             titleUrl: animeGoTitleUrl,
-            payload: { progress },
+            payload: { progress: animeGoExport.fields.progress },
           });
           if (activeStreamingRuntime?.accounts?.setProgress && animeGoQueueRunnerRef.current) {
             await animeGoQueueRunnerRef.current.wake();
@@ -2740,7 +2869,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     }
 
     const confirmed = window.confirm(
-      "Удалить аниме из локальной библиотеки?\n\nДля AnimeGO удаление будет поставлено в очередь и выполнено автоматически при доступности аккаунта. Для MAL/AniList приложение запомнит намерение удалить связанные записи при следующей синхронизации.",
+      "Удалить аниме из локальной библиотеки?\n\nДля AnimeGO, MAL, AniList и Shikimori приложение сохранит намерение удалить связанные записи и обработает его при следующей синхронизации.",
     );
     if (!confirmed) return;
 
@@ -2748,19 +2877,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       const anime = await repository.getAnime(id);
       if (!anime) throw new Error("Аниме уже отсутствует в библиотеке.");
       const sourceEntries = await repository.getSourceEntries(id);
-      const animeGoTitleUrl = anime.providerMetadata?.animego?.titleUrl;
-      const animeGoExternalId = anime.externalIds.animego;
-      if (animeGoExternalId && typeof animeGoTitleUrl === "string" &&
-          sourceEntries.some((entry) => entry.source === "animego")) {
-        await animeGoProviderWriteQueue.enqueue({
-          provider: "animego",
-          kind: "delete",
-          externalId: animeGoExternalId,
-          titleUrl: animeGoTitleUrl,
-          payload: {},
-        });
-        await animeGoQueueRunnerRef.current?.wake();
-      }
       const createdAt = new Date().toISOString();
       const hasRemoteEntries = sourceEntries.some((entry) => entry.source !== "local");
       const deletionIntents: SyncDeletionIntent[] = sourceEntries.flatMap((entry) => {
@@ -2779,7 +2895,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         }];
       });
       if (hasRemoteEntries) {
-        downloadSnapshot(await repository.snapshot());
+        const backupResult = await downloadSnapshot(await repository.snapshot());
+        if (backupResult === null) {
+          throw new Error("Удаление отменено: резервная копия не была сохранена.");
+        }
       }
       await repository.deleteAnime(id, deletionIntents);
       await refreshLibrary();
@@ -3180,11 +3299,26 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 );
               })}
               <StreamingAccountManagerPanel
+                failedWriteCount={animeGoFailedWriteCount}
+                onRetryFailedWrites={async () => {
+                  if (!animeGoQueueRunnerRef.current) throw new Error("Сначала восстанови подключение AnimeGO.");
+                  if ((await listAnimeGoConflicts()).length > 0) {
+                    throw new Error("Сначала разреши конфликты AnimeGO, затем повтори неудачные операции.");
+                  }
+                  const count = await animeGoProviderWriteQueue.retryFailed();
+                  await animeGoQueueRunnerRef.current.start();
+                  await animeGoQueueRunnerRef.current.wake();
+                  return count;
+                }}
                 runtime={activeStreamingRuntime}
                 onRetryRuntime={retryStreamingRuntime}
                 runtimeRefreshing={runtimeRefreshing}
                 runtimeRefreshError={runtimeRefreshError}
                 onImportAnimeGoList={async (payload) => { await importAnimeGoAccountLists(payload); }}
+                onWakeAnimeGoQueue={async () => {
+                  await animeGoQueueRunnerRef.current?.start();
+                  await animeGoQueueRunnerRef.current?.wake();
+                }}
                 onImportAnixartList={importAnixartAccountList}
                 onMigrateAnixartMetadata={async () => {
                   if (!repository) throw new Error("Локальная библиотека ещё не готова.");
@@ -3204,6 +3338,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   const sourceEntry = sourceEntries.find((entry) => entry.source === "animego");
                   if (!sourceEntry) throw new Error("Запись AnimeGO не найдена в локальной библиотеке.");
                   if (choice === "remote") {
+                    const queuedKind = conflict.field === "status" ? "status"
+                      : conflict.field === "progress" ? "progress" : "rating";
+                    await animeGoProviderWriteQueue.removeUnsent("animego", conflict.externalId, queuedKind);
                     const timestamp = new Date().toISOString();
                     const localEntry = await repository.getEntry(conflict.animeId);
                     if (!localEntry) throw new Error("Локальная запись аниме не найдена.");
@@ -3230,12 +3367,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     } else if (typeof conflict.localValue === "number" && conflict.localValue > 0) {
                       await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "rating", externalId: conflict.externalId, titleUrl: conflict.titleUrl, payload: { rating: Math.max(1, Math.min(10, Math.round(conflict.localValue / 10))) } });
                     }
-                    await animeGoQueueRunnerRef.current?.wake();
                   }
                   await refreshLibrary();
                   return listAnimeGoConflicts();
                 }}
                 onSyncAnimeGo={async () => {
+                  animeGoQueueRunnerRef.current?.stop();
                   const accounts = activeStreamingRuntime?.accounts;
                   if (!accounts?.fetchList) throw new Error("Нативное подключение AnimeGO недоступно.");
                   let providerDeletionSucceeded = 0;
@@ -3271,26 +3408,27 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     payload.lists.some((list) => list.listType === type)
                   );
                   const completeSnapshot = payload.total === payload.items.length && countsMatch && allListsPresent;
-                  const missingAnimeGoEntries: string[] = [];
+                  const missingAnimeGoEntries: Array<{ animeId: string; externalId: string }> = [];
                   if (completeSnapshot && repository) {
                     for (const item of currentItems) {
                       const externalId = item.anime.externalIds.animego;
                       if (!externalId || remoteIds.has(externalId)) continue;
                       const sourceEntries = await repository.getSourceEntries(item.anime.id);
                       if (sourceEntries.some((entry) => entry.source === "animego")) {
-                        missingAnimeGoEntries.push(item.anime.id);
+                        missingAnimeGoEntries.push({ animeId: item.anime.id, externalId });
                       }
                     }
                   }
                   const summary = await importAnimeGoAccountLists(payload, { silent: true, enrichMetadata: false, reconcile: true });
                   if (completeSnapshot && repository) {
-                    for (const animeId of missingAnimeGoEntries) {
-                      await repository.deleteSourceEntry(animeId, "animego");
+                    for (const missing of missingAnimeGoEntries) {
+                      for (const kind of ["status", "progress", "rating"] as const) {
+                        await animeGoProviderWriteQueue.removeUnsent("animego", missing.externalId, kind);
+                      }
+                      await repository.deleteSourceEntry(missing.animeId, "animego");
                     }
                     if (missingAnimeGoEntries.length) await refreshLibrary();
                   }
-                  await animeGoQueueRunnerRef.current?.start();
-                  await animeGoQueueRunnerRef.current?.wake();
                   const queued = (await animeGoProviderWriteQueue.list()).filter((job) => job.state === "pending" || job.state === "processing").length;
                   const conflicts = (await listAnimeGoConflicts()).length;
                   return {
@@ -3317,6 +3455,17 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     animeRelations: [],
                   };
                   await importYummyAnimeSnapshot(snapshot);
+                }}
+                onGetSourceEntries={async (animeId) => {
+                  if (!repository) return [];
+                  return repository.getSourceEntries(animeId);
+                }}
+                onApplyLocalUpdates={async (entries) => {
+                  if (!repository) throw new Error("Локальная библиотека ещё не готова.");
+                  for (const entry of entries) {
+                    await repository.saveEntry({ ...entry, source: "local" });
+                  }
+                  setLibrary(await repository.getAll());
                 }}
               />
               <div className="integration-security-note">

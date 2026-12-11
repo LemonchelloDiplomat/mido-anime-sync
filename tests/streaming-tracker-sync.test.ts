@@ -12,7 +12,79 @@ describe("streaming tracker sync",()=>{
  it("does not suggest a candidate with a conflicting ID from the same provider",()=>{const incoming=anime("r","Fullmetal Alchemist","remote-2");const local=anime("l","Fullmetal Alchemist","local-1");expect(suggestTrackerMatches(incoming,[local])).toHaveLength(0);});
  it("allows different IDs belonging to different providers",()=>{const incoming:AnimeIdentity={...anime("r","Fullmetal Alchemist"),externalIds:{anixart:"22"}};const local:AnimeIdentity={...anime("l","Fullmetal Alchemist"),externalIds:{animego:"55"}};expect(suggestTrackerMatches(incoming,[local])).toHaveLength(1);});
  it("keeps exact title candidates ahead of approximate title candidates",()=>{const incoming=anime("r","Fullmetal Alchemist");const exact=anime("z","Fullmetal Alchemist");const approximate=anime("a","Fullmetal Alchemist Brotherhood");const found=suggestTrackerMatches(incoming,[approximate,exact]);expect(found[0]?.anime.id).toBe("z");});
- it("plans a local-only progress change as a remote update",()=>{const a=anime("l","Example","77");const plan=createStreamingTrackerSyncPlan("yummyanime",[{anime:a,entry:entry("l",5),baseline:entry("l",4)}],[{anime:anime("r","Example","77"),entry:entry("r",4)}]);expect(plan.remoteUpdates[0]?.entry.progress).toBe(5);expect(plan.conflicts).toHaveLength(0);});
+ it("plans a local-only status change as a remote update when the provider supports status writes",()=>{const a=anime("l","Example","77");const baseline={...entry("l",4),status:"WATCHING" as const};const localEntry={...entry("l",4),status:"COMPLETED" as const};const remoteEntry={...entry("r",4),status:"WATCHING" as const};const plan=createStreamingTrackerSyncPlan("yummyanime",[{anime:a,entry:localEntry,baseline}],[{anime:anime("r","Example","77"),entry:remoteEntry}]);expect(plan.remoteUpdates[0]?.entry.status).toBe("COMPLETED");expect(plan.conflicts).toHaveLength(0);});
+ it("synchronizes YummyAnime status, episode count and score with a field-level baseline",()=>{
+  const a=anime("l","Example","77");
+  const baseline={...entry("l",4),"score":60};
+  const localEntry={...entry("l",6),"score":80};
+  const remoteEntry={...entry("r",4),"score":60};
+  const localOnly=createStreamingTrackerSyncPlan("yummyanime",[{anime:a,entry:localEntry,baseline}],[{anime:anime("r","Example","77"),entry:remoteEntry}]);
+  expect(localOnly.remoteUpdates[0]?.fields).toEqual(["progress","score"]);
+  expect(localOnly.remoteUpdates[0]?.entry.progress).toBe(6);
+  expect(localOnly.remoteUpdates[0]?.entry.score).toBe(80);
+  expect(localOnly.unsupportedLocalChanges).toHaveLength(0);
+  const remoteChanged=createStreamingTrackerSyncPlan("yummyanime",[
+    {anime:a,entry:entry("l",4),baseline:entry("l",4)},
+  ],[{anime:anime("r","Example","77"),entry:entry("r",5)}]);
+  expect(remoteChanged.localUpdates[0]?.fields).toEqual(["progress"]);
+  expect(remoteChanged.remoteUpdates).toHaveLength(0);
+ });
+
+ it("treats Anixart as read-only and does not plan remote writes",()=>{
+  const a:AnimeIdentity={...anime("l","Example"),externalIds:{anixart:"77"}};
+  const baseline:AnimeListEntry={...entry("l",4),source:"anixart",status:"WATCHING"};
+  const localEntry:AnimeListEntry={...baseline,status:"COMPLETED",updatedAt:"2026-01-03T00:00:00.000Z"};
+  const remoteEntry:AnimeListEntry={...baseline,animeId:"r",status:"WATCHING"};
+  const plan=createStreamingTrackerSyncPlan("anixart",[{anime:a,entry:localEntry,baseline}],[{anime:{...a,id:"r"},entry:remoteEntry}]);
+  expect(plan.remoteUpdates).toHaveLength(0);
+  expect(plan.unsupportedLocalChanges[0]?.fields).toEqual(["status"]);
+ });
+
  it("never infers a deletion from a missing remote row",()=>{const a=anime("l","Example","77");const plan=createStreamingTrackerSyncPlan("yummyanime",[{anime:a,entry:entry("l",2),baseline:entry("l",2)}],[]);expect(plan.deletions).toEqual([]);expect(plan.unmatchedLocal).toHaveLength(1);expect(plan.remoteUpdates).toHaveLength(0);});
+ it("uses last-modified-wins for YummyAnime concurrent field changes",()=>{
+  const a=anime("l","Example","77");
+  const baseline=entry("l",4,"2026-01-01T00:00:00.000Z");
+  const localNewer=entry("l",6,"2026-01-03T00:00:00.000Z");
+  const remoteOlder=entry("r",5,"2026-01-02T00:00:00.000Z");
+  const localWins=createStreamingTrackerSyncPlan("yummyanime",[
+    {anime:a,entry:localNewer,baseline},
+  ],[{anime:anime("r","Example","77"),entry:remoteOlder}],{conflictPolicy:"last-modified-wins"});
+  expect(localWins.remoteUpdates[0]?.entry.progress).toBe(6);
+  expect(localWins.localUpdates).toHaveLength(0);
+  expect(localWins.conflicts).toHaveLength(0);
+
+  const localOlder=entry("l",6,"2026-01-02T00:00:00.000Z");
+  const remoteNewer=entry("r",5,"2026-01-03T00:00:00.000Z");
+  const remoteWins=createStreamingTrackerSyncPlan("yummyanime",[
+    {anime:a,entry:localOlder,baseline},
+  ],[{anime:anime("r","Example","77"),entry:remoteNewer}],{conflictPolicy:"last-modified-wins"});
+  expect(remoteWins.localUpdates[0]?.entry.progress).toBe(5);
+  expect(remoteWins.remoteUpdates).toHaveLength(0);
+  expect(remoteWins.conflicts).toHaveLength(0);
+ });
  it("reports concurrent changes on the same field",()=>{const a=anime("l","Example","77");const plan=createStreamingTrackerSyncPlan("yummyanime",[{anime:a,entry:entry("l",6),baseline:entry("l",4)}],[{anime:anime("r","Example","77"),entry:entry("r",5)}]);expect(plan.conflicts[0]?.field).toBe("progress");expect(plan.remoteUpdates).toHaveLength(0);});
+ it("applies independent fields while keeping conflicting fields untouched on both sides",()=>{
+  const a=anime("l","Example","77");
+  const baseline={...entry("l",4),"status":"WATCHING" as const,"favorite":false};
+  const localEntry={...entry("l",4),"status":"COMPLETED" as const,"favorite":true};
+  const remoteEntry={...entry("r",4),"status":"DROPPED" as const,"favorite":false};
+  const plan=createStreamingTrackerSyncPlan("yummyanime",[{anime:a,entry:localEntry,baseline}],[{anime:anime("r","Example","77"),entry:remoteEntry}]);
+  expect(plan.conflicts).toEqual([{animeId:"l",field:"status",localValue:"COMPLETED",remoteValue:"DROPPED",baselineValue:"WATCHING"}]);
+  expect(plan.localUpdates).toHaveLength(0);
+  expect(plan.remoteUpdates[0]?.fields).toEqual(["favorite"]);
+  expect(plan.remoteUpdates[0]?.entry.status).toBe("DROPPED");
+  expect(plan.remoteUpdates[0]?.entry.favorite).toBe(true);
+ });
+ it("keeps each outgoing entry based on its own side when independent fields change in both directions",()=>{
+  const a=anime("l","Example","77");
+  const baseline={...entry("l",4),"status":"WATCHING" as const,"favorite":false};
+  const localEntry={...entry("l",4),"status":"WATCHING" as const,"favorite":true};
+  const remoteEntry={...entry("r",4),"status":"COMPLETED" as const,"favorite":false};
+  const plan=createStreamingTrackerSyncPlan("yummyanime",[{anime:a,entry:localEntry,baseline}],[{anime:anime("r","Example","77"),entry:remoteEntry}]);
+  expect(plan.localUpdates[0]?.fields).toEqual(["status"]);
+  expect(plan.localUpdates[0]?.entry.favorite).toBe(true);
+  expect(plan.remoteUpdates[0]?.fields).toEqual(["favorite"]);
+  expect(plan.remoteUpdates[0]?.entry.status).toBe("COMPLETED");
+  expect(plan.remoteUpdates[0]?.entry.favorite).toBe(true);
+ });
 });

@@ -293,6 +293,27 @@ describe("YummyAnime local API routes", () => {
     expect(fetcher.mock.calls[1]?.[1]?.method).toBe("DELETE");
   });
 
+  it("passes large history offsets through without truncating a complete account snapshot", async () => {
+    process.env.YUMMY_APPLICATION_TOKEN = "public-app-token";
+    const fetcher = vi.fn(async (url: string) => ({
+      ok: true,
+      status: 200,
+      async text() { return JSON.stringify({ response: [] }); },
+      requestedUrl: url,
+    }));
+    vi.stubGlobal("fetch", fetcher);
+    const res = responseCapture();
+    await handleYummyAnimeRequest(
+      { method: "GET" },
+      res,
+      new URL("http://127.0.0.1/api/yummyanime/history?limit=500&offset=10500"),
+      dependencies({ yummyanime: { accessToken: "private-user-token", userId: 42, refreshedAt: Date.now() } }),
+    );
+    expect(res.status).toBe(200);
+    expect(fetcher.mock.calls[0]?.[0]).toContain("offset=10500");
+    expect(res.json()).toMatchObject({ entries: [], limit: 500, offset: 10500 });
+  });
+
   it("does not pretend an account list is available when the user is disconnected", async () => {
     process.env.YUMMY_APPLICATION_TOKEN = "public-app-token";
     const res = responseCapture();
@@ -305,4 +326,162 @@ describe("YummyAnime local API routes", () => {
     expect(res.status).toBe(401);
     expect(res.json().error).toContain("не подключён");
   });
+  it("writes and removes a personal rating through the documented API", async () => {
+    process.env.YUMMY_APPLICATION_TOKEN = "public-app-token";
+    const fetcher = vi.fn(async (_url: string, _options?: RequestInit) => ({
+      ok: true, status: 200, async text() { return JSON.stringify({ response: true }); },
+    }));
+    vi.stubGlobal("fetch", fetcher);
+    const deps = dependencies({ yummyanime: { accessToken: "private-user-token", refreshedAt: Date.now() } });
+
+    const save = responseCapture();
+    await handleYummyAnimeRequest({ method: "POST", body: { animeId: "42", rating: 8 } }, save,
+      new URL("http://127.0.0.1/api/yummyanime/rating"), deps);
+    expect(save.status).toBe(200);
+    expect(fetcher.mock.calls[0]?.[0]).toContain("/anime/42/rate");
+    expect(fetcher.mock.calls[0]?.[1]?.method).toBe("PUT");
+    expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual({ rate: 8 });
+
+    const remove = responseCapture();
+    await handleYummyAnimeRequest({ method: "POST", body: { animeId: "42", rating: null } }, remove,
+      new URL("http://127.0.0.1/api/yummyanime/rating"), deps);
+    expect(remove.status).toBe(200);
+    expect(fetcher.mock.calls[1]?.[1]?.method).toBe("DELETE");
+  });
+
+  it("rejects invalid personal ratings before calling YummyAnime", async () => {
+    process.env.YUMMY_APPLICATION_TOKEN = "public-app-token";
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    const res = responseCapture();
+    await handleYummyAnimeRequest({ method: "POST", body: { animeId: "42", rating: 11 } }, res,
+      new URL("http://127.0.0.1/api/yummyanime/rating"),
+      dependencies({ yummyanime: { accessToken: "private-user-token", refreshedAt: Date.now() } }));
+    expect(res.status).toBe(400);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+
+
+  it("marks and unmarks a concrete video using the documented watched endpoints", async () => {
+    process.env.YUMMY_APPLICATION_TOKEN = "public-app-token";
+    const fetcher = vi.fn(async (_url: string, _options?: RequestInit) => ({
+      ok: true, status: 200, async text() { return JSON.stringify({ response: true }); },
+    }));
+    vi.stubGlobal("fetch", fetcher);
+    const deps = dependencies({ yummyanime: { accessToken: "private-user-token", refreshedAt: Date.now() } });
+    const mark = responseCapture();
+    await handleYummyAnimeRequest({ method: "POST", body: { videoId: "50002" } }, mark,
+      new URL("http://127.0.0.1/api/yummyanime/progress"), deps);
+    expect(mark.status).toBe(200);
+    expect(fetcher.mock.calls[0]?.[0]).toBe("https://api.yani.tv/video/50002");
+    expect(fetcher.mock.calls[0]?.[1]?.method).toBe("PUT");
+    expect(fetcher.mock.calls[0]?.[1]?.body).toBeUndefined();
+
+    const remove = responseCapture();
+    await handleYummyAnimeRequest({ method: "POST", body: { videoId: "50002" } }, remove,
+      new URL("http://127.0.0.1/api/yummyanime/progress/remove"), deps);
+    expect(remove.status).toBe(200);
+    expect(fetcher.mock.calls[1]?.[1]?.method).toBe("DELETE");
+  });
+
+  it("rejects progress without a real video ID", async () => {
+    process.env.YUMMY_APPLICATION_TOKEN = "public-app-token";
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    const res = responseCapture();
+    await handleYummyAnimeRequest({ method: "POST", body: { videoId: "not-a-video" } }, res,
+      new URL("http://127.0.0.1/api/yummyanime/progress"),
+      dependencies({ yummyanime: { accessToken: "private-user-token", refreshedAt: Date.now() } }));
+    expect(res.status).toBe(400);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("increases progress by marking one concrete voice variant per missing episode and verifies history", async () => {
+    process.env.YUMMY_APPLICATION_TOKEN = "public-app-token";
+    let watched = [{ video_id: 101 }];
+    const videos = [
+      { video_id: 101, number: 1, data: { dubbing: "AniLibria" } },
+      { video_id: 201, number: 2, data: { dubbing: "AniLibria" } },
+      { video_id: 202, number: 2, data: { dubbing: "Kodik" } },
+    ];
+    const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+      if (url.endsWith("/anime/42/videos")) return { ok: true, status: 200, async text() { return JSON.stringify({ response: videos }); } };
+      if (url.endsWith("/video/watch-history")) return { ok: true, status: 200, async text() { return JSON.stringify({ response: watched }); } };
+      if (url.endsWith("/video/201") && options?.method === "PUT") {
+        watched = [...watched, { video_id: 201 }];
+        return { ok: true, status: 200, async text() { return JSON.stringify({ response: true }); } };
+      }
+      throw new Error("Unexpected request " + url);
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const res = responseCapture();
+    await handleYummyAnimeRequest({ method: "POST", body: { animeId: "42", targetProgress: 2 } }, res,
+      new URL("http://127.0.0.1/api/yummyanime/progress/sync"),
+      dependencies({ yummyanime: { accessToken: "private-user-token", refreshedAt: Date.now() } }));
+    expect(res.status, JSON.stringify(res.json())).toBe(200);
+    expect(res.json()).toMatchObject({ ok: true, previousProgress: 1, progress: 2, actions: [{ action: "watched", episode: 2, videoId: "201" }] });
+    expect(fetcher.mock.calls.find(([url]) => String(url).endsWith("/video/201"))?.[1]?.method).toBe("PUT");
+  });
+
+  it("verifies progress from anime_id and ep_title when watch history omits video IDs", async () => {
+    process.env.YUMMY_APPLICATION_TOKEN = "public-app-token";
+    let watched = [
+      { anime_id: 42, ep_title: "1" },
+      { anime_id: 42, ep_title: "2" },
+    ];
+    const videos = [1, 2, 3, 4].map((number) => ({
+      video_id: 100 + number, number, data: { dubbing: "AniLibria" },
+    }));
+    const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+      if (url.endsWith("/anime/42/videos")) return { ok: true, status: 200, async text() { return JSON.stringify({ response: videos }); } };
+      if (url.endsWith("/video/watch-history")) return { ok: true, status: 200, async text() { return JSON.stringify({ response: watched }); } };
+      const match = url.match(/\/video\/(\d+)$/);
+      if (match && options?.method === "PUT") {
+        const episode = Number(match[1]) - 100;
+        watched = [...watched, { anime_id: 42, ep_title: String(episode) }];
+        return { ok: true, status: 200, async text() { return JSON.stringify({ response: true }); } };
+      }
+      throw new Error("Unexpected request " + url);
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const res = responseCapture();
+    await handleYummyAnimeRequest({ method: "POST", body: { animeId: "42", targetProgress: 4 } }, res,
+      new URL("http://127.0.0.1/api/yummyanime/progress/sync"),
+      dependencies({ yummyanime: { accessToken: "private-user-token", refreshedAt: Date.now() } }));
+    expect(res.status, JSON.stringify(res.json())).toBe(200);
+    expect(res.json()).toMatchObject({ ok: true, previousProgress: 2, progress: 4 });
+    expect(fetcher.mock.calls.filter(([, options]) => options?.method === "PUT")).toHaveLength(2);
+  });
+
+  it("decreases progress by deleting all watched voice variants above the target", async () => {
+    process.env.YUMMY_APPLICATION_TOKEN = "public-app-token";
+    let watched = [{ video_id: 101 }, { video_id: 201 }, { video_id: 202 }];
+    const videos = [
+      { video_id: 101, number: 1, data: { dubbing: "AniLibria" } },
+      { video_id: 201, number: 2, data: { dubbing: "AniLibria" } },
+      { video_id: 202, number: 2, data: { dubbing: "Kodik" } },
+    ];
+    const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+      if (url.endsWith("/anime/42/videos")) return { ok: true, status: 200, async text() { return JSON.stringify({ response: videos }); } };
+      if (url.endsWith("/video/watch-history")) return { ok: true, status: 200, async text() { return JSON.stringify({ response: watched }); } };
+      if ((url.endsWith("/video/201") || url.endsWith("/video/202")) && options?.method === "DELETE") {
+        const id = Number(url.split("/").pop());
+        watched = watched.filter((item) => item.video_id !== id);
+        return { ok: true, status: 200, async text() { return JSON.stringify({ response: true }); } };
+      }
+      throw new Error("Unexpected request " + url);
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const res = responseCapture();
+    await handleYummyAnimeRequest({ method: "POST", body: { animeId: "42", targetProgress: 1 } }, res,
+      new URL("http://127.0.0.1/api/yummyanime/progress/sync"),
+      dependencies({ yummyanime: { accessToken: "private-user-token", refreshedAt: Date.now() } }));
+    expect(res.status).toBe(200);
+    expect(res.json()).toMatchObject({ ok: true, previousProgress: 2, progress: 1 });
+    expect(fetcher.mock.calls.filter(([, options]) => options?.method === "DELETE")).toHaveLength(2);
+  });
+
+
+
 });

@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DurableProviderWriteQueue, ProviderWriteQueueRunner } from "../src/services/durable-provider-write-queue.js";
+import { AccountSyncLockUnavailableError } from "../src/services/account-sync-lock.js";
 
 const sample = {
   provider: "animego" as const,
@@ -12,6 +13,7 @@ const sample = {
 
 describe("durable provider write queue", () => {
   afterEach(async () => {
+    vi.unstubAllGlobals();
     const queue = new DurableProviderWriteQueue();
     for (const job of await queue.list()) await queue.remove(job.id);
   });
@@ -47,6 +49,103 @@ describe("durable provider write queue", () => {
     await queue.enqueue({ ...sample, kind: "progress", payload: { progress: 6 } });
     const deletion = await queue.enqueue({ ...sample, kind: "delete", payload: {} });
     expect(await queue.list()).toEqual([expect.objectContaining({ id: deletion.id, kind: "delete" })]);
+  });
+
+  it("persists YummyAnime status-list and favorite writes in a provider-isolated queue", async () => {
+    const yummy = new DurableProviderWriteQueue("yummyanime");
+    const animego = new DurableProviderWriteQueue("animego");
+    const listJob = await yummy.enqueue({
+      provider: "yummyanime", kind: "list", externalId: "77",
+      payload: { listId: 2 },
+    });
+    const favoriteJob = await yummy.enqueue({
+      provider: "yummyanime", kind: "favorite", externalId: "77",
+      payload: { favorite: false },
+    });
+    expect((await yummy.list()).map(job => job.id)).toEqual(expect.arrayContaining([listJob.id, favoriteJob.id]));
+    expect(await yummy.pendingCount()).toBe(2);
+    expect(await animego.list()).toEqual([]);
+  });
+
+  it("processes only jobs belonging to the provider-specific queue", async () => {
+    const yummy = new DurableProviderWriteQueue("yummyanime");
+    const animego = new DurableProviderWriteQueue("animego");
+    await yummy.enqueue({ provider: "yummyanime", kind: "favorite", externalId: "81", payload: { favorite: true } });
+    await animego.enqueue({ ...sample, externalId: "12345" });
+    const executed: string[] = [];
+    const result = await yummy.process(async job => { executed.push(job.provider); }, { now: Date.now() + 1 });
+    expect(result.succeeded).toBe(1);
+    expect(executed).toEqual(["yummyanime"]);
+    expect((await animego.list()).map(job => job.externalId)).toEqual(["12345"]);
+  });
+
+  it("validates YummyAnime list IDs and boolean favorite payloads", async () => {
+    const yummy = new DurableProviderWriteQueue("yummyanime");
+    await expect(yummy.enqueue({
+      provider: "yummyanime", kind: "list", externalId: "77", payload: { listId: -1 },
+    })).rejects.toThrow("non-negative integer");
+    await expect(yummy.enqueue({
+      provider: "yummyanime", kind: "favorite", externalId: "77", payload: {},
+    })).rejects.toThrow("must be boolean");
+    const progress = await yummy.enqueue({
+      provider: "yummyanime", kind: "progress", externalId: "77", payload: { progress: 5 },
+    });
+    const rating = await yummy.enqueue({
+      provider: "yummyanime", kind: "rating", externalId: "77", payload: { rating: 8 },
+    });
+    const clearRating = await yummy.enqueue({
+      provider: "yummyanime", kind: "rating", externalId: "78", payload: { rating: null },
+    });
+    expect([progress.kind, rating.kind, clearRating.payload.rating]).toEqual(["progress", "rating", null]);
+    await expect(yummy.enqueue({
+      provider: "yummyanime", kind: "rating", externalId: "79", payload: { rating: 11 },
+    })).rejects.toThrow(/null or an integer from 1 to 10/i);
+  });
+
+  it("defers a provider write while another account sync owns the shared lock", async () => {
+    const queue = new DurableProviderWriteQueue();
+    const job = await queue.enqueue(sample);
+    const result = await queue.process(async () => { throw new AccountSyncLockUnavailableError(); }, { now: Date.now() + 1 });
+    expect(result).toMatchObject({ succeeded: 0, failed: 0, deferred: 1 });
+    expect((await queue.list())[0]).toMatchObject({
+      id: job.id, state: "pending", attempts: 0, lastError: null,
+    });
+  });
+
+  it("a newer write supersedes a terminally failed write of the same field", async () => {
+    const queue = new DurableProviderWriteQueue();
+    const old = await queue.enqueue(sample);
+    for (let attempt = 0; attempt < 12; attempt++) {
+      await queue.process(async () => { throw new Error("rejected"); }, { now: Date.now() + 100_000_000 });
+    }
+    expect((await queue.list()).find(job => job.id === old.id)?.state).toBe("failed");
+    const newer = await queue.enqueue({ ...sample, payload: { progress: 9 } });
+    expect(await queue.list()).toEqual([expect.objectContaining({ id: newer.id, state: "pending", payload: { progress: 9 } })]);
+  });
+
+  it("removes unsent writes when the remote field wins reconciliation", async () => {
+    const queue = new DurableProviderWriteQueue("yummyanime");
+    const first = await queue.enqueue({ provider: "yummyanime", kind: "rating", externalId: "91", payload: { rating: 8 } });
+    const other = await queue.enqueue({ provider: "yummyanime", kind: "progress", externalId: "91", payload: { progress: 4 } });
+    expect(await queue.removeUnsent("yummyanime", "91", "rating")).toBe(1);
+    expect((await queue.list()).map(job => job.id)).toEqual([other.id]);
+    expect((await queue.list()).map(job => job.id)).not.toContain(first.id);
+  });
+
+  it("notifies the owner UI when queue jobs change", async () => {
+    vi.stubGlobal("navigator", { onLine: false });
+    const queue = new DurableProviderWriteQueue();
+    await queue.enqueue(sample);
+    const observed: string[][] = [];
+    const runner = new ProviderWriteQueueRunner(
+      queue,
+      async () => undefined,
+      jobs => observed.push(jobs.map(job => job.state)),
+    );
+    await runner.start();
+    expect(observed[0]).toEqual(["pending"]);
+    expect((await queue.list())[0]?.state).toBe("pending");
+    runner.stop();
   });
 
   it("removes a job after successful execution", async () => {

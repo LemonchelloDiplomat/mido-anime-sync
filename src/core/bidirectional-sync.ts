@@ -1,4 +1,5 @@
-import { getProviderServiceId, providerSupportsFavorite, providerUsesTenPointScore } from "./provider-capabilities.js";
+import { getProviderServiceId, providerUsesTenPointScore } from "./provider-capabilities.js";
+import { providerFieldSupports } from "./adapter-capabilities-v2.js";
 import type {
   AnimeIdentity,
   AnimeListEntry,
@@ -99,8 +100,8 @@ function cloneEntry(entry: AnimeListEntry, animeId = entry.animeId): AnimeListEn
  * Without a baseline it falls back to timestamps, treating provider timestamp
  * precision (one second) as ambiguous.
  *
- * A single unresolved field conflict blocks the whole entry because the
- * provider write APIs update multiple fields in one operation.
+ * Each side receives a complete entry based on its own current snapshot.
+ * This lets independent fields reconcile without overwriting unresolved fields.
  */
 export function createBidirectionalSyncPlan(
   localItems: LocalSyncItem[],
@@ -156,13 +157,15 @@ export function createBidirectionalSyncPlan(
 
     const localTime = timestamp(local.entry.updatedAt);
     const remoteTime = timestamp(remote.entry.updatedAt);
-    const fields: Array<SyncField | "favorite"> = providerSupportsFavorite(provider)
-      ? [...SYNC_FIELDS, "favorite"]
-      : [...SYNC_FIELDS];
+    const fields: Array<SyncField | "favorite"> = (["status", "progress", "score", "favorite"] as const)
+      .filter((field) => providerFieldSupports(service, field, "read") && providerFieldSupports(service, field, "write"));
     const conflicts: SyncFieldConflict[] = [];
-    const desired = cloneEntry(local.entry);
-    let changed = false;
-    let newestChangedTime: number | null = null;
+    const localDesired = cloneEntry(local.entry);
+    const remoteDesired = cloneEntry(remote.entry, local.anime.id);
+    let localChangedAny = false;
+    let remoteChangedAny = false;
+    let localNewestChangedTime: number | null = null;
+    let remoteNewestChangedTime: number | null = null;
 
     for (const field of sharedMetadataFields(provider)) {
       const localValue = sharedFieldValue(local.entry, field);
@@ -189,15 +192,20 @@ export function createBidirectionalSyncPlan(
           continue;
         }
 
-        changed = true;
         if (remoteChanged) {
-          desired.sharedMetadata = {
-            ...desired.sharedMetadata,
+          localDesired.sharedMetadata = {
+            ...localDesired.sharedMetadata,
             [field]: remoteValue,
           };
-          if (remoteTime !== null) newestChangedTime = Math.max(newestChangedTime ?? remoteTime, remoteTime);
+          localChangedAny = true;
+          if (remoteTime !== null) localNewestChangedTime = Math.max(localNewestChangedTime ?? remoteTime, remoteTime);
         } else if (localChanged) {
-          if (localTime !== null) newestChangedTime = Math.max(newestChangedTime ?? localTime, localTime);
+          remoteDesired.sharedMetadata = {
+            ...remoteDesired.sharedMetadata,
+            [field]: localValue,
+          };
+          remoteChangedAny = true;
+          if (localTime !== null) remoteNewestChangedTime = Math.max(remoteNewestChangedTime ?? localTime, localTime);
         }
         continue;
       }
@@ -216,26 +224,35 @@ export function createBidirectionalSyncPlan(
         continue;
       }
 
-      changed = true;
       if (remoteTime > localTime) {
-        desired.sharedMetadata = {
-          ...desired.sharedMetadata,
+        localDesired.sharedMetadata = {
+          ...localDesired.sharedMetadata,
           [field]: remoteValue,
         };
-        newestChangedTime = Math.max(newestChangedTime ?? 0, remoteTime);
+        localChangedAny = true;
+        localNewestChangedTime = Math.max(localNewestChangedTime ?? 0, remoteTime);
       } else {
-        newestChangedTime = Math.max(newestChangedTime ?? 0, localTime);
+        remoteDesired.sharedMetadata = {
+          ...remoteDesired.sharedMetadata,
+          [field]: localValue,
+        };
+        remoteChangedAny = true;
+        remoteNewestChangedTime = Math.max(remoteNewestChangedTime ?? 0, localTime);
       }
     }
 
     for (const field of fields) {
+      const knownKey = field + "Known";
+      // Omitted provider fields are not zero/null/false. A read adapter must
+      // explicitly mark unknown values so they cannot overwrite local state.
+      if (remote.entry.sourceMetadata?.[knownKey] === false) continue;
       const localValue = local.entry[field];
       const remoteValue = remote.entry[field];
       const comparableLocalValue = comparableFieldValue(provider, field, localValue);
       const comparableRemoteValue = comparableFieldValue(provider, field, remoteValue);
       if (comparableLocalValue === comparableRemoteValue) continue;
 
-      if (local.baseline) {
+      if (local.baseline && local.baseline.sourceMetadata?.[knownKey] !== false) {
         const baselineValue = local.baseline[field];
         const comparableBaselineValue = comparableFieldValue(provider, field, baselineValue);
         const localChanged = comparableLocalValue !== comparableBaselineValue;
@@ -256,12 +273,14 @@ export function createBidirectionalSyncPlan(
           continue;
         }
 
-        changed = true;
         if (remoteChanged) {
-          (desired as unknown as Record<string, unknown>)[field] = remoteValue;
-          if (remoteTime !== null) newestChangedTime = Math.max(newestChangedTime ?? remoteTime, remoteTime);
+          (localDesired as unknown as Record<string, unknown>)[field] = remoteValue;
+          localChangedAny = true;
+          if (remoteTime !== null) localNewestChangedTime = Math.max(localNewestChangedTime ?? remoteTime, remoteTime);
         } else if (localChanged) {
-          if (localTime !== null) newestChangedTime = Math.max(newestChangedTime ?? localTime, localTime);
+          (remoteDesired as unknown as Record<string, unknown>)[field] = localValue;
+          remoteChangedAny = true;
+          if (localTime !== null) remoteNewestChangedTime = Math.max(remoteNewestChangedTime ?? localTime, localTime);
         }
         continue;
       }
@@ -282,54 +301,56 @@ export function createBidirectionalSyncPlan(
         continue;
       }
 
-      changed = true;
       if (remoteTime > localTime) {
-        (desired as unknown as Record<string, unknown>)[field] = remoteValue;
-        newestChangedTime = Math.max(newestChangedTime ?? 0, remoteTime);
+        (localDesired as unknown as Record<string, unknown>)[field] = remoteValue;
+        localChangedAny = true;
+        localNewestChangedTime = Math.max(localNewestChangedTime ?? 0, remoteTime);
       } else {
-        newestChangedTime = Math.max(newestChangedTime ?? 0, localTime);
+        (remoteDesired as unknown as Record<string, unknown>)[field] = localValue;
+        remoteChangedAny = true;
+        remoteNewestChangedTime = Math.max(remoteNewestChangedTime ?? 0, localTime);
       }
     }
 
-    if (conflicts.length) {
-      plan.conflicts.push(...conflicts);
+    if (conflicts.length) plan.conflicts.push(...conflicts);
+
+    if (!localChangedAny && !remoteChangedAny) {
+      if (conflicts.length === 0) plan.unchanged += 1;
       continue;
     }
 
-    if (!changed) {
-      plan.unchanged += 1;
-      continue;
+    if (localNewestChangedTime !== null) {
+      localDesired.updatedAt = new Date(localNewestChangedTime).toISOString();
     }
-
-    if (newestChangedTime !== null) {
-      desired.updatedAt = new Date(newestChangedTime).toISOString();
+    if (remoteNewestChangedTime !== null) {
+      remoteDesired.updatedAt = new Date(remoteNewestChangedTime).toISOString();
     }
 
     const localDiffers =
       fields.some((field) =>
         comparableFieldValue(provider, field, local.entry?.[field]) !==
-        comparableFieldValue(provider, field, desired[field])
+        comparableFieldValue(provider, field, localDesired[field])
       ) ||
       sharedMetadataFields(provider).some((field) =>
-        sharedFieldValue(local.entry!, field) !== sharedFieldValue(desired, field)
+        sharedFieldValue(local.entry!, field) !== sharedFieldValue(localDesired, field)
       );
     const remoteDiffers =
       fields.some((field) =>
         comparableFieldValue(provider, field, remote.entry[field]) !==
-        comparableFieldValue(provider, field, desired[field])
+        comparableFieldValue(provider, field, remoteDesired[field])
       ) ||
       sharedMetadataFields(provider).some((field) =>
-        sharedFieldValue(remote.entry, field) !== sharedFieldValue(desired, field)
+        sharedFieldValue(remote.entry, field) !== sharedFieldValue(remoteDesired, field)
       );
 
     if (localDiffers) {
       plan.localUpdates.push({
         animeId: local.anime.id,
-        entry: { ...cloneEntry(desired, local.anime.id), source: getProviderServiceId(provider) },
+        entry: { ...cloneEntry(localDesired, local.anime.id), source: getProviderServiceId(provider) },
       });
     }
     if (remoteDiffers) {
-      plan.remoteUpdates.push({ externalId, entry: cloneEntry(desired, local.anime.id) });
+      plan.remoteUpdates.push({ externalId, entry: cloneEntry(remoteDesired, local.anime.id) });
     }
   }
 

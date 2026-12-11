@@ -21,7 +21,7 @@ describe("streaming provider contracts", () => {
 
   it("declares account and playback capabilities only where implemented", () => {
     expect(STREAMING_PROVIDER_CAPABILITIES.yummyanime).toMatchObject({
-      accountConnection: true, listImport: true, listWrite: true, ratingWrite: false,
+      accountConnection: true, listImport: true, listWrite: true, ratingWrite: true,
       watchProgressRead: true, watchProgressWrite: true,
     });
     expect(getStreamingProviderCapabilities("animego")).toMatchObject({
@@ -52,7 +52,7 @@ describe("streaming provider contracts", () => {
     });
     expect(STREAMING_PROVIDER_CAPABILITIES.yummyanime).toMatchObject({
       listWrite: true,
-      ratingWrite: false,
+      ratingWrite: true,
       watchProgressRead: true,
       watchProgressWrite: true,
     });

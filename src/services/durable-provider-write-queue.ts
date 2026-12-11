@@ -1,21 +1,24 @@
 import { openDB, type IDBPDatabase } from "idb";
+import { AccountSyncLockUnavailableError } from "./account-sync-lock.js";
 import type { AnimeStatus } from "../core/types.js";
 
-export type ProviderWriteKind = "rating" | "status" | "progress" | "delete";
+export type ProviderWriteKind = "rating" | "status" | "progress" | "delete" | "list" | "favorite";
 export type ProviderWriteState = "pending" | "processing" | "failed";
 
 export interface ProviderWritePayload {
-  rating?: number;
+  rating?: number | null;
   status?: AnimeStatus;
   progress?: number;
+  listId?: number;
+  favorite?: boolean;
 }
 
 export interface ProviderWriteJob {
   id: string;
-  provider: "animego";
+  provider: "animego" | "yummyanime";
   kind: ProviderWriteKind;
   externalId: string;
-  titleUrl: string;
+  titleUrl?: string;
   payload: ProviderWritePayload;
   state: ProviderWriteState;
   attempts: number;
@@ -61,20 +64,37 @@ function database(): Promise<IDBPDatabase<QueueSchema>> {
   return databasePromise;
 }
 
-type NewProviderWriteJob = Pick<ProviderWriteJob, "provider" | "kind" | "externalId" | "titleUrl" | "payload">;
+type NewProviderWriteJob = Pick<ProviderWriteJob, "provider" | "kind" | "externalId" | "payload"> & Pick<ProviderWriteJob, "titleUrl">;
 
 function validate(input: NewProviderWriteJob): void {
-  if (input.provider !== "animego") throw new Error("Unsupported provider.");
-  if (!/^\d+$/.test(input.externalId)) throw new Error("AnimeGO external ID must be numeric.");
-  let url: URL;
-  try { url = new URL(input.titleUrl); } catch { throw new Error("AnimeGO title URL is invalid."); }
-  if (url.protocol !== "https:" || url.hostname !== "animego.me" || !/^\/anime\/[^/]+-\d+\/?$/.test(url.pathname)) {
-    throw new Error("AnimeGO title URL is invalid.");
+  if (input.provider !== "animego" && input.provider !== "yummyanime") throw new Error("Unsupported provider.");
+  if (!/^\d+$/.test(input.externalId)) throw new Error(input.provider + " external ID must be numeric.");
+  if (input.provider === "animego") {
+    let url: URL;
+    try { url = new URL(input.titleUrl ?? ""); } catch { throw new Error("AnimeGO title URL is invalid."); }
+    if (url.protocol !== "https:" || url.hostname !== "animego.me" || !/^\/anime\/[^/]+-\d+\/?$/.test(url.pathname)) {
+      throw new Error("AnimeGO title URL is invalid.");
+    }
+    const urlId = url.pathname.match(/-(\d+)\/?$/)?.[1];
+    if (urlId !== input.externalId) throw new Error("AnimeGO title URL and external ID do not match.");
+    if (input.kind === "list" || input.kind === "favorite") throw new Error("YummyAnime write kind cannot be used for AnimeGO.");
+  } else {
+    if (input.titleUrl) throw new Error("YummyAnime write jobs must not contain a title URL.");
+    if (input.kind !== "list" && input.kind !== "favorite" && input.kind !== "progress" && input.kind !== "rating") throw new Error("Unsupported YummyAnime write kind.");
+    if (input.kind === "list" && (!Number.isSafeInteger(input.payload.listId) || input.payload.listId! < 0)) {
+      throw new Error("YummyAnime list ID must be a non-negative integer.");
+    }
+    if (input.kind === "favorite" && typeof input.payload.favorite !== "boolean") {
+      throw new Error("YummyAnime favorite value must be boolean.");
+    }
+    if (input.kind === "rating" && input.payload.rating !== null &&
+        (!Number.isInteger(input.payload.rating) || input.payload.rating! < 1 || input.payload.rating! > 10)) {
+      throw new Error("YummyAnime rating must be null or an integer from 1 to 10.");
+    }
   }
-  const urlId = url.pathname.match(/-(\d+)\/?$/)?.[1];
-  if (urlId !== input.externalId) throw new Error("AnimeGO title URL and external ID do not match.");
-  if (input.kind === "rating" && (!Number.isInteger(input.payload.rating) || input.payload.rating! < 1 || input.payload.rating! > 10)) {
-    throw new Error("Rating must be an integer from 1 to 10.");
+  if (input.kind === "rating" && input.provider === "animego" &&
+      (!Number.isInteger(input.payload.rating) || input.payload.rating! < 1 || input.payload.rating! > 10)) {
+    throw new Error("AnimeGO rating must be an integer from 1 to 10.");
   }
   if (input.kind === "progress" && (!Number.isSafeInteger(input.payload.progress) || input.payload.progress! < 0)) {
     throw new Error("Progress must be a non-negative integer.");
@@ -91,8 +111,11 @@ function safeError(error: unknown): string {
 }
 
 export class DurableProviderWriteQueue {
+  constructor(private readonly providerFilter?: ProviderWriteJob["provider"]) {}
+
   async enqueue(input: NewProviderWriteJob): Promise<ProviderWriteJob> {
     validate(input);
+    if (this.providerFilter && input.provider !== this.providerFilter) throw new Error("Write job belongs to another provider queue.");
     const now = new Date().toISOString();
     const job: ProviderWriteJob = {
       ...structuredClone(input), id: crypto.randomUUID(), state: "pending", attempts: 0,
@@ -100,10 +123,14 @@ export class DurableProviderWriteQueue {
     };
     const db = await database();
     const tx = db.transaction(STORE_NAME, "readwrite");
-    const pending = await tx.store.index("by-state").getAll("pending");
-    for (const previous of pending) {
+    const [pending, failed] = await Promise.all([
+      tx.store.index("by-state").getAll("pending"),
+      tx.store.index("by-state").getAll("failed"),
+    ]);
+    const unsent = [...pending, ...failed].filter(previous => !this.providerFilter || previous.provider === this.providerFilter);
+    for (const previous of unsent) {
       if (previous.provider === job.provider && previous.externalId === job.externalId &&
-          (previous.kind === job.kind || job.kind === "delete")) {
+          (previous.kind === job.kind || job.kind === "delete" || previous.kind === "delete")) {
         // A confirmed local delete supersedes every pending write for the same
         // remote title. Never replay progress/status/rating after deletion.
         await tx.store.delete(previous.id);
@@ -115,11 +142,36 @@ export class DurableProviderWriteQueue {
   }
 
   async list(): Promise<ProviderWriteJob[]> {
-    return (await database()).getAllFromIndex(STORE_NAME, "by-created");
+    const jobs = await (await database()).getAllFromIndex(STORE_NAME, "by-created");
+    return this.providerFilter ? jobs.filter(job => job.provider === this.providerFilter) : jobs;
+  }
+
+  /** Remove stale, not-yet-sent writes after the remote side wins reconciliation. */
+  async removeUnsent(
+    provider: ProviderWriteJob["provider"],
+    externalId: string,
+    kind: ProviderWriteJob["kind"],
+  ): Promise<number> {
+    if (this.providerFilter && this.providerFilter !== provider) {
+      throw new Error("Write job belongs to another provider queue.");
+    }
+    const db = await database();
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    const [pending, failed] = await Promise.all([
+      tx.store.index("by-state").getAll("pending"),
+      tx.store.index("by-state").getAll("failed"),
+    ]);
+    const matches = [...pending, ...failed].filter(job =>
+      job.provider === provider && job.externalId === externalId && job.kind === kind
+    );
+    for (const job of matches) await tx.store.delete(job.id);
+    await tx.done;
+    return matches.length;
   }
 
   async pendingCount(): Promise<number> {
-    return (await database()).countFromIndex(STORE_NAME, "by-state", "pending");
+    const jobs = await (await database()).getAllFromIndex(STORE_NAME, "by-state", "pending");
+    return this.providerFilter ? jobs.filter(job => job.provider === this.providerFilter).length : jobs.length;
   }
 
   async nextPendingAt(): Promise<number | null> {
@@ -128,9 +180,11 @@ export class DurableProviderWriteQueue {
       db.getAllFromIndex(STORE_NAME, "by-state", "pending"),
       db.getAllFromIndex(STORE_NAME, "by-state", "processing"),
     ]);
+    const scopedPending = this.providerFilter ? pending.filter(job => job.provider === this.providerFilter) : pending;
+    const scopedProcessing = this.providerFilter ? processing.filter(job => job.provider === this.providerFilter) : processing;
     const deadlines = [
-      ...pending.map(job => job.nextAttemptAt),
-      ...processing.map(job => {
+      ...scopedPending.map(job => job.nextAttemptAt),
+      ...scopedProcessing.map(job => {
         const startedAt = Date.parse(job.updatedAt);
         return (Number.isFinite(startedAt) ? startedAt : Date.now()) + PROCESSING_LEASE_MS;
       }),
@@ -145,7 +199,7 @@ export class DurableProviderWriteQueue {
   async retryFailed(): Promise<number> {
     const db = await database();
     const tx = db.transaction(STORE_NAME, "readwrite");
-    const jobs = await tx.store.index("by-state").getAll("failed");
+    const jobs = (await tx.store.index("by-state").getAll("failed")).filter(job => !this.providerFilter || job.provider === this.providerFilter);
     const now = new Date().toISOString();
     for (const job of jobs) {
       job.state = "pending";
@@ -162,7 +216,7 @@ export class DurableProviderWriteQueue {
   async recoverInterrupted(nowMs = Date.now()): Promise<number> {
     const db = await database();
     const tx = db.transaction(STORE_NAME, "readwrite");
-    const jobs = await tx.store.index("by-state").getAll("processing");
+    const jobs = (await tx.store.index("by-state").getAll("processing")).filter(job => !this.providerFilter || job.provider === this.providerFilter);
     const now = new Date(nowMs).toISOString();
     const stale = jobs.filter(job => {
       const processingSince = Date.parse(job.updatedAt);
@@ -187,7 +241,7 @@ export class DurableProviderWriteQueue {
     const limit = Math.max(1, Math.min(100, options.limit ?? 20));
     const db = await database();
     const tx = db.transaction(STORE_NAME, "readwrite");
-    const pending = await tx.store.index("by-state").getAll("pending");
+    const pending = (await tx.store.index("by-state").getAll("pending")).filter(job => !this.providerFilter || job.provider === this.providerFilter);
     const ready = pending.filter(job => job.nextAttemptAt <= nowMs)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(0, limit);
     for (const job of ready) {
@@ -199,12 +253,24 @@ export class DurableProviderWriteQueue {
 
     let succeeded = 0;
     let failed = 0;
+    let deferred = pending.length - ready.length;
     for (const job of ready) {
       try {
         await execute(structuredClone(job));
         await db.delete(STORE_NAME, job.id);
         succeeded++;
       } catch (error) {
+        if (error instanceof AccountSyncLockUnavailableError) {
+          await db.put(STORE_NAME, {
+            ...job,
+            state: "pending",
+            updatedAt: new Date().toISOString(),
+            nextAttemptAt: Date.now() + 5_000,
+            lastError: null,
+          });
+          deferred += 1;
+          continue;
+        }
         const attempts = job.attempts + 1;
         const terminal = attempts >= MAX_ATTEMPTS;
         const delay = Math.min(MAX_RETRY_MS, BASE_RETRY_MS * 2 ** Math.min(attempts - 1, 16));
@@ -219,7 +285,7 @@ export class DurableProviderWriteQueue {
         failed++;
       }
     }
-    return { succeeded, failed, deferred: pending.length - ready.length };
+    return { succeeded, failed, deferred };
   }
 }
 
@@ -235,6 +301,7 @@ export class ProviderWriteQueueRunner {
   constructor(
     private readonly queue: DurableProviderWriteQueue,
     private readonly execute: (job: ProviderWriteJob) => Promise<void>,
+    private readonly onQueueChanged?: (jobs: ProviderWriteJob[]) => void,
   ) {}
 
   async start(): Promise<void> {
@@ -242,6 +309,8 @@ export class ProviderWriteQueueRunner {
     this.running = true;
     if (typeof window !== "undefined") window.addEventListener("online", this.onOnline);
     if (typeof document !== "undefined") document.addEventListener("visibilitychange", this.onVisible);
+    // Surface persisted failures and pending work even while the device is offline.
+    this.onQueueChanged?.(await this.queue.list());
     await this.wake();
   }
 
@@ -271,6 +340,7 @@ export class ProviderWriteQueueRunner {
     await this.queue.recoverInterrupted();
     // Keep the processing lease bounded even when many writes are queued.
     await this.queue.process(this.execute, { limit: 1 });
+    this.onQueueChanged?.(await this.queue.list());
     if (!this.running) return;
     const nextAttemptAt = await this.queue.nextPendingAt();
     if (nextAttemptAt !== null) {
@@ -280,4 +350,5 @@ export class ProviderWriteQueueRunner {
   }
 }
 
-export const animeGoProviderWriteQueue = new DurableProviderWriteQueue();
+export const animeGoProviderWriteQueue = new DurableProviderWriteQueue("animego");
+export const yummyAnimeProviderWriteQueue = new DurableProviderWriteQueue("yummyanime");
