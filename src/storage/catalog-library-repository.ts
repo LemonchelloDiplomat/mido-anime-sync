@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import {
   applyCatalogMetadataEnrichment as applyCatalogMetadataEnrichmentToRecord,
+  createUserLibraryEntry,
   validateCatalogMetadataProvenance,
 } from "../core/catalog-library-model.js";
 import type {
@@ -9,8 +10,9 @@ import type {
   CatalogMetadataProvenanceMap,
   ProviderLibraryEntry,
   UserLibraryEntry,
+  type CreateUserLibraryEntryInput,
 } from "../core/catalog-library-model.js";
-import type { AnimeIdentity, ServiceId, SyncDeletionIntent } from "../core/types.js";
+import type { AnimeIdentity, AnimeStatus, ServiceId, SharedAnimeEntryMetadata, SyncDeletionIntent } from "../core/types.js";
 import type { LegacyMigrationPlan } from "./legacy-migration-mapper.js";
 
 type RelationRecord = LegacyMigrationPlan["relations"][number];
@@ -242,8 +244,174 @@ export class CatalogLibraryRepository {
     try {
       const catalogRecord = await transaction.objectStore("catalog").get(entry.catalogAnimeId);
       if (!catalogRecord) throw new Error(`Unknown catalogAnimeId: ${entry.catalogAnimeId}`);
-      await transaction.objectStore("libraryEntries").put(clone(entry));
+      const libraryStore = transaction.objectStore("libraryEntries");
+      const existingEntries = await libraryStore.getAll();
+      const duplicate = existingEntries.find((candidate) =>
+        candidate.id !== entry.id &&
+        candidate.userId === entry.userId &&
+        candidate.catalogAnimeId === entry.catalogAnimeId
+      );
+      if (duplicate) {
+        throw new Error(`A personal library entry already exists for user "${entry.userId}" and catalog anime "${entry.catalogAnimeId}".`);
+      }
+      await libraryStore.put(clone(entry));
       await done;
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /**
+   * Adds a title to the user's library or updates its personal watch state.
+   * Status is required for creation; omitted optional fields preserve existing
+   * values. Catalog metadata and provider-owned rows are never written.
+   */
+  async upsertUserLibraryEntry(input: CreateUserLibraryEntryInput): Promise<UserLibraryEntry> {
+    assertRecordId(input.userId, "Library owner");
+    assertRecordId(input.catalogAnimeId, "Library catalog reference");
+    const validStatuses: readonly AnimeStatus[] = [
+      "PLANNING", "WATCHING", "COMPLETED", "ON_HOLD", "DROPPED", "REWATCHING",
+    ];
+    if (!validStatuses.includes(input.status)) throw new Error("Unsupported personal library status.");
+    const now = input.now ?? new Date().toISOString();
+    const transaction = this.db.transaction(["catalog", "libraryEntries"], "readwrite");
+    const done = transaction.done;
+    try {
+      const catalogStore = transaction.objectStore("catalog");
+      const libraryStore = transaction.objectStore("libraryEntries");
+      const [catalogRecord, entries] = await Promise.all([
+        catalogStore.get(input.catalogAnimeId),
+        libraryStore.getAll(),
+      ]);
+      if (!catalogRecord) throw new Error(`Unknown catalogAnimeId: ${input.catalogAnimeId}`);
+      const existing = entries.find((entry) =>
+        entry.userId === input.userId && entry.catalogAnimeId === input.catalogAnimeId
+      );
+      const updated: UserLibraryEntry = existing
+        ? {
+            ...existing,
+            status: input.status,
+            progress: input.progress ?? existing.progress,
+            score: input.score !== undefined ? input.score : existing.score,
+            favorite: input.favorite ?? existing.favorite,
+            ...(input.sharedMetadata !== undefined
+              ? { sharedMetadata: clone(input.sharedMetadata) }
+              : {}),
+            ...(input.notes !== undefined ? { notes: input.notes } : {}),
+            updatedAt: now,
+          }
+        : createUserLibraryEntry(input);
+      if (!Number.isInteger(updated.progress) || updated.progress < 0) {
+        throw new Error("Library progress must be a non-negative whole number.");
+      }
+      if (updated.score !== null && (!Number.isFinite(updated.score) || updated.score < 0 || updated.score > 100)) {
+        throw new Error("Library score must be between 0 and 100, or null.");
+      }
+      await libraryStore.put(clone(updated));
+      await done;
+      return clone(updated);
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /**
+   * Updates personal fields only. A missing entry is created only when the
+   * caller supplies a status, preventing a progress/score toggle from silently
+   * inventing a default status.
+   */
+  async updateUserLibraryEntry(
+    userId: string,
+    catalogAnimeId: string,
+    patch: {
+      status?: AnimeStatus;
+      progress?: number;
+      score?: number | null;
+      favorite?: boolean;
+      sharedMetadata?: SharedAnimeEntryMetadata;
+      notes?: string;
+    },
+    now = new Date().toISOString(),
+  ): Promise<UserLibraryEntry> {
+    assertRecordId(userId, "Library owner");
+    assertRecordId(catalogAnimeId, "Library catalog reference");
+    if (patch.progress !== undefined && (!Number.isInteger(patch.progress) || patch.progress < 0)) {
+      throw new Error("Library progress must be a non-negative whole number.");
+    }
+    if (patch.score !== undefined && patch.score !== null &&
+        (!Number.isFinite(patch.score) || patch.score < 0 || patch.score > 100)) {
+      throw new Error("Library score must be between 0 and 100, or null.");
+    }
+    const validStatuses: readonly AnimeStatus[] = [
+      "PLANNING", "WATCHING", "COMPLETED", "ON_HOLD", "DROPPED", "REWATCHING",
+    ];
+    if (patch.status !== undefined && !validStatuses.includes(patch.status)) {
+      throw new Error("Unsupported personal library status.");
+    }
+
+    const transaction = this.db.transaction(["catalog", "libraryEntries"], "readwrite");
+    const done = transaction.done;
+    try {
+      const [catalogRecord, entries] = await Promise.all([
+        transaction.objectStore("catalog").get(catalogAnimeId),
+        transaction.objectStore("libraryEntries").getAll(),
+      ]);
+      if (!catalogRecord) throw new Error(`Unknown catalogAnimeId: ${catalogAnimeId}`);
+      const existing = entries.find((entry) =>
+        entry.userId === userId && entry.catalogAnimeId === catalogAnimeId
+      );
+      if (!existing && patch.status === undefined) {
+        throw new Error("A status is required when adding a title to the personal library.");
+      }
+      const updated: UserLibraryEntry = existing
+        ? {
+            ...existing,
+            ...patch,
+            ...(patch.sharedMetadata !== undefined
+              ? { sharedMetadata: clone(patch.sharedMetadata) }
+              : {}),
+            updatedAt: now,
+          }
+        : createUserLibraryEntry({
+            userId: userId as UserLibraryEntry["userId"],
+            catalogAnimeId: catalogAnimeId as UserLibraryEntry["catalogAnimeId"],
+            status: patch.status!,
+            ...(patch.progress !== undefined ? { progress: patch.progress } : {}),
+            ...(patch.score !== undefined ? { score: patch.score } : {}),
+            ...(patch.favorite !== undefined ? { favorite: patch.favorite } : {}),
+            ...(patch.sharedMetadata !== undefined ? { sharedMetadata: patch.sharedMetadata } : {}),
+            ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+            now,
+          });
+      await transaction.objectStore("libraryEntries").put(clone(updated));
+      await done;
+      return clone(updated);
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /** Removes only the user's row for this title. Catalog and provider rows survive. */
+  async removeUserLibraryEntry(userId: string, catalogAnimeId: string): Promise<boolean> {
+    assertRecordId(userId, "Library owner");
+    assertRecordId(catalogAnimeId, "Library catalog reference");
+    const transaction = this.db.transaction("libraryEntries", "readwrite");
+    const done = transaction.done;
+    try {
+      const store = transaction.objectStore("libraryEntries");
+      const entries = await store.getAll();
+      const existing = entries.find((entry) =>
+        entry.userId === userId && entry.catalogAnimeId === catalogAnimeId
+      );
+      if (existing) await store.delete(existing.id);
+      await done;
+      return Boolean(existing);
     } catch (error) {
       try { transaction.abort(); } catch { /* transaction may already be inactive */ }
       await done.catch(() => undefined);
