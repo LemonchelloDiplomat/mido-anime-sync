@@ -5,6 +5,7 @@ import {
   parseYummySearch,
   parseYummyWatchHistory,
   mergeYummyAccountEntries,
+  markYummyProgressUnknown,
 } from "../src/services/yummyanime.js";
 
 const catalogFixture = {
@@ -242,6 +243,29 @@ describe("YummyAnime adapter", () => {
       progress: 0,
       score: 70,
       sourceMetadata: { progressKnown: true, scoreKnown: true },
+    });
+  });
+
+  it("marks only progress unknown when watch history cannot be fetched", () => {
+    const snapshot = parseYummyAccountSnapshot({
+      response: [{
+        anime_id: 10008,
+        title: "History Offline Chronicle",
+        user: { rate: 8, list: { list: { id: 0, title: "Watching" }, progress: 5, is_fav: true } },
+      }],
+    });
+    const [entry] = markYummyProgressUnknown(snapshot.entries);
+    expect(entry).toMatchObject({
+      status: "WATCHING",
+      progress: 5,
+      score: 80,
+      favorite: true,
+      sourceMetadata: {
+        statusKnown: true,
+        progressKnown: false,
+        scoreKnown: true,
+        favoriteKnown: true,
+      },
     });
   });
 
