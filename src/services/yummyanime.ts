@@ -308,7 +308,7 @@ export function parseYummyAccountSnapshot(
       sourceMetadata: {
         statusKnown: true,
         progressKnown: rawProgress !== null,
-        scoreKnown: rawScore !== null && rawScore > 0,
+        scoreKnown: rawScore !== null,
         favoriteKnown,
         yummyanimeListId: statusId,
         originalScore: user.rate ?? null,

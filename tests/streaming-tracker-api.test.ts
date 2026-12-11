@@ -38,7 +38,7 @@ describe("YummyAnime tracker normalization",()=>{
   });
   expect(result[0]?.entry.score).toBe(90);
  });
- it("treats zero user and catalog ratings as not rated",()=>{
+ it("treats an explicit zero user rating as known unscored and omits catalog rating",()=>{
   const result=normalizeYummyLists({profile:{},lists:[],entries:[{
    anime_id:32,title:"Unrated",list_id:1,rating:{average:0},
    user:{rating:0,list:{list:{id:1,title:"Смотрю"}}},
@@ -46,7 +46,7 @@ describe("YummyAnime tracker normalization",()=>{
   expect(result).toHaveLength(1);
   expect(result[0]?.anime.averageScore).toBeUndefined();
   expect(result[0]?.entry.score).toBeNull();
-  expect(result[0]?.entry.sourceMetadata?.scoreKnown).toBe(false);
+  expect(result[0]?.entry.sourceMetadata?.scoreKnown).toBe(true);
  });
  it("does not guess statuses from numeric IDs when list labels are unknown",()=>{
   const result=normalizeYummyLists({profile:{},lists:[{id:3,name:"Custom shelf"}],entries:[

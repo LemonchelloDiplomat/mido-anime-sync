@@ -143,6 +143,19 @@ describe("YummyAnime adapter", () => {
     expect(snapshot.entries[0]?.sourceMetadata?.videoIds).toEqual(["50002", "50005"]);
   });
 
+  it("treats an explicit zero account rating as a known unscored value", () => {
+    const snapshot = parseYummyAccountSnapshot({
+      response: [{
+        anime_id: 10004, title: "Unrated Chronicle",
+        user: { rate: 0, list: { list: { id: 0, title: "Watching" }, progress: 0 } },
+      }],
+    });
+    expect(snapshot.entries[0]).toMatchObject({
+      score: null,
+      sourceMetadata: { scoreKnown: true, originalScore: 0 },
+    });
+  });
+
   it("parses the provider's nested watch-history shape with ep_title and anime metadata", () => {
     const snapshot = parseYummyWatchHistory({
       response: [
