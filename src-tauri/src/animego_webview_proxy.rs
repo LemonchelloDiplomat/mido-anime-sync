@@ -187,6 +187,9 @@ fn parse_connect_target(header: &[u8]) -> Result<(String, u16), String> {
         || !hostname
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-'))
+        || hostname == "localhost"
+        || hostname.ends_with(".localhost")
+        || hostname.ends_with(".local")
         || hostname.starts_with('.')
         || hostname.ends_with('.')
         || hostname.contains("..")
@@ -227,9 +230,10 @@ mod tests {
     }
 
     #[test]
-    fn rejects_ip_literals_and_private_network_hostnames() {
+    fn rejects_ip_literals_and_local_hostnames() {
         assert!(parse_connect_target(b"CONNECT 127.0.0.1:443 HTTP/1.1\r\n\r\n").is_err());
-        assert!(parse_connect_target(b"CONNECT localhost:443 HTTP/1.1\r\n\r\n").is_ok());
+        assert!(parse_connect_target(b"CONNECT localhost:443 HTTP/1.1\r\n\r\n").is_err());
+        assert!(parse_connect_target(b"CONNECT router.local:443 HTTP/1.1\r\n\r\n").is_err());
     }
 
     #[test]
