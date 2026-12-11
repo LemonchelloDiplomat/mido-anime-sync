@@ -5,7 +5,7 @@ import { buildYummySyncWritePlan } from "../src/services/yummyanime-sync-plan.js
 function anime(id: string, externalId?: string): AnimeIdentity {
   return { id, titles: { english: "Example " + id, synonyms: [] }, externalIds: externalId ? { yummyanime: externalId } : {} };
 }
-function entry(id: string, favorite: boolean, listId?: string): AnimeListEntry {
+function entry(id: string, favorite: boolean): AnimeListEntry {
   return {
     animeId: id, source: "local", status: "WATCHING", progress: 4, score: 80,
     favorite, updatedAt: "2026-12-12T00:00:00.000Z",
