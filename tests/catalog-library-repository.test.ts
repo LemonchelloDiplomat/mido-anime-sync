@@ -951,7 +951,7 @@ describe("CatalogLibraryRepository", () => {
 
       await adapter.enrichAnimeMetadata(catalogId, {
         id: catalogId,
-        titles: { english: "Updated test anime", synonyms: ["Updated alias"] },
+        titles: { english: "Updated test anime", synonyms: ["Test anime", "Updated alias"] },
         externalIds: { myanimelist: "100" },
       }, "myanimelist", "100", "2026-12-08T09:30:00.000Z");
       expect(await adapter.getAnime(catalogId)).toMatchObject({
