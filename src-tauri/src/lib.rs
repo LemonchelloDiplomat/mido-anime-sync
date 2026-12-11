@@ -1,5 +1,6 @@
 mod commands;
 mod network_dns;
+mod animego_webview_proxy;
 mod animego_bridge;
 mod animego_event_bridge;
 mod animego_script_inspector;
@@ -10,6 +11,7 @@ pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             use tauri::Manager;
+
             match app.path().app_log_dir() {
                 Ok(log_dir) => {
                     if let Err(error) = std::fs::create_dir_all(&log_dir) {
@@ -22,7 +24,30 @@ pub fn run() {
                 }
                 Err(error) => eprintln!("[Mido diagnostics] Native log directory is unavailable: {error}"),
             }
-            // Logging is best-effort. A diagnostics filesystem problem must never prevent the library from opening.
+
+            // The main window is created manually so its proxy configuration is
+            // identical to the later AnimeGO window. This keeps the existing
+            // WebView2 data directory and cookie profile intact.
+            let window_config = app.config().app.windows.first()
+                .ok_or_else(|| std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "The main WebView configuration is missing.",
+                ))?;
+
+            let builder = tauri::WebviewWindowBuilder::from_config(app, window_config)?;
+            #[cfg(target_os = "windows")]
+            let builder = match animego_webview_proxy::initialize_before_webview() {
+                Ok(proxy_url) => builder.proxy_url(proxy_url),
+                Err(error) => {
+                    log::error!(
+                        target: "mido::animego::webview_proxy",
+                        "Secure WebView proxy is unavailable; opening the app with system networking: {error}"
+                    );
+                    builder
+                }
+            };
+
+            builder.build()?;
             Ok(())
         })
         .on_window_event(|window, event| {

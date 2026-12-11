@@ -3271,19 +3271,19 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <div className="section-heading">
                 <div>
                   <div className="eyebrow">СЕТЬ И ПОДКЛЮЧЕНИЕ</div>
-                  <h2>DNS для нативных запросов</h2>
-                  <p>Выбери, как Mido разрешает домены для синхронизации и других нативных HTTP-запросов.</p>
+                  <h2>DNS для сетевых запросов Mido</h2>
+                  <p>Выбери DNS-провайдера для нативных запросов и HTTPS-соединений встроенных окон Mido.</p>
                 </div>
               </div>
               <article className="integration-provider">
                 <div className="integration-provider-info">
                   <h3>DNS-сервер</h3>
                   <p>
-                    Системный DNS учитывает фильтры Windows. Cloudflare и Google используют защищённый DNS-over-HTTPS внутри Mido.
+                    Системный DNS учитывает фильтры Windows. Cloudflare и Google используют защищённый DNS-over-HTTPS для нативных запросов и трафика WebView2.
                   </p>
                 </div>
                 <select
-                  aria-label="DNS-сервер для нативных запросов"
+                  aria-label="DNS-сервер для сетевых запросов Mido"
                   value={dnsProvider}
                   onChange={(event) => setDnsProvider(
                     event.target.value === "cloudflare" || event.target.value === "google"
@@ -3299,8 +3299,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <p role="status" className={dnsApplyState === "error" ? "error-message" : "settings-note"}>
                 {dnsApplyState === "applied"
                   ? dnsProvider === "system"
-                    ? "Для новых нативных запросов используется системный DNS Windows."
-                    : "Выбранный защищённый DNS применяется к новым нативным HTTP-запросам."
+                    ? "Для нативных запросов и HTTPS-трафика WebView2 используется системный DNS Windows."
+                    : "Выбранный защищённый DNS применяется к новым нативным HTTP-запросам и HTTPS-соединениям WebView2."
                   : dnsApplyState === "pending"
                     ? "Применяем настройки DNS..."
                     : dnsApplyState === "unavailable"
@@ -3308,7 +3308,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       : dnsApplyError || "Не удалось применить DNS-сервер."}
               </p>
               <p className="settings-note">
-                Выбор Cloudflare или Google обходит локальные DNS-фильтры только для нативных запросов Mido. Окно авторизации WebView2 и другие приложения Windows продолжают использовать системный DNS. При выборе системного режима фильтрация uBlockDNS сохраняется.
+                Выбор Cloudflare или Google обходит локальные DNS-фильтры для нативных запросов и HTTPS-трафика WebView2 внутри Mido. Другие приложения Windows продолжают использовать системный DNS. При выборе системного режима фильтрация uBlockDNS сохраняется и для Mido.
               </p>
               <article className="integration-provider">
                 <div className="integration-provider-info">

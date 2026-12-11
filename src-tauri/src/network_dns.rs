@@ -90,6 +90,91 @@ pub fn network_dns_set(provider: String) -> Result<String, String> {
     Ok(provider.key().to_string())
 }
 
+/// Resolves a WebView CONNECT destination using the currently selected DNS provider.
+///
+/// The local proxy calls this for each new tunnel, so changing System / Cloudflare /
+/// Google in settings takes effect without recreating the authenticated WebView.
+pub async fn resolve_host_addresses(hostname: &str, port: u16) -> Result<Vec<SocketAddr>, String> {
+    if port != 443 || hostname.is_empty() || hostname.len() > 253 {
+        return Err("The WebView proxy accepts only public HTTPS destinations.".to_string());
+    }
+
+    let provider = active_provider();
+    let addresses = if provider == DnsProvider::System {
+        tokio::net::lookup_host((hostname, port))
+            .await
+            .map_err(|error| format!("System DNS lookup failed: {error}"))?
+            .collect::<Vec<_>>()
+    } else {
+        let resolver = {
+            let resolvers = DNS_RESOLVERS.get_or_init(|| Mutex::new(HashMap::new()));
+            let mut resolvers = resolvers
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if let Some(resolver) = resolvers.get(&provider) {
+                resolver.clone()
+            } else {
+                let resolver = Arc::new(DnsOverHttpsResolver::new(provider)?);
+                resolvers.insert(provider, resolver.clone());
+                resolver
+            }
+        };
+
+        resolver
+            .lookup_ips(hostname)
+            .await?
+            .into_iter()
+            .map(|address| SocketAddr::new(address, port))
+            .collect::<Vec<_>>()
+    };
+
+    let public_addresses = addresses
+        .into_iter()
+        .filter(|address| is_public_unicast(address.ip()))
+        .collect::<Vec<_>>();
+
+    if public_addresses.is_empty() {
+        return Err(format!(
+            "The selected DNS provider returned no usable public address for {hostname}."
+        ));
+    }
+
+    Ok(public_addresses)
+}
+
+fn is_public_unicast(address: IpAddr) -> bool {
+    match address {
+        IpAddr::V4(address) => {
+            let octets = address.octets();
+            let first = octets[0];
+            let second = octets[1];
+
+            !(first == 0
+                || first == 10
+                || first == 127
+                || first >= 224
+                || (first == 100 && (64..=127).contains(&second))
+                || (first == 169 && second == 254)
+                || (first == 172 && (16..=31).contains(&second))
+                || (first == 192 && (second == 0 || second == 168))
+                || (first == 198 && (second == 18 || second == 19 || second == 51))
+                || (first == 203 && second == 0 && octets[2] == 113))
+        }
+        IpAddr::V6(address) => {
+            if let Some(mapped) = address.to_ipv4_mapped() {
+                return is_public_unicast(IpAddr::V4(mapped));
+            }
+            let segments = address.segments();
+            !(address.is_unspecified()
+                || address.is_loopback()
+                || address.is_multicast()
+                || address.is_unique_local()
+                || address.is_unicast_link_local()
+                || (segments[0] == 0x2001 && segments[1] == 0x0db8))
+        }
+    }
+}
+
 /// Applies the explicitly selected resolver to a new native HTTP client.
 /// System DNS remains the default and is never bypassed unless the user selects
 /// Cloudflare or Google in application settings.
@@ -347,6 +432,18 @@ mod tests {
         assert_eq!(DnsProvider::parse("cloudflare").unwrap(), DnsProvider::Cloudflare);
         assert_eq!(DnsProvider::parse("google").unwrap(), DnsProvider::Google);
         assert!(DnsProvider::parse("custom").is_err());
+    }
+
+    #[test]
+    fn proxy_destination_filter_rejects_non_public_addresses() {
+        assert!(!is_public_unicast("127.0.0.1".parse().unwrap()));
+        assert!(!is_public_unicast("10.0.0.1".parse().unwrap()));
+        assert!(!is_public_unicast("192.168.1.1".parse().unwrap()));
+        assert!(!is_public_unicast("169.254.1.1".parse().unwrap()));
+        assert!(!is_public_unicast("::1".parse().unwrap()));
+        assert!(!is_public_unicast("::ffff:127.0.0.1".parse().unwrap()));
+        assert!(is_public_unicast("1.1.1.1".parse().unwrap()));
+        assert!(is_public_unicast("2606:4700:4700::1111".parse().unwrap()));
     }
 
     #[test]
