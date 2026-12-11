@@ -59,10 +59,17 @@ pub fn append_event(event: &mut Value) -> Result<(), String> {
 
 pub fn read_events() -> Result<String, String> {
     let path = LOG_PATH.get().ok_or_else(|| "Native diagnostic logger is not initialized.".to_string())?;
-    let mut file = File::open(path).map_err(|error| {
-        if error.kind() == io::ErrorKind::NotFound { "Diagnostic log is empty.".to_string() }
-        else { format!("Could not read diagnostic log: {error}") }
-    })?;
+    let mut output = String::new();
+    for index in (1..=ROTATED_FILES).rev() {
+        let rotated = rotated_path(path, index);
+        if rotated.exists() { output.push_str(&read_file_tail(&rotated)?); }
+    }
+    if path.exists() { output.push_str(&read_file_tail(path)?); }
+    Ok(output)
+}
+
+fn read_file_tail(path: &PathBuf) -> Result<String, String> {
+    let mut file = File::open(path).map_err(|error| format!("Could not read diagnostic log: {error}"))?;
     let length = file.metadata().map_err(|error| error.to_string())?.len();
     let offset = length.saturating_sub(MAX_READ_BYTES);
     use io::Seek;
@@ -70,7 +77,7 @@ pub fn read_events() -> Result<String, String> {
     let mut content = String::new();
     file.take(MAX_READ_BYTES).read_to_string(&mut content).map_err(|error| error.to_string())?;
     if offset > 0 {
-        if let Some(newline) = content.find('\n') { content.drain(..=newline); }
+        if let Some(newline) = content.find('\\n') { content.drain(..=newline); }
     }
     Ok(content)
 }
