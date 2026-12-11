@@ -361,7 +361,7 @@ describe("BrowserAnimeRepository merge", () => {
 
     expect(await repo.getAll()).toEqual([]);
     expect(await repo.getAllCatalogAnime()).toEqual([anime]);
-    expect(await repo.getEntry(anime.id)).toBeUndefined();
+    expect(await repo.getLibraryEntry(anime.id)).toBeUndefined();
     expect(await repo.getSourceEntries(anime.id)).toEqual([providerEntry]);
     expect((await repo.snapshot()).libraryMembership).toEqual([]);
   });
