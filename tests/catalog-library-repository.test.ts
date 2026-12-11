@@ -141,6 +141,19 @@ describe("CatalogLibraryRepository", () => {
       const updated = { ...makeLibraryEntry(), progress: 7, favorite: true };
       await repository.saveLibraryEntry(updated);
       expect(await repository.getLibraryEntry(updated.id)).toEqual(updated);
+      await expect(repository.saveLibraryEntry({
+        ...updated,
+        id: "library-entry:duplicate" as UserLibraryEntryId,
+      })).rejects.toThrow(/Library membership conflict/);
+
+      const otherOwner = "local-user:other" as LibraryOwnerId;
+      const otherOwnerEntry = {
+        ...updated,
+        id: "library-entry:other-owner" as UserLibraryEntryId,
+        userId: otherOwner,
+      };
+      await repository.saveLibraryEntry(otherOwnerEntry);
+      expect(await repository.getLibraryEntry(otherOwnerEntry.id)).toEqual(otherOwnerEntry);
 
       const provider = { ...makeProviderEntry(), progress: 7, providerMetadata: { listStatus: "watching", marker: 2 } };
       await repository.saveProviderEntry(provider);
