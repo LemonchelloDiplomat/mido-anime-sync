@@ -537,10 +537,17 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     const catalog = await this.makeCatalogRecord(anime);
     if (entry.animeId !== anime.id) throw new Error("Anime and entry IDs must match.");
     if (entry.source === "local") {
-      await this.repository.saveBatch({
-        catalog: [catalog],
-        libraryEntries: [await this.makeLibraryRecord({ ...entry, source: "local" })],
-      });
+      await this.repository.saveBatch({ catalog: [catalog] });
+      const ownerId = await this.getOwnerId();
+      await this.repository.updateUserLibraryEntry(ownerId, entry.animeId, {
+        status: entry.status,
+        progress: entry.progress,
+        score: entry.score,
+        favorite: entry.favorite,
+        ...(entry.sharedMetadata ? { sharedMetadata: structuredClone(entry.sharedMetadata) } : {}),
+      }, entry.updatedAt || new Date().toISOString());
+      const staleIntents = (await this.getDeletionIntents()).filter((intent) => intent.animeId === entry.animeId);
+      for (const intent of staleIntents) await this.deleteDeletionIntent(intent.id);
     } else {
       // The provider row may refer to the catalog record being created in this same transaction.
       const ownerId = await this.getOwnerId();
