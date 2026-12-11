@@ -67,7 +67,7 @@ export class AnimeGoWindowsWebViewAdapter implements StreamingAccountAdapter {
   constructor(private readonly invoke: NativeInvoke) {}
 
   private invokeDiagnostic<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-    return withDiagnosticSpan("AnimeGO", command, () => this.invoke<T>(command, args), {
+    return withDiagnosticSpan("AnimeGO", command, () => args === undefined ? this.invoke<T>(command) : this.invoke<T>(command, args), {
       platform: "windows-native",
     });
   }
