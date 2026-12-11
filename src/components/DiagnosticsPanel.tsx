@@ -16,7 +16,7 @@ export function DiagnosticsPanel() {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -95,18 +95,18 @@ export function DiagnosticsPanel() {
         </div>
       ) : (
         <div className="diagnostics-list">
-          {visibleEvents.map((event) => (
+          {visibleEvents.map((event) => {\n            const eventKey = [event.timestamp, event.category, event.operation, event.message].join("|");\n            return (
             <article className={"diagnostic-event diagnostic-event--" + event.level.toLowerCase()} key={event.id ?? event.timestamp}>
-              <button type="button" className="diagnostic-event-main" onClick={() => setExpandedId(expandedId === event.id ? null : event.id ?? null)}>
+              <button type="button" className="diagnostic-event-main" onClick={() => setExpandedKey(expandedKey === eventKey ? null : eventKey)}>
                 <span className={"diagnostic-level diagnostic-level--" + event.level.toLowerCase()}>{event.level}</span>
                 <span className="diagnostic-event-copy">
                   <strong>{event.category} · {event.operation}</strong>
                   <span>{event.message}</span>
                   <small>{new Date(event.timestamp).toLocaleString()} {event.durationMs == null ? "" : "· " + event.durationMs + " мс"} {event.correlationId ? "· " + event.correlationId.slice(0, 8) : ""}</small>
                 </span>
-                <span className="diagnostic-expand">{expandedId === event.id ? "−" : "+"}</span>
+                <span className="diagnostic-expand">{expandedKey === eventKey ? "−" : "+"}</span>
               </button>
-              {expandedId === event.id && (
+              {expandedKey === eventKey && (
                 <pre className="diagnostic-details">{JSON.stringify(event.details ?? {}, null, 2)}</pre>
               )}
             </article>
