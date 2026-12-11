@@ -67,7 +67,7 @@ export function StreamingTrackerPanel({ items, onImport }: {
       if(job.kind==="favorite"&&(verified.entry.sourceMetadata?.favoriteKnown!==true||verified.entry.favorite!==job.payload.favorite)) {
         throw new Error("YummyAnime favorite change was not confirmed by read-back.");
       }
-      await onImportRef.current(normalizeYummyLists(snapshot));
+      await onImportRef.current([verified]);
     });
     yummyRunnerRef.current=runner;
     void runner.start().catch(error=>setError(error instanceof Error?error.message:"Не удалось запустить очередь YummyAnime."));
