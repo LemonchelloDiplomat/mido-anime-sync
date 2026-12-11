@@ -2087,7 +2087,7 @@ describe("BrowserAnimeRepository sync operation journal", () => {
     ]);
   });
 
-  it("clears local library data while preserving and closing sync history", async () => {
+  it("clears personal membership while preserving catalog, provider rows and sync history", async () => {
     const repo = await createRepository();
     const now = "2026-11-18T12:00:00.000Z";
     await repo.saveAnime(makeAnime("remove-one"));
@@ -2136,18 +2136,23 @@ describe("BrowserAnimeRepository sync operation journal", () => {
     await repo.clearLibrary();
 
     const snapshot = await repo.snapshot();
-    expect(snapshot.anime).toEqual([]);
-    expect(snapshot.entries).toEqual([]);
-    expect(snapshot.sourceEntries).toEqual([]);
-    expect(snapshot.conflictResolutions).toEqual([]);
-    expect(snapshot.animeRelations).toEqual([]);
+    expect(snapshot.anime).toHaveLength(2);
+    expect(snapshot.entries).toHaveLength(1);
+    expect(snapshot.sourceEntries).toEqual([
+      expect.objectContaining({ animeId: "remove-one", source: "anilist" }),
+    ]);
+    expect(snapshot.libraryMembership).toEqual([]);
+    expect(snapshot.animeRelations).toHaveLength(1);
     expect(snapshot.deletionIntents).toEqual([]);
+    expect(await repo.getAll()).toEqual([]);
+    expect(await repo.getAnime("remove-one")).toBeDefined();
+    expect(await repo.getEntry("remove-one")).toBeUndefined();
     expect(await repo.getUnfinishedSyncOperations()).toEqual([]);
     expect(await repo.getSyncOperations()).toMatchObject([
       {
         id: operation.id,
         status: "cancelled",
-        error: expect.stringContaining("полной очисткой"),
+        error: expect.stringContaining("очисткой личной библиотеки"),
       },
     ]);
     expect(await repo.getSyncSessions()).toMatchObject([
@@ -2155,7 +2160,7 @@ describe("BrowserAnimeRepository sync operation journal", () => {
         sessionId: session.sessionId,
         status: "cancelled",
         pendingCount: 0,
-        error: expect.stringContaining("полной очисткой"),
+        error: expect.stringContaining("очисткой личной библиотеки"),
       },
     ]);
   });
