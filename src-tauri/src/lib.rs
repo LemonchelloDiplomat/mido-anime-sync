@@ -8,30 +8,10 @@ mod diagnostics;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    #[cfg(target_os = "windows")]
-    match animego_webview_proxy::initialize_before_webview() {
-        Ok(proxy_url) => {
-            // Set this before Tauri creates the main WebView2 environment. A
-            // process-wide proxy keeps browser arguments identical across windows,
-            // avoiding a second data directory and preserving existing cookies.
-            let mut browser_args =
-                std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").unwrap_or_default();
-            if !browser_args.trim().is_empty() {
-                browser_args.push(' ');
-            }
-            browser_args.push_str(&format!(
-                "--proxy-server={proxy_url} --proxy-bypass-list=localhost;127.0.0.1;[::1];*.localhost;<local>"
-            ));
-            std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", browser_args);
-        }
-        Err(error) => {
-            eprintln!("[Mido AnimeGO] Secure WebView proxy unavailable: {error}");
-        }
-    }
-
     tauri::Builder::default()
         .setup(|app| {
             use tauri::Manager;
+
             match app.path().app_log_dir() {
                 Ok(log_dir) => {
                     if let Err(error) = std::fs::create_dir_all(&log_dir) {
@@ -44,7 +24,24 @@ pub fn run() {
                 }
                 Err(error) => eprintln!("[Mido diagnostics] Native log directory is unavailable: {error}"),
             }
-            // Logging is best-effort. A diagnostics filesystem problem must never prevent the library from opening.
+
+            // The main window is created manually so its proxy configuration is
+            // identical to the later AnimeGO window. This keeps the existing
+            // WebView2 data directory and cookie profile intact.
+            let window_config = app.config().app.windows.first()
+                .ok_or_else(|| std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "The main WebView configuration is missing.",
+                ))?;
+
+            let builder = tauri::WebviewWindowBuilder::from_config(app, window_config)?;
+            #[cfg(target_os = "windows")]
+            let builder = builder.proxy_url(
+                animego_webview_proxy::initialize_before_webview()
+                    .map_err(std::io::Error::other)?,
+            );
+
+            builder.build()?;
             Ok(())
         })
         .on_window_event(|window, event| {
