@@ -1,4 +1,5 @@
 import type { BrowserAnimeRepository } from "./browser-repository.js";
+import type { AnimeIdentity, ServiceId } from "../core/types.js";
 
 /**
  * Application-facing repository contract. Both the legacy IndexedDB
@@ -44,4 +45,13 @@ export type AnimeRepositoryPort = Pick<
   | "restoreSnapshot"
   | "deleteAnime"
   | "deleteSourceEntry"
-> & Partial<Pick<BrowserAnimeRepository, "fullBackupSnapshot" | "restoreFullBackup">>;
+> & Partial<Pick<BrowserAnimeRepository, "fullBackupSnapshot" | "restoreFullBackup">> & {
+  /** Available only on the provenance-aware catalog adapter during migration validation. */
+  enrichAnimeMetadata?: (
+    animeId: string,
+    providerIdentity: AnimeIdentity,
+    provider: ServiceId,
+    externalId: string,
+    fetchedAt: string,
+  ) => Promise<void>;
+};
