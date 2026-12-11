@@ -239,6 +239,88 @@ describe("BrowserAnimeRepository merge", () => {
     expect(snapshot.anime.map((anime) => anime.id)).toContain("anime-13");
   });
 
+  it("backfills personal membership from legacy aggregate entries exactly once", async () => {
+    const repository = await createRepository();
+    const internal = repository as unknown as {
+      db: {
+        name: string;
+        clear: (store: string) => Promise<void>;
+        delete: (store: string, key: string) => Promise<void>;
+      };
+    };
+    const databaseName = internal.db.name;
+    const anime = makeAnime("legacy-membership");
+    await repository.saveAnime(anime);
+    await repository.saveEntry(makeEntry(anime.id, 3, "2026-11-18T10:00:00.000Z"));
+
+    await internal.db.clear("libraryMembership");
+    await internal.db.delete("appMetadata", "libraryMembershipInitializedV1");
+    repository.close();
+
+    const reopened = await BrowserAnimeRepository.open(databaseName);
+    repositories.push(reopened);
+    expect(await reopened.getAll()).toHaveLength(1);
+    expect((await reopened.snapshot()).libraryMembership).toEqual([anime.id]);
+  });
+
+  it("removes only personal membership while preserving catalog and provider list rows", async () => {
+    const repo = await createRepository();
+    const anime = makeAnime("remove-from-personal-library");
+    anime.externalIds = { myanimelist: "701", anilist: "702" };
+    await repo.saveAnime(anime);
+    await repo.saveEntry(makeEntry(anime.id, 5, "2026-11-18T10:00:00.000Z"));
+    await repo.saveSourceEntry({
+      ...makeEntry(anime.id, 4, "2026-11-18T11:00:00.000Z"),
+      source: "anilist",
+    });
+    const remoteEntry = {
+      ...makeEntry(anime.id, 4, "2026-11-18T11:00:00.000Z"),
+      source: "anilist" as const,
+    };
+    const intent: SyncDeletionIntent = {
+      id: "delete-mal-remove-from-library",
+      provider: "mal",
+      animeId: anime.id,
+      externalId: "701",
+      anime,
+      entry: { ...remoteEntry, source: "myanimelist" },
+      createdAt: "2026-11-18T12:00:00.000Z",
+    };
+
+    await repo.removeFromLibrary(anime.id, [intent]);
+
+    expect(await repo.getAnime(anime.id)).toEqual(anime);
+    expect(await repo.getEntry(anime.id)).toBeUndefined();
+    expect(await repo.getAll()).toEqual([]);
+    expect(await repo.getAllCatalogAnime()).toEqual([anime]);
+    expect(await repo.getSourceEntries(anime.id)).toEqual([remoteEntry]);
+    expect(await repo.getDeletionIntents("mal")).toEqual([intent]);
+    const snapshot = await repo.snapshot();
+    expect(snapshot.entries).toHaveLength(1);
+    expect(snapshot.libraryMembership).toEqual([]);
+  });
+
+  it("keeps local watch state when a provider list row is removed", async () => {
+    const repo = await createRepository();
+    const anime = makeAnime("provider-row-delete");
+    await repo.saveAnime(anime);
+    const local = makeEntry(anime.id, 6, "2026-11-18T10:00:00.000Z");
+    await repo.saveEntry(local);
+    await repo.saveSourceEntry({
+      ...makeEntry(anime.id, 4, "2026-11-18T11:00:00.000Z"),
+      source: "shikimori",
+    });
+
+    await repo.deleteSourceEntry(anime.id, "shikimori");
+
+    expect(await repo.getEntry(anime.id)).toMatchObject({
+      status: local.status,
+      progress: 6,
+    });
+    expect(await repo.getSourceEntries(anime.id)).toEqual([local]);
+    expect(await repo.getAll()).toHaveLength(1);
+  });
+
   it("rejects a backup merge when an incoming provider ID belongs to another local anime", async () => {
     const repo = await createRepository();
     const existing = makeAnime("existing");
