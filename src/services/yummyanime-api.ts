@@ -66,10 +66,21 @@ export function fetchYummyAnimeLists(): Promise<{ profile: unknown; lists: unkno
   return request("/api/yummyanime/lists");
 }
 
-export async function fetchYummyAnimeHistory(limit = 500, offset = 0): Promise<import("../core/types.js").AnimeSnapshotV4> {
-  const params = new URLSearchParams({ limit: String(Math.max(1, Math.min(500, limit))), offset: String(Math.max(0, offset)) });
+async function fetchYummyAnimeHistoryPage(
+  limit: number,
+  offset: number,
+): Promise<{ snapshot: import("../core/types.js").AnimeSnapshotV4; fetchedRows: number }> {
+  const params = new URLSearchParams({
+    limit: String(Math.max(1, Math.min(500, limit))),
+    offset: String(Math.max(0, Math.floor(offset))),
+  });
   const payload = await request<{ entries: unknown[] }>("/api/yummyanime/history?" + params);
-  return parseYummyWatchHistory({ response: payload.entries });
+  const rows = Array.isArray(payload.entries) ? payload.entries : [];
+  return { snapshot: parseYummyWatchHistory({ response: rows }), fetchedRows: rows.length };
+}
+
+export async function fetchYummyAnimeHistory(limit = 500, offset = 0): Promise<import("../core/types.js").AnimeSnapshotV4> {
+  return (await fetchYummyAnimeHistoryPage(limit, offset)).snapshot;
 }
 
 export async function fetchAllYummyAnimeHistory(): Promise<import("../core/types.js").AnimeSnapshotV4> {
@@ -80,7 +91,8 @@ export async function fetchAllYummyAnimeHistory(): Promise<import("../core/types
   const maxPages = 200;
   let complete = false;
   for (let page = 0; page < maxPages; page++) {
-    const snapshot = await fetchYummyAnimeHistory(pageSize, page * pageSize);
+    const pageResult = await fetchYummyAnimeHistoryPage(pageSize, page * pageSize);
+    const snapshot = pageResult.snapshot;
     for (const anime of snapshot.anime) animeById.set(anime.id, anime);
     for (const entry of snapshot.entries) {
       const previous = entriesById.get(entry.animeId);
@@ -99,7 +111,9 @@ export async function fetchAllYummyAnimeHistory(): Promise<import("../core/types
         },
       });
     }
-    if (snapshot.entries.length < pageSize) {
+    // Decide pagination from raw API rows, not parsed rows: malformed or
+    // newly-shaped events must not make a full page look like the final page.
+    if (pageResult.fetchedRows < pageSize) {
       complete = true;
       break;
     }
