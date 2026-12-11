@@ -129,7 +129,7 @@ export interface YummyAnimeProgressSyncResult {
 }
 
 export function updateYummyAnimeRating(animeId: string, rating: number | null): Promise<{ ok: boolean }> {
-  if (!/^\\d+$/.test(animeId)) throw new Error("Некорректный YummyAnime ID.");
+  if (!/^\d+$/.test(animeId)) throw new Error("Некорректный YummyAnime ID.");
   if (rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 10)) {
     throw new Error("Оценка YummyAnime должна быть от 1 до 10 или null для удаления.");
   }
@@ -140,7 +140,7 @@ export function updateYummyAnimeRating(animeId: string, rating: number | null): 
 }
 
 export function syncYummyAnimeProgress(animeId: string, targetProgress: number): Promise<YummyAnimeProgressSyncResult> {
-  if (!/^\\d+$/.test(animeId)) throw new Error("Некорректный YummyAnime ID.");
+  if (!/^\d+$/.test(animeId)) throw new Error("Некорректный YummyAnime ID.");
   if (!Number.isSafeInteger(targetProgress) || targetProgress < 0) {
     throw new Error("Целевой прогресс должен быть целым неотрицательным числом.");
   }
@@ -151,7 +151,7 @@ export function syncYummyAnimeProgress(animeId: string, targetProgress: number):
 }
 
 export function removeYummyAnimeProgress(videoId: string): Promise<{ ok: boolean; videoId: string }> {
-  if (!/^\\d+$/.test(videoId)) throw new Error("Некорректный YummyAnime video ID.");
+  if (!/^\d+$/.test(videoId)) throw new Error("Некорректный YummyAnime video ID.");
   return request("/api/yummyanime/progress/remove", {
     method: "POST",
     body: JSON.stringify({ videoId }),
