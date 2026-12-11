@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { AnimeIdentity, AnimeListEntry, AnimeStatus } from "../core/types.js";
 import { normalizeYummyLists, yummyTrackerApi, type YummyAccountStatus } from "../services/streaming-tracker-api.js";
 import { runConfirmedTrackerWrites } from "../services/streaming-tracker-write-queue.js";
+import { buildYummySyncWritePlan } from "../services/yummyanime-sync-plan.js";
 
 type LibraryRow = { anime: AnimeIdentity; entry: AnimeListEntry | undefined };
 type NormalizedRow = { anime: AnimeIdentity; entry: AnimeListEntry };
@@ -85,28 +86,63 @@ export function StreamingTrackerPanel({ items, onImport }: {
   async function syncStatuses(){
     setBusy(true);setError("");setMessage("");
     try{
-      let skipped=0;
-      const counts=new Map<string,number>();
-      for(const item of items){
-        const externalId=item.anime.externalIds.yummyanime;
-        if(externalId) counts.set(externalId,(counts.get(externalId)||0)+1);
+      // Always compare against a fresh account snapshot. Never infer that a
+      // missing list row means favorite=false or that an unknown status is a
+      // request to move the title.
+      const payload=await yummyTrackerApi.lists();
+      const remoteRows=normalizeYummyLists(payload);
+      const numericMapping=Object.fromEntries(
+        Object.entries(mapping).filter(([,value])=>value!=="").map(([key,value])=>[key,Number(value)])
+      ) as Partial<Record<AnimeStatus,number>>;
+      const plan=buildYummySyncWritePlan(items,remoteRows,numericMapping);
+      if(plan.duplicateExternalIds.length){
+        setMessage("Найдены повторяющиеся YummyAnime ID. Эти записи пропущены: "+plan.duplicateExternalIds.slice(0,10).join(", ")+(plan.duplicateExternalIds.length>10?"…":""));
       }
-      const duplicateIds=new Set([...counts].filter(([,count])=>count>1).map(([id])=>id));
-      const operations=items.flatMap(item=>{
-        const externalId=item.anime.externalIds.yummyanime;
-        if(!externalId||!item.entry||duplicateIds.has(externalId)){skipped++;return [];}
-        const listId=mapping[item.entry.status];
-        return [
-          ...(listId?[{externalId,kind:"list" as const,listId:Number(listId)}]:[]),
-          ...(item.entry.favorite?[{externalId,kind:"favorite" as const,favorite:true}]:[]),
-        ];
+      if(!plan.operations.length){
+        await onImport(remoteRows);
+        setMessage("Нет подтверждённых изменений для отправки. Базовый снимок YummyAnime обновлён. Пропущено записей: "+plan.skipped+
+          (plan.unmappedStatuses.length?". Не настроено соответствие статусов: "+plan.unmappedStatuses.map(value=>STATUS_LABELS[value]).join(", "):""));
+        return;
+      }
+      const preview=plan.operations.slice(0,20).map(operation=>
+        "• "+operation.title+" · "+(operation.kind==="list"?"список ID "+operation.listId:"избранное: "+(operation.favorite?"включить":"выключить"))
+      ).join("\\n");
+      const confirmed=window.confirm(
+        "План синхронизации YummyAnime:\\n"+
+        "Изменений для отправки: "+plan.operations.length+
+        "\\nПропущено записей без однозначного ID: "+plan.skipped+
+        (plan.unmappedStatuses.length?"\\nСтатусы без выбранного списка: "+plan.unmappedStatuses.map(value=>STATUS_LABELS[value]).join(", "):"")+
+        "\\n\\n"+preview+(plan.operations.length>20?"\\n…и ещё "+(plan.operations.length-20):"")+
+        "\\n\\nПрогресс и оценки не отправляются, так как текущий адаптер не объявляет их доступными для записи. Продолжить?"
+      );
+      if(!confirmed){setMessage("Синхронизация отменена. Ничего не отправлено.");return;}
+      const result=await runConfirmedTrackerWrites(plan.operations,async operation=>{
+        if(operation.kind==="list") await yummyTrackerApi.setList(operation.externalId,operation.listId);
+        else await yummyTrackerApi.setFavorite(operation.externalId,operation.favorite);
       });
-      const result=await runConfirmedTrackerWrites(operations,async operation=>{
-        if(operation.kind==="list") await yummyTrackerApi.setList(operation.externalId,operation.listId!);
-        else await yummyTrackerApi.setFavorite(operation.externalId,Boolean(operation.favorite));
-      });
-      setMessage("Выполнено операций: "+result.succeeded.length+". Пропущено без ID или записи: "+skipped+"."+(result.failed?" Остановлено на ID "+result.failed.externalId+": "+result.error:result.cancelled?" Операция отменена.":""));
-    }catch(e){setError(e instanceof Error?e.message:"Не удалось обновить списки.");}
+      // Read-back is mandatory: a successful HTTP response alone is not
+      // treated as proof that the provider persisted the requested value.
+      const verifiedPayload=await yummyTrackerApi.lists();
+      const verifiedRows=normalizeYummyLists(verifiedPayload);
+      await onImport(verifiedRows);
+      const verifiedById=new Map(verifiedRows.map(row=>[row.anime.externalIds.yummyanime??"",row]));
+      const verified=result.succeeded.filter(operation=>{
+        const row=verifiedById.get(operation.externalId);
+        if(!row)return false;
+        if(operation.kind==="list")return String(row.entry.sourceMetadata?.yummyanimeListId??"")===String(operation.listId);
+        return row.entry.sourceMetadata?.favoriteKnown===true&&row.entry.favorite===operation.favorite;
+      }).length;
+      const notVerified=result.succeeded.length-verified;
+      setMessage(
+        "Отправлено операций: "+result.succeeded.length+
+        ". Подтверждено чтением: "+verified+
+        (notVerified?". Не подтверждено чтением: "+notVerified:"")+
+        (result.failed?". Остановлено на ID "+result.failed.externalId+": "+result.error:"")+
+        (result.cancelled?". Операция отменена.":"")+
+        ". Пропущено записей: "+plan.skipped+
+        (plan.unmappedStatuses.length?". Не настроены статусы: "+plan.unmappedStatuses.map(value=>STATUS_LABELS[value]).join(", "):"")
+      );
+    }catch(e){setError(e instanceof Error?e.message:"Не удалось синхронизировать список YummyAnime.");}
     finally{setBusy(false);}
   }
   async function disconnect(){
