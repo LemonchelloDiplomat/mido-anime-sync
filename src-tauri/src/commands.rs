@@ -326,7 +326,7 @@ pub async fn streaming_http_request(request: NativeHttpRequest) -> Result<Native
     }
 
     let redirect_provider = provider.clone();
-    let mut builder = reqwest::Client::builder()
+    let mut builder = crate::network_dns::apply_client_dns(reqwest::Client::builder())?
         .timeout(std::time::Duration::from_secs(30))
         .redirect(reqwest::redirect::Policy::custom(move |attempt| {
             if should_follow_provider_redirect(
@@ -979,6 +979,68 @@ fn update_animego_cookie_jar(
     }
 }
 
+fn reqwest_error_detail(error: &reqwest::Error) -> String {
+    let mut parts = vec![error.without_url().to_string()];
+    let mut source = std::error::Error::source(error);
+    while let Some(cause) = source {
+        let detail = cause.to_string();
+        if !detail.is_empty() && !parts.iter().any(|part| part == &detail) {
+            parts.push(detail);
+        }
+        source = cause.source();
+        if parts.len() >= 5 { break; }
+    }
+    parts.join(": ").chars().take(900).collect()
+}
+
+fn classify_animego_transport_error(error: &reqwest::Error, detail: &str) -> &'static str {
+    let normalized = detail.to_ascii_lowercase();
+    if error.is_timeout() {
+        "timeout"
+    } else if normalized.contains("dns")
+        || normalized.contains("resolve")
+        || normalized.contains("name resolution")
+        || normalized.contains("no such host")
+        || normalized.contains("failed to lookup")
+    {
+        "dns"
+    } else if normalized.contains("tls")
+        || normalized.contains("certificate")
+        || normalized.contains("handshake")
+    {
+        "tls"
+    } else if error.is_connect() {
+        "connection"
+    } else if error.is_request() {
+        "request"
+    } else if error.is_body() {
+        "response-body"
+    } else {
+        "transport"
+    }
+}
+
+fn append_animego_transport_diagnostic(kind: &str, message: &str) {
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let mut event = serde_json::json!({
+        "timestamp": format!("unix-ms:{timestamp}"),
+        "level": "ERROR",
+        "category": "AnimeGO",
+        "operation": "native-account-page-request",
+        "message": message,
+        "correlationId": Uuid::new_v4().to_string(),
+        "details": {
+            "errorKind": kind,
+            "host": "animego.me",
+            "dnsProvider": crate::network_dns::active_provider_key()
+        }
+    });
+    let _ = crate::diagnostics::append_event(&mut event);
+}
+
 async fn animego_fetch_account_page(
     client: &reqwest::Client,
     cookies: &mut HashMap<String, String>,
@@ -1015,14 +1077,12 @@ async fn animego_fetch_account_page(
     log::debug!(target: "mido::animego", "Account-list page request started");
     let response = outgoing.send().await
         .map_err(|error| {
-            let kind = if error.is_timeout() { "timeout" }
-                else if error.is_connect() { "connection/DNS/TLS" }
-                else if error.is_request() { "request" }
-                else if error.is_body() { "response-body" }
-                else { "transport" };
-            let safe_error = error.without_url().to_string();
+            let safe_error = reqwest_error_detail(&error);
+            let kind = classify_animego_transport_error(&error, &safe_error);
+            let message = format!("AnimeGO request failed ({kind}): {safe_error}");
             log::error!(target: "mido::animego", "Account-list transport failure ({kind}): {safe_error}");
-            format!("AnimeGO request failed ({kind}): {safe_error}")
+            append_animego_transport_diagnostic(kind, &message);
+            message
         })?;
     let status = response.status().as_u16();
     log::debug!(target: "mido::animego", "Account-list page responded with HTTP {status}");
@@ -1060,7 +1120,7 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
     }
 
     let mut cookies = session.cookies.iter().cloned().collect::<HashMap<_, _>>();
-    let client = reqwest::Client::builder()
+    let client = crate::network_dns::apply_client_dns(reqwest::Client::builder())?
         .timeout(std::time::Duration::from_secs(20))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 5 {
@@ -1514,7 +1574,7 @@ pub async fn animego_account_write_inspect(title_url: String) -> Result<AnimeGoW
     }
 
     let mut cookies = session.cookies.iter().cloned().collect::<HashMap<_, _>>();
-    let client = reqwest::Client::builder()
+    let client = crate::network_dns::apply_client_dns(reqwest::Client::builder())?
         .timeout(std::time::Duration::from_secs(20))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 5 { attempt.stop() }
@@ -1724,7 +1784,7 @@ pub async fn animego_account_rating_write(
         return Err("Сохранённая сессия AnimeGO неполная. Подключи аккаунт заново.".to_string());
     }
     let mut cookies = session.cookies.iter().cloned().collect::<HashMap<_, _>>();
-    let client = reqwest::Client::builder()
+    let client = crate::network_dns::apply_client_dns(reqwest::Client::builder())?
         .timeout(std::time::Duration::from_secs(20))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 5 { attempt.stop() }
@@ -1890,7 +1950,7 @@ async fn animego_submit_list_mutation(
         return Err("Сохранённая сессия AnimeGO неполная. Подключи аккаунт заново.".to_string());
     }
     let mut cookies = session.cookies.iter().cloned().collect::<HashMap<_, _>>();
-    let client = reqwest::Client::builder()
+    let client = crate::network_dns::apply_client_dns(reqwest::Client::builder())?
         .timeout(std::time::Duration::from_secs(20))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 5 { attempt.stop() }
