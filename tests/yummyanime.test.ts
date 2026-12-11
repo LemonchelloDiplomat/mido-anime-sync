@@ -4,6 +4,7 @@ import {
   parseYummyDetails,
   parseYummySearch,
   parseYummyWatchHistory,
+  mergeYummyAccountEntries,
 } from "../src/services/yummyanime.js";
 
 const catalogFixture = {
@@ -158,6 +159,25 @@ describe("YummyAnime adapter", () => {
     });
     expect(snapshot.entries[0]).toMatchObject({ animeId: "yummyanime:10002", progress: 2, sourceMetadata: { statusKnown: false, progressKnown: true, scoreKnown: false, favoriteKnown: false } });
     expect(snapshot.entries[0]?.sourceMetadata?.videoIds).toEqual(["51001", "51002"]);
+  });
+
+  it("merges watch history into list entries without replacing status, score or favorite", () => {
+    const list = parseYummyAccountSnapshot({
+      response: [{
+        anime_id: 10003, title: "List Chronicle",
+        user: { rating: 9, list: { list: { id: 0, title: "Watching" }, progress: 2, is_fav: true } },
+      }],
+    });
+    const history = parseYummyWatchHistory({
+      response: [
+        { anime_id: 10003, anime_title: "List Chronicle", ep_title: "4", video_id: 52004 },
+      ],
+    });
+    const merged = mergeYummyAccountEntries(list.entries, history);
+    expect(merged[0]).toMatchObject({
+      status: "WATCHING", progress: 4, score: 90, favorite: true,
+      sourceMetadata: { statusKnown: true, progressKnown: true, scoreKnown: true, favoriteKnown: true },
+    });
   });
 
   it("rejects malformed and duplicate account records instead of silently dropping them", () => {
