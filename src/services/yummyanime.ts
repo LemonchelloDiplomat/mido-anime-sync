@@ -408,18 +408,20 @@ export function mergeYummyAccountEntries(
   const merged = new Map<string, AnimeListEntry>();
   for (const entry of listEntries) {
     const history = historyByAnimeId.get(entry.animeId);
-    merged.set(entry.animeId, history ? {
+    // A successfully fetched complete history snapshot is authoritative:
+    // an absent anime means zero watched episodes, not "keep stale list progress".
+    merged.set(entry.animeId, {
       ...entry,
-      // The complete watch-history snapshot is authoritative for progress.
-      // Taking max() here makes remote progress decreases impossible to observe.
       progress: history?.progress ?? 0,
-      updatedAt: Date.parse(history.updatedAt) > Date.parse(entry.updatedAt) ? history.updatedAt : entry.updatedAt,
+      updatedAt: history && Date.parse(history.updatedAt) > Date.parse(entry.updatedAt)
+        ? history.updatedAt
+        : entry.updatedAt,
       sourceMetadata: {
         ...entry.sourceMetadata,
         progressKnown: true,
         watchHistory: history?.sourceMetadata ?? null,
       },
-    } : entry);
+    });
   }
   for (const history of historySnapshot.entries) {
     if (!merged.has(history.animeId)) {
