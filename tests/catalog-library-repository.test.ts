@@ -13,7 +13,7 @@ import type {
   UserLibraryEntryId,
 } from "../src/core/catalog-library-model.js";
 import type { LegacyMigrationPlan } from "../src/storage/legacy-migration-mapper.js";
-import { createProviderMetadataProvenance } from "../src/core/catalog-library-model.js";
+import { createLegacyMetadataProvenance, createProviderMetadataProvenance } from "../src/core/catalog-library-model.js";
 import { CatalogLibraryRepository } from "../src/storage/catalog-library-repository.js";
 import { CatalogLibraryAnimeRepositoryAdapter } from "../src/storage/catalog-library-anime-repository-adapter.js";
 
