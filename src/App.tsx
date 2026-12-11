@@ -21,6 +21,7 @@ import type { AnimeRepositoryPort } from "./storage/anime-repository-port.js";
 import { openAnimeRepository } from "./storage/app-repository-factory.js";
 import { resolveLibraryDatabaseName } from "./storage/database-name.js";
 import { validateSnapshot } from "./storage/snapshot-validation.js";
+import { validateAnimeFullBackup, type AnimeFullBackupV1 } from "./storage/full-backup.js";
 import { DEFAULT_LIBRARY_FILTERS, filterLibrary, type LibraryFilters } from "./core/library-filter.js";
 import { getAnimeSeasonEvidence } from "./core/matching.js";
 import { aniListMetadataProvider, fetchAniListAnimeDetails, getAniListMetadataCandidates, searchAniListAnime, type AniListAnimeDetails } from "./services/anilist.js";
@@ -310,7 +311,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [importIdentityDiagnostics, setImportIdentityDiagnostics] = useState<ImportIdentityDiagnostics | null>(null);
 
   const [importing, setImporting] = useState(false);
-  const [restoreBackup, setRestoreBackup] = useState<AnimeSnapshotV4 | null>(null);
+  const [restoreBackup, setRestoreBackup] = useState<AnimeSnapshotV4 | AnimeFullBackupV1 | null>(null);
   const [restorePreview, setRestorePreview] = useState<RestorePreview | null>(null);
   const [restoreFormat, setRestoreFormat] = useState("");
   const [restoring, setRestoring] = useState(false);
@@ -1384,7 +1385,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     }
   }
 
-  async function downloadSnapshot(snapshot: AnimeSnapshot): Promise<string | null> {
+  async function downloadSnapshot(snapshot: AnimeSnapshot | AnimeFullBackupV1): Promise<string | null> {
     const json = JSON.stringify(snapshot, null, 2);
     const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
     const fileName = `midahoshi-backup-${timestamp}.json`;
@@ -1446,7 +1447,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     setBackupExporting(true);
     setBackupExportStatus("");
     try {
-      const snapshot = await repository.snapshot();
+      const snapshot = repository.fullBackupSnapshot
+        ? await repository.fullBackupSnapshot()
+        : await repository.snapshot();
       const result = await downloadSnapshot(snapshot);
       setError("");
       setBackupExportStatus(
@@ -1539,13 +1542,29 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }
 
       const parsed: unknown = JSON.parse(await file.text());
-      const validated = validateSnapshot(parsed);
+      const isFullBackup = parsed !== null && typeof parsed === "object" &&
+        !Array.isArray(parsed) &&
+        (parsed as { format?: unknown }).format === "mido-anime-sync-full-backup";
+      let validated: AnimeSnapshotV4 | AnimeFullBackupV1;
+      let librarySnapshot: AnimeSnapshotV4;
+      let formatLabel: string;
+      if (isFullBackup) {
+        const fullBackup = validateAnimeFullBackup(parsed);
+        validated = fullBackup;
+        librarySnapshot = fullBackup.library;
+        formatLabel = `Полная копия v${fullBackup.version}`;
+      } else {
+        const libraryBackup = validateSnapshot(parsed);
+        validated = libraryBackup;
+        librarySnapshot = libraryBackup;
+        formatLabel = `Библиотека JSON v${libraryBackup.schemaVersion}`;
+      }
       const current = await repository.snapshot();
-      const preview = createRestorePreview(validated, current);
+      const preview = createRestorePreview(librarySnapshot, current);
 
       setRestoreBackup(validated);
       setRestorePreview(preview);
-      setRestoreFormat(`JSON v${validated.schemaVersion}`);
+      setRestoreFormat(formatLabel);
       setError("");
     } catch (err) {
       setRestoreBackup(null);
@@ -1572,15 +1591,29 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       // Re-check the preview immediately before replacing anything. If the
       // library changed since file selection, require the user to review again.
       const current = await repository.snapshot();
-      const freshPreview = createRestorePreview(restoreBackup, current);
+      const backupLibrary = "library" in restoreBackup ? restoreBackup.library : restoreBackup;
+      const freshPreview = createRestorePreview(backupLibrary, current);
       if (JSON.stringify(freshPreview) !== JSON.stringify(restorePreview)) {
         setRestorePreview(freshPreview);
         throw new Error("Библиотека изменилась после предварительного просмотра. Проверь обновлённые изменения и подтверди восстановление ещё раз.");
       }
 
-      // The current library is downloaded as a safety backup before any write.
-      downloadSnapshot(current);
-      await repository.restoreSnapshot(restoreBackup);
+      // Download a complete safety copy before replacing any local data.
+      const safetyBackup = repository.fullBackupSnapshot
+        ? await repository.fullBackupSnapshot()
+        : current;
+      const safetyBackupResult = await downloadSnapshot(safetyBackup);
+      if (safetyBackupResult === null) {
+        throw new Error("Восстановление отменено: сначала сохрани резервную копию текущих данных.");
+      }
+      if ("library" in restoreBackup) {
+        if (!repository.restoreFullBackup) {
+          throw new Error("Эта версия хранилища не поддерживает восстановление полной резервной копии.");
+        }
+        await repository.restoreFullBackup(restoreBackup);
+      } else {
+        await repository.restoreSnapshot(restoreBackup);
+      }
       await refreshLibrary();
 
       const [operations, sessions] = await Promise.all([
@@ -1625,8 +1658,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       if (syncInProgressRef.current || accountSyncing || restoreInProgressRef.current || metadataEnriching || importing || restoring || saving || addingCatalogId) {
         throw new Error("Появилась другая операция с библиотекой. Очистка отменена.");
       }
-      const backup = await activeRepository.snapshot();
-      downloadSnapshot(backup);
+      const backup = activeRepository.fullBackupSnapshot
+        ? await activeRepository.fullBackupSnapshot()
+        : await activeRepository.snapshot();
+      const backupResult = await downloadSnapshot(backup);
+      if (backupResult === null) {
+        throw new Error("Очистка отменена: резервная копия не была сохранена.");
+      }
       await activeRepository.clearLibrary();
       await refreshLibrary();
 
@@ -3396,8 +3434,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             <div className="sync-info">
               <h3>Резервная копия и перенос</h3>
               <p>
-                Сохраняй библиотеку в файл или восстанавливай её из резервной
-                копии.
+                Полная копия включает каталог, личную библиотеку, связи, историю
+                синхронизации и импорта. Пароли и токены не включаются, поэтому
+                после переноса сервисы потребуется подключить заново.
               </p>
             </div>
 
@@ -3406,7 +3445,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               onClick={() => void handleExport()}
               disabled={loading || !repository || backupExporting}
             >
-              {backupExporting ? "Подготавливаем JSON..." : "↓ Экспорт JSON"}
+              {backupExporting ? "Подготавливаем JSON..." : "↓ Экспорт полной копии JSON"}
             </button>
             {backupExportStatus && <p className="backup-export-status" role="status">{backupExportStatus}</p>}
 
@@ -3494,6 +3533,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 <strong>Внимание: текущая библиотека будет заменена целиком.</strong>
                 <p>Записи, которых нет в резервной копии, будут удалены. Перед восстановлением приложение автоматически скачает текущую библиотеку отдельным JSON-файлом. Незавершённые операции синхронизации будут отмечены как прерванные. Ожидающие удаления из резервной копии также будут восстановлены и потребуют подтверждения при следующей синхронизации.</p>
                 <p>Файл: {restoreFormat}. После проверки нажми «Восстановить библиотеку» для подтверждения.</p>
+                {"library" in restoreBackup && <p>В файле также содержится {restoreBackup.syncOperations.length} операций, {restoreBackup.syncSessions.length} сессий синхронизации и {restoreBackup.importHistory.length} записей импорта. Незавершённые операции будут безопасно отменены, чтобы не отправить старые изменения повторно.</p>}
               </div>
 
               <div className="import-actions">

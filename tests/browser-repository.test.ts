@@ -3611,3 +3611,100 @@ describe("automatic merge local baseline selection", () => {
   });
 });
 
+
+
+describe("BrowserAnimeRepository full user-data backups", () => {
+  it("exports and restores library, sync journal and import history without replaying pending writes", async () => {
+    const source = await createRepository();
+    const restored = await createRepository();
+    const anime = makeAnime("full-backup-anime");
+    const entry = makeEntry(anime.id, 4, "2026-12-11T10:00:00.000Z");
+    await source.saveAnime(anime);
+    await source.saveEntry(entry);
+
+    const session: SyncSession = {
+      sessionId: "full-backup-session",
+      provider: "mal",
+      status: "running",
+      startedAt: "2026-12-11T10:00:00.000Z",
+      operationCount: 1,
+      succeededCount: 0,
+      failedCount: 0,
+      pendingCount: 1,
+      unchangedCount: 0,
+      conflictCount: 0,
+      recoveredCount: 0,
+    };
+    const operation: SyncOperation = {
+      id: "full-backup-operation",
+      sessionId: session.sessionId,
+      provider: "mal",
+      direction: "local",
+      kind: "update",
+      animeId: anime.id,
+      entry,
+      status: "pending",
+      attempts: 0,
+      createdAt: "2026-12-11T10:00:00.000Z",
+      updatedAt: "2026-12-11T10:00:00.000Z",
+    };
+    await source.saveSyncSession(session);
+    await source.saveSyncOperations([operation]);
+
+    const sourceInternal = source as unknown as {
+      db: { put: (store: string, value: unknown) => Promise<unknown> };
+    };
+    await sourceInternal.db.put("importHistory", {
+      id: "full-backup-import",
+      provider: "animego",
+      kind: "account_list_import",
+      status: "succeeded",
+      importedCount: 12,
+      skippedCount: 2,
+      startedAt: "2026-12-11T09:00:00.000Z",
+      finishedAt: "2026-12-11T09:01:00.000Z",
+    });
+
+    const backup = await source.fullBackupSnapshot();
+    expect(backup.library.anime).toHaveLength(1);
+    expect(backup.syncOperations).toHaveLength(1);
+    expect(backup.syncSessions).toHaveLength(1);
+    expect(backup.importHistory).toHaveLength(1);
+
+    await restored.restoreFullBackup(backup);
+
+    expect(await restored.getAnime(anime.id)).toMatchObject({ titles: { english: anime.titles.english } });
+    expect(await restored.getEntry(anime.id)).toMatchObject({ progress: 4 });
+    expect(await restored.getSyncOperations()).toMatchObject([
+      { id: operation.id, status: "cancelled" },
+    ]);
+    expect(await restored.getSyncSessions()).toMatchObject([
+      { sessionId: session.sessionId, status: "cancelled", pendingCount: 0 },
+    ]);
+
+    const restoredInternal = restored as unknown as {
+      db: { getAll: (store: string) => Promise<unknown[]> };
+    };
+    expect(await restoredInternal.db.getAll("importHistory")).toMatchObject([
+      { id: "full-backup-import", provider: "animego", importedCount: 12 },
+    ]);
+  });
+
+  it("rejects an invalid full backup before changing the current library", async () => {
+    const repo = await createRepository();
+    await repo.saveAnime(makeAnime("keep-existing"));
+    const before = await repo.snapshot();
+
+    await expect(repo.restoreFullBackup({
+      format: "mido-anime-sync-full-backup",
+      version: 1,
+      exportedAt: "2026-12-11T10:00:00.000Z",
+      library: before,
+      syncOperations: [{ id: "invalid" }],
+      syncSessions: [],
+      importHistory: [],
+    })).rejects.toThrow("В резервной копии обнаружена некорректная операция синхронизации.");
+
+    expect(await repo.snapshot()).toEqual(before);
+  });
+});
