@@ -91,8 +91,8 @@ type ImportIdentityDiagnostics = {
   withMyAnimeListId: number;
   withoutMyAnimeListId: number;
   apiReportedWithMyAnimeListId: number | null;
-  matchedInLibrary: number;
-  withMyAnimeListIdNotInLibrary: number;
+  matchedInCatalog: number;
+  withMyAnimeListIdNotInCatalog: number;
   sampleMissingAnimeIds: number[];
   sampleUnmatchedTitles: string[];
 };
@@ -1806,7 +1806,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             .map((anime) => anime.externalIds.myanimelist?.trim())
             .filter((id): id is string => Boolean(id)),
         );
-        const matchedInLibrary = importedWithMalId.filter((anime) =>
+        const matchedInCatalog = importedWithMalId.filter((anime) =>
           localMalIds.has(anime.externalIds.myanimelist!.trim()),
         );
         const unmatched = importedWithMalId.filter((anime) =>
@@ -1818,8 +1818,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           withMyAnimeListId: importedWithMalId.length,
           withoutMyAnimeListId: snapshot.anime.length - importedWithMalId.length,
           apiReportedWithMyAnimeListId: payload.identityCoverage?.withMyAnimeListId ?? null,
-          matchedInLibrary: matchedInLibrary.length,
-          withMyAnimeListIdNotInLibrary: unmatched.length,
+          matchedInCatalog: matchedInCatalog.length,
+          withMyAnimeListIdNotInCatalog: unmatched.length,
           sampleMissingAnimeIds: payload.identityCoverage?.sampleMissingAnimeIds ?? [],
           sampleUnmatchedTitles: unmatched.slice(0, 5).map((anime) =>
             (anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? anime.id) +
@@ -2470,7 +2470,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     if (!repository || !importSnapshot || importing) return;
     if (
       importIdentityDiagnostics?.provider === "shikimori" &&
-      importIdentityDiagnostics.matchedInLibrary === 0
+      importIdentityDiagnostics.matchedInCatalog === 0
     ) {
       setError("Импорт Shikimori заблокирован: ни один MAL ID не совпал с локальной библиотекой. Сначала проверь сопоставление идентификаторов.");
       return;
@@ -3766,7 +3766,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   <p>
                     MAL ID найдено: {importIdentityDiagnostics.withMyAnimeListId} из {importIdentityDiagnostics.total}.
                     Без MAL ID: {importIdentityDiagnostics.withoutMyAnimeListId}.
-                    Совпадений с локальной библиотекой по MAL ID: {importIdentityDiagnostics.matchedInLibrary}.
+                    Совпадений с каталогом по MAL ID: {importIdentityDiagnostics.matchedInCatalog}.
                   </p>
                   {importIdentityDiagnostics.apiReportedWithMyAnimeListId !== null &&
                     importIdentityDiagnostics.apiReportedWithMyAnimeListId !== importIdentityDiagnostics.withMyAnimeListId && (
@@ -3780,7 +3780,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   {importIdentityDiagnostics.sampleUnmatchedTitles.length > 0 && (
                     <p>Примеры MAL ID, которых нет в локальной библиотеке: {importIdentityDiagnostics.sampleUnmatchedTitles.join("; ")}.</p>
                   )}
-                  {importIdentityDiagnostics.matchedInLibrary === 0 && (
+                  {importIdentityDiagnostics.matchedInCatalog === 0 && (
                     <p>Импорт заблокирован: нет ни одного подтверждённого совпадения с библиотекой. Новые записи не будут добавлены.</p>
                   )}
                 </div>
@@ -3824,7 +3824,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     importing ||
                     hasDuplicateManualImportTargets ||
                     (importIdentityDiagnostics?.provider === "shikimori" &&
-                      importIdentityDiagnostics.matchedInLibrary === 0)
+                      importIdentityDiagnostics.matchedInCatalog === 0)
                   }
                 >
                   {importing ? "Импорт..." : `Импортировать ${importSnapshot.anime.length} аниме`}
