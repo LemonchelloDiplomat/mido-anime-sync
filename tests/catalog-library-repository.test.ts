@@ -1102,6 +1102,32 @@ describe("CatalogLibraryRepository", () => {
   });
 
 
+  it("round-trips pending provider library deletion intents in adapter snapshots", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      await storage.removeUserLibraryEntry(ownerId, catalogId);
+      const snapshot = await adapter.snapshot();
+      expect(snapshot.preserved.providerLibraryDeletionIntents).toHaveLength(1);
+      expect(snapshot.preserved.providerLibraryDeletionIntents[0]).toMatchObject({
+        userId: ownerId,
+        catalogAnimeId: catalogId,
+        provider: "myanimelist",
+        externalId: "100",
+      });
+
+      await storage.replaceSidecarCollection("providerDeletionIntents", []);
+      expect(await storage.listProviderDeletionIntents(ownerId)).toEqual([]);
+      await adapter.restoreSnapshot(snapshot);
+      expect(await storage.listProviderDeletionIntents(ownerId)).toEqual(
+        snapshot.preserved.providerLibraryDeletionIntents,
+      );
+    } finally {
+      adapter.close();
+    }
+  });
+
   it("round-trips audit-only legacy rows that are not attached to a canonical catalog card", async () => {
     const name = await createSandbox();
     const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
