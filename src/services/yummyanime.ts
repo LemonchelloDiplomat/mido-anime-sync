@@ -340,7 +340,7 @@ export function parseYummyWatchHistory(
     );
     if (!id || !title || !episode) continue;
     const key = String(id);
-    const poster = posterUrl(raw.poster, nestedAnime.poster, nestedAnime.poster_url);
+    const poster = posterUrl(raw.poster ?? nestedAnime.poster ?? nestedAnime.poster_url);
     const timestamp = number(raw.date ?? raw.updated_at ?? raw.watched_at);
     const updatedAt = timestamp ? new Date(timestamp * 1000).toISOString() : exportedAt;
     const anime: AnimeIdentity = {
