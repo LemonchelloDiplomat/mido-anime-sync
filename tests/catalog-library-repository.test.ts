@@ -320,6 +320,49 @@ describe("CatalogLibraryRepository", () => {
     }
   });
 
+  it("cancels pending provider deletions when a local batch re-adds the title", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      await repository.removeUserLibraryEntry(ownerId, catalogId);
+      expect(await repository.listProviderDeletionIntents(ownerId)).toHaveLength(1);
+      await repository.saveBatch({ libraryEntries: [makeLibraryEntry()] });
+      expect(await repository.listProviderDeletionIntents(ownerId)).toEqual([]);
+      expect(await repository.getLibraryEntry("library-entry:1")).toEqual(makeLibraryEntry());
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("queues remote deletions when clearing one user's personal library", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      await repository.clearLibrary(ownerId);
+      expect(await repository.listLibraryEntries(ownerId)).toEqual([]);
+      expect(await repository.listProviderDeletionIntents(ownerId)).toMatchObject([
+        { provider: "myanimelist", externalId: "100", catalogAnimeId: catalogId },
+      ]);
+      expect(await repository.getCatalogAnime(catalogId)).toEqual(makeCatalog());
+      expect(await repository.getProviderEntry("provider-entry:1")).toEqual(makeProviderEntry());
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("queues provider deletion when deleting a library entry by its local ID", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      await repository.deleteLibraryEntry("library-entry:1");
+      expect(await repository.getLibraryEntry("library-entry:1")).toBeUndefined();
+      expect(await repository.listProviderDeletionIntents(ownerId)).toHaveLength(1);
+      expect(await repository.getCatalogAnime(catalogId)).toEqual(makeCatalog());
+    } finally {
+      repository.close();
+    }
+  });
+
   it("acknowledges remote deletion without removing a title that was re-added meanwhile", async () => {
     const name = await createSandbox();
     const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
