@@ -149,9 +149,9 @@ export function buildProviderImportBatch(
       ? {
           ...mergeAnimeMetadata(previous, row.anime, { preferIncoming: false }),
           id: targetId,
-          posterUrl: isRootOnlyPoster(previous.posterUrl) && !isRootOnlyPoster(row.anime.posterUrl)
-            ? row.anime.posterUrl
-            : previous.posterUrl,
+          ...(isRootOnlyPoster(previous.posterUrl) && row.anime.posterUrl && !isRootOnlyPoster(row.anime.posterUrl)
+            ? { posterUrl: row.anime.posterUrl }
+            : {}),
           externalIds: attachResolvedExternalIds(previous, row.anime).externalIds,
         }
       : { ...structuredClone(row.anime), id: targetId };
