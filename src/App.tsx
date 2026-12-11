@@ -2514,6 +2514,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         favorite: form.favorite,
         updatedAt: new Date().toISOString(),
         source: "local",
+        sourceMetadata: {
+          ...previous.entry.sourceMetadata,
+          statusKnown: true,
+          progressKnown: true,
+          scoreKnown: true,
+          favoriteKnown: true,
+        },
       };
 
       // This editor owns only personal watch state. Catalogue metadata is
