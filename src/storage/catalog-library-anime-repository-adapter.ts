@@ -15,6 +15,7 @@ import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 import { findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts } from "../core/identity-reconciliation.js";
 import type { AnimeMergePreview } from "./browser-repository.js";
 import {
+  CATALOG_METADATA_FIELDS,
   createLegacyMetadataProvenance,
   createProviderMetadataProvenance,
   type CatalogAnimeId,
@@ -116,6 +117,39 @@ function mergeFingerprint(snapshot: {
     syncOperations: stable(snapshot.operational?.syncOperations ?? []),
     syncSessions: stable(snapshot.operational?.syncSessions ?? []),
   });
+}
+
+function provenanceForSnapshotIdentity(
+  identity: Omit<AnimeIdentity, "id">,
+  existing?: CatalogAnimeRecord,
+): NonNullable<CatalogAnimeRecord["metadataProvenance"]> {
+  const provenance = createLegacyMetadataProvenance(identity);
+  if (!existing?.metadataProvenance) return provenance;
+
+  for (const field of CATALOG_METADATA_FIELDS) {
+    if (stableSerialize(existing.identity[field]) === stableSerialize(identity[field]) &&
+        existing.metadataProvenance[field]) {
+      provenance[field] = structuredClone(existing.metadataProvenance[field]);
+    }
+  }
+  return provenance;
+}
+
+function metadataSourcesForSnapshotIdentity(
+  identity: Omit<AnimeIdentity, "id">,
+  existing?: CatalogAnimeRecord,
+): CatalogAnimeRecord["metadataSources"] {
+  if (!existing) return [];
+  return existing.metadataSources
+    .map((source) => ({
+      ...structuredClone(source),
+      suppliedFields: source.suppliedFields.filter((field) =>
+        CATALOG_METADATA_FIELDS.includes(field as typeof CATALOG_METADATA_FIELDS[number]) &&
+        stableSerialize(existing.identity[field as typeof CATALOG_METADATA_FIELDS[number]]) ===
+          stableSerialize(identity[field as typeof CATALOG_METADATA_FIELDS[number]])
+      ),
+    }))
+    .filter((source) => source.suppliedFields.length > 0);
 }
 
 function mergeAnimeForAdapter(target: AnimeIdentity, source: AnimeIdentity): AnimeIdentity {
@@ -1120,7 +1154,8 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         identity,
         createdAt: existing?.createdAt ?? exportedAt,
         updatedAt: exportedAt,
-        metadataSources: existing?.metadataSources ?? [],
+        metadataSources: metadataSourcesForSnapshotIdentity(identity, existing),
+        metadataProvenance: provenanceForSnapshotIdentity(identity, existing),
         relationIds: relationIdsByAnime.get(id) ?? [],
       };
     });
