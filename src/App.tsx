@@ -712,11 +712,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
   async function importStreamingAccountSnapshot(snapshot: AnimeSnapshotV4, provider: "animego" | "yummyanime" | "anixart") {
     if (!repository) throw new Error("Локальная библиотека ещё не готова.");
-    const currentItems = await repository.getAll();
-    const reconciled = reconcileStreamingAccountSnapshot(
-      snapshot,
-      currentItems.map((item) => item.anime),
-    );
+    const currentCatalog = await repository.getAllCatalogAnime();
+    const reconciled = reconcileStreamingAccountSnapshot(snapshot, currentCatalog);
     // Account-list endpoints often omit progress, score or favorite. Preserve
     // the last known provider value instead of interpreting omission as zero/null/false.
     const sourceEntries = await Promise.all(reconciled.sourceEntries.map(async (entry) => {
@@ -1766,24 +1763,21 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         : provider === "anilist"
           ? parseAniListAccountList(payload.data, payload.scoreFormat as AniListScoreFormat)
           : parseShikimoriAccountList(payload.data);
-      const currentLibrary = await repository.getAll();
-      const analysis = createImportPreview(
-        snapshot.anime,
-        currentLibrary.map((item) => item.anime),
-      );
+      const currentCatalog = await repository.getAllCatalogAnime();
+      const analysis = createImportPreview(snapshot.anime, currentCatalog);
       setImportSnapshot(snapshot);
       setImportFormat(getProviderLabel(provider) + " account");
       setImportAnalysis(analysis);
       setImportSuggestions(createImportTitleSuggestions(
         analysis,
-        currentLibrary.map((item) => item.anime),
+        currentCatalog,
       ));
 
       if (provider === "shikimori") {
         const importedWithMalId = snapshot.anime.filter((anime) => Boolean(anime.externalIds.myanimelist?.trim()));
         const localMalIds = new Set(
-          currentLibrary
-            .map((item) => item.anime.externalIds.myanimelist?.trim())
+          currentCatalog
+            .map((anime) => anime.externalIds.myanimelist?.trim())
             .filter((id): id is string => Boolean(id)),
         );
         const matchedInLibrary = importedWithMalId.filter((anime) =>
@@ -2460,11 +2454,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     setError("");
 
     try {
-      const currentLibrary = await repository.getAll();
-      const freshAnalysis = createImportPreview(
-        importSnapshot.anime,
-        currentLibrary.map((item) => item.anime),
-      );
+      const currentCatalog = await repository.getAllCatalogAnime();
+      const freshAnalysis = createImportPreview(importSnapshot.anime, currentCatalog);
 
       setImportAnalysis(freshAnalysis);
 
@@ -2475,7 +2466,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       for (const item of freshAnalysis.items) {
         const selectedTargetId = importManualMappings[item.imported.id];
         const selectedTarget = selectedTargetId
-          ? currentLibrary.find((candidate) => candidate.anime.id === selectedTargetId)?.anime
+          ? currentCatalog.find((candidate) => candidate.id === selectedTargetId)
           : null;
         if (selectedTargetId && !selectedTarget) {
           throw new Error("Выбранная запись для ручного сопоставления больше не существует.");
@@ -3149,9 +3140,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 onImportAnixartList={importAnixartAccountList}
                 onMigrateAnixartMetadata={async () => {
                   if (!repository) throw new Error("Локальная библиотека ещё не готова.");
-                  const current = await repository.getAll();
+                  const current = await repository.getAllCatalogAnime();
                   const result = await migrateStoredAnixartMetadata(
-                    current.map((item) => item.anime),
+                    current,
                     (animeId, metadata) => repository!.updateAnimeMetadata(animeId, metadata),
                   );
                   await refreshLibrary();
