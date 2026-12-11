@@ -41,6 +41,7 @@ import type { StreamingRuntime } from "./services/platform/streaming-runtime.js"
 import type { AnimeGoAccountListResponse } from "./services/platform/web-streaming-account-manager.js";
 import { initializeStreamingRuntimeFromHost } from "./services/platform/runtime-bootstrap.js";
 import { reconcileStreamingAccountSnapshot } from "./services/streaming-account-import.js";
+import { buildProviderImportBatch } from "./services/provider-import-pipeline.js";
 import { mergeAnimeGoTitleMetadata, normalizeAnimeGoAccountList, normalizeAnimeGoFetchedAt, type AnimeGoAccountListPayload } from "./services/animego-account-import.js";
 import { AnimeGoCatalogProvider } from "./services/animego.js";
 import { animeGoProviderWriteQueue, ProviderWriteQueueRunner } from "./services/durable-provider-write-queue.js";
@@ -1856,11 +1857,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         recoveredCount: 0,
       });
       const payload = await fetchAccountList(provider);
-      const remoteSnapshot = provider === "mal"
+      const fetchedRemoteSnapshot = provider === "mal"
         ? parseMyAnimeListApiList(payload.data)
         : provider === "anilist"
           ? parseAniListAccountList(payload.data, payload.scoreFormat as AniListScoreFormat)
           : parseShikimoriAccountList(payload.data);
+      let remoteSnapshot = fetchedRemoteSnapshot;
       if (payload.count !== remoteSnapshot.entries.length) {
         throw new Error("Количество записей в ответе сервиса не совпадает с разобранным списком. Синхронизация и удаления заблокированы.");
       }
@@ -1926,6 +1928,27 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
       const baseItems = await activeRepository.getAll();
       const providerSource = getProviderServiceId(provider);
+      const remoteAnimeById = new Map(remoteSnapshot.anime.map((anime) => [anime.id, anime]));
+      const remoteImportRows = remoteSnapshot.entries.map((entry) => {
+        const anime = remoteAnimeById.get(entry.animeId);
+        if (!anime) throw new Error("Удалённая запись ссылается на отсутствующую карточку аниме: " + entry.animeId);
+        return { anime, entry };
+      });
+      const importBatch = buildProviderImportBatch(
+        providerSource,
+        remoteImportRows,
+        baseItems.map((item) => item.anime),
+        remoteSnapshot.exportedAt,
+      );
+      if (importBatch.summary.accepted !== remoteSnapshot.entries.length) {
+        throw new Error("Не все записи сервиса прошли проверку импорта. Синхронизация остановлена без записи изменений.");
+      }
+      remoteSnapshot = {
+        ...remoteSnapshot,
+        anime: importBatch.snapshot.anime,
+        entries: importBatch.snapshot.sourceEntries,
+        sourceEntries: importBatch.snapshot.sourceEntries,
+      };
       const localItems = await Promise.all(baseItems.map(async (item) => {
         const sourceEntries = await activeRepository.getSourceEntries(item.anime.id);
         return {
