@@ -3,6 +3,7 @@ import { detectMaxProgressStatusConflicts } from "../core/conflicts.js";
 import { getProviderServiceId } from "../core/provider-capabilities.js";
 import { findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts, isSafeAutomaticExactTitleMatch } from "../core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
+import { applyCatalogMetadataEnrichment, createLegacyMetadataProvenance, createProviderMetadataProvenance, type CatalogAnimeRecord, type CatalogMetadataField, type CatalogMetadataProvenanceMap } from "../core/catalog-library-model.js";
 import { mergeLocalAnimeEntries, type LocalEntryFieldChoices, type LocalEntryMergeResult } from "../core/local-entry-merge.js";
 
 import type {
@@ -877,6 +878,96 @@ export class BrowserAnimeRepository {
     try { assertExternalIdsDoNotConflict(updated, await store.getAll()); }
     catch (error) { await transaction.done; throw error; }
     await store.put(updated);
+    await transaction.done;
+  }
+
+  /**
+   * Persist a provider's original, unmerged catalogue payload with field-level
+   * provenance. The catalogue row and provenance sidecars are committed in
+   * one IndexedDB transaction; personal watch-list stores are never touched.
+   */
+  async enrichAnimeMetadata(
+    animeId: string,
+    providerIdentity: AnimeIdentity,
+    provider: ServiceId,
+    externalId: string,
+    fetchedAt: string,
+    options: { confidence?: "verified" | "inferred"; replaceVerifiedFields?: readonly CatalogMetadataField[] } = {},
+  ): Promise<void> {
+    const normalizedExternalId = externalId.trim();
+    if (!normalizedExternalId || !Number.isFinite(Date.parse(fetchedAt))) {
+      throw new Error("Metadata enrichment requires an exact provider ID and a valid fetch timestamp.");
+    }
+    const payloadExternalId = providerIdentity.externalIds[provider]?.trim();
+    if (payloadExternalId && payloadExternalId !== normalizedExternalId) {
+      throw new Error(`Metadata provider ID mismatch for ${provider}: ${payloadExternalId} vs ${normalizedExternalId}`);
+    }
+
+    const transaction = this.db.transaction(["anime", "appMetadata"], "readwrite");
+    const animeStore = transaction.objectStore("anime");
+    const metadataStore = transaction.objectStore("appMetadata");
+    const existing = await animeStore.get(animeId);
+    if (!existing) {
+      await transaction.done;
+      throw new Error(`Unknown animeId: ${animeId}`);
+    }
+
+    const provenanceKey = `catalogMetadataProvenance:${animeId}`;
+    const sourcesKey = `catalogMetadataSources:${animeId}`;
+    const provenanceRow = await metadataStore.get(provenanceKey);
+    const sourcesRow = await metadataStore.get(sourcesKey);
+    let existingProvenance: CatalogMetadataProvenanceMap;
+    let existingSources: CatalogAnimeRecord["metadataSources"];
+    try {
+      existingProvenance = provenanceRow && typeof provenanceRow.value === "string"
+        ? JSON.parse(provenanceRow.value) as CatalogMetadataProvenanceMap
+        : createLegacyMetadataProvenance((({ id: _id, ...identity }) => identity)(existing));
+      existingSources = sourcesRow && typeof sourcesRow.value === "string"
+        ? JSON.parse(sourcesRow.value) as CatalogAnimeRecord["metadataSources"]
+        : [];
+      if (!Array.isArray(existingSources)) existingSources = [];
+    } catch {
+      await transaction.done;
+      throw new Error("Stored catalogue metadata provenance is invalid; refusing to overwrite it.");
+    }
+
+    const { id: _providerRecordId, ...incomingIdentity } = structuredClone(providerIdentity);
+    const incomingProvenance = createProviderMetadataProvenance(
+      incomingIdentity, provider, normalizedExternalId, fetchedAt, options.confidence ?? "verified",
+    );
+    const { id: _existingId, ...existingIdentity } = structuredClone(existing);
+    const record: CatalogAnimeRecord = {
+      id: animeId as CatalogAnimeRecord["id"],
+      identity: existingIdentity,
+      createdAt: fetchedAt,
+      updatedAt: fetchedAt,
+      metadataSources: existingSources,
+      metadataProvenance: existingProvenance,
+      relationIds: [],
+    };
+    const updated = applyCatalogMetadataEnrichment(record, incomingIdentity, incomingProvenance, {
+      now: fetchedAt,
+      ...(options.replaceVerifiedFields ? { replaceVerifiedFields: options.replaceVerifiedFields } : {}),
+    });
+    const updatedAnime: AnimeIdentity = { id: animeId, ...updated.identity };
+    try {
+      assertExternalIdsDoNotConflict(updatedAnime, await animeStore.getAll());
+    } catch (error) {
+      await transaction.done;
+      throw error;
+    }
+
+    await animeStore.put(updatedAnime);
+    await metadataStore.put({
+      key: provenanceKey,
+      value: JSON.stringify(updated.metadataProvenance ?? {}),
+      updatedAt: fetchedAt,
+    });
+    await metadataStore.put({
+      key: sourcesKey,
+      value: JSON.stringify(updated.metadataSources),
+      updatedAt: fetchedAt,
+    });
     await transaction.done;
   }
 
