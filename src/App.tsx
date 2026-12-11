@@ -37,6 +37,7 @@ import { SameWorkReviewPanel } from "./components/SameWorkReviewPanel.js";
 import { DuplicateReviewPanel } from "./components/DuplicateReviewPanel.js";
 import { StreamingTrackerPanel } from "./components/StreamingTrackerPanel.js";
 import { StreamingAccountManagerPanel } from "./components/StreamingAccountManagerPanel.js";
+import { DiagnosticsPanel } from "./components/DiagnosticsPanel.js";
 import type { StreamingRuntime } from "./services/platform/streaming-runtime.js";
 import type { AnimeGoAccountListResponse } from "./services/platform/web-streaming-account-manager.js";
 import { initializeStreamingRuntimeFromHost } from "./services/platform/runtime-bootstrap.js";
@@ -3471,6 +3472,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <div className="integration-security-note">
                 <strong>Безопасность:</strong> токены сохраняются локально в зашифрованном виде. Не публикуй .env.local и папку .local-data.
               </div>
+              <DiagnosticsPanel />
               <div className="integration-danger-zone">
                 <div>
                   <h3>Очистка локальной библиотеки</h3>
