@@ -137,8 +137,24 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
   async function syncStatuses(){
     setBusy(true);setError("");setMessage("");
     try{
-      const payload=await yummyTrackerApi.lists();
-      const remoteRows=normalizeYummyLists(payload);
+      const [payload,historyResult]=await Promise.all([
+        yummyTrackerApi.lists(),
+        fetchAllYummyAnimeHistory().then(snapshot=>({ok:true as const,snapshot}),()=>({ok:false as const})),
+      ]);
+      const listRows=normalizeYummyLists(payload);
+      const historySnapshot=historyResult.ok?historyResult.snapshot:null;
+      const mergedRemoteEntries=historySnapshot
+        ? mergeYummyAccountEntries(listRows.map(row=>row.entry),historySnapshot)
+        : listRows.map(row=>row.entry);
+      const remoteAnimeById=new Map<string,AnimeIdentity>([
+        ...listRows.map(row=>[row.anime.id,row.anime] as const),
+        ...(historySnapshot?.anime.map(anime=>[anime.id,anime] as const)??[]),
+      ]);
+      const remoteRows=mergedRemoteEntries.flatMap(entry=>{
+        const anime=remoteAnimeById.get(entry.animeId);
+        return anime?[{anime,entry}]:[];
+      });
+      const historyWarning=historySnapshot? "":"История просмотра YummyAnime недоступна. Прогресс не сравнивался и не будет перезаписан.";
       const localWithBaselines=await Promise.all(items.map(async item=>{
         const sourceEntries=await onGetSourceEntries(item.anime.id);
         const baseline=sourceEntries.find(source=>source.source==="yummyanime");
