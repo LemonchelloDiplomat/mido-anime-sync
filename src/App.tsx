@@ -41,6 +41,7 @@ import type { StreamingRuntime } from "./services/platform/streaming-runtime.js"
 import type { AnimeGoAccountListResponse } from "./services/platform/web-streaming-account-manager.js";
 import { initializeStreamingRuntimeFromHost } from "./services/platform/runtime-bootstrap.js";
 import { buildProviderImportBatch } from "./services/provider-import-pipeline.js";
+import { providerImportJournal } from "./services/provider-import-journal.js";
 import { mergeAnimeGoTitleMetadata, normalizeAnimeGoAccountList, normalizeAnimeGoFetchedAt, type AnimeGoAccountListPayload } from "./services/animego-account-import.js";
 import { AnimeGoCatalogProvider } from "./services/animego.js";
 import { animeGoProviderWriteQueue, ProviderWriteQueueRunner } from "./services/durable-provider-write-queue.js";
@@ -703,6 +704,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
   async function importStreamingAccountSnapshot(snapshot: AnimeSnapshotV4, provider: "animego" | "yummyanime" | "anixart") {
     if (!repository) throw new Error("Локальная библиотека ещё не готова.");
+    // Finish any previously interrupted import before applying a newer account snapshot.
+    await providerImportJournal.resumeIncomplete(provider, repository, { chunkSize: 50 });
     const currentItems = await repository.getAll();
     const providerRows = snapshot.sourceEntries.length > 0 ? snapshot.sourceEntries : snapshot.entries;
     const animeById = new Map(snapshot.anime.map((anime) => [anime.id, anime]));
@@ -721,6 +724,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       throw new Error("Импорт остановлен: часть записей не прошла проверку источника или внешнего ID.");
     }
     if (importBatch.warnings.length > 0) {
+      await providerImportJournal.saveBatch(importBatch, {
+        ...importBatch.snapshot,
+        entries: importBatch.snapshot.sourceEntries,
+      });
       const details = importBatch.warnings.slice(0, 5).map((warning) =>
         warning.externalId + ": " + warning.message
       ).join("\\n");
@@ -747,7 +754,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         ...(entry.sourceMetadata?.favoriteKnown === false ? { favorite: previous.favorite } : {}),
       };
     }));
-    await repository.mergeSnapshot({ ...reconciled, sourceEntries });
+    await providerImportJournal.applyBatch(importBatch, repository, {
+      snapshot: { ...reconciled, sourceEntries, entries: sourceEntries },
+      chunkSize: 50,
+    });
 
     // YummyAnime does not publish an exact premiere date in its anime-card schema.
     // When it supplies an exact MAL ID, resolve missing catalog fields by that ID
