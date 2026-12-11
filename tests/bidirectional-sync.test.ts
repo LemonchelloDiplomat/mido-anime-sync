@@ -369,7 +369,7 @@ describe("partial field conflict reconciliation", () => {
       status: "COMPLETED", progress: 6, score: 80,
     });
     const remoteEntry = entry(remoteAnime.id, "myanimelist", "2026-11-17T10:00:00.000Z", {
-      status: "DROPPED", progress: 5, score: 80,
+      status: "DROPPED", progress: 4, score: 80,
     });
     const plan = createBidirectionalSyncPlan(
       [{ anime: localAnime, entry: localEntry, baseline }],
