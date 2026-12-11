@@ -9,6 +9,7 @@ import type {
   CatalogMetadataField,
   CatalogMetadataProvenanceMap,
   ProviderLibraryEntry,
+  ProviderLibraryDeletionIntent,
   UserLibraryEntry,
   type CreateUserLibraryEntryInput,
 } from "../core/catalog-library-model.js";
@@ -239,7 +240,7 @@ export class CatalogLibraryRepository {
       throw new Error("Library score must be between 0 and 100, or null.");
     }
 
-    const transaction = this.db.transaction(["catalog", "libraryEntries"], "readwrite");
+    const transaction = this.db.transaction(["catalog", "libraryEntries", "migrationSidecar"], "readwrite");
     const done = transaction.done;
     try {
       const catalogRecord = await transaction.objectStore("catalog").get(entry.catalogAnimeId);
@@ -276,14 +277,15 @@ export class CatalogLibraryRepository {
     ];
     if (!validStatuses.includes(input.status)) throw new Error("Unsupported personal library status.");
     const now = input.now ?? new Date().toISOString();
-    const transaction = this.db.transaction(["catalog", "libraryEntries"], "readwrite");
+    const transaction = this.db.transaction(["catalog", "libraryEntries", "migrationSidecar"], "readwrite");
     const done = transaction.done;
     try {
       const catalogStore = transaction.objectStore("catalog");
       const libraryStore = transaction.objectStore("libraryEntries");
-      const [catalogRecord, entries] = await Promise.all([
+      const [catalogRecord, entries, deletionCollection] = await Promise.all([
         catalogStore.get(input.catalogAnimeId),
         libraryStore.getAll(),
+        transaction.objectStore("migrationSidecar").get("providerDeletionIntents"),
       ]);
       if (!catalogRecord) throw new Error(`Unknown catalogAnimeId: ${input.catalogAnimeId}`);
       const existing = entries.find((entry) =>
@@ -310,6 +312,17 @@ export class CatalogLibraryRepository {
         throw new Error("Library score must be between 0 and 100, or null.");
       }
       await libraryStore.put(clone(updated));
+      if (deletionCollection) {
+        const remainingIntents = deletionCollection.records.filter((record) => {
+          if (!record || typeof record !== "object") return true;
+          const intent = record as Partial<ProviderLibraryDeletionIntent>;
+          return !(intent.userId === input.userId && intent.catalogAnimeId === input.catalogAnimeId);
+        });
+        await transaction.objectStore("migrationSidecar").put({
+          key: "providerDeletionIntents",
+          records: remainingIntents,
+        });
+      }
       await done;
       return clone(updated);
     } catch (error) {
@@ -356,9 +369,10 @@ export class CatalogLibraryRepository {
     const transaction = this.db.transaction(["catalog", "libraryEntries"], "readwrite");
     const done = transaction.done;
     try {
-      const [catalogRecord, entries] = await Promise.all([
+      const [catalogRecord, entries, deletionCollection] = await Promise.all([
         transaction.objectStore("catalog").get(catalogAnimeId),
         transaction.objectStore("libraryEntries").getAll(),
+        transaction.objectStore("migrationSidecar").get("providerDeletionIntents"),
       ]);
       if (!catalogRecord) throw new Error(`Unknown catalogAnimeId: ${catalogAnimeId}`);
       const existing = entries.find((entry) =>
@@ -388,6 +402,17 @@ export class CatalogLibraryRepository {
             now,
           });
       await transaction.objectStore("libraryEntries").put(clone(updated));
+      if (deletionCollection) {
+        const remainingIntents = deletionCollection.records.filter((record) => {
+          if (!record || typeof record !== "object") return true;
+          const intent = record as Partial<ProviderLibraryDeletionIntent>;
+          return !(intent.userId === userId && intent.catalogAnimeId === catalogAnimeId);
+        });
+        await transaction.objectStore("migrationSidecar").put({
+          key: "providerDeletionIntents",
+          records: remainingIntents,
+        });
+      }
       await done;
       return clone(updated);
     } catch (error) {
@@ -401,17 +426,134 @@ export class CatalogLibraryRepository {
   async removeUserLibraryEntry(userId: string, catalogAnimeId: string): Promise<boolean> {
     assertRecordId(userId, "Library owner");
     assertRecordId(catalogAnimeId, "Library catalog reference");
-    const transaction = this.db.transaction("libraryEntries", "readwrite");
+    const transaction = this.db.transaction(
+      ["libraryEntries", "providerEntries", "migrationSidecar"],
+      "readwrite",
+    );
     const done = transaction.done;
     try {
-      const store = transaction.objectStore("libraryEntries");
-      const entries = await store.getAll();
-      const existing = entries.find((entry) =>
+      const libraryStore = transaction.objectStore("libraryEntries");
+      const providerStore = transaction.objectStore("providerEntries");
+      const sidecarStore = transaction.objectStore("migrationSidecar");
+      const [entries, providerEntries, deletionCollection] = await Promise.all([
+        libraryStore.getAll(),
+        providerStore.getAll(),
+        sidecarStore.get("providerDeletionIntents"),
+      ]);
+      const matches = entries.filter((entry) =>
         entry.userId === userId && entry.catalogAnimeId === catalogAnimeId
       );
-      if (existing) await store.delete(existing.id);
+      if (matches.length > 1) {
+        throw new Error("Duplicate personal library rows must be resolved before removal.");
+      }
+      const existing = matches[0];
+      if (!existing) {
+        await done;
+        return false;
+      }
+
+      const intents = deletionCollection ? [...deletionCollection.records] : [];
+      const existingIntentKeys = new Set(intents.flatMap((record) => {
+        if (!record || typeof record !== "object") return [];
+        const intent = record as Partial<ProviderLibraryDeletionIntent>;
+        return intent.userId === userId && intent.catalogAnimeId === catalogAnimeId
+          ? [`${intent.provider}:${intent.externalId}`]
+          : [];
+      }));
+      for (const providerEntry of providerEntries) {
+        if (providerEntry.userId !== userId || providerEntry.catalogAnimeId !== catalogAnimeId) continue;
+        const key = `${providerEntry.provider}:${providerEntry.externalId}`;
+        if (existingIntentKeys.has(key)) continue;
+        const intent: ProviderLibraryDeletionIntent = {
+          id: `provider-delete:${globalThis.crypto.randomUUID()}`,
+          userId: providerEntry.userId,
+          catalogAnimeId: providerEntry.catalogAnimeId,
+          provider: providerEntry.provider,
+          externalId: providerEntry.externalId,
+          providerEntryRecordId: providerEntry.id,
+          ...(providerEntry.providerEntryId !== undefined
+            ? { providerEntryId: providerEntry.providerEntryId }
+            : {}),
+          requestedAt: new Date().toISOString(),
+        };
+        intents.push(clone(intent));
+        existingIntentKeys.add(key);
+      }
+      await libraryStore.delete(existing.id);
+      if (intents.length > 0 || deletionCollection) {
+        await sidecarStore.put({ key: "providerDeletionIntents", records: intents });
+      }
       await done;
-      return Boolean(existing);
+      return true;
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async listProviderDeletionIntents(userId?: string): Promise<ProviderLibraryDeletionIntent[]> {
+    const collection = await this.db.get("migrationSidecar", "providerDeletionIntents");
+    const records = collection?.records ?? [];
+    return records
+      .filter((record): record is ProviderLibraryDeletionIntent =>
+        Boolean(record && typeof record === "object" &&
+          (userId === undefined || (record as ProviderLibraryDeletionIntent).userId === userId))
+      )
+      .map(clone);
+  }
+
+  /**
+   * Acknowledges a successful remote deletion. The provider snapshot is removed
+   * only if the title has not been re-added to the user's Mido library meanwhile.
+   */
+  async acknowledgeProviderDeletionIntent(id: string): Promise<boolean> {
+    assertRecordId(id, "Provider deletion intent ID");
+    const transaction = this.db.transaction(
+      ["libraryEntries", "providerEntries", "migrationSidecar"],
+      "readwrite",
+    );
+    const done = transaction.done;
+    try {
+      const libraryStore = transaction.objectStore("libraryEntries");
+      const providerStore = transaction.objectStore("providerEntries");
+      const sidecarStore = transaction.objectStore("migrationSidecar");
+      const [libraryEntries, providerEntries, collection] = await Promise.all([
+        libraryStore.getAll(),
+        providerStore.getAll(),
+        sidecarStore.get("providerDeletionIntents"),
+      ]);
+      const records = collection?.records ?? [];
+      const intent = records.find((record) =>
+        Boolean(record && typeof record === "object" &&
+          (record as ProviderLibraryDeletionIntent).id === id)
+      ) as ProviderLibraryDeletionIntent | undefined;
+      if (!intent) {
+        await done;
+        return false;
+      }
+      const titleWasReAdded = libraryEntries.some((entry) =>
+        entry.userId === intent.userId && entry.catalogAnimeId === intent.catalogAnimeId
+      );
+      if (!titleWasReAdded) {
+        const providerEntry = providerEntries.find((entry) =>
+          entry.id === intent.providerEntryRecordId &&
+          entry.userId === intent.userId &&
+          entry.catalogAnimeId === intent.catalogAnimeId &&
+          entry.provider === intent.provider &&
+          entry.externalId === intent.externalId
+        );
+        if (providerEntry) await providerStore.delete(providerEntry.id);
+      }
+      await sidecarStore.put({
+        key: "providerDeletionIntents",
+        records: records.filter((record) =>
+          !record || typeof record !== "object" ||
+          (record as ProviderLibraryDeletionIntent).id !== id
+        ),
+      });
+      await done;
+      return true;
     } catch (error) {
       try { transaction.abort(); } catch { /* transaction may already be inactive */ }
       await done.catch(() => undefined);
