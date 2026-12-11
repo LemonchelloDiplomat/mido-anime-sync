@@ -1163,7 +1163,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         externalId: string,
       ): Promise<boolean> => {
         const normalizedExternalId = externalId.trim();
-        if (!normalizedExternalId || !validateCatalogueIdentity(original, providerIdentity, Boolean(original.externalIds.shikimori))) {
+        if (!normalizedExternalId || !validateCatalogueIdentity(original, providerIdentity, Boolean(original.externalIds.shikimori || provider === "shikimori" || providerIdentity.externalIds.shikimori))) {
           providerErrors.push(provider + " / " + (original.titles.english ?? original.titles.romaji ?? original.id) +
             ": карточка каталога не прошла проверку идентичности; метаданные не сохранены.");
           return false;
