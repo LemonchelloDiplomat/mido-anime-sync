@@ -29,6 +29,15 @@ This work adds a persistent diagnostics pipeline for the React/Tauri desktop app
 4. The native `animego_auth_status` command deliberately validates only the stored session structure. It does not probe AnimeGO over the network, to avoid background anti-bot challenges. A structurally present cookie session can therefore appear connected until the first real list request.
 5. The native list fetcher previously collapsed reqwest transport errors into one generic connectivity message. It now preserves timeout / connection-DNS-TLS / request / response-body context and attaches the failing list stage. An HTTP 200 page without the authenticated account marker now reports response length and whether login/challenge markers were detected, without logging page HTML or cookies.
 
+## Native DNS selection and AnimeGO diagnostics
+
+- Native HTTP clients now use the resolver explicitly selected in Connections settings.
+- System DNS is the safe default. It preserves Windows DNS filtering, including local DNS filters such as uBlockDNS.
+- Cloudflare and Google are opt-in DNS-over-HTTPS choices. They affect only native HTTP requests created after the setting is applied; WebView2 authentication and ordinary browser traffic continue to use Windows DNS.
+- DoH bootstrap hostnames are pinned to the provider's published IP addresses so resolving the DNS provider itself does not depend on the system resolver.
+- Unspecified and loopback answers are rejected as unusable DNS results.
+- AnimeGO transport failures are written directly to the native diagnostics journal with an operation ID, failure category, selected DNS provider, and safe host context. Nested transport causes are included without the request URL.
+
 ## What remains to close the live AnimeGO investigation
 
 A source audit cannot inspect the user's Windows Credential Manager, live WebView2 cookies, DNS route, or current AnimeGO response. The next Windows runtime launch must be used to reproduce the automatic sync once and export the diagnostics report. That report will distinguish among an expired cookie session, network/DNS/TLS failure, HTTP authorization/rate-limit response, anti-bot challenge, and parser/markup drift. Do not clear credentials or re-authorize before capturing the first failing report.
