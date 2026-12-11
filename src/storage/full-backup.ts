@@ -4,6 +4,7 @@ import type {
   SyncOperation,
   SyncSession,
 } from "../core/types.js";
+import { CATALOG_METADATA_FIELDS, type CatalogMetadataField, type CatalogMetadataProvenanceMap, type CatalogMetadataSource } from "../core/catalog-library-model.js";
 import { validateEntry, validateSnapshot } from "./snapshot-validation.js";
 
 export interface AccountImportHistoryRecord {
@@ -20,7 +21,8 @@ export interface AccountImportHistoryRecord {
 
 export interface AnimeFullBackupV1 {
   format: "mido-anime-sync-full-backup";
-  version: 1;
+  /** Version 1 is accepted for backward compatibility; exports use version 2. */
+  version: 1 | 2;
   exportedAt: string;
   /** Catalogue, personal library, source rows, relations and deletion intents. */
   library: AnimeSnapshotV4;
@@ -28,6 +30,14 @@ export interface AnimeFullBackupV1 {
   syncOperations: SyncOperation[];
   syncSessions: SyncSession[];
   importHistory: AccountImportHistoryRecord[];
+  /** Present in v2. Per-title provenance is kept outside editable anime metadata. */
+  metadataProvenance?: AnimeMetadataProvenanceBackupRecord[];
+}
+
+export interface AnimeMetadataProvenanceBackupRecord {
+  animeId: string;
+  provenance: CatalogMetadataProvenanceMap;
+  sources: CatalogMetadataSource[];
 }
 
 const SYNC_PROVIDERS = ["mal", "anilist", "shikimori"] as const;
@@ -152,11 +162,53 @@ function validateImportHistory(value: unknown): AccountImportHistoryRecord[] {
   });
 }
 
+function validateMetadataProvenance(value: unknown, animeIds: Set<string>): AnimeMetadataProvenanceBackupRecord[] {
+  if (!Array.isArray(value) || value.length > 500_000) {
+    throw new Error("Некорректное происхождение метаданных в резервной копии.");
+  }
+  const fields = new Set<string>(CATALOG_METADATA_FIELDS);
+  const providers = ["myanimelist", "anilist", "shikimori", "animego", "yummyanime", "anixart"];
+  const seen = new Set<string>();
+  return value.map((raw) => {
+    if (!isRecord(raw) || !isNonEmptyString(raw.animeId) || !animeIds.has(raw.animeId) ||
+      seen.has(raw.animeId) || !isRecord(raw.provenance) || !Array.isArray(raw.sources)) {
+      throw new Error("Некорректная запись происхождения метаданных.");
+    }
+    seen.add(raw.animeId);
+    const provenance: CatalogMetadataProvenanceMap = {};
+    for (const [field, rawSource] of Object.entries(raw.provenance)) {
+      if (!fields.has(field) || !isRecord(rawSource) ||
+        (rawSource.origin !== "provider" && rawSource.origin !== "legacy_unknown") ||
+        !["verified", "inferred", "unknown"].includes(String(rawSource.confidence)) ||
+        (rawSource.provider !== null && !providers.includes(String(rawSource.provider))) ||
+        (rawSource.externalId !== null && !isNonEmptyString(rawSource.externalId)) ||
+        (rawSource.fetchedAt !== null && !isTimestamp(rawSource.fetchedAt))) {
+        throw new Error("Некорректный источник поля метаданных.");
+      }
+      const providerOrigin = rawSource.origin === "provider";
+      if (providerOrigin !== (rawSource.provider !== null && rawSource.externalId !== null && rawSource.fetchedAt !== null)) {
+        throw new Error("Источник метаданных не содержит согласованную идентичность провайдера.");
+      }
+      provenance[field as CatalogMetadataField] = structuredClone(rawSource) as unknown as NonNullable<CatalogMetadataProvenanceMap[CatalogMetadataField]>;
+    }
+    const sources: CatalogMetadataSource[] = raw.sources.map((source) => {
+      if (!isRecord(source) || !providers.includes(String(source.provider)) ||
+        !isNonEmptyString(source.externalId) || !isTimestamp(source.fetchedAt) ||
+        !Array.isArray(source.suppliedFields) ||
+        source.suppliedFields.some((field) => typeof field !== "string" || !fields.has(field))) {
+        throw new Error("Некорректная запись источника метаданных.");
+      }
+      return structuredClone(source) as unknown as CatalogMetadataSource;
+    });
+    return { animeId: raw.animeId, provenance, sources };
+  });
+}
+
 /** Validate a complete user-data backup before any IndexedDB write is attempted. */
 export function validateAnimeFullBackup(value: unknown): AnimeFullBackupV1 {
   if (!isRecord(value) ||
     value.format !== "mido-anime-sync-full-backup" ||
-    value.version !== 1 ||
+    (value.version !== 1 && value.version !== 2) ||
     !isTimestamp(value.exportedAt)
   ) {
     throw new Error("Формат полной резервной копии Mido не распознан.");
@@ -167,13 +219,18 @@ export function validateAnimeFullBackup(value: unknown): AnimeFullBackupV1 {
     throw new Error("Полная резервная копия содержит неподдерживаемую версию библиотеки.");
   }
 
+  const metadataProvenance = value.version === 2
+    ? validateMetadataProvenance(value.metadataProvenance, new Set(library.anime.map((anime) => anime.id)))
+    : undefined;
+
   return {
     format: "mido-anime-sync-full-backup",
-    version: 1,
+    version: value.version,
     exportedAt: value.exportedAt,
     library,
     syncOperations: validateSyncOperations(value.syncOperations),
     syncSessions: validateSyncSessions(value.syncSessions),
     importHistory: validateImportHistory(value.importHistory),
+    ...(metadataProvenance ? { metadataProvenance } : {}),
   };
 }

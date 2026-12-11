@@ -248,7 +248,7 @@ export async function discoverExternalIdEnrichment(
 /** Exact, unambiguous AniList title lookup for filling missing catalogue fields. */
 export async function findAniListMetadataMatch(
   anime: AnimeIdentity,
-): Promise<{ metadata: AnimeIdentity; score: number; reasons: string[] } | null> {
+): Promise<{ metadata: AnimeIdentity; sourceIdentity: AnimeIdentity; score: number; reasons: string[] } | null> {
   const queries = buildCatalogueSearchQueries(anime).slice(0, 4);
   const found = new Map<string, { anime: AnimeIdentity; score: number; reasons: string[] }>();
   for (const query of queries) {
@@ -307,6 +307,7 @@ export async function findAniListMetadataMatch(
   if (!best || (ranked[1] && ranked[1].score >= best.score - 3)) return null;
   return {
     metadata: mergeAnimeMetadata(anime, best.anime, { preferIncoming: false }),
+    sourceIdentity: best.anime,
     score: best.score,
     reasons: best.reasons,
   };
@@ -326,7 +327,7 @@ export function validateCatalogueIdentity(source: AnimeIdentity, candidate: Anim
 }
 
 /** Resolve AniList through a newly discovered exact MAL ID, with identity validation. */
-export async function findAniListMetadataByMalId(anime: AnimeIdentity): Promise<{ metadata: AnimeIdentity; score: number; reasons: string[] } | null> {
+export async function findAniListMetadataByMalId(anime: AnimeIdentity): Promise<{ metadata: AnimeIdentity; sourceIdentity: AnimeIdentity; score: number; reasons: string[] } | null> {
   const malId = anime.externalIds.myanimelist?.trim();
   if (!malId) return null;
   const metadata = await fetchAniListAnimeByMalId(malId);
@@ -335,6 +336,7 @@ export async function findAniListMetadataByMalId(anime: AnimeIdentity): Promise<
   if (!evaluation) return null;
   return {
     metadata: mergeAnimeMetadata(anime, metadata, { preferIncoming: false }),
+    sourceIdentity: metadata,
     score: evaluation.score,
     reasons: [...evaluation.reasons, "AniList разрешён по точному MAL ID после проверки идентичности локального произведения"],
   };
