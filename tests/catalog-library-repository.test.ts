@@ -215,7 +215,7 @@ describe("CatalogLibraryRepository", () => {
       );
       expect(created).toMatchObject({
         userId: ownerId,
-        catalogAnimeId: catalogId,
+        catalogAnimeId: newCatalog.id,
         status: "PLANNING",
         progress: 0,
         score: null,
@@ -240,7 +240,7 @@ describe("CatalogLibraryRepository", () => {
         createdAt: created.createdAt,
         updatedAt: "2026-12-12T10:05:00.000Z",
       });
-      expect(await repository.listLibraryEntries(ownerId)).toHaveLength(1);
+      expect(await repository.listLibraryEntries(ownerId)).toHaveLength(2);
 
       const progressOnly = await repository.updateUserLibraryEntry(
         ownerId, newCatalog.id, { progress: 6 }, "2026-12-12T10:06:00.000Z",
