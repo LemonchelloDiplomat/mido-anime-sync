@@ -1046,6 +1046,11 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
    */
   async restoreFullBackup(value: unknown): Promise<void> {
     const backup = validateAnimeFullBackup(value);
+    const ownerId = await this.getOwnerId();
+    const providerDeletionIntents = (backup.providerDeletionIntents ?? []).map((intent) => ({
+      ...intent,
+      userId: ownerId,
+    }));
     const provenanceByAnimeId = new Map(
       (backup.metadataProvenance ?? []).map((item) => [item.animeId, item]),
     );
@@ -1086,7 +1091,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     };
     await this.applySnapshot(libraryWithOperations, true, catalogRecordOverrides, [
       { key: "otherStore:importHistory", records: backup.importHistory },
-      { key: "providerDeletionIntents", records: backup.providerDeletionIntents ?? [] },
+      { key: "providerDeletionIntents", records: providerDeletionIntents },
     ]);
   }
 
