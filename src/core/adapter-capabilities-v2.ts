@@ -152,14 +152,14 @@ export const ADAPTER_CAPABILITIES_V2: Record<ServiceId, ProviderCapabilitiesV2> 
     playbackProgress: { read: true, write: true, semantics: "Per-video watch position/history; distinct from the episode count in the personal list." },
     fields: {
       status: field(true, true, { semantics: "Writes require an explicit provider list ID; no guessed status mapping." }),
-      progress: field(true, false, { unit: "episodes", semantics: "List progress can be imported; playback history is a separate data source." }),
-      score: field(true, false, { scoreScale: 10 }),
+      progress: field(true, true, { unit: "episodes", semantics: "Episode-count writes use the verified progress reconciliation endpoint; playback position remains separate." }),
+      score: field(true, true, { scoreScale: 10 }),
       favorite: field(true, true),
     },
     limitations: [
       "API is documented for personal use; commercial distribution requires permission.",
       "Status writes require an explicit target list ID.",
-      "Score and watched-episode progress are read-only in the current adapter.",
+      "Score writes use the provider 10-point scale; episode-count writes reconcile per-video history and require successful read-back.",
     ],
   },
 };
