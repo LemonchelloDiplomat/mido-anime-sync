@@ -121,7 +121,12 @@ export function normalizeYummyLists(payload:YummyRawLists):Array<{anime:AnimeIde
    nestedUser.progress,nestedUser.episodes_watched,nested.progress,
   );
   const progress=Math.max(0,rawProgress??0);
-  const rawScore=numberValue(row.score,row.rating,user.rating,user.rate,nested.user&&objectValue(nested.user).rating);
+  const nestedUser=objectValue(nested.user);
+  const rawScore=numberValue(row.score,user.rating,user.rate,nestedUser.rating);
+  const scoreKnown=Object.prototype.hasOwnProperty.call(row,"score")||
+   Object.prototype.hasOwnProperty.call(user,"rating")||
+   Object.prototype.hasOwnProperty.call(user,"rate")||
+   Object.prototype.hasOwnProperty.call(nestedUser,"rating");
   const score=rawScore===null||rawScore<=0?null:Math.min(100,rawScore<=10?rawScore*10:rawScore);
   const favoriteValue=row.favorite??nested.favorite??userList.is_fav;
   const favoriteKnown=typeof favoriteValue==="boolean";
@@ -156,7 +161,7 @@ export function normalizeYummyLists(payload:YummyRawLists):Array<{anime:AnimeIde
    ...(startDate?{startDate}:{}),
    ...(releaseStatus?{releaseStatus}:{}),
   };
-  const entry:AnimeListEntry={animeId:anime.id,status,progress,score,favorite:Boolean(favoriteValue),updatedAt:textValue(row.updated_at,row.updatedAt,row.date)||new Date(0).toISOString(),source:"yummyanime",sourceMetadata:{progressKnown:rawProgress!==null,scoreKnown:rawScore!==null&&rawScore>0,favoriteKnown,yummyanimeListId:listId}};
+  const entry:AnimeListEntry={animeId:anime.id,status,progress,score,favorite:Boolean(favoriteValue),updatedAt:textValue(row.updated_at,row.updatedAt,row.date)||new Date(0).toISOString(),source:"yummyanime",sourceMetadata:{progressKnown:rawProgress!==null,scoreKnown,favoriteKnown,yummyanimeListId:listId}};
   result.push({anime,entry});
  }
  return result;
