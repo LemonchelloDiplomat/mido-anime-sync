@@ -66,6 +66,44 @@ describe("application repository factory", () => {
       expect(repository).toBeInstanceOf(CatalogLibraryAnimeRepositoryAdapter);
       expect(await repository.getAll()).toEqual([]);
       expect(await repository.getSyncOperations()).toEqual([]);
+
+      const anime = {
+        id: "catalog:test-title",
+        titles: { english: "Runtime test title", synonyms: [] },
+        externalIds: { anilist: "9001" },
+        episodes: 12,
+      };
+      await repository.saveAnimeWithEntry(anime, {
+        animeId: anime.id,
+        source: "local",
+        status: "WATCHING",
+        progress: 4,
+        score: 85,
+        favorite: true,
+        updatedAt: "2026-12-12T10:00:00.000Z",
+      });
+      await repository.enrichAnimeMetadata?.(
+        anime.id,
+        { ...anime, synopsis: "Verified synopsis" },
+        "anilist",
+        "9001",
+        "2026-12-12T10:05:00.000Z",
+      );
+      const backup = await repository.fullBackupSnapshot?.();
+      expect(backup).toMatchObject({
+        format: "mido-anime-sync-full-backup",
+        version: 2,
+        library: { anime: [{ id: anime.id }], entries: [{ animeId: anime.id, progress: 4 }] },
+      });
+      expect(backup?.metadataProvenance?.[0]?.provenance.synopsis).toMatchObject({
+        origin: "provider", provider: "anilist", externalId: "9001",
+      });
+      await repository.restoreFullBackup?.(backup);
+      expect(await repository.getAnime(anime.id)).toMatchObject({ synopsis: "Verified synopsis" });
+      expect(await repository.getEntry(anime.id)).toMatchObject({
+        status: "WATCHING", progress: 4, score: 85, favorite: true,
+      });
+
       const production = await openDB("midahoshi-anime-sync-catalog");
       const metadata = await production.get("migrationMetadata", "migration");
       production.close();
