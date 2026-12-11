@@ -33,6 +33,7 @@ const PROVIDERS: ProviderCard[] = [
 interface Props {
   onMigrateAnixartMetadata?: () => Promise<{ scanned: number; eligible: number; updated: number; skipped: number; updatedFields: Record<string, number>; errors: Array<{ animeId: string; message: string }> }>;
   runtime: StreamingRuntime | null;
+  networkReady?: boolean;
   onRetryRuntime?: () => void | Promise<void>;
   runtimeRefreshing?: boolean;
   runtimeRefreshError?: string;
@@ -48,6 +49,7 @@ interface Props {
 
 export function StreamingAccountManagerPanel({
   runtime,
+  networkReady = true,
   onRetryRuntime,
   runtimeRefreshing = false,
   runtimeRefreshError = "",
@@ -282,6 +284,10 @@ export function StreamingAccountManagerPanel({
   }
 
   async function syncAnimeGo(trigger: "manual" | "automatic" = "manual") {
+    if (!networkReady) {
+      setError("Сначала дождись применения выбранного DNS-сервера в настройках подключения.");
+      return;
+    }
     if (!onSyncAnimeGo || syncInFlightRef.current) return;
     syncInFlightRef.current = true;
     setSyncLoading(true);
@@ -332,7 +338,7 @@ export function StreamingAccountManagerPanel({
   }
 
   useEffect(() => {
-    if (!onSyncAnimeGo || !statuses.animego?.connected) return;
+    if (!networkReady || !onSyncAnimeGo || !statuses.animego?.connected) return;
     let disposed = false;
     let timer: ReturnType<typeof setInterval> | null = null;
     const run = () => {
@@ -349,7 +355,7 @@ export function StreamingAccountManagerPanel({
       window.removeEventListener("online", run);
       document.removeEventListener("visibilitychange", run);
     };
-  }, [Boolean(onSyncAnimeGo), statuses.animego?.connected]);
+  }, [networkReady, Boolean(onSyncAnimeGo), statuses.animego?.connected]);
 
   async function retryFailedWrites() {
     if (!onRetryFailedWrites || failedWriteCount === 0 || retryingWrites) return;
