@@ -1,6 +1,6 @@
 use std::{
     net::{IpAddr, SocketAddr, TcpListener as StdTcpListener},
-    sync::OnceLock,
+    sync::{mpsc, OnceLock},
     time::Duration,
 };
 use tokio::{
@@ -34,6 +34,7 @@ fn start_inner() -> Result<String, String> {
         .map_err(|error| format!("Could not inspect the local AnimeGO proxy: {error}"))?;
     let proxy_url = format!("http://{local_address}");
 
+    let (ready_sender, ready_receiver) = mpsc::sync_channel(1);
     std::thread::Builder::new()
         .name("mido-webview-secure-dns-proxy".to_string())
         .spawn(move || {
@@ -43,6 +44,7 @@ fn start_inner() -> Result<String, String> {
             {
                 Ok(runtime) => runtime,
                 Err(error) => {
+                    let _ = ready_sender.send(Err(format!("Proxy runtime failed: {error}")));
                     log::error!(
                         target: "mido::animego::webview_proxy",
                         "Could not start proxy runtime: {error}"
@@ -55,6 +57,7 @@ fn start_inner() -> Result<String, String> {
                 let listener = match TcpListener::from_std(listener) {
                     Ok(listener) => listener,
                     Err(error) => {
+                        let _ = ready_sender.send(Err(format!("Proxy listener failed: {error}")));
                         log::error!(
                             target: "mido::animego::webview_proxy",
                             "Could not activate local proxy listener: {error}"
@@ -62,6 +65,7 @@ fn start_inner() -> Result<String, String> {
                         return;
                     }
                 };
+                let _ = ready_sender.send(Ok(()));
 
                 loop {
                     match listener.accept().await {
@@ -90,6 +94,10 @@ fn start_inner() -> Result<String, String> {
             });
         })
         .map_err(|error| format!("Could not launch the local AnimeGO proxy thread: {error}"))?;
+
+    ready_receiver
+        .recv_timeout(Duration::from_secs(5))
+        .map_err(|_| "The local AnimeGO proxy did not become ready in time.".to_string())??;
 
     Ok(proxy_url)
 }
