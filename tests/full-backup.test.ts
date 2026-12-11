@@ -43,6 +43,42 @@ describe("Mido full backup validation", () => {
       .toThrow("Формат полной резервной копии Mido не распознан.");
   });
 
+  it("round-trips validated provider deletion intents for all six services", () => {
+    const intent = {
+      id: "provider-delete:1",
+      userId: "local-user:test",
+      catalogAnimeId: "mido:catalog-1",
+      provider: "anixart",
+      externalId: "anixart-123",
+      providerEntryRecordId: "provider-entry:anixart:anixart-123",
+      providerEntryId: 123,
+      requestedAt: timestamp,
+    };
+    expect(validateAnimeFullBackup({
+      ...validBackup(),
+      version: 2,
+      metadataProvenance: [],
+      providerDeletionIntents: [intent],
+    }).providerDeletionIntents).toEqual([intent]);
+  });
+
+  it("rejects malformed provider deletion intents", () => {
+    expect(() => validateAnimeFullBackup({
+      ...validBackup(),
+      version: 2,
+      metadataProvenance: [],
+      providerDeletionIntents: [{
+        id: "provider-delete:1",
+        userId: "local-user:test",
+        catalogAnimeId: "mido:catalog-1",
+        provider: "unknown-provider",
+        externalId: "x",
+        providerEntryRecordId: "provider-entry:x",
+        requestedAt: timestamp,
+      }],
+    })).toThrow("В резервной копии обнаружена некорректная очередь удаления провайдера.");
+  });
+
   it("accepts v2 backups with provenance and keeps v1 backward compatible", () => {
     expect(validateAnimeFullBackup({
       ...validBackup(),
