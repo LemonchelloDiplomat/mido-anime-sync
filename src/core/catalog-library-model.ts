@@ -75,6 +75,233 @@ export type CatalogMetadataProvenanceMap = Partial<
   Record<CatalogMetadataField, CatalogMetadataProvenance>
 >;
 
+const VALID_METADATA_PROVIDERS: readonly ServiceId[] = [
+  "myanimelist", "anilist", "shikimori", "animego", "yummyanime", "anixart",
+];
+
+function hasCatalogueValue(value: unknown): boolean {
+  if (value === null || value === undefined) return false;
+  if (typeof value === "string") return value.trim().length > 0;
+  if (Array.isArray(value)) return value.length > 0;
+  if (typeof value === "object") {
+    return Object.values(value as Record<string, unknown>).some((item) =>
+      typeof item === "string" ? item.trim().length > 0 :
+        Array.isArray(item) ? item.length > 0 :
+          item !== null && item !== undefined
+    );
+  }
+  return true;
+}
+
+/**
+ * Attribute only fields that are actually present in the provider payload.
+ * Call this with the normalized provider record, never with a merged catalog
+ * identity, otherwise inherited values could be falsely attributed.
+ */
+export function createProviderMetadataProvenance(
+  providerIdentity: Omit<AnimeIdentity, "id">,
+  provider: ServiceId,
+  externalId: string,
+  fetchedAt: string,
+  confidence: "verified" | "inferred" = "verified",
+): CatalogMetadataProvenanceMap {
+  if (!VALID_METADATA_PROVIDERS.includes(provider)) {
+    throw new Error("Unknown metadata provider.");
+  }
+  if (!externalId.trim()) throw new Error("Provider external ID is required.");
+  if (!Number.isFinite(Date.parse(fetchedAt))) {
+    throw new Error("Metadata fetch timestamp must be a valid date.");
+  }
+
+  const result: CatalogMetadataProvenanceMap = {};
+  for (const field of CATALOG_METADATA_FIELDS) {
+    const value = providerIdentity[field];
+    if (!hasCatalogueValue(value)) continue;
+    if (field === "titles") {
+      const titles = providerIdentity.titles;
+      if (!titles.english?.trim() && !titles.romaji?.trim() &&
+          !titles.native?.trim() && titles.synonyms.length === 0) continue;
+    }
+    result[field] = {
+      origin: "provider",
+      provider,
+      externalId: externalId.trim(),
+      fetchedAt,
+      confidence,
+    };
+  }
+  return result;
+}
+
+/**
+ * Merge field provenance conservatively. Unknown legacy attribution can be
+ * upgraded by a real provider fetch; inferred data can be upgraded by verified
+ * data. Verified attribution is immutable by default, preventing a weaker or
+ * merely newer provider response from silently taking ownership of a field.
+ * A deliberate review flow may name fields in replaceVerifiedFields.
+ */
+export function mergeCatalogMetadataProvenance(
+  existing: CatalogMetadataProvenanceMap | undefined,
+  incoming: CatalogMetadataProvenanceMap,
+  options: { replaceVerifiedFields?: readonly CatalogMetadataField[] } = {},
+): CatalogMetadataProvenanceMap {
+  validateCatalogMetadataProvenance(existing ?? {});
+  validateCatalogMetadataProvenance(incoming);
+  const result: CatalogMetadataProvenanceMap = structuredClone(existing ?? {});
+  const explicitReplacements = new Set(options.replaceVerifiedFields ?? []);
+
+  for (const field of CATALOG_METADATA_FIELDS) {
+    const next = incoming[field];
+    if (!next) continue;
+    const current = result[field];
+    if (!current || current.origin === "legacy_unknown") {
+      result[field] = structuredClone(next);
+      continue;
+    }
+    if (next.origin === "legacy_unknown") continue;
+    if (current.confidence === "inferred" && next.confidence === "verified") {
+      result[field] = structuredClone(next);
+      continue;
+    }
+    const sameProviderRecord = current.origin === "provider" && next.origin === "provider" &&
+      current.provider === next.provider && current.externalId === next.externalId;
+    const currentFetchedAt = current.fetchedAt ? Date.parse(current.fetchedAt) : Number.NEGATIVE_INFINITY;
+    const nextFetchedAt = next.fetchedAt ? Date.parse(next.fetchedAt) : Number.NEGATIVE_INFINITY;
+    if (sameProviderRecord && nextFetchedAt >= currentFetchedAt) {
+      result[field] = structuredClone(next);
+      continue;
+    }
+    if (current.confidence === "verified" && next.confidence === "verified" &&
+        explicitReplacements.has(field)) {
+      result[field] = structuredClone(next);
+    }
+  }
+  return result;
+}
+
+/**
+ * Apply a validated provider payload to the shared catalog using the same
+ * per-field provenance decision as the audit trail. Personal library state is
+ * not part of this record and cannot be changed through this function.
+ */
+export function applyCatalogMetadataEnrichment(
+  record: CatalogAnimeRecord,
+  incoming: Omit<AnimeIdentity, "id">,
+  incomingProvenance: CatalogMetadataProvenanceMap,
+  options: {
+    now?: string;
+    replaceVerifiedFields?: readonly CatalogMetadataField[];
+  } = {},
+): CatalogAnimeRecord {
+  validateCatalogMetadataProvenance(record.metadataProvenance ?? {});
+  validateCatalogMetadataProvenance(incomingProvenance);
+
+  const mergedProvenance = mergeCatalogMetadataProvenance(
+    record.metadataProvenance,
+    incomingProvenance,
+    options.replaceVerifiedFields ? { replaceVerifiedFields: options.replaceVerifiedFields } : {},
+  );
+  const identity = structuredClone(record.identity) as Omit<AnimeIdentity, "id">;
+  const acceptedFields: CatalogMetadataField[] = [];
+
+  for (const field of CATALOG_METADATA_FIELDS) {
+    const incomingSource = incomingProvenance[field];
+    const selectedSource = mergedProvenance[field];
+    if (!incomingSource || !selectedSource) continue;
+
+    const nextValue = incoming[field];
+    if (!hasCatalogueValue(nextValue)) continue;
+
+    const provenanceSelectedIncoming =
+      JSON.stringify(incomingSource) === JSON.stringify(selectedSource);
+    const additiveVerifiedArray =
+      Array.isArray(nextValue) &&
+      incomingSource.origin === "provider" &&
+      selectedSource.origin === "provider" &&
+      (selectedSource.confidence !== "verified" || incomingSource.confidence === "verified");
+    if (!provenanceSelectedIncoming && !additiveVerifiedArray) continue;
+
+    if (field === "titles" && provenanceSelectedIncoming) {
+      const previous = identity.titles;
+      const next = incoming.titles;
+      const primary = { ...previous, ...next };
+      const aliases = [
+        previous.romaji, previous.english, previous.native,
+        ...previous.synonyms, next.romaji, next.english, next.native,
+        ...next.synonyms,
+      ].filter((value): value is string => Boolean(value?.trim()));
+      const primaryKeys = new Set(
+        [primary.romaji, primary.english, primary.native]
+          .filter((value): value is string => Boolean(value?.trim()))
+          .map(value => value.trim().toLocaleLowerCase()),
+      );
+      primary.synonyms = [...new Set(aliases.map(value => value.trim()))]
+        .filter(value => !primaryKeys.has(value.toLocaleLowerCase()));
+      identity.titles = primary;
+    } else if (Array.isArray(nextValue)) {
+      const previous = (identity[field] as unknown[] | undefined) ?? [];
+      const keyOf = (value: unknown) => {
+        if (value && typeof value === "object" && "name" in value) {
+          const item = value as { name: string; externalId?: string | null; role?: string | null };
+          return [item.name.trim().toLocaleLowerCase(), item.externalId ?? "", item.role ?? ""].join("|");
+        }
+        return typeof value === "string" ? value.trim().toLocaleLowerCase() : JSON.stringify(value);
+      };
+      const values = new Map<string, unknown>();
+      for (const value of [...previous, ...nextValue]) values.set(keyOf(value), value);
+      Object.assign(identity, { [field]: [...values.values()] });
+    } else {
+      Object.assign(identity, { [field]: structuredClone(nextValue) });
+    }
+    acceptedFields.push(field);
+  }
+
+  for (const [provider, externalId] of Object.entries(incoming.externalIds)) {
+    if (!externalId?.trim()) continue;
+    const current = identity.externalIds[provider as ServiceId]?.trim();
+    if (current && current !== externalId.trim()) {
+      throw new Error(`Conflicting ${provider} ID cannot be overwritten during metadata enrichment.`);
+    }
+    identity.externalIds[provider as ServiceId] = externalId.trim();
+  }
+
+  const sourceGroups = new Map<string, CatalogMetadataSource>();
+  for (const field of acceptedFields) {
+    const source = incomingProvenance[field]!;
+    if (source.origin !== "provider" || !source.provider || !source.externalId || !source.fetchedAt) continue;
+    const key = JSON.stringify([source.provider, source.externalId, source.fetchedAt]);
+    const group = sourceGroups.get(key) ?? {
+      provider: source.provider,
+      externalId: source.externalId,
+      fetchedAt: source.fetchedAt,
+      suppliedFields: [],
+    };
+    group.suppliedFields.push(field);
+    sourceGroups.set(key, group);
+  }
+  const metadataSources = [...record.metadataSources];
+  for (const source of sourceGroups.values()) {
+    const existing = metadataSources.find(item =>
+      item.provider === source.provider && item.externalId === source.externalId,
+    );
+    if (existing) {
+      existing.fetchedAt = source.fetchedAt;
+      existing.suppliedFields = [...new Set([...existing.suppliedFields, ...source.suppliedFields])];
+    } else {
+      metadataSources.push(source);
+    }
+  }
+
+  const now = options.now ?? new Date().toISOString();
+  return {
+    ...structuredClone(record),
+    identity,
+    metadataProvenance: mergedProvenance,
+    metadataSources,
+    updatedAt: now,
+  };
+}
+
 const VALID_SERVICE_IDS: readonly ServiceId[] = [
   "myanimelist", "anilist", "shikimori", "animego", "yummyanime", "anixart",
 ];
@@ -219,16 +446,19 @@ export function createCatalogAnimeRecord(
     id?: CatalogAnimeId;
     now?: string;
     metadataSources?: CatalogMetadataSource[];
+    metadataProvenance?: CatalogMetadataProvenanceMap;
     relationIds?: string[];
   } = {},
 ): CatalogAnimeRecord {
   const now = options.now ?? new Date().toISOString();
+  if (options.metadataProvenance) validateCatalogMetadataProvenance(options.metadataProvenance);
   return {
     id: options.id ?? createCatalogAnimeId(),
     identity: structuredClone(identity),
     createdAt: now,
     updatedAt: now,
     metadataSources: structuredClone(options.metadataSources ?? []),
+    ...(options.metadataProvenance ? { metadataProvenance: structuredClone(options.metadataProvenance) } : {}),
     relationIds: [...new Set(options.relationIds ?? [])],
   };
 }
