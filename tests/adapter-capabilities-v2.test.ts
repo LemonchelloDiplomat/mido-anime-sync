@@ -61,7 +61,7 @@ describe("AdapterCapabilities v2", () => {
       read: true, write: false,
     });
     expect(ADAPTER_CAPABILITIES_V2.yummyanime.fields.progress).toMatchObject({
-      read: true, write: false, unit: "episodes",
+      read: true, write: true, unit: "episodes",
     });
     expect(ADAPTER_CAPABILITIES_V2.yummyanime.playbackProgress).toMatchObject({
       read: true, write: true,
