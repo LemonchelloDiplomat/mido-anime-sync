@@ -2024,9 +2024,20 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         });
         if (choice?.trim().toLowerCase() === "l") {
           resolvedConflictAnimeIds.add(animeId);
+          // Choosing one side resolves the entire entry. Remove any partial
+          // field updates first so a stale opposite-direction write cannot
+          // undo the user's explicit conflict decision.
+          remoteUpdates.splice(0, remoteUpdates.length,
+            ...remoteUpdates.filter((change) => change.externalId !== externalId));
+          localUpdates.splice(0, localUpdates.length,
+            ...localUpdates.filter((change) => change.animeId !== animeId));
           remoteUpdates.push({ externalId, entry: local.entry });
         } else if (choice?.trim().toLowerCase() === "r") {
           resolvedConflictAnimeIds.add(animeId);
+          remoteUpdates.splice(0, remoteUpdates.length,
+            ...remoteUpdates.filter((change) => change.externalId !== externalId));
+          localUpdates.splice(0, localUpdates.length,
+            ...localUpdates.filter((change) => change.animeId !== animeId));
           localUpdates.push({
             animeId: local.anime.id,
             entry: {
