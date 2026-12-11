@@ -705,10 +705,36 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   async function importStreamingAccountSnapshot(snapshot: AnimeSnapshotV4, provider: "animego" | "yummyanime" | "anixart") {
     if (!repository) throw new Error("Локальная библиотека ещё не готова.");
     const currentItems = await repository.getAll();
-    const reconciled = reconcileStreamingAccountSnapshot(
-      snapshot,
+    const providerRows = snapshot.sourceEntries.length > 0 ? snapshot.sourceEntries : snapshot.entries;
+    const animeById = new Map(snapshot.anime.map((anime) => [anime.id, anime]));
+    const importRows = providerRows.map((entry) => {
+      const anime = animeById.get(entry.animeId);
+      if (!anime) throw new Error("Запись сервиса ссылается на отсутствующую карточку: " + entry.animeId);
+      return { anime, entry };
+    });
+    const importBatch = buildProviderImportBatch(
+      provider,
+      importRows,
       currentItems.map((item) => item.anime),
+      snapshot.exportedAt,
     );
+    if (importBatch.summary.accepted !== providerRows.length) {
+      throw new Error("Импорт остановлен: часть записей не прошла проверку источника или внешнего ID.");
+    }
+    if (importBatch.warnings.length > 0) {
+      const details = importBatch.warnings.slice(0, 5).map((warning) =>
+        warning.externalId + ": " + warning.message
+      ).join("\\n");
+      throw new Error(
+        "Импорт остановлен до ручной проверки неоднозначных связей, чтобы не создавать дубли.\\n" +
+        details +
+        (importBatch.warnings.length > 5 ? "\\n…и ещё " + (importBatch.warnings.length - 5) : "")
+      );
+    }
+    const reconciled: AnimeSnapshotV4 = {
+      ...importBatch.snapshot,
+      entries: importBatch.snapshot.sourceEntries,
+    };
     // Account-list endpoints often omit progress, score or favorite. Preserve
     // the last known provider value instead of interpreting omission as zero/null/false.
     const sourceEntries = await Promise.all(reconciled.sourceEntries.map(async (entry) => {
