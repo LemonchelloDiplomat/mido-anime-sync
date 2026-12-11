@@ -235,15 +235,29 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
         });
       }
 
-      const conflictAnimeIds=new Set(plan.conflicts.map(conflict=>conflict.animeId));
       const listExternalIds=new Set(listRows.map(row=>row.anime.externalIds.yummyanime).filter((id):id is string=>Boolean(id)));
-      const safeRemoteRows=remoteRows.filter(row=>{
+      const safeRemoteRows=remoteRows.flatMap(row=>{
         const externalId=row.anime.externalIds.yummyanime;
         const local=localWithBaselines.find(item=>item.anime.externalIds.yummyanime===externalId);
         // Watch-history-only titles may update an existing local entry, but must
         // never create personal-library membership by themselves.
-        if(!listExternalIds.has(externalId??"")&&!local)return false;
-        return !local||!conflictAnimeIds.has(local.anime.id);
+        if(!listExternalIds.has(externalId??"")&&!local)return [];
+        if(!local)return [row];
+        const rowConflicts=plan.conflicts.filter(conflict=>conflict.animeId===local.anime.id);
+        if(!rowConflicts.length)return [row];
+        const preserved={...row.entry} as AnimeListEntry;
+        const sourceMetadata={...row.entry.sourceMetadata};
+        for(const conflict of rowConflicts){
+          const field=conflict.field;
+          const knownKey=field+"Known";
+          if(local.baseline){
+            (preserved as unknown as Record<string,unknown>)[field]=local.baseline[field];
+            sourceMetadata[knownKey]=local.baseline.sourceMetadata?.[knownKey] as boolean|undefined;
+          }else{
+            sourceMetadata[knownKey]=false;
+          }
+        }
+        return [{...row,entry:{...preserved,sourceMetadata}}];
       });
       const unmatchedRemoteListCount=listRows.filter(row=>
         !localWithBaselines.some(item=>item.anime.externalIds.yummyanime===row.anime.externalIds.yummyanime)
