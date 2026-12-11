@@ -234,7 +234,8 @@ async function readNativeEvents(): Promise<DiagnosticEvent[]> {
     });
   } catch { return []; }
 }
-\nfunction openDiagnosticsDatabase(): Promise<IDBDatabase> {
+
+function openDiagnosticsDatabase(): Promise<IDBDatabase> {
   if (typeof indexedDB === "undefined") return Promise.reject(new Error("IndexedDB is unavailable."));
   if (databasePromise) return databasePromise;
   databasePromise = new Promise((resolve, reject) => {
