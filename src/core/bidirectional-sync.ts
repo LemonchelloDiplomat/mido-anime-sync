@@ -1,4 +1,5 @@
-import { getProviderServiceId, providerSupportsFavorite, providerUsesTenPointScore } from "./provider-capabilities.js";
+import { getProviderServiceId, providerUsesTenPointScore } from "./provider-capabilities.js";
+import { providerFieldSupports } from "./adapter-capabilities-v2.js";
 import type {
   AnimeIdentity,
   AnimeListEntry,
@@ -156,9 +157,8 @@ export function createBidirectionalSyncPlan(
 
     const localTime = timestamp(local.entry.updatedAt);
     const remoteTime = timestamp(remote.entry.updatedAt);
-    const fields: Array<SyncField | "favorite"> = providerSupportsFavorite(provider)
-      ? [...SYNC_FIELDS, "favorite"]
-      : [...SYNC_FIELDS];
+    const fields: Array<SyncField | "favorite"> = (["status", "progress", "score", "favorite"] as const)
+      .filter((field) => providerFieldSupports(service, field, "read") && providerFieldSupports(service, field, "write"));
     const conflicts: SyncFieldConflict[] = [];
     const localDesired = cloneEntry(local.entry);
     const remoteDesired = cloneEntry(remote.entry, local.anime.id);
