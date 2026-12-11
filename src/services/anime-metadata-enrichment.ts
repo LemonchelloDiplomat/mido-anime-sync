@@ -248,7 +248,7 @@ export async function discoverExternalIdEnrichment(
 /** Exact, unambiguous AniList title lookup for filling missing catalogue fields. */
 export async function findAniListMetadataMatch(
   anime: AnimeIdentity,
-): Promise<{ metadata: AnimeIdentity; score: number; reasons: string[] } | null> {
+): Promise<{ metadata: AnimeIdentity; providerMetadata: AnimeIdentity; score: number; reasons: string[] } | null> {
   const queries = buildCatalogueSearchQueries(anime).slice(0, 4);
   const found = new Map<string, { anime: AnimeIdentity; score: number; reasons: string[] }>();
   for (const query of queries) {
@@ -307,6 +307,8 @@ export async function findAniListMetadataMatch(
   if (!best || (ranked[1] && ranked[1].score >= best.score - 3)) return null;
   return {
     metadata: mergeAnimeMetadata(anime, best.anime, { preferIncoming: false }),
+    // Keep the unmerged catalogue response available for provenance attribution.
+    providerMetadata: structuredClone(best.anime),
     score: best.score,
     reasons: best.reasons,
   };
@@ -335,6 +337,7 @@ export async function findAniListMetadataByMalId(anime: AnimeIdentity): Promise<
   if (!evaluation) return null;
   return {
     metadata: mergeAnimeMetadata(anime, metadata, { preferIncoming: false }),
+    providerMetadata: structuredClone(metadata),
     score: evaluation.score,
     reasons: [...evaluation.reasons, "AniList разрешён по точному MAL ID после проверки идентичности локального произведения"],
   };
