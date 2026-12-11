@@ -40,7 +40,6 @@ import { StreamingAccountManagerPanel } from "./components/StreamingAccountManag
 import type { StreamingRuntime } from "./services/platform/streaming-runtime.js";
 import type { AnimeGoAccountListResponse } from "./services/platform/web-streaming-account-manager.js";
 import { initializeStreamingRuntimeFromHost } from "./services/platform/runtime-bootstrap.js";
-import { reconcileStreamingAccountSnapshot } from "./services/streaming-account-import.js";
 import { buildProviderImportBatch } from "./services/provider-import-pipeline.js";
 import { mergeAnimeGoTitleMetadata, normalizeAnimeGoAccountList, normalizeAnimeGoFetchedAt, type AnimeGoAccountListPayload } from "./services/animego-account-import.js";
 import { AnimeGoCatalogProvider } from "./services/animego.js";
