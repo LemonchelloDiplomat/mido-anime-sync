@@ -1545,14 +1545,26 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       const isFullBackup = parsed !== null && typeof parsed === "object" &&
         !Array.isArray(parsed) &&
         (parsed as { format?: unknown }).format === "mido-anime-sync-full-backup";
-      const validated = isFullBackup ? validateAnimeFullBackup(parsed) : validateSnapshot(parsed);
-      const librarySnapshot = isFullBackup ? validated.library : validated;
+      let validated: AnimeSnapshotV4 | AnimeFullBackupV1;
+      let librarySnapshot: AnimeSnapshotV4;
+      let formatLabel: string;
+      if (isFullBackup) {
+        const fullBackup = validateAnimeFullBackup(parsed);
+        validated = fullBackup;
+        librarySnapshot = fullBackup.library;
+        formatLabel = `Полная копия v${fullBackup.version}`;
+      } else {
+        const libraryBackup = validateSnapshot(parsed);
+        validated = libraryBackup;
+        librarySnapshot = libraryBackup;
+        formatLabel = `Библиотека JSON v${libraryBackup.schemaVersion}`;
+      }
       const current = await repository.snapshot();
       const preview = createRestorePreview(librarySnapshot, current);
 
       setRestoreBackup(validated);
       setRestorePreview(preview);
-      setRestoreFormat(isFullBackup ? `Полная копия v${validated.version}` : `Библиотека JSON v${validated.schemaVersion}`);
+      setRestoreFormat(formatLabel);
       setError("");
     } catch (err) {
       setRestoreBackup(null);
