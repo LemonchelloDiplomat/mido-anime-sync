@@ -19,24 +19,51 @@ describe("streaming provider contracts", () => {
     expect(isStreamingProviderId("unknown")).toBe(false);
   });
 
-  it("declares account and progress capabilities only where implemented", () => {
+  it("declares account and playback capabilities only where implemented", () => {
     expect(STREAMING_PROVIDER_CAPABILITIES.yummyanime).toMatchObject({
-      accountConnection: true, listImport: true, listWrite: true,
-      watchProgressRead: false, watchProgressWrite: false,
+      accountConnection: true, listImport: true, listWrite: true, ratingWrite: false,
+      watchProgressRead: true, watchProgressWrite: true,
     });
     expect(getStreamingProviderCapabilities("animego")).toMatchObject({
       catalogSearch: true, titleDetails: true,
-      accountConnection: true, listImport: true, listWrite: false,
+      accountConnection: true, listImport: true, listWrite: true, ratingWrite: true,
       watchProgressRead: true, watchProgressWrite: false,
     });
     expect(getStreamingProviderCapabilities("anixart")).toMatchObject({
       catalogSearch: false, titleDetails: false, seasonsAndEpisodes: false, voiceTracks: false,
-      accountConnection: true, listImport: true, listWrite: false,
+      accountConnection: true, listImport: true, listWrite: false, ratingWrite: false,
       watchProgressRead: false, watchProgressWrite: false,
     });
     const copy = getStreamingProviderCapabilities("animego");
     copy.limitations?.push("mutated");
     expect(STREAMING_PROVIDER_CAPABILITIES.animego.limitations).not.toContain("mutated");
+  });
+
+  it("projects streaming capabilities from the canonical adapter registry", () => {
+    expect(STREAMING_PROVIDER_CAPABILITIES.animego).toMatchObject({
+      catalogSearch: true,
+      titleDetails: true,
+      seasonsAndEpisodes: true,
+      voiceTracks: true,
+      listWrite: true,
+      ratingWrite: true,
+      watchProgressRead: true,
+      watchProgressWrite: false,
+    });
+    expect(STREAMING_PROVIDER_CAPABILITIES.yummyanime).toMatchObject({
+      listWrite: true,
+      ratingWrite: false,
+      watchProgressRead: true,
+      watchProgressWrite: true,
+    });
+    expect(STREAMING_PROVIDER_CAPABILITIES.anixart).toMatchObject({
+      catalogSearch: false,
+      listImport: true,
+      listWrite: false,
+      ratingWrite: false,
+      watchProgressRead: false,
+      watchProgressWrite: false,
+    });
   });
 
   it("maps streaming provider IDs to existing source-entry IDs", () => {
@@ -54,6 +81,7 @@ describe("streaming provider contracts", () => {
       accountConnection: false,
       listImport: false,
       listWrite: false,
+      ratingWrite: false,
       watchProgressRead: false,
       watchProgressWrite: false,
       limitations: ["Личный список недоступен через подтверждённый интерфейс."],

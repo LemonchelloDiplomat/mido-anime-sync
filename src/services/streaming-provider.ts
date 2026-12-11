@@ -1,4 +1,5 @@
 import type { AnimeIdentity, AnimeListEntry, ServiceId } from "../core/types.js";
+import { ADAPTER_CAPABILITIES_V2 } from "../core/adapter-capabilities-v2.js";
 
 /** Provider identifiers used by native account integrations. */
 export type StreamingProviderId = "animego" | "yummyanime" | "anixart";
@@ -13,6 +14,8 @@ export interface StreamingProviderCapabilities {
   accountConnection: boolean;
   listImport: boolean;
   listWrite: boolean;
+  ratingWrite: boolean;
+  /** Per-video playback position/history, not episode count in the user's list. */
   watchProgressRead: boolean;
   watchProgressWrite: boolean;
   /** Explains unsupported or intentionally unavailable operations to the UI. */
@@ -21,42 +24,52 @@ export interface StreamingProviderCapabilities {
 
 
 /**
- * Verified capabilities, kept separate from catalog parsing. A public website
- * search result is not evidence that its user account or list API is available.
+ * Compatibility projection for the streaming runtime.
+ *
+ * ADAPTER_CAPABILITIES_V2 is the single source of truth. This projection
+ * preserves the older runtime shape while preventing UI/runtime drift.
  */
+function toStreamingProviderCapabilities(provider: StreamingProviderId): StreamingProviderCapabilities {
+  const definition = ADAPTER_CAPABILITIES_V2[provider];
+  const fields = Object.values(definition.fields);
+
+  return {
+    catalogSearch: definition.catalog.search,
+    titleDetails: definition.catalog.details,
+    seasonsAndEpisodes: definition.catalog.episodes,
+    voiceTracks: definition.catalog.voiceTracks,
+    accountConnection: definition.account.connect,
+    listImport: definition.account.listRead,
+    listWrite:
+      definition.account.listCreate ||
+      definition.account.listDelete ||
+      fields.some((capability) => capability.write),
+    ratingWrite: definition.fields.score.write,
+    watchProgressRead: definition.playbackProgress.read,
+    watchProgressWrite: definition.playbackProgress.write,
+    limitations: [...definition.limitations],
+  };
+}
+
 export const STREAMING_PROVIDER_CAPABILITIES: Record<StreamingProviderId, StreamingProviderCapabilities> = {
-  yummyanime: {
-    catalogSearch: true, titleDetails: true, seasonsAndEpisodes: true, voiceTracks: true,
-    accountConnection: true, listImport: true, listWrite: true,
-    watchProgressRead: false, watchProgressWrite: false,
-    limitations: [
-      "API заявлен владельцем как personal use only; для коммерческого распространения нужно отдельное разрешение.",
-      "Списки и избранное синхронизируются отдельно; прогресс эпизодов и оценка аккаунта не подтверждены.",
-    ],
-  },
-  animego: {
-    catalogSearch: true, titleDetails: true, seasonsAndEpisodes: true, voiceTracks: true,
-    accountConnection: true, listImport: true, listWrite: false,
-    watchProgressRead: true, watchProgressWrite: false,
-    limitations: [
-      "Чтение личного списка выполняется из авторизованных страниц сайта через защищённую нативную сессию; это не официальный публичный API.",
-      "Обратная запись статусов, прогресса и оценок на AnimeGO пока не поддерживается.",
-    ],
-  },
-  anixart: {
-    catalogSearch: false, titleDetails: false, seasonsAndEpisodes: false, voiceTracks: false,
-    accountConnection: true, listImport: true, listWrite: false,
-    watchProgressRead: false, watchProgressWrite: false,
-    limitations: [
-      "Anixart доступен только как нативный мобильный аккаунт; веб-каталог и CVH-плеер удалены.",
-      "Импорт статусов и доступных личных оценок поддерживается. Обратная запись статусов, оценок, избранного и удаление пока не реализованы.",
-      "Прогресс просмотра пока не импортируется как подтверждённое значение.",
-    ],
-  },
+  animego: toStreamingProviderCapabilities("animego"),
+  yummyanime: toStreamingProviderCapabilities("yummyanime"),
+  anixart: toStreamingProviderCapabilities("anixart"),
 };
 
 export function getStreamingProviderCapabilities(provider: StreamingProviderId): StreamingProviderCapabilities {
   return structuredClone(STREAMING_PROVIDER_CAPABILITIES[provider]);
+}
+
+/** A per-video playback position. It is not the episode count in a personal list. */
+export interface StreamingPlaybackProgress {
+  provider: StreamingProviderId;
+  animeExternalId: string;
+  episodeExternalId: string;
+  voiceExternalId?: string;
+  positionSeconds: number;
+  durationSeconds: number;
+  updatedAt?: string | null;
 }
 
 export interface StreamingSearchQuery {
@@ -155,7 +168,7 @@ export interface StreamingAccountProvider {
   readonly id: StreamingProviderId;
   readonly capabilities: Pick<
     StreamingProviderCapabilities,
-    "accountConnection" | "listImport" | "listWrite" |
+    "accountConnection" | "listImport" | "listWrite" | "ratingWrite" |
     "watchProgressRead" | "watchProgressWrite"
   >;
   connect(): Promise<void>;
@@ -163,8 +176,9 @@ export interface StreamingAccountProvider {
   isConnected(): Promise<boolean>;
   importList(signal?: AbortSignal): Promise<AnimeListEntry[]>;
   updateListEntry?(entry: AnimeListEntry): Promise<void>;
-  importWatchProgress?(signal?: AbortSignal): Promise<AnimeListEntry[]>;
-  updateWatchProgress?(entry: AnimeListEntry): Promise<void>;
+  updateRating?(entry: AnimeListEntry): Promise<void>;
+  importWatchProgress?(signal?: AbortSignal): Promise<StreamingPlaybackProgress[]>;
+  updateWatchProgress?(progress: StreamingPlaybackProgress): Promise<void>;
 }
 
 /**
