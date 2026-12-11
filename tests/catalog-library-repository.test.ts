@@ -290,7 +290,6 @@ describe("CatalogLibraryRepository", () => {
         provider: "myanimelist",
         externalId: "100",
         providerEntryRecordId: "provider-entry:1",
-        providerEntryId: 100,
       });
       expect(await repository.getLibraryEntry("library-entry:1")).toBeUndefined();
       expect(await repository.getCatalogAnime(catalogId)).toEqual(makeCatalog());
