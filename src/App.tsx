@@ -3414,6 +3414,17 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   };
                   await importYummyAnimeSnapshot(snapshot);
                 }}
+                onGetSourceEntries={async (animeId) => {
+                  if (!repository) return [];
+                  return repository.getSourceEntries(animeId);
+                }}
+                onApplyLocalUpdates={async (entries) => {
+                  if (!repository) throw new Error("Локальная библиотека ещё не готова.");
+                  for (const entry of entries) {
+                    await repository.saveEntry({ ...entry, source: "local" });
+                  }
+                  setLibrary(await repository.getAll());
+                }}
               />
               <div className="integration-security-note">
                 <strong>Безопасность:</strong> токены сохраняются локально в зашифрованном виде. Не публикуй .env.local и папку .local-data.
