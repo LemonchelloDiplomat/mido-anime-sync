@@ -8,6 +8,25 @@ mod diagnostics;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "windows")]
+    match animego_webview_proxy::initialize_before_webview() {
+        Ok(proxy_url) => {
+            // Set this before Tauri creates the main WebView2 environment. A
+            // process-wide proxy keeps browser arguments identical across windows,
+            // avoiding a second data directory and preserving existing cookies.
+            let mut browser_args =
+                std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").unwrap_or_default();
+            if !browser_args.trim().is_empty() {
+                browser_args.push(' ');
+            }
+            browser_args.push_str(&format!("--proxy-server={proxy_url}"));
+            std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", browser_args);
+        }
+        Err(error) => {
+            eprintln!("[Mido AnimeGO] Secure WebView proxy unavailable: {error}");
+        }
+    }
+
     tauri::Builder::default()
         .setup(|app| {
             use tauri::Manager;
