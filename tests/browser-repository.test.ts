@@ -246,7 +246,7 @@ describe("BrowserAnimeRepository merge", () => {
 
     expect(await repo.getAll()).toEqual([]);
     expect(await repo.getAllCatalogAnime()).toEqual([anime]);
-    expect(await repo.getEntry(anime.id)).toBeUndefined();
+    expect(await repo.getLibraryEntry(anime.id)).toBeUndefined();
 
     await repo.saveEntry({ ...makeEntry(anime.id, 2, "2026-11-18T10:00:00.000Z"), source: "local" });
     expect(await repo.getAll()).toHaveLength(1);
@@ -304,7 +304,7 @@ describe("BrowserAnimeRepository merge", () => {
     await repo.removeFromLibrary(anime.id, [intent]);
 
     expect(await repo.getAnime(anime.id)).toEqual(anime);
-    expect(await repo.getEntry(anime.id)).toBeUndefined();
+    expect(await repo.getLibraryEntry(anime.id)).toBeUndefined();
     expect(await repo.getAll()).toEqual([]);
     expect(await repo.getAllCatalogAnime()).toEqual([anime]);
     expect(await repo.getSourceEntries(anime.id)).toEqual([remoteEntry]);
@@ -2294,7 +2294,7 @@ describe("BrowserAnimeRepository sync operation journal", () => {
     expect(snapshot.deletionIntents).toEqual([]);
     expect(await repo.getAll()).toEqual([]);
     expect(await repo.getAnime("remove-one")).toBeDefined();
-    expect(await repo.getEntry("remove-one")).toBeUndefined();
+    expect(await repo.getLibraryEntry("remove-one")).toBeUndefined();
     expect(await repo.getUnfinishedSyncOperations()).toEqual([]);
     expect(await repo.getSyncOperations()).toMatchObject([
       {
