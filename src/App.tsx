@@ -6,9 +6,6 @@ import type { ChangeEvent, FormEvent } from "react";
 import type {
   AnimeIdentity,
   AnimeRelation,
-  AnimeAgeRating,
-  AnimeFormat,
-  AnimeReleaseStatus,
   AnimeListEntry,
   AnimeSnapshot,
   AnimeSnapshotV4,
@@ -100,17 +97,6 @@ type ImportIdentityDiagnostics = {
 };
 
 type AnimeForm = {
-  title: string;
-  year: string;
-  format: AnimeFormat | "";
-  genres: string;
-  ageRating: AnimeAgeRating | "";
-  posterUrl: string;
-  averageScore: string;
-  startDate: string;
-  releaseStatus: AnimeReleaseStatus | "";
-  subtitle: string;
-  episodes: string;
   progress: string;
   status: AnimeStatus;
   score: string;
@@ -118,17 +104,6 @@ type AnimeForm = {
 };
 
 const emptyForm: AnimeForm = {
-  title: "",
-  year: "",
-  format: "",
-  genres: "",
-  ageRating: "",
-  posterUrl: "",
-  averageScore: "",
-  startDate: "",
-  releaseStatus: "",
-  subtitle: "",
-  episodes: "",
   progress: "0",
   status: "PLANNING",
   score: "",
@@ -648,7 +623,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         (anime.externalIds.shikimori != null &&
           current.externalIds.shikimori === anime.externalIds.shikimori) ||
         (anime.externalIds.yummyanime != null &&
-          current.externalIds.yummyanime === anime.externalIds.yummyanime)
+          current.externalIds.yummyanime === anime.externalIds.yummyanime) ||
+        (anime.externalIds.animego != null &&
+          current.externalIds.animego === anime.externalIds.animego) ||
+        (anime.externalIds.anixart != null &&
+          current.externalIds.anixart === anime.externalIds.anixart)
       );
 
       const targetId = existing?.anime.id ?? anime.id;
@@ -2485,126 +2464,66 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     }
   }
 
-  function openAddModal() {
-    setEditingId(null);
-    setForm(emptyForm);
-    setModalOpen(true);
-  }
-
   function openEditModal(item: LibraryItem) {
     if (!item.entry) return;
 
     setEditingId(item.anime.id);
-
     setForm({
-      year: item.anime.year?.toString() ?? "",
-      format: item.anime.format ?? "",
-      genres: item.anime.genres?.join(", ") ?? "",
-      ageRating: item.anime.ageRating ?? "",
-      posterUrl: item.anime.posterUrl ?? "",
-      averageScore: item.anime.averageScore?.toString() ?? "",
-      startDate: item.anime.startDate ?? "",
-      releaseStatus: item.anime.releaseStatus ?? "",
-      title:
-        item.anime.titles.english ??
-        item.anime.titles.romaji ??
-        item.anime.titles.native ??
-        "",
-      subtitle: item.anime.titles.romaji ?? "",
-      episodes: item.anime.episodes?.toString() ?? "",
       progress: item.entry.progress.toString(),
       status: item.entry.status,
       score: item.entry.score?.toString() ?? "",
       favorite: item.entry.favorite,
     });
-
     setModalOpen(true);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!repository || saving || !editingId) return;
 
-    if (!repository || saving) return;
-
-    const title = form.title.trim();
-    const progress = Number(form.progress);
-    const episodes = form.episodes.trim() === "" ? null : Number(form.episodes);
-    const score = form.score.trim() === "" ? null : Number(form.score);
-    const year = form.year.trim() === "" ? null : Number(form.year);
-    const averageScore = form.averageScore.trim() === "" ? null : Number(form.averageScore);
-    const genres = [...new Set(form.genres.split(",").map((genre) => genre.trim()).filter(Boolean))];
-    const posterUrl = form.posterUrl.trim();
-
-    if (!title) {
-      setError("Укажи название аниме.");
+    const previous = library.find((item) => item.anime.id === editingId);
+    if (!previous?.entry) {
+      setError("Запись больше не находится в личной библиотеке. Обнови список и повтори попытку.");
+      setModalOpen(false);
       return;
     }
 
+    const progress = Number(form.progress);
+    const score = form.score.trim() === "" ? null : Number(form.score);
+    const episodes = previous.anime.episodes ?? null;
     if (
-      !Number.isInteger(progress) ||
+      !Number.isSafeInteger(progress) ||
       progress < 0 ||
-      (episodes !== null && (!Number.isInteger(episodes) || episodes < 0)) ||
       (episodes !== null && progress > episodes) ||
-      (score !== null && (!Number.isFinite(score) || score < 0 || score > 100)) ||
-      (year !== null && (!Number.isInteger(year) || year < 1900 || year > 2100)) ||
-      (averageScore !== null && (!Number.isFinite(averageScore) || averageScore < 0 || averageScore > 10)) ||
-      (posterUrl !== "" && !/^https?:\/\//i.test(posterUrl))
+      (score !== null && (!Number.isFinite(score) || score < 0 || score > 100))
     ) {
-      setError("Проверь количество серий и оценку.");
+      setError("Проверь прогресс просмотра и личную оценку. Прогресс не может быть отрицательным или превышать число серий.");
       return;
     }
 
     setSaving(true);
     setError("");
-
     try {
-      const id = editingId ?? crypto.randomUUID();
-
-      const previous = editingId
-        ? library.find((item) => item.anime.id === editingId)
-        : undefined;
-
-      const anime: AnimeIdentity = {
-        ...(previous?.anime ?? {}),
-        id,
-        titles: {
-          english: title,
-          ...(form.subtitle.trim() ? { romaji: form.subtitle.trim() } : {}),
-          synonyms: previous?.anime.titles.synonyms ?? [],
-        },
-        externalIds: previous?.anime.externalIds ?? {},
-        episodes,
-        year,
-        ...(form.format ? { format: form.format } : {}),
-        genres,
-        ageRating: form.ageRating || null,
-        posterUrl: posterUrl || null,
-        averageScore,
-        startDate: form.startDate || null,
-        ...(form.releaseStatus ? { releaseStatus: form.releaseStatus } : {}),
-      };
-
+      const anime = previous.anime;
       const entry: AnimeListEntry = {
-        animeId: id,
+        ...previous.entry,
+        animeId: anime.id,
         status: form.status,
         progress,
         score,
         favorite: form.favorite,
         updatedAt: new Date().toISOString(),
         source: "local",
-        ...(previous?.entry?.sourceMetadata
-          ? { sourceMetadata: previous.entry.sourceMetadata }
-          : {}),
       };
 
-      await repository.saveAnime(anime);
+      // This editor owns only personal watch state. Catalogue metadata is
+      // read-only and is never reconstructed from this form or passed to saveAnime().
       await repository.saveEntry(entry);
 
-      // Persist the local edit first, then durably enqueue the remote rating.
-      // Offline/expired sessions never roll back the local library.
+      // Local state is durable before any remote provider write is attempted.
       const animeGoTitleUrl = anime.providerMetadata?.animego?.titleUrl;
       const animeGoExternalId = anime.externalIds.animego;
-      const previousScore = previous?.entry?.score ?? null;
+      const previousScore = previous.entry.score ?? null;
       if (animeGoExternalId && typeof animeGoTitleUrl === "string" && score !== previousScore && score !== null) {
         const animeGoRating = Math.round(score / 10);
         if (animeGoRating >= 1 && animeGoRating <= 10) {
@@ -2617,29 +2536,23 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               payload: { rating: animeGoRating },
             });
             if (activeStreamingRuntime?.accounts?.setRating && animeGoQueueRunnerRef.current) {
-              // Route foreground writes through the same single-flight runner as
-              // online/retry wakeups. This prevents concurrent queue processors
-              // from racing one another and keeps one retry policy for all writes.
               await animeGoQueueRunnerRef.current.wake();
               const queued = (await animeGoProviderWriteQueue.list()).some((job) =>
                 job.provider === "animego" && job.externalId === animeGoExternalId && job.kind === "rating"
               );
-              if (queued) {
-                setError("Локальная оценка сохранена. AnimeGO пока не подтвердил запись, она останется в очереди и будет повторена автоматически.");
-              }
+              if (queued) setError("Личная оценка сохранена. AnimeGO пока не подтвердил запись, она останется в очереди и будет повторена автоматически.");
             } else {
-              setError("Локальная оценка сохранена. Запись в AnimeGO сохранена в очереди до подключения аккаунта.");
+              setError("Личная оценка сохранена. Запись в AnimeGO сохранена в очереди до подключения аккаунта.");
             }
           } catch {
-            setError("Локальная оценка сохранена, но не удалось поставить запись AnimeGO в очередь.");
+            setError("Личная оценка сохранена, но не удалось поставить запись AnimeGO в очередь.");
           }
         } else {
-          setError("Локальная оценка сохранена, но AnimeGO принимает оценки только от 1 до 10. Значение не отправлено.");
+          setError("Личная оценка сохранена, но AnimeGO принимает оценки только от 1 до 10. Значение не отправлено.");
         }
       }
 
-      if (animeGoExternalId && typeof animeGoTitleUrl === "string" &&
-          previous?.entry && form.status !== previous.entry.status) {
+      if (animeGoExternalId && typeof animeGoTitleUrl === "string" && form.status !== previous.entry.status) {
         try {
           await animeGoProviderWriteQueue.enqueue({
             provider: "animego",
@@ -2654,9 +2567,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         }
       }
 
-      const previousProgress = previous?.entry?.progress ?? 0;
-      if (animeGoExternalId && typeof animeGoTitleUrl === "string" && progress !== previousProgress &&
-          Number.isSafeInteger(progress) && progress >= 0) {
+      if (animeGoExternalId && typeof animeGoTitleUrl === "string" && progress !== previous.entry.progress) {
         try {
           await animeGoProviderWriteQueue.enqueue({
             provider: "animego",
@@ -2670,9 +2581,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             const queued = (await animeGoProviderWriteQueue.list()).some((job) =>
               job.provider === "animego" && job.externalId === animeGoExternalId && job.kind === "progress"
             );
-            if (queued) {
-              setError("Локальный прогресс сохранён. AnimeGO пока не подтвердил запись, она останется в очереди.");
-            }
+            if (queued) setError("Локальный прогресс сохранён. AnimeGO пока не подтвердил запись, она останется в очереди.");
           } else {
             setError("Локальный прогресс сохранён. Запись в AnimeGO сохранена в очереди до подключения аккаунта.");
           }
@@ -2682,14 +2591,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }
 
       await refreshLibrary();
-
       setModalOpen(false);
       setForm(emptyForm);
       setEditingId(null);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Не удалось сохранить аниме.",
-      );
+      setError(err instanceof Error ? err.message : "Не удалось сохранить данные просмотра.");
     } finally {
       setSaving(false);
     }
@@ -4179,8 +4085,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                         <p>{anime.titles.romaji ?? anime.titles.native ?? ""}</p>
                         <div>{anime.format ?? "Формат не указан"}{anime.year ? ` · ${anime.year}` : ""}{anime.episodes ? ` · ${anime.episodes} эп.` : ""}</div>
                         <small>{(anime.genres ?? []).join(" · ")}</small>
-                        <button className="catalog-add-button" disabled={addingCatalogId !== null} onClick={() => void addCatalogAnime(anime)}>
-                          {addingCatalogId === anime.id ? "Сохраняем..." : pendingWatchEvent ? "＋ Добавить и выбрать для просмотра" : existing?.entry ? "Обновить данные" : existing ? "Добавить в список" : "＋ Добавить в библиотеку"}
+                        <button className="catalog-add-button" disabled={addingCatalogId !== null || Boolean(existing?.entry)} onClick={() => void addCatalogAnime(anime)}>
+                          {addingCatalogId === anime.id ? "Сохраняем..." : pendingWatchEvent ? "＋ Добавить и выбрать для просмотра" : existing?.entry ? "Уже в библиотеке" : "＋ Добавить в библиотеку"}
                         </button>
                       </div>
                     </article>;
@@ -4321,156 +4227,60 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !saving) {
               setModalOpen(false);
+              setEditingId(null);
             }
           }}
         >
           <form className="anime-modal" onSubmit={handleSubmit}>
             <div className="modal-heading">
               <div>
-                <h2>{editingId ? "Редактировать аниме" : "Новое аниме"}</h2>
-                <p>Заполни информацию о тайтле</p>
+                <h2>Мои данные просмотра</h2>
+                <p>Изменения затрагивают только твою личную библиотеку. Данные каталога остаются неизменными.</p>
               </div>
-
               <button
                 type="button"
                 className="modal-close"
-                onClick={() => setModalOpen(false)}
+                onClick={() => {
+                  setModalOpen(false);
+                  setEditingId(null);
+                }}
                 disabled={saving}
+                aria-label="Закрыть"
               >
                 ×
               </button>
             </div>
 
             <label>
-              Название *
+              Просмотрено серий
               <input
-                required
-                value={form.title}
-                onChange={(event) =>
-                  setForm({ ...form, title: event.target.value })
-                }
-                placeholder="Например, Frieren"
-              />
-            </label>
-
-            <label>
-              Альтернативное название
-              <input
-                value={form.subtitle}
-                onChange={(event) =>
-                  setForm({ ...form, subtitle: event.target.value })
-                }
-                placeholder="Например, Sousou no Frieren"
+                type="number"
+                min="0"
+                value={form.progress}
+                onChange={(event) => setForm({ ...form, progress: event.target.value })}
               />
             </label>
 
             <div className="form-grid">
               <label>
-                Год выхода
-                <input type="number" min="1900" max="2100" value={form.year} onChange={(event) => setForm({ ...form, year: event.target.value })} placeholder="2026" />
-              </label>
-              <label>
-                Тип аниме
-                <select value={form.format} onChange={(event) => setForm({ ...form, format: event.target.value as AnimeFormat | "" })}>
-                  <option value="">Не указан</option>
-                  <option value="TV">Сериал</option><option value="TV_SHORT">Короткий сериал</option><option value="TV_SPECIAL">ТВ-спецвыпуск</option><option value="MOVIE">Фильм</option><option value="SPECIAL">Спешл</option><option value="OVA">OVA</option><option value="ONA">ONA</option><option value="CM">Реклама</option><option value="PV">Промо</option><option value="MUSIC">Музыкальное</option>
-                </select>
-              </label>
-            </div>
-
-            <label>
-              Жанры (через запятую)
-              <input value={form.genres} onChange={(event) => setForm({ ...form, genres: event.target.value })} placeholder="Фэнтези, Приключения, Драма" />
-            </label>
-
-            <div className="form-grid">
-              <label>
-                Возрастной рейтинг
-                <select value={form.ageRating} onChange={(event) => setForm({ ...form, ageRating: event.target.value as AnimeAgeRating | "" })}>
-                  <option value="">Не указан</option><option value="G">G</option><option value="PG">PG</option><option value="PG13">PG-13</option><option value="R17">R-17</option><option value="R+">R+</option><option value="RX">RX</option>
-                </select>
-              </label>
-              <label>
-                Рейтинг (0–10)
-                <input type="number" min="0" max="10" step="0.1" value={form.averageScore} onChange={(event) => setForm({ ...form, averageScore: event.target.value })} placeholder="8.5" />
-              </label>
-            </div>
-
-            <label>
-              Ссылка на постер
-              <input type="url" value={form.posterUrl} onChange={(event) => setForm({ ...form, posterUrl: event.target.value })} placeholder="https://..." />
-            </label>
-
-            <div className="form-grid">
-              <label>
-                Дата премьеры
-                <input type="date" value={form.startDate} onChange={(event) => setForm({ ...form, startDate: event.target.value })} />
-              </label>
-              <label>
-                Статус выхода
-                <select value={form.releaseStatus} onChange={(event) => setForm({ ...form, releaseStatus: event.target.value as AnimeReleaseStatus | "" })}>
-                  <option value="">Не указан</option><option value="ONGOING">Онгоинг</option><option value="ANNOUNCED">Анонс</option><option value="RELEASED">Вышел</option>
-                </select>
-              </label>
-            </div>
-
-            <div className="form-grid">
-              <label>
-                Всего эпизодов
-                <input
-                  type="number"
-                  min="0"
-                  value={form.episodes}
-                  onChange={(event) =>
-                    setForm({ ...form, episodes: event.target.value })
-                  }
-                  placeholder="28"
-                />
-              </label>
-
-              <label>
-                Просмотрено
-                <input
-                  type="number"
-                  min="0"
-                  value={form.progress}
-                  onChange={(event) =>
-                    setForm({ ...form, progress: event.target.value })
-                  }
-                />
-              </label>
-            </div>
-
-            <div className="form-grid">
-              <label>
-                Статус
+                Мой статус просмотра
                 <select
                   value={form.status}
-                  onChange={(event) =>
-                    setForm({
-                      ...form,
-                      status: event.target.value as AnimeStatus,
-                    })
-                  }
+                  onChange={(event) => setForm({ ...form, status: event.target.value as AnimeStatus })}
                 >
                   {Object.entries(statusLabels).map(([value, label]) => (
-                    <option value={value} key={value}>
-                      {label}
-                    </option>
+                    <option value={value} key={value}>{label}</option>
                   ))}
                 </select>
               </label>
-
               <label>
-                Оценка (0–100)
+                Моя оценка (0–100)
                 <input
                   type="number"
                   min="0"
                   max="100"
                   value={form.score}
-                  onChange={(event) =>
-                    setForm({ ...form, score: event.target.value })
-                  }
+                  onChange={(event) => setForm({ ...form, score: event.target.value })}
                   placeholder="Не оценено"
                 />
               </label>
@@ -4480,9 +4290,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <input
                 type="checkbox"
                 checked={form.favorite}
-                onChange={(event) =>
-                  setForm({ ...form, favorite: event.target.checked })
-                }
+                onChange={(event) => setForm({ ...form, favorite: event.target.checked })}
               />
               Добавить в избранное ★
             </label>
@@ -4491,19 +4299,22 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <button
                 type="button"
                 className="cancel-button"
-                onClick={() => setModalOpen(false)}
+                onClick={() => {
+                  setModalOpen(false);
+                  setEditingId(null);
+                }}
                 disabled={saving}
               >
                 Отмена
               </button>
-
-              <button type="submit" className="add-button" disabled={saving}>
+              <button type="submit" className="add-button" disabled={saving || !editingId}>
                 {saving ? "Сохранение..." : "Сохранить"}
               </button>
             </div>
           </form>
         </div>
       )}
+
     </div>
   );
 }
