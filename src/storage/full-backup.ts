@@ -76,7 +76,8 @@ function validateSyncOperations(value: unknown): SyncOperation[] {
     if (ids.has(raw.id)) throw new Error("В резервной копии повторяется ID операции синхронизации.");
     ids.add(raw.id);
 
-    const entry = validateEntry(raw.entry) as AnimeListEntry;
+    validateEntry(raw.entry);
+    const entry = raw.entry as AnimeListEntry;
     if (entry.animeId !== raw.animeId) {
       throw new Error("ID аниме в операции синхронизации не совпадает с её записью.");
     }
