@@ -1188,7 +1188,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       const persistMetadata = async (original: AnimeIdentity, enriched: AnimeIdentity): Promise<boolean> => {
         const conflict = Object.entries(enriched.externalIds).find(([service, externalId]) => {
           if (!externalId?.trim()) return false;
-          const owner = externalIdOwners.get(service + ":" + externalId.trim());
+          const normalizedId = externalId.trim();
+          if (original.externalIds[service as ServiceId]?.trim() === normalizedId) return false;
+          const owner = externalIdOwners.get(service + ":" + normalizedId);
           return Boolean(owner && owner !== original.id);
         });
         if (conflict) {
@@ -1350,12 +1352,15 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             (error instanceof Error ? error.message : "ошибка поиска внешних ID"));
         }
 
-        for (const service of Object.keys(working.externalIds) as ServiceId[]) {
-          if (!original.externalIds[service]?.trim() && working.externalIds[service]?.trim()) idsAdded += 1;
-        }
+        const newlyDiscoveredIds = (Object.keys(working.externalIds) as ServiceId[])
+          .filter((service) => !original.externalIds[service]?.trim() && working.externalIds[service]?.trim()).length;
         if (JSON.stringify(working) !== JSON.stringify(original)) {
-          if (await persistMetadata(original, working)) matched += 1;
-          else missing += 1;
+          if (await persistMetadata(original, working)) {
+            matched += 1;
+            idsAdded += newlyDiscoveredIds;
+          } else {
+            missing += 1;
+          }
         } else {
           missing += 1;
         }
