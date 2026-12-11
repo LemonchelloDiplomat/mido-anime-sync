@@ -13,7 +13,7 @@ import type {
   UserLibraryEntryId,
 } from "../src/core/catalog-library-model.js";
 import type { LegacyMigrationPlan } from "../src/storage/legacy-migration-mapper.js";
-import { createProviderMetadataProvenance } from "../src/core/catalog-library-model.js";
+import { createLegacyMetadataProvenance, createProviderMetadataProvenance } from "../src/core/catalog-library-model.js";
 import { CatalogLibraryRepository } from "../src/storage/catalog-library-repository.js";
 import { CatalogLibraryAnimeRepositoryAdapter } from "../src/storage/catalog-library-anime-repository-adapter.js";
 
@@ -759,6 +759,57 @@ describe("CatalogLibraryRepository", () => {
       expect(await storage.listProviderEntries({ catalogAnimeId: catalogId })).toHaveLength(2);
       expect(await storage.listProviderEntries({ catalogAnimeId: secondId })).toHaveLength(0);
       expect(await adapter.getEntry(catalogId)).toMatchObject({ progress: 3, status: "WATCHING" });
+    } finally {
+      adapter.close();
+    }
+  });
+
+  it("preserves verified source metadata provenance when merging duplicate catalog records", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      const sourceId = "mido:merge-provenance-source" as CatalogAnimeId;
+      const target = makeCatalog();
+      const { episodes: _targetEpisodes, ...targetIdentity } = target.identity;
+      await storage.saveCatalogAnime({
+        ...target,
+        identity: targetIdentity,
+        metadataProvenance: createLegacyMetadataProvenance(targetIdentity),
+      });
+
+      const sourceIdentity = {
+        titles: { english: "Test anime", synonyms: [] },
+        externalIds: { anilist: "200" },
+        episodes: 12,
+      };
+      await storage.saveCatalogAnime({
+        id: sourceId,
+        identity: sourceIdentity,
+        createdAt: "2026-12-02T00:00:00.000Z",
+        updatedAt: "2026-12-02T00:00:00.000Z",
+        metadataSources: [],
+        metadataProvenance: createProviderMetadataProvenance(
+          sourceIdentity,
+          "anilist",
+          "200",
+          "2026-12-02T00:00:00.000Z",
+        ),
+        relationIds: [],
+      });
+
+      await adapter.mergeAnimeRecords(sourceId, catalogId);
+
+      const merged = await storage.getCatalogAnime(catalogId);
+      expect(merged?.identity).toMatchObject({
+        externalIds: { myanimelist: "100", anilist: "200" },
+        episodes: 12,
+      });
+      expect(merged?.metadataProvenance?.episodes).toMatchObject({
+        origin: "provider", provider: "anilist", externalId: "200", confidence: "verified",
+      });
+      expect(await storage.getCatalogAnime(sourceId)).toBeUndefined();
+      expect(await adapter.getEntry(catalogId)).toMatchObject({ status: "WATCHING", progress: 3 });
     } finally {
       adapter.close();
     }
