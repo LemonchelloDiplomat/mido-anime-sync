@@ -77,6 +77,17 @@ describe("legacy migration preflight", () => {
     expect(report.issues.map((issue) => issue.code)).toContain("duplicate_provider_external_id");
   });
 
+  it("blocks duplicate aggregate entries for the same anime before mapping", () => {
+    const report = analyzeLegacyMigration({
+      anime: [anime],
+      entries: [aggregateEntry, { ...aggregateEntry, status: "COMPLETED" }],
+      sourceEntries: [localEntry, providerEntry],
+    });
+
+    expect(report.status).toBe("blocked");
+    expect(report.issues.map((issue) => issue.code)).toContain("duplicate_aggregate_entry");
+  });
+
   it("warns about provider rows without external IDs and preserves them for manual mapping", () => {
     const noExternalIdAnime: AnimeIdentity = {
       id: "anixart:without-id",
