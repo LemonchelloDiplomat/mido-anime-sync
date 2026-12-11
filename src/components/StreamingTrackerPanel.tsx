@@ -152,6 +152,7 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
         | {externalId:string;kind:"rating";rating:number|null;animeId:string;title:string}
       >=[];
       const unmappedStatuses=new Set<AnimeStatus>();
+      const remoteMissingWithBaseline:string[]=[];
       const titleFor=(anime:AnimeIdentity)=>anime.titles.english||anime.titles.romaji||anime.titles.native||anime.id;
 
       for(const change of plan.remoteUpdates){
@@ -192,6 +193,13 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
       for(const anime of plan.unmatchedLocal){
         const local=localById.get(anime.id);
         if(!local?.entry)continue;
+        // A previous source baseline proves this title was on YummyAnime.
+        // Its absence may be a remote deletion or an incomplete API response;
+        // never recreate it automatically or advance its baseline.
+        if(local.baseline){
+          remoteMissingWithBaseline.push(titleFor(anime));
+          continue;
+        }
         const externalId=anime.externalIds.yummyanime;
         if(!externalId)continue;
         const exportable=buildProviderExportPayload("yummyanime",externalId,local.entry);
@@ -264,7 +272,9 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
         }
         await onImport(safeRemoteRows);
         setMessage("Изменений нет. Базовый снимок YummyAnime обновлён."+
-          (unsupportedSummary?". Локально сохранены неподдерживаемые изменения: "+unsupportedSummary:"")+(historyWarning?"\\n"+historyWarning:""));
+          (unsupportedSummary?". Локально сохранены неподдерживаемые изменения: "+unsupportedSummary:"")+
+          (remoteMissingWithBaseline.length?". Записей, отсутствующих на сервисе при наличии прежнего снимка, оставлено локально без автоматического восстановления: "+remoteMissingWithBaseline.length:"")+
+          (historyWarning?"\\n"+historyWarning:""));
         return;
       }
 
@@ -273,6 +283,7 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
         "Изменений локально из сервиса: "+localUpdates.length+
         "\\nИзменений для отправки: "+operations.length+
         "\\nНовых удалённых записей для импорта: "+unmatchedRemoteListCount+
+        "\\nЛокальных записей с прежним снимком, отсутствующих на сервисе (не восстанавливаются автоматически): "+remoteMissingWithBaseline.length+
         "\\nКонфликтных полей (будут пропущены): "+plan.conflicts.length+
         "\\nЛокальных полей без поддержки записи: "+unsupportedSummary+
         (unmappedStatuses.size?"\\nСтатусы без сопоставленного списка: "+[...unmappedStatuses].map(value=>STATUS_LABELS[value]).join(", "):"")+
@@ -305,6 +316,7 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
         ". Добавлено в надёжную очередь: "+operations.length+
         ". Ожидают выполнения/подтверждения: "+pending+
         ". Конфликтов оставлено без изменений: "+plan.conflicts.length+
+        ". Отсутствующих на сервисе записей с прежним снимком сохранено локально: "+remoteMissingWithBaseline.length+
         ". Неподдерживаемых локальных изменений: "+unsupportedSummary+
         (unmappedStatuses.size?". Не настроены статусы: "+[...unmappedStatuses].map(value=>STATUS_LABELS[value]).join(", "):"")+
         ". Прогресс и оценки подтверждаются отдельной проверкой YummyAnime; остальные поля проверяются повторным чтением списка."+(historyWarning?"\\n"+historyWarning:"")
