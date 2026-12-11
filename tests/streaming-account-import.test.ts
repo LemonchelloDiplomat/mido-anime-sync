@@ -49,6 +49,19 @@ describe("streaming account import reconciliation", () => {
     expect(result.sourceEntries[0]?.animeId).toBe("local:1");
   });
 
+  it("remaps explicit personal membership together with a reconciled catalog identity", () => {
+    const incoming = identity("yummyanime:456", { yummyanime: "456", myanimelist: "123" });
+    const local = identity("local:1", { myanimelist: "123" });
+    const imported = {
+      ...snapshot(incoming),
+      libraryMembership: [incoming.id],
+    };
+
+    const result = reconcileStreamingAccountSnapshot(imported, [local]);
+
+    expect(result.libraryMembership).toEqual(["local:1"]);
+  });
+
   it("prioritizes a unique external-ID claim over a weaker title claim to the same target", () => {
     const exactIdIncoming = identity("anixart:9101", { anixart: "9101", myanimelist: "123" });
     const titleOnlyIncoming = identity("anixart:9102", { anixart: "9102" });
