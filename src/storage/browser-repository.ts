@@ -798,7 +798,7 @@ export class BrowserAnimeRepository {
     }
 
     const transaction = this.db.transaction(
-      ["anime", "entries", "sourceEntries", "conflictResolutions", "deletionIntents"],
+      ["anime", "entries", "sourceEntries", "conflictResolutions", "deletionIntents", "libraryMembership"],
       "readwrite",
     );
     const transactionDone = transaction.done;
@@ -810,7 +810,8 @@ export class BrowserAnimeRepository {
       const sourceStore = transaction.objectStore("sourceEntries");
       const resolutionStore = transaction.objectStore("conflictResolutions");
       const deletionStore = transaction.objectStore("deletionIntents");
-  
+      const membershipStore = transaction.objectStore("libraryMembership");
+
       const currentAnime = await animeStore.getAll();
       const exactMatches = currentAnime.filter((candidate) =>
         candidate.id === anime.id ||
@@ -847,6 +848,12 @@ export class BrowserAnimeRepository {
 
       await animeStore.put(canonicalAnime);
       await sourceStore.put(canonicalEntry);
+      await membershipStore.put({
+        animeId: canonicalId,
+        inLibrary: true,
+        updatedAt: new Date().toISOString(),
+        origin: "explicit-add",
+      });
 
       const sourceEntries = await sourceStore.getAll(
         IDBKeyRange.bound([canonicalId, ""], [canonicalId, "\uffff"]),
