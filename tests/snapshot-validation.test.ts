@@ -119,7 +119,7 @@ describe("snapshot validation fallback", () => {
         entry: deletedEntry,
         createdAt: "2026-11-15T12:00:00.000Z",
       }],
-    })).toThrow(/still in the library/i);
+    })).toThrow(/still in the personal library/i);
   });
 
   it("allows a deletion intent while the catalog record remains outside personal membership", () => {
