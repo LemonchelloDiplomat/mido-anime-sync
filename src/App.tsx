@@ -1180,7 +1180,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             " уже принадлежит другой локальной карточке; обновление этой записи пропущено.");
           return false;
         }
-        if (JSON.stringify(enriched) !== JSON.stringify(original)) {
+        const previouslyPersisted = metadataByAnimeId.get(original.id) ?? original;
+        if (JSON.stringify(enriched) !== JSON.stringify(previouslyPersisted)) {
           await db.updateAnimeMetadata(original.id, enriched);
           metadataByAnimeId.set(original.id, enriched);
           persistedAnimeIds.add(original.id);
@@ -1289,31 +1290,40 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           const activeLookupProviders = lookupProviders.filter((provider) => !unavailableLookupProviders.has(provider.service));
           const report = await discoverExternalIdEnrichment(
             working, activeLookupProviders, "",
-            { onlyMissingIds: true, maxQueries: 2, stopAfterStrongMatch: true },
+            {
+              onlyMissingIds: true,
+              maxQueries: 2,
+              stopAfterStrongMatch: true,
+              onProviderCandidates: async (_provider, providerCandidates) => {
+                for (const candidate of providerCandidates.filter((item) => item.status === "suggested")) {
+                  const proposedIds = Object.entries(candidate.anime.externalIds)
+                    .filter((entry): entry is [ServiceId, string] => Boolean(entry[1]?.trim()));
+                  const conflictingLocalId = proposedIds.find(([service, externalId]) => {
+                    const existingId = working.externalIds[service]?.trim();
+                    if (existingId && existingId !== externalId) return true;
+                    const owner = externalIdOwners.get(service + ":" + externalId);
+                    return Boolean(owner && owner !== original.id);
+                  });
+                  if (conflictingLocalId) {
+                    providerErrors.push(candidate.provider + " ID " + candidate.externalId +
+                      ": конфликт с другой локальной карточкой или уже сохранённым ID; пропущено.");
+                    continue;
+                  }
+
+                  const enriched = mergeAnimeMetadata(working, candidate.anime, { preferIncoming: false });
+                  if (await persistMetadata(original, enriched)) {
+                    working = enriched;
+                  }
+                  for (const [service, externalId] of Object.entries(working.externalIds)) {
+                    if (externalId?.trim()) externalIdOwners.set(service + ":" + externalId.trim(), original.id);
+                  }
+                }
+              },
+            },
           );
           for (const issue of report.errors) {
             providerErrors.push(issue.provider + " / " + (original.titles.english ?? original.titles.romaji ?? original.id) + ": " + issue.message);
             unavailableLookupProviders.add(issue.provider);
-          }
-
-          for (const candidate of report.candidates.filter((item) => item.status === "suggested")) {
-            const proposedIds = Object.entries(candidate.anime.externalIds)
-              .filter((entry): entry is [ServiceId, string] => Boolean(entry[1]?.trim()));
-            const conflictingLocalId = proposedIds.find(([service, externalId]) => {
-              const existingId = working.externalIds[service]?.trim();
-              if (existingId && existingId !== externalId) return true;
-              const owner = externalIdOwners.get(service + ":" + externalId);
-              return Boolean(owner && owner !== original.id);
-            });
-            if (conflictingLocalId) {
-              providerErrors.push(candidate.provider + " ID " + candidate.externalId +
-                ": конфликт с другой локальной карточкой или уже сохранённым ID; пропущено.");
-              continue;
-            }
-            working = mergeAnimeMetadata(working, candidate.anime, { preferIncoming: false });
-            for (const [service, externalId] of Object.entries(working.externalIds)) {
-              if (externalId?.trim()) externalIdOwners.set(service + ":" + externalId.trim(), original.id);
-            }
           }
 
           // A Shikimori/YummyAnime match may reveal a MAL ID not present locally.
