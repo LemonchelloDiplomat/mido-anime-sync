@@ -147,6 +147,40 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
 
   async clearLibrary(): Promise<void> {
     const ownerId = await this.getOwnerId();
+    const [operations, sessions] = await Promise.all([
+      this.sidecar.getSyncOperations(),
+      this.sidecar.getSyncSessions(),
+    ]);
+    const interruptedSessionIds = new Set(
+      operations
+        .filter((operation) => operation.status === "pending" || operation.status === "in_progress")
+        .map((operation) => operation.sessionId),
+    );
+    const clearedAt = new Date().toISOString();
+    const updatedOperations = operations.map((operation) =>
+      operation.status === "pending" || operation.status === "in_progress"
+        ? {
+            ...operation,
+            status: "cancelled" as const,
+            error: "Operation cancelled because the personal library was cleared.",
+            updatedAt: clearedAt,
+          }
+        : operation,
+    );
+    await this.sidecar.saveSyncOperations(updatedOperations);
+    for (const session of sessions) {
+      if (session.status !== "running" && !interruptedSessionIds.has(session.sessionId)) continue;
+      const sessionOperations = updatedOperations.filter((operation) => operation.sessionId === session.sessionId);
+      await this.sidecar.updateSyncSession(session.sessionId, {
+        status: "cancelled",
+        finishedAt: clearedAt,
+        operationCount: sessionOperations.length,
+        succeededCount: sessionOperations.filter((operation) => operation.status === "succeeded").length,
+        failedCount: sessionOperations.filter((operation) => operation.status === "failed").length,
+        pendingCount: 0,
+        error: "Session cancelled because the personal library was cleared.",
+      });
+    }
     await this.repository.clearLibrary(ownerId);
     await this.sidecar.replacePreservedLocalSourceEntries([]);
     await this.sidecar.saveDeletionIntents([]);
