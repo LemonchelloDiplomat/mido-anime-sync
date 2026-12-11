@@ -137,6 +137,7 @@ function mergeFingerprint(snapshot: {
     preserved: {
       localSourceEntries: stable(snapshot.preserved?.localSourceEntries ?? []),
       unresolvedProviderEntries: stable(snapshot.preserved?.unresolvedProviderEntries ?? []),
+      providerLibraryDeletionIntents: stable(snapshot.preserved?.providerLibraryDeletionIntents ?? []),
     },
     syncOperations: stable(snapshot.operational?.syncOperations ?? []),
     syncSessions: stable(snapshot.operational?.syncSessions ?? []),
@@ -815,6 +816,12 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         })),
         unresolvedProviderEntries: current.preserved.unresolvedProviderEntries.map((entry) => ({
           ...entry, animeId: entry.animeId === sourceId ? targetId : entry.animeId,
+        })),
+        providerLibraryDeletionIntents: current.preserved.providerLibraryDeletionIntents.map((intent) => ({
+          ...intent,
+          catalogAnimeId: intent.catalogAnimeId === sourceId
+            ? targetId as ProviderLibraryDeletionIntent["catalogAnimeId"]
+            : intent.catalogAnimeId,
         })),
       },
       operational,
