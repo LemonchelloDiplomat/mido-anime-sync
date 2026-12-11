@@ -2092,9 +2092,8 @@ export class BrowserAnimeRepository {
           .map((session) => sessionsStore.put(session)),
       ]);
 
-      const remainingSourceEntries = await sourceStore.getAll(
-        IDBKeyRange.bound([id, ""], [id, "\\uffff"]),
-      );
+      const remainingSourceEntries = (await sourceStore.getAll())
+        .filter((entry) => entry.animeId === id);
       const resolution = await resolutionStore.get(id);
       const validResolutions = mergeConflictResolutions(
         remainingSourceEntries,
@@ -2942,9 +2941,8 @@ export class BrowserAnimeRepository {
       ]);
 
       for (const animeId of localAnimeIds) {
-        const remaining = await sourceEntriesStore.getAll(
-          IDBKeyRange.bound([animeId, ""], [animeId, "\uffff"]),
-        );
+        const remaining = (await sourceEntriesStore.getAll())
+          .filter((entry) => entry.animeId === animeId);
         const resolution = await resolutionStore.get(animeId);
         const validResolutions = mergeConflictResolutions(remaining, resolution ? [resolution] : []);
         const merged = buildMergedEntries(remaining, validResolutions)[0];
