@@ -117,10 +117,11 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
       const remoteRows=normalizeYummyLists(payload);
       const localWithBaselines=await Promise.all(items.map(async item=>{
         const sourceEntries=await onGetSourceEntries(item.anime.id);
+        const baseline=sourceEntries.find(source=>source.source==="yummyanime");
         return {
           anime:item.anime,
-          entry:item.entry,
-          baseline:sourceEntries.find(source=>source.source==="yummyanime"),
+          ...(item.entry?{entry:item.entry}:{}),
+          ...(baseline?{baseline}:{}),
         };
       }));
       const plan=createStreamingTrackerSyncPlan("yummyanime",localWithBaselines,remoteRows);
@@ -133,18 +134,20 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
       const titleFor=(anime:AnimeIdentity)=>anime.titles.english||anime.titles.romaji||anime.titles.native||anime.id;
 
       for(const change of plan.remoteUpdates){
+        const localAnime=localById.get(change.animeId)?.anime;
+        if(!localAnime)continue;
         for(const field of change.fields){
           if(field==="status"){
             const listId=mapping[change.entry.status];
             if(listId==="")unmappedStatuses.add(change.entry.status);
             else if(listId!==undefined)operations.push({
               externalId:change.externalId,kind:"list",listId:Number(listId),
-              animeId:change.animeId,title:titleFor(localById.get(change.animeId)?.anime??items.find(item=>item.anime.id===change.animeId)!.anime),
+              animeId:change.animeId,title:titleFor(localAnime),
             });
           }else if(field==="favorite"){
             operations.push({
               externalId:change.externalId,kind:"favorite",favorite:change.entry.favorite,
-              animeId:change.animeId,title:titleFor(localById.get(change.animeId)?.anime??items.find(item=>item.anime.id===change.animeId)!.anime),
+              animeId:change.animeId,title:titleFor(localAnime),
             });
           }
         }
