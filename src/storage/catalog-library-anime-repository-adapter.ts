@@ -122,7 +122,7 @@ function mergeFingerprint(snapshot: {
 function provenanceForSnapshotIdentity(
   identity: Omit<AnimeIdentity, "id">,
   existing?: CatalogAnimeRecord,
-): CatalogAnimeRecord["metadataProvenance"] {
+): NonNullable<CatalogAnimeRecord["metadataProvenance"]> {
   const provenance = createLegacyMetadataProvenance(identity);
   if (!existing?.metadataProvenance) return provenance;
 
