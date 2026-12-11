@@ -628,7 +628,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }
       const currentAnime = distinctMatches[0];
       const existing = currentAnime
-        ? { anime: currentAnime, entry: await repository.getEntry(currentAnime.id) }
+        ? { anime: currentAnime, entry: await repository.getLibraryEntry(currentAnime.id) }
         : undefined;
 
       const targetId = existing?.anime.id ?? anime.id;
@@ -3195,7 +3195,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   if (!sourceEntry) throw new Error("Запись AnimeGO не найдена в локальной библиотеке.");
                   if (choice === "remote") {
                     const timestamp = new Date().toISOString();
-                    const localEntry = await repository.getEntry(conflict.animeId);
+                    const localEntry = await repository.getLibraryEntry(conflict.animeId);
                     if (!localEntry) throw new Error("Локальная запись аниме не найдена.");
                     if (conflict.field === "status") {
                       sourceEntry.status = conflict.remoteValue as AnimeStatus;
