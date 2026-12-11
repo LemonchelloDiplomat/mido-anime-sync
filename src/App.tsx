@@ -614,25 +614,24 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     setCatalogError("");
 
     try {
-      const currentItems = await repository.getAll();
-      const existing = currentItems.find(({ anime: current }) =>
+      const catalogItems = await repository.getAllCatalogAnime();
+      const existingMatches = catalogItems.filter((current) =>
         current.id === anime.id ||
-        (anime.externalIds.myanimelist != null &&
-          current.externalIds.myanimelist === anime.externalIds.myanimelist) ||
-        (anime.externalIds.anilist != null &&
-          current.externalIds.anilist === anime.externalIds.anilist) ||
-        (anime.externalIds.shikimori != null &&
-          current.externalIds.shikimori === anime.externalIds.shikimori) ||
-        (anime.externalIds.yummyanime != null &&
-          current.externalIds.yummyanime === anime.externalIds.yummyanime) ||
-        (anime.externalIds.animego != null &&
-          current.externalIds.animego === anime.externalIds.animego) ||
-        (anime.externalIds.anixart != null &&
-          current.externalIds.anixart === anime.externalIds.anixart)
+        Object.entries(anime.externalIds).some(([provider, externalId]) =>
+          Boolean(externalId?.trim() &&
+            current.externalIds[provider as ServiceId]?.trim() === externalId.trim()),
+        ),
       );
+      const distinctMatches = [...new Map(existingMatches.map((item) => [item.id, item])).values()];
+      if (distinctMatches.length > 1) {
+        throw new Error("Найдено несколько карточек каталога с совпадающими внешними ID. Сначала нужно безопасно разрешить конфликт идентификаторов.");
+      }
+      const currentAnime = distinctMatches[0];
+      const existing = currentAnime
+        ? { anime: currentAnime, entry: await repository.getEntry(currentAnime.id) }
+        : undefined;
 
       const targetId = existing?.anime.id ?? anime.id;
-      const currentAnime = existing?.anime;
       const mergedAnime: AnimeIdentity = {
         ...mergeAnimeMetadata(anime, currentAnime ?? anime),
         id: targetId,
