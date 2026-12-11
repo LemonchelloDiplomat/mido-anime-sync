@@ -153,6 +153,24 @@ export class DurableProviderWriteQueue {
     });
   }
 
+  /** Cancel queued delete intents when the user explicitly adds the title back. */
+  async cancelPendingDelete(provider: ProviderWriteJob["provider"], externalId: string): Promise<number> {
+    return withProviderWriteQueueLock(async () => {
+      const db = await database();
+      const transaction = db.transaction(STORE_NAME, "readwrite");
+      const jobs = await transaction.store.getAll();
+      const matches = jobs.filter((job) =>
+        job.provider === provider &&
+        job.externalId === externalId &&
+        job.kind === "delete" &&
+        (job.state === "pending" || job.state === "failed" || job.state === "processing"),
+      );
+      await Promise.all(matches.map((job) => transaction.store.delete(job.id)));
+      await transaction.done;
+      return matches.length;
+    });
+  }
+
   /** Atomically discard all queued writes. Prefer withPausedQueue around library mutations. */
   async clearAll(): Promise<number> {
     return this.withPausedQueue(async (_jobs, clearQueue) => clearQueue());
