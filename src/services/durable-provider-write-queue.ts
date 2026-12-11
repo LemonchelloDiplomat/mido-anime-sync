@@ -5,7 +5,7 @@ export type ProviderWriteKind = "rating" | "status" | "progress" | "delete" | "l
 export type ProviderWriteState = "pending" | "processing" | "failed";
 
 export interface ProviderWritePayload {
-  rating?: number;
+  rating?: number | null;
   status?: AnimeStatus;
   progress?: number;
   listId?: number;
@@ -79,16 +79,21 @@ function validate(input: NewProviderWriteJob): void {
     if (input.kind === "list" || input.kind === "favorite") throw new Error("YummyAnime write kind cannot be used for AnimeGO.");
   } else {
     if (input.titleUrl) throw new Error("YummyAnime write jobs must not contain a title URL.");
-    if (input.kind !== "list" && input.kind !== "favorite") throw new Error("Unsupported YummyAnime write kind.");
+    if (input.kind !== "list" && input.kind !== "favorite" && input.kind !== "progress" && input.kind !== "rating") throw new Error("Unsupported YummyAnime write kind.");
     if (input.kind === "list" && (!Number.isSafeInteger(input.payload.listId) || input.payload.listId! < 0)) {
       throw new Error("YummyAnime list ID must be a non-negative integer.");
     }
     if (input.kind === "favorite" && typeof input.payload.favorite !== "boolean") {
       throw new Error("YummyAnime favorite value must be boolean.");
     }
+    if (input.kind === "rating" && input.payload.rating !== null &&
+        (!Number.isInteger(input.payload.rating) || input.payload.rating! < 1 || input.payload.rating! > 10)) {
+      throw new Error("YummyAnime rating must be null or an integer from 1 to 10.");
+    }
   }
-  if (input.kind === "rating" && (!Number.isInteger(input.payload.rating) || input.payload.rating! < 1 || input.payload.rating! > 10)) {
-    throw new Error("Rating must be an integer from 1 to 10.");
+  if (input.kind === "rating" && input.provider === "animego" &&
+      (!Number.isInteger(input.payload.rating) || input.payload.rating! < 1 || input.payload.rating! > 10)) {
+    throw new Error("AnimeGO rating must be an integer from 1 to 10.");
   }
   if (input.kind === "progress" && (!Number.isSafeInteger(input.payload.progress) || input.payload.progress! < 0)) {
     throw new Error("Progress must be a non-negative integer.");
