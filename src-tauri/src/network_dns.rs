@@ -90,9 +90,6 @@ pub fn network_dns_set(provider: String) -> Result<String, String> {
     Ok(provider.key().to_string())
 }
 
-/// Applies the explicitly selected resolver to a new native HTTP client.
-/// System DNS remains the default and is never bypassed unless the user selects
-/// Cloudflare or Google in application settings.
 /// Resolves a WebView CONNECT destination using the currently selected DNS provider.
 ///
 /// The local proxy calls this for each new tunnel, so changing System / Cloudflare /
@@ -164,6 +161,9 @@ fn is_public_unicast(address: IpAddr) -> bool {
                 || (first == 203 && second == 0 && octets[2] == 113))
         }
         IpAddr::V6(address) => {
+            if let Some(mapped) = address.to_ipv4_mapped() {
+                return is_public_unicast(IpAddr::V4(mapped));
+            }
             let segments = address.segments();
             !(address.is_unspecified()
                 || address.is_loopback()
@@ -175,6 +175,9 @@ fn is_public_unicast(address: IpAddr) -> bool {
     }
 }
 
+/// Applies the explicitly selected resolver to a new native HTTP client.
+/// System DNS remains the default and is never bypassed unless the user selects
+/// Cloudflare or Google in application settings.
 pub fn apply_client_dns(
     builder: reqwest::ClientBuilder,
 ) -> Result<reqwest::ClientBuilder, String> {
@@ -429,6 +432,18 @@ mod tests {
         assert_eq!(DnsProvider::parse("cloudflare").unwrap(), DnsProvider::Cloudflare);
         assert_eq!(DnsProvider::parse("google").unwrap(), DnsProvider::Google);
         assert!(DnsProvider::parse("custom").is_err());
+    }
+
+    #[test]
+    fn proxy_destination_filter_rejects_non_public_addresses() {
+        assert!(!is_public_unicast("127.0.0.1".parse().unwrap()));
+        assert!(!is_public_unicast("10.0.0.1".parse().unwrap()));
+        assert!(!is_public_unicast("192.168.1.1".parse().unwrap()));
+        assert!(!is_public_unicast("169.254.1.1".parse().unwrap()));
+        assert!(!is_public_unicast("::1".parse().unwrap()));
+        assert!(!is_public_unicast("::ffff:127.0.0.1".parse().unwrap()));
+        assert!(is_public_unicast("1.1.1.1".parse().unwrap()));
+        assert!(is_public_unicast("2606:4700:4700::1111".parse().unwrap()));
     }
 
     #[test]
