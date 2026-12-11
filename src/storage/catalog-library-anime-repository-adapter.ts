@@ -216,14 +216,23 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
 
   private async toProviderSourceEntry(entry: ProviderLibraryEntry): Promise<AnimeSourceEntry> {
     const knowledge = entry.fieldKnowledge;
+    const progress = entry.progress;
+    const score = entry.score;
+    const updatedAt = entry.updatedAt ?? entry.fetchedAt;
     return {
       animeId: entry.catalogAnimeId,
       source: entry.provider,
       status: knowledge.status && entry.status ? entry.status : "PLANNING",
-      progress: knowledge.progress && entry.progress !== null ? entry.progress : 0,
-      score: knowledge.score ? entry.score : null,
-      favorite: knowledge.favorite && entry.favorite !== null ? entry.favorite : false,
-      updatedAt: entry.updatedAt ?? entry.fetchedAt ?? new Date(0).toISOString(),
+      progress: knowledge.progress && typeof progress === "number" && Number.isInteger(progress) && progress >= 0
+        ? progress
+        : 0,
+      score: knowledge.score && typeof score === "number" && Number.isFinite(score) && score >= 0 && score <= 100
+        ? score
+        : null,
+      favorite: knowledge.favorite && typeof entry.favorite === "boolean" ? entry.favorite : false,
+      updatedAt: typeof updatedAt === "string" && Number.isFinite(Date.parse(updatedAt))
+        ? updatedAt
+        : new Date(0).toISOString(),
       sourceMetadata: {
         ...structuredClone(entry.providerMetadata),
         externalId: entry.externalId,
