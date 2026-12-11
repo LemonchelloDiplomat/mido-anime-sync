@@ -921,6 +921,9 @@ describe("CatalogLibraryRepository", () => {
         titles: { english: "Related anime", synonyms: [] },
         externalIds: {},
       });
+      expect((await storage.getCatalogAnime(relatedId))?.metadataProvenance?.titles).toMatchObject({
+        origin: "legacy_unknown", confidence: "unknown",
+      });
       await adapter.saveAnimeRelation({
         id: "relation:sequel",
         sourceAnimeId: catalogId,
@@ -932,6 +935,15 @@ describe("CatalogLibraryRepository", () => {
       ]);
 
       const anime = await adapter.getAnime(catalogId);
+      await adapter.saveAnime({
+        ...anime!,
+        titles: { english: "Unattributed import overwrite", synonyms: [] },
+        episodes: 999,
+      });
+      expect(await adapter.getAnime(catalogId)).toMatchObject({
+        titles: { english: "Test anime" }, episodes: 12,
+      });
+
       await expect(adapter.updateAnimeMetadata(catalogId, {
         ...anime!,
         titles: { english: "Unattributed update", synonyms: [] },
