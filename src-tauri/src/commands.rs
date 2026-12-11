@@ -1051,7 +1051,7 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
         .build()
         .map_err(|_| "Не удалось запустить защищённый HTTP-клиент AnimeGO.".to_string())?;
 
-    let home = animego_fetch_account_page(&client, &mut cookies, "/", ANIMEGO_ORIGIN, None).await?;
+    let home = animego_fetch_account_page(&client, &mut cookies, "/", ANIMEGO_ORIGIN, None).await\n        .map_err(|error| format!("AnimeGO session check (GET /): {error}"))?;
     if !(200..300).contains(&home.status) {
         return Err(format!("AnimeGO не подтвердил сессию (HTTP {}). Повтори вход в аккаунт.", home.status));
     }
@@ -1081,10 +1081,10 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
     for list_type in 1u8..=6u8 {
         let referer = format!("{ANIMEGO_ORIGIN}/profile/{}?type={}", session.user_id, list_type);
         let profile_path = format!("/profile/{}?type={}", session.user_id, list_type);
-        let mut page = animego_fetch_account_page(&client, &mut cookies, &profile_path, ANIMEGO_ORIGIN, None).await?;
+        let mut page = animego_fetch_account_page(&client, &mut cookies, &profile_path, ANIMEGO_ORIGIN, None).await\n            .map_err(|error| format!("AnimeGO list category {list_type} (GET profile): {error}"))?;
         if page.status == 404 {
             let fallback_path = format!("/user/{}?type={}", session.user_id, list_type);
-            page = animego_fetch_account_page(&client, &mut cookies, &fallback_path, ANIMEGO_ORIGIN, None).await?;
+            page = animego_fetch_account_page(&client, &mut cookies, &fallback_path, ANIMEGO_ORIGIN, None).await\n                .map_err(|error| format!("AnimeGO list category {list_type} (GET fallback profile): {error}"))?;
         }
         if !(200..300).contains(&page.status) {
             return Err(format!("AnimeGO не смог открыть категорию списка {} (HTTP {}).", list_type, page.status));
@@ -1134,7 +1134,7 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
                 &next_url,
                 &referer,
                 parsed.next_page_frame_id.as_deref(),
-            ).await?;
+            ).await.map_err(|error| format!("AnimeGO list category {list_type} pagination: {error}"))?;
             if !(200..300).contains(&page.status) {
                 return Err(format!("AnimeGO не смог загрузить следующую страницу списка (HTTP {}).", page.status));
             }
