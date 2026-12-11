@@ -95,7 +95,9 @@ export function DiagnosticsPanel() {
         </div>
       ) : (
         <div className="diagnostics-list">
-          {visibleEvents.map((event) => {\n            const eventKey = [event.timestamp, event.category, event.operation, event.message].join("|");\n            return (
+          {visibleEvents.map((event) => {
+            const eventKey = [event.timestamp, event.category, event.operation, event.message].join("|");
+            return (
             <article className={"diagnostic-event diagnostic-event--" + event.level.toLowerCase()} key={event.id ?? event.timestamp}>
               <button type="button" className="diagnostic-event-main" onClick={() => setExpandedKey(expandedKey === eventKey ? null : eventKey)}>
                 <span className={"diagnostic-level diagnostic-level--" + event.level.toLowerCase()}>{event.level}</span>
