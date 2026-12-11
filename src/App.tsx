@@ -1991,7 +1991,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       if (importBatch.summary.accepted !== remoteSnapshot.entries.length) {
         throw new Error("Не все записи сервиса прошли проверку импорта. Синхронизация остановлена без записи изменений.");
       }
-      await logDiagnostic({ level: importBatch.warnings.length > 0 ? "WARN" : "INFO", category: getProviderLabel(provider), operation: "resolve-provider-identities", message: "Проверка идентичности записей завершена.", details: { accepted: importBatch.summary.accepted, warnings: importBatch.warnings.length, candidates: importBatch.summary.candidates } });
+      await logDiagnostic({ level: importBatch.warnings.length > 0 ? "WARN" : "INFO", category: getProviderLabel(provider), operation: "resolve-provider-identities", message: "Проверка идентичности записей завершена.", details: { accepted: importBatch.summary.accepted, warnings: importBatch.warnings.length, received: importBatch.summary.received } });
       if (importBatch.warnings.length > 0) {
         const details = importBatch.warnings.slice(0, 5).map((warning) =>
           warning.externalId + ": " + warning.message
