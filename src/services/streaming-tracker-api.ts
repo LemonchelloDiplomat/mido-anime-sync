@@ -122,10 +122,7 @@ export function normalizeYummyLists(payload:YummyRawLists):Array<{anime:AnimeIde
   );
   const progress=Math.max(0,rawProgress??0);
   const rawScore=numberValue(row.score,user.rating,user.rate,nestedUser.rating);
-  const scoreKnown=Object.prototype.hasOwnProperty.call(row,"score")||
-   Object.prototype.hasOwnProperty.call(user,"rating")||
-   Object.prototype.hasOwnProperty.call(user,"rate")||
-   Object.prototype.hasOwnProperty.call(nestedUser,"rating");
+  const scoreKnown=rawScore!==null&&rawScore>0;
   const score=rawScore===null||rawScore<=0?null:Math.min(100,rawScore<=10?rawScore*10:rawScore);
   const favoriteValue=row.favorite??nested.favorite??userList.is_fav;
   const favoriteKnown=typeof favoriteValue==="boolean";
