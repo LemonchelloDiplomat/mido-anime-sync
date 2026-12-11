@@ -4135,7 +4135,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                           className="small-action delete-action"
                           onClick={() => void handleDelete(anime.id)}
                         >
-                          Удалить
+                          Убрать из библиотеки
                         </button>
                       </div>
                     </article>
