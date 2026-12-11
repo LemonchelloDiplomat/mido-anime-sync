@@ -12,6 +12,7 @@ import type {
   SyncSession,
 } from "../core/types.js";
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
+import { applyCatalogMetadataEnrichment } from "../core/catalog-library-model.js";
 import { findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts } from "../core/identity-reconciliation.js";
 import type { AnimeMergePreview } from "./browser-repository.js";
 import {
@@ -667,7 +668,36 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     const targetAnime = current.anime.find((anime) => anime.id === targetId);
     if (!sourceAnime) throw new Error(`Source anime not found: ${sourceId}`);
     if (!targetAnime) throw new Error(`Target anime not found: ${targetId}`);
-    const mergedAnime = mergeAnimeForAdapter(targetAnime, sourceAnime);
+    const [sourceCatalogRecord, targetCatalogRecord] = await Promise.all([
+      this.repository.getCatalogAnime(sourceId),
+      this.repository.getCatalogAnime(targetId),
+    ]);
+    if (!sourceCatalogRecord || !targetCatalogRecord) {
+      throw new Error("Cannot merge catalogue records without both persisted provenance records.");
+    }
+    const mergedIdentity = mergeAnimeForAdapter(targetAnime, sourceAnime);
+    const { id: _mergedId, ...mergedIdentityFields } = mergedIdentity;
+    const baseMergedCatalogRecord: CatalogAnimeRecord = {
+      ...targetCatalogRecord,
+      identity: mergedIdentityFields,
+      metadataProvenance: provenanceForSnapshotIdentity(mergedIdentityFields, targetCatalogRecord),
+      metadataSources: metadataSourcesForSnapshotIdentity(mergedIdentityFields, targetCatalogRecord),
+      updatedAt: new Date().toISOString(),
+    };
+    const sourceProvenance = sourceCatalogRecord.metadataProvenance ??
+      createLegacyMetadataProvenance(sourceCatalogRecord.identity);
+    const verifiedSourceProvenance = Object.fromEntries(
+      Object.entries(sourceProvenance).filter(([, provenance]) =>
+        provenance?.origin === "provider",
+      ),
+    );
+    const mergedCatalogRecord = applyCatalogMetadataEnrichment(
+      baseMergedCatalogRecord,
+      sourceCatalogRecord.identity,
+      verifiedSourceProvenance,
+      { now: baseMergedCatalogRecord.updatedAt },
+    );
+    const mergedAnime: AnimeIdentity = { id: targetId, ...mergedCatalogRecord.identity };
 
     const affectedSources = current.sourceEntries.filter((entry) => entry.animeId === sourceId || entry.animeId === targetId);
     const bySource = new Map<string, AnimeSourceEntry>();
@@ -766,7 +796,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       },
       operational,
     };
-    await this.applySnapshot(mergedSnapshot, false);
+    await this.applySnapshot(mergedSnapshot, false, new Map([[targetId, mergedCatalogRecord]]));
   }
 
   async reconcileExactIdentityDuplicates(): Promise<{ mergedPairs: number; skippedPairs: number }> {
@@ -1129,7 +1159,11 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     });
   }
 
-  private async applySnapshot(value: unknown, cancelPendingOperations: boolean): Promise<void> {
+  private async applySnapshot(
+    value: unknown,
+    cancelPendingOperations: boolean,
+    catalogRecordOverrides: Map<string, CatalogAnimeRecord> = new Map(),
+  ): Promise<void> {
     const snapshot = validateSnapshot(value);
     const preservedInput = readPreservedSnapshot(value);
     const ownerId = await this.getOwnerId();
@@ -1149,6 +1183,17 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     const catalog: CatalogAnimeRecord[] = snapshot.anime.map((anime) => {
       const { id, ...identity } = structuredClone(anime);
       const existing = existingCatalogById.get(id as CatalogAnimeId);
+      const override = catalogRecordOverrides.get(id);
+      if (override) {
+        if (stableSerialize(override.identity) !== stableSerialize(identity)) {
+          throw new Error(`Catalogue metadata override does not match merged identity for "${id}".`);
+        }
+        return {
+          ...structuredClone(override),
+          updatedAt: exportedAt,
+          relationIds: relationIdsByAnime.get(id) ?? [],
+        };
+      }
       return {
         id: id as CatalogAnimeId,
         identity,
