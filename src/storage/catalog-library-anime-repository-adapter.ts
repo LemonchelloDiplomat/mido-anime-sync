@@ -832,7 +832,6 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     const sourceEntries: AnimeSourceEntry[] = [
       ...providerSourceEntries,
       ...preservedLocalRows,
-      ...unresolvedProviderRows,
     ];
     const animeRelations = relations.map(({ sourceCatalogAnimeId, targetCatalogAnimeId, ...relation }) => ({
       ...relation, sourceAnimeId: sourceCatalogAnimeId, targetAnimeId: targetCatalogAnimeId,
