@@ -242,13 +242,17 @@ export function createBidirectionalSyncPlan(
     }
 
     for (const field of fields) {
+      const knownKey = field + "Known";
+      // Omitted provider fields are not zero/null/false. A read adapter must
+      // explicitly mark unknown values so they cannot overwrite local state.
+      if (remote.entry.sourceMetadata?.[knownKey] === false) continue;
       const localValue = local.entry[field];
       const remoteValue = remote.entry[field];
       const comparableLocalValue = comparableFieldValue(provider, field, localValue);
       const comparableRemoteValue = comparableFieldValue(provider, field, remoteValue);
       if (comparableLocalValue === comparableRemoteValue) continue;
 
-      if (local.baseline) {
+      if (local.baseline && local.baseline.sourceMetadata?.[knownKey] !== false) {
         const baselineValue = local.baseline[field];
         const comparableBaselineValue = comparableFieldValue(provider, field, baselineValue);
         const localChanged = comparableLocalValue !== comparableBaselineValue;
