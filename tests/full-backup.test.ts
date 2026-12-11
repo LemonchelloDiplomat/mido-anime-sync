@@ -64,4 +64,55 @@ describe("Mido full backup validation", () => {
       library: { schemaVersion: 4, anime: "not-an-array" },
     })).toThrow();
   });
+
+  it("preserves validated AnimeGO queue jobs in the backup without changing their state", () => {
+    const job = {
+      id: "queue-job-1",
+      provider: "animego",
+      kind: "progress",
+      externalId: "12345",
+      titleUrl: "https://animego.me/anime/example-12345",
+      payload: { progress: 7 },
+      state: "pending",
+      attempts: 2,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      nextAttemptAt: 1_797_000_000_000,
+      lastError: "Temporary network error",
+    };
+    const backup = validateAnimeFullBackup({
+      ...validBackup(),
+      providerWriteQueue: [job],
+    });
+    expect(backup.providerWriteQueue).toEqual([job]);
+  });
+
+  it("keeps compatibility with earlier full backups that did not contain the AnimeGO queue", () => {
+    expect(validateAnimeFullBackup(validBackup()).providerWriteQueue).toEqual([]);
+  });
+
+  it("rejects AnimeGO queue jobs whose URL identity or payload is invalid", () => {
+    const job = {
+      id: "queue-job-1",
+      provider: "animego",
+      kind: "progress",
+      externalId: "12345",
+      titleUrl: "https://animego.me/anime/example-12345",
+      payload: { progress: 7 },
+      state: "pending",
+      attempts: 0,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      nextAttemptAt: 1_797_000_000_000,
+      lastError: null,
+    };
+    expect(() => validateAnimeFullBackup({
+      ...validBackup(),
+      providerWriteQueue: [{ ...job, externalId: "99999" }],
+    })).toThrow("В очереди AnimeGO обнаружена некорректная ссылка или несовпадающий ID.");
+    expect(() => validateAnimeFullBackup({
+      ...validBackup(),
+      providerWriteQueue: [{ ...job, payload: { progress: -1 } }],
+    })).toThrow("Некорректный прогресс в очереди AnimeGO.");
+  });
 });
