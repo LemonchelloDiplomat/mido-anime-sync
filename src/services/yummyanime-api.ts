@@ -66,6 +66,50 @@ export function fetchYummyAnimeLists(): Promise<{ profile: unknown; lists: unkno
   return request("/api/yummyanime/lists");
 }
 
+export async function fetchYummyAnimeHistory(limit = 500, offset = 0): Promise<import("../core/types.js").AnimeSnapshotV4> {
+  const params = new URLSearchParams({ limit: String(Math.max(1, Math.min(500, limit))), offset: String(Math.max(0, offset)) });
+  const payload = await request<{ entries: unknown[] }>("/api/yummyanime/history?" + params);
+  return parseYummyWatchHistory({ response: payload.entries });
+}
+
+export interface YummyAnimeProgressSyncResult {
+  ok: boolean;
+  animeId: string;
+  previousProgress: number;
+  progress: number;
+  actions: Array<{ action: "watched" | "unwatched"; episode: number; season?: number; videoId: string }>;
+}
+
+export function updateYummyAnimeRating(animeId: string, rating: number | null): Promise<{ ok: boolean }> {
+  if (!/^\\d+$/.test(animeId)) throw new Error("Некорректный YummyAnime ID.");
+  if (rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 10)) {
+    throw new Error("Оценка YummyAnime должна быть от 1 до 10 или null для удаления.");
+  }
+  return request("/api/yummyanime/rating", {
+    method: "POST",
+    body: JSON.stringify({ animeId, rating }),
+  });
+}
+
+export function syncYummyAnimeProgress(animeId: string, targetProgress: number): Promise<YummyAnimeProgressSyncResult> {
+  if (!/^\\d+$/.test(animeId)) throw new Error("Некорректный YummyAnime ID.");
+  if (!Number.isSafeInteger(targetProgress) || targetProgress < 0) {
+    throw new Error("Целевой прогресс должен быть целым неотрицательным числом.");
+  }
+  return request("/api/yummyanime/progress/sync", {
+    method: "POST",
+    body: JSON.stringify({ animeId, targetProgress }),
+  });
+}
+
+export function removeYummyAnimeProgress(videoId: string): Promise<{ ok: boolean; videoId: string }> {
+  if (!/^\\d+$/.test(videoId)) throw new Error("Некорректный YummyAnime video ID.");
+  return request("/api/yummyanime/progress/remove", {
+    method: "POST",
+    body: JSON.stringify({ videoId }),
+  });
+}
+
 export async function fetchYummyAnimeHistory(limit = 100, offset = 0): Promise<import("../core/types.js").AnimeSnapshotV4> {
   const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
   const payload = await request<{ entries: unknown[] }>("/api/yummyanime/history?" + params);
