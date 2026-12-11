@@ -764,7 +764,7 @@ describe("CatalogLibraryRepository", () => {
   });
 
 
-  it("clears catalog and list data atomically while retaining completed sync history", async () => {
+  it("clears personal list membership while retaining catalogue and provider snapshots", async () => {
     const name = await createSandbox();
     const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
     const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
@@ -780,9 +780,12 @@ describe("CatalogLibraryRepository", () => {
       await storage.replaceSidecarCollection("deletionIntents", [{ id: "delete-1" }]);
       await adapter.clearLibrary();
       expect(await storage.getCounts()).toMatchObject({
-        catalog: 0, libraryEntries: 0, providerEntries: 0, relations: 0, conflictResolutions: 0,
+        catalog: 1, libraryEntries: 0, providerEntries: 1, relations: 0, conflictResolutions: 0,
       });
-      expect(await storage.getSidecarCollection("deletionIntents")).toEqual([]);
+      expect(await storage.getSidecarCollection("deletionIntents")).toEqual([{ id: "delete-1" }]);
+      expect(await storage.getSidecarCollection("providerDeletionIntents")).toMatchObject([
+        { catalogAnimeId: catalogId, provider: "myanimelist", externalId: "100" },
+      ]);
       expect(await storage.getSidecarCollection("otherStore:syncOperations")).toEqual([
         expect.objectContaining({ id: "pending-1", status: "cancelled" }),
         expect.objectContaining({ id: "done-1", status: "succeeded" }),
@@ -940,8 +943,9 @@ describe("CatalogLibraryRepository", () => {
       expect(await adapter.getEntry(catalogId)).toBeDefined();
 
       await adapter.deleteAnime(catalogId);
-      expect(await adapter.getAnime(catalogId)).toBeUndefined();
+      expect(await adapter.getAnime(catalogId)).toBeDefined();
       expect(await adapter.getEntry(catalogId)).toBeUndefined();
+      expect((await adapter.getAll()).some((item) => item.anime.id === catalogId)).toBe(false);
       expect(await adapter.getSyncOperations()).toMatchObject([
         { id: "delete-op-1", status: "cancelled" },
         { id: "delete-op-2", status: "cancelled" },
