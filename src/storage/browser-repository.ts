@@ -989,7 +989,7 @@ export class BrowserAnimeRepository {
     if (entries.length === 0) return;
 
     const transaction = this.db.transaction(
-      ["anime", "entries", "sourceEntries", "conflictResolutions"],
+      ["anime", "entries", "sourceEntries", "conflictResolutions", "libraryMembership"],
       "readwrite",
     );
     const transactionDone = transaction.done;
@@ -1000,6 +1000,7 @@ export class BrowserAnimeRepository {
       const entriesStore = transaction.objectStore("entries");
       const sourceStore = transaction.objectStore("sourceEntries");
       const resolutionStore = transaction.objectStore("conflictResolutions");
+      const membershipStore = transaction.objectStore("libraryMembership");
       const affectedAnimeIds = new Set<string>();
 
       for (const entry of entries) {
@@ -1007,6 +1008,14 @@ export class BrowserAnimeRepository {
         if (!anime) throw new Error(`Unknown animeId: ${entry.animeId}`);
 
         await sourceStore.put(structuredClone(entry));
+        if (entry.source === "local") {
+          await membershipStore.put({
+            animeId: entry.animeId,
+            inLibrary: true,
+            updatedAt: entry.updatedAt,
+            origin: "local-state",
+          });
+        }
         affectedAnimeIds.add(entry.animeId);
       }
 
