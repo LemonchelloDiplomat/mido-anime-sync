@@ -2186,6 +2186,7 @@ export class BrowserAnimeRepository {
       sourceEntries,
       storedResolutions,
     );
+    const animeIds = new Set(anime.map((item) => item.id));
 
     return {
       schemaVersion: 4,
@@ -2193,7 +2194,7 @@ export class BrowserAnimeRepository {
       anime: anime.map((item) => structuredClone(item)),
       entries: entries.map((item) => structuredClone(item)),
       libraryMembership: memberships
-        .filter((membership) => membership.inLibrary !== false)
+        .filter((membership) => membership.inLibrary !== false && animeIds.has(membership.animeId))
         .map((membership) => membership.animeId),
       sourceEntries: sourceEntries.map((item) => structuredClone(item)),
       conflictResolutions: conflictResolutions.map((item) =>
@@ -2251,6 +2252,7 @@ export class BrowserAnimeRepository {
     await transaction.done;
 
     const exportedAt = new Date().toISOString();
+    const animeIds = new Set(anime.map((item) => item.id));
     const library: AnimeSnapshotV4 = {
       schemaVersion: 4,
       exportedAt,
