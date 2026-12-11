@@ -84,6 +84,7 @@ type MetadataEnrichmentProgress = {
   matched: number;
   missing: number;
   idsAdded?: number;
+  saved?: number;
 };
 
 type ImportIdentityDiagnostics = {
@@ -1173,10 +1174,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         return;
       }
 
-      setMetadataProgress({ provider: providerLabel || "Все доступные каталоги", completed: 0, total: candidates.length, matched: 0, missing: 0 });
+      setMetadataProgress({ provider: providerLabel || "Все доступные каталоги", completed: 0, total: candidates.length, matched: 0, missing: 0, saved: 0 });
       const metadataByAnimeId = new Map<string, AnimeIdentity>();
       const originalByCandidateId = new Map(candidates.map((anime) => [anime.id, anime]));
       const externalIdOwners = new Map<string, string>();
+      const persistedAnimeIds = new Set<string>();
       for (const item of currentItems) {
         for (const [service, externalId] of Object.entries(item.anime.externalIds)) {
           if (!externalId?.trim()) continue;
@@ -1201,6 +1203,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         if (JSON.stringify(enriched) !== JSON.stringify(original)) {
           await db.updateAnimeMetadata(original.id, enriched);
           metadataByAnimeId.set(original.id, enriched);
+          persistedAnimeIds.add(original.id);
+          setMetadataProgress((previous) => previous
+            ? { ...previous, saved: persistedAnimeIds.size }
+            : previous);
         }
         for (const [service, externalId] of Object.entries(enriched.externalIds)) {
           if (externalId?.trim()) externalIdOwners.set(service + ":" + externalId.trim(), original.id);
@@ -1241,11 +1247,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       // Batch-resolve MAL IDs. Each returned AniList record must also pass
       // local identity validation before it is allowed to enrich the library.
       try {
-        if (!aniListUnavailable) await aniListMetadataProvider.enrich(candidates.filter((anime) =>
+        if (!aniListUnavailable && !metadataCancelRequestedRef.current) await aniListMetadataProvider.enrich(candidates.filter((anime) =>
           !aniListResolved.has(anime.id) && !anime.externalIds.anilist?.trim()), {
           onBatch: async (batch) => {
+            if (metadataCancelRequestedRef.current) throw new DOMException("Остановлено пользователем.", "AbortError");
             for (const item of batch.matches) {
-              if (metadataCancelRequestedRef.current) throw new DOMException("Остановлено пользователем.", "AbortError");
               const original = originalByCandidateId.get(item.animeId);
               if (!original || !validateCatalogueIdentity(original, item.metadata, Boolean(original.externalIds.shikimori))) {
                 providerErrors.push("MAL ID для " + item.animeId + ": AniList вернул запись, не прошедшую проверку идентичности; пропущено.");
@@ -3871,7 +3877,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 className="small-action"
                 onClick={() => { metadataCancelRequestedRef.current = true; }}
               >
-                Остановить после текущего запроса
+                Остановить после текущей карточки
               </button>
             )}
 
@@ -3884,8 +3890,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 {metadataProgress && (
                   <>
                     <progress value={metadataProgress.completed} max={metadataProgress.total || 1} />
-                    <p>
-                      Каталоги: {metadataProgress.provider}. Карточек обновлено: {metadataProgress.matched}.
+                        <p>
+                      Каталоги: {metadataProgress.provider}. Сохранено карточек: {metadataProgress.saved ?? 0}.
+                      Обновлено в текущем проходе: {metadataProgress.matched}.
                       Новых внешних ID: {metadataProgress.idsAdded ?? 0}. Без подтверждённых изменений: {metadataProgress.missing}.
                     </p>
                   </>
