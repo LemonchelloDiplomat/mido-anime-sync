@@ -2688,32 +2688,26 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   async function handleDelete(id: string) {
     if (!repository) return;
     if (syncInProgressRef.current || restoreInProgressRef.current || accountSyncing) {
-      setError("Нельзя удалять аниме во время синхронизации или восстановления.");
+      setError("Нельзя удалять тайтл во время синхронизации или восстановления.");
       return;
     }
 
     const confirmed = window.confirm(
-      "Удалить аниме из локальной библиотеки?\n\nДля AnimeGO удаление будет поставлено в очередь и выполнено автоматически при доступности аккаунта. Для MAL/AniList приложение запомнит намерение удалить связанные записи при следующей синхронизации.",
+      "Удалить тайтл из личной библиотеки?\n\nКарточка и метаданные останутся в общем каталоге. Записи AnimeGO будут поставлены в очередь на удаление, а для MAL/AniList приложение сохранит намерение удалить связанные записи при следующей синхронизации.",
     );
     if (!confirmed) return;
 
     try {
       const anime = await repository.getAnime(id);
-      if (!anime) throw new Error("Аниме уже отсутствует в библиотеке.");
+      if (!anime) throw new Error("Карточка аниме отсутствует в каталоге.");
       const sourceEntries = await repository.getSourceEntries(id);
       const animeGoTitleUrl = anime.providerMetadata?.animego?.titleUrl;
       const animeGoExternalId = anime.externalIds.animego;
-      if (animeGoExternalId && typeof animeGoTitleUrl === "string" &&
-          sourceEntries.some((entry) => entry.source === "animego")) {
-        await animeGoProviderWriteQueue.enqueue({
-          provider: "animego",
-          kind: "delete",
-          externalId: animeGoExternalId,
-          titleUrl: animeGoTitleUrl,
-          payload: {},
-        });
-        await animeGoQueueRunnerRef.current?.wake();
-      }
+      const shouldDeleteFromAnimeGo = Boolean(
+        animeGoExternalId &&
+        typeof animeGoTitleUrl === "string" &&
+        sourceEntries.some((entry) => entry.source === "animego"),
+      );
       const createdAt = new Date().toISOString();
       const deletionIntents: SyncDeletionIntent[] = sourceEntries.flatMap((entry) => {
         if (entry.source !== "myanimelist" && entry.source !== "anilist") return [];
@@ -2730,21 +2724,40 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           createdAt,
         }];
       });
-      if (deletionIntents.length > 0) {
-        downloadSnapshot(await repository.snapshot());
+
+      if (shouldDeleteFromAnimeGo || deletionIntents.length > 0) {
+        const backupResult = await downloadSnapshot(await createUserBackupSnapshot());
+        if (backupResult === null) {
+          throw new Error("Удаление отменено: сначала сохрани резервную копию текущей библиотеки.");
+        }
       }
-      await repository.deleteAnime(id, deletionIntents);
+
+      if (shouldDeleteFromAnimeGo && animeGoExternalId && typeof animeGoTitleUrl === "string") {
+        await animeGoProviderWriteQueue.enqueue({
+          provider: "animego",
+          kind: "delete",
+          externalId: animeGoExternalId,
+          titleUrl: animeGoTitleUrl,
+          payload: {},
+        });
+      }
+
+      await repository.removeFromLibrary(id, deletionIntents);
       await refreshLibrary();
-      if (deletionIntents.length > 0) {
-        window.alert("Аниме удалено локально. На следующей синхронизации приложение предложит удалить связанные записи на MAL/AniList.");
+      if (shouldDeleteFromAnimeGo || deletionIntents.length > 0) {
+        await animeGoQueueRunnerRef.current?.wake();
+        window.alert(
+          "Тайтл удалён из личной библиотеки. Карточка осталась в каталоге. " +
+          (shouldDeleteFromAnimeGo ? "Удаление AnimeGO поставлено в очередь. " : "") +
+          (deletionIntents.length > 0 ? "Удаление связанных записей MAL/AniList будет обработано при следующей синхронизации." : ""),
+        );
+      } else {
+        setCatalogActionMessage("Тайтл удалён из личной библиотеки. Карточка осталась в каталоге.");
       }
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Не удалось удалить аниме.",
-      );
+      setError(err instanceof Error ? err.message : "Не удалось удалить тайтл из личной библиотеки.");
     }
   }
-
 
   const pendingWatchEventMatches = pendingWatchEvent
     ? findExactAnimeTitleMatches(library.map((item) => item.anime), pendingWatchEvent.title)
