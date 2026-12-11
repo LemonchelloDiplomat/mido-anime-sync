@@ -2875,17 +2875,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       const sourceEntries = await repository.getSourceEntries(id);
       const animeGoTitleUrl = anime.providerMetadata?.animego?.titleUrl;
       const animeGoExternalId = anime.externalIds.animego;
-      if (animeGoExternalId && typeof animeGoTitleUrl === "string" &&
-          sourceEntries.some((entry) => entry.source === "animego")) {
-        await animeGoProviderWriteQueue.enqueue({
-          provider: "animego",
-          kind: "delete",
-          externalId: animeGoExternalId,
-          titleUrl: animeGoTitleUrl,
-          payload: {},
-        });
-        await animeGoQueueRunnerRef.current?.wake();
-      }
       const createdAt = new Date().toISOString();
       const hasRemoteEntries = sourceEntries.some((entry) => entry.source !== "local");
       const deletionIntents: SyncDeletionIntent[] = sourceEntries.flatMap((entry) => {
@@ -2904,7 +2893,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         }];
       });
       if (hasRemoteEntries) {
-        downloadSnapshot(await repository.snapshot());
+        const backupResult = await downloadSnapshot(await repository.snapshot());
+        if (backupResult === null) {
+          throw new Error("Удаление отменено: резервная копия не была сохранена.");
+        }
       }
       await repository.deleteAnime(id, deletionIntents);
       await refreshLibrary();
