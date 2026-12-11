@@ -5,6 +5,7 @@ import {
   validateCatalogMetadataProvenance,
 } from "../core/catalog-library-model.js";
 import type {
+  CatalogAnimeId,
   CatalogAnimeRecord,
   CatalogMetadataField,
   CatalogMetadataProvenanceMap,
