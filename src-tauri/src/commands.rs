@@ -2276,12 +2276,13 @@ pub async fn animego_account_status_write(
 
 #[tauri::command]
 pub async fn animego_account_delete(
+    app: tauri::AppHandle,
     title_url: String,
 ) -> Result<AnimeGoDeleteWriteResult, String> {
     let (safe_title, http_status, submitted, duration_ms) =
         animego_submit_list_mutation(title_url, None).await?;
     let anime_id = safe_title.path().trim_end_matches('/').rsplit('-').next().unwrap_or("");
-    let fetched = animego_account_list_fetch().await?;
+    let fetched = animego_account_list_fetch(app).await?;
     let verified = !fetched.items.iter().any(|item| item.anime_id.as_deref() == Some(anime_id));
     Ok(AnimeGoDeleteWriteResult {
         provider: "animego", title_url: safe_title.to_string(),
