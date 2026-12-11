@@ -200,6 +200,117 @@ describe("CatalogLibraryRepository", () => {
     }
   });
 
+  it("atomically adds a catalog title to the personal library and updates only user-owned fields", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      const created = await repository.updateUserLibraryEntry(
+        ownerId,
+        catalogId,
+        { status: "PLANNING" },
+        "2026-12-12T10:00:00.000Z",
+      );
+      expect(created).toMatchObject({
+        userId: ownerId,
+        catalogAnimeId: catalogId,
+        status: "PLANNING",
+        progress: 0,
+        score: null,
+        favorite: false,
+        createdAt: "2026-12-12T10:00:00.000Z",
+        updatedAt: "2026-12-12T10:00:00.000Z",
+      });
+      expect(await repository.listLibraryEntries(ownerId)).toHaveLength(1);
+
+      const updated = await repository.updateUserLibraryEntry(
+        ownerId,
+        catalogId,
+        { status: "WATCHING", progress: 5, score: 85, favorite: true },
+        "2026-12-12T10:05:00.000Z",
+      );
+      expect(updated).toMatchObject({
+        id: created.id,
+        status: "WATCHING",
+        progress: 5,
+        score: 85,
+        favorite: true,
+        createdAt: created.createdAt,
+        updatedAt: "2026-12-12T10:05:00.000Z",
+      });
+      expect(await repository.listLibraryEntries(ownerId)).toHaveLength(1);
+
+      const progressOnly = await repository.updateUserLibraryEntry(
+        ownerId, catalogId, { progress: 6 }, "2026-12-12T10:06:00.000Z",
+      );
+      expect(progressOnly).toMatchObject({
+        status: "WATCHING", progress: 6, score: 85, favorite: true,
+      });
+      expect(await repository.getCatalogAnime(catalogId)).toEqual(makeCatalog());
+      expect(await repository.getProviderEntry("provider-entry:1")).toEqual(makeProviderEntry());
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("upserts an existing personal entry without resetting omitted fields", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      const before = await repository.getLibraryEntry("library-entry:1");
+      const updated = await repository.upsertUserLibraryEntry({
+        userId: ownerId,
+        catalogAnimeId: catalogId,
+        status: "COMPLETED",
+        now: "2026-12-12T11:00:00.000Z",
+      });
+      expect(updated).toMatchObject({
+        id: before!.id,
+        status: "COMPLETED",
+        progress: before!.progress,
+        score: before!.score,
+        favorite: before!.favorite,
+        createdAt: before!.createdAt,
+      });
+      expect(await repository.listLibraryEntries(ownerId)).toHaveLength(1);
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("requires a status before creating an entry and rejects invalid personal values", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      await expect(repository.updateUserLibraryEntry(ownerId, catalogId, { progress: 2 }))
+        .rejects.toThrow("A status is required when adding a title to the personal library.");
+      await expect(repository.updateUserLibraryEntry(ownerId, catalogId, { status: "WATCHING", progress: -1 }))
+        .rejects.toThrow("Library progress must be a non-negative whole number.");
+      await expect(repository.updateUserLibraryEntry(ownerId, catalogId, { status: "WATCHING", score: 101 }))
+        .rejects.toThrow("Library score must be between 0 and 100, or null.");
+      expect(await repository.listLibraryEntries(ownerId)).toEqual([]);
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("prevents duplicate personal rows and removes only the selected user's library row", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      await expect(repository.saveLibraryEntry({
+        ...makeLibraryEntry("library-entry:duplicate" as UserLibraryEntryId),
+        status: "COMPLETED",
+      })).rejects.toThrow("A personal library entry already exists");
+      expect(await repository.removeUserLibraryEntry(ownerId, catalogId)).toBe(true);
+      expect(await repository.removeUserLibraryEntry(ownerId, catalogId)).toBe(false);
+      expect(await repository.listLibraryEntries(ownerId)).toEqual([]);
+      expect(await repository.getCatalogAnime(catalogId)).toEqual(makeCatalog());
+      expect(await repository.getProviderEntry("provider-entry:1")).toEqual(makeProviderEntry());
+    } finally {
+      repository.close();
+    }
+  });
+
   it("does not partially apply enrichment when a provider ID belongs to another catalog record", async () => {
     const name = await createSandbox();
     const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
