@@ -34,6 +34,8 @@ export interface CatalogAnimeRecord {
   createdAt: string;
   updatedAt: string;
   metadataSources: CatalogMetadataSource[];
+  /** Per-field source and confidence; optional only for pre-provenance sandbox fixtures. */
+  metadataProvenance?: CatalogMetadataProvenanceMap;
   /** Links to separately catalogued seasons, remakes and related works. */
   relationIds: string[];
 }
@@ -44,6 +46,91 @@ export interface CatalogMetadataSource {
   fetchedAt: string;
   /** Field names that this source actually supplied, not inferred coverage. */
   suppliedFields: string[];
+}
+
+export const CATALOG_METADATA_FIELDS = [
+  "titles", "year", "format", "episodes", "episodesAired", "durationMinutes",
+  "endDate", "season", "seasonYear", "sourceMaterial", "countryOfOrigin",
+  "synopsis", "background", "bannerUrl", "genres", "themes", "demographics",
+  "tags", "studios", "producers", "licensors", "staff", "ageRating",
+  "posterUrl", "averageScore", "startDate", "startDateParts", "endDateParts",
+  "releaseStatus",
+] as const satisfies readonly Exclude<
+  keyof AnimeIdentity,
+  "id" | "externalIds" | "providerScores" | "providerMetadata"
+>[];
+
+export type CatalogMetadataField = typeof CATALOG_METADATA_FIELDS[number];
+
+export interface CatalogMetadataProvenance {
+  /** Legacy records are explicitly marked unverified instead of inventing a provider. */
+  origin: "provider" | "legacy_unknown";
+  provider: ServiceId | null;
+  externalId: string | null;
+  fetchedAt: string | null;
+  confidence: "verified" | "inferred" | "unknown";
+}
+
+export type CatalogMetadataProvenanceMap = Partial<
+  Record<CatalogMetadataField, CatalogMetadataProvenance>
+>;
+
+const VALID_SERVICE_IDS: readonly ServiceId[] = [
+  "myanimelist", "anilist", "shikimori", "animego", "yummyanime", "anixart",
+];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** Reject provenance that could falsely attribute or timestamp catalogue data. */
+export function validateCatalogMetadataProvenance(value: unknown): asserts value is CatalogMetadataProvenanceMap {
+  if (!isRecord(value)) throw new Error("Catalogue metadata provenance must be an object.");
+  for (const [field, raw] of Object.entries(value)) {
+    if (!(CATALOG_METADATA_FIELDS as readonly string[]).includes(field) || !isRecord(raw)) {
+      throw new Error("Catalogue metadata provenance contains an unknown field or invalid record.");
+    }
+    if (raw.origin === "legacy_unknown") {
+      if (raw.provider !== null || raw.externalId !== null || raw.fetchedAt !== null || raw.confidence !== "unknown") {
+        throw new Error("Legacy metadata provenance must remain explicitly unknown.");
+      }
+      continue;
+    }
+    if (raw.origin !== "provider" ||
+      !VALID_SERVICE_IDS.includes(raw.provider as ServiceId) ||
+      typeof raw.externalId !== "string" || !raw.externalId.trim() ||
+      (raw.fetchedAt !== null && (typeof raw.fetchedAt !== "string" || !Number.isFinite(Date.parse(raw.fetchedAt)))) ||
+      (raw.confidence !== "verified" && raw.confidence !== "inferred")
+    ) {
+      throw new Error("Provider metadata provenance is incomplete or invalid.");
+    }
+  }
+}
+
+/** Fields present in the legacy row, with unknown source retained explicitly. */
+export function createLegacyMetadataProvenance(
+  identity: Omit<AnimeIdentity, "id">,
+): CatalogMetadataProvenanceMap {
+  const provenance: CatalogMetadataProvenanceMap = {};
+  for (const field of CATALOG_METADATA_FIELDS) {
+    const value = identity[field];
+    if (value === undefined || value === null) continue;
+    if (typeof value === "string" && value.trim() === "") continue;
+    if (Array.isArray(value) && value.length === 0) continue;
+    if (field === "titles") {
+      const titles = value as AnimeIdentity["titles"];
+      if (!titles.english?.trim() && !titles.romaji?.trim() &&
+          !titles.native?.trim() && titles.synonyms.length === 0) continue;
+    }
+    provenance[field] = {
+      origin: "legacy_unknown",
+      provider: null,
+      externalId: null,
+      fetchedAt: null,
+      confidence: "unknown",
+    };
+  }
+  return provenance;
 }
 
 /** User-owned state. No provider token, provider entry ID or remote baseline. */

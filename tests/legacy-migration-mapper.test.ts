@@ -90,6 +90,39 @@ describe("legacy migration mapper", () => {
     expect(plan.preserved.unresolvedProviderEntries).toEqual([row]);
   });
 
+
+  it("marks legacy metadata provenance as unknown instead of inventing a provider or fetch time", async () => {
+    const enriched: AnimeIdentity = {
+      ...anime,
+      year: 2020,
+      posterUrl: "https://example.test/poster.jpg",
+      genres: ["Drama"],
+      themes: [],
+      synopsis: null,
+    };
+    const plan = await buildLegacyMigrationPlan({
+      anime: [enriched],
+      entries: [],
+      sourceEntries: [],
+      migratedAt: "2026-12-08T00:00:00.000Z",
+    });
+
+    expect(plan.catalog[0]?.metadataProvenance).toMatchObject({
+      titles: {
+        origin: "legacy_unknown",
+        provider: null,
+        externalId: null,
+        fetchedAt: null,
+        confidence: "unknown",
+      },
+      year: { origin: "legacy_unknown", confidence: "unknown" },
+      posterUrl: { origin: "legacy_unknown", confidence: "unknown" },
+      genres: { origin: "legacy_unknown", confidence: "unknown" },
+    });
+    expect(plan.catalog[0]?.metadataProvenance).not.toHaveProperty("themes");
+    expect(plan.catalog[0]?.metadataProvenance).not.toHaveProperty("synopsis");
+  });
+
   it("refuses to map blocking preflight errors", async () => {
     await expect(buildLegacyMigrationPlan({
       anime: [anime],
