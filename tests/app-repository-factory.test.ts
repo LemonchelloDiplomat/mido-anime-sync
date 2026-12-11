@@ -52,6 +52,33 @@ afterEach(async () => {
 });
 
 describe("application repository factory", () => {
+  it("opens a fresh production catalog database and leaves the legacy database untouched", async () => {
+    const legacy = await openDB("midahoshi-anime-sync", 10, {
+      upgrade(db) {
+        db.createObjectStore("legacySentinel", { keyPath: "id" });
+      },
+    });
+    await legacy.put("legacySentinel", { id: "keep-me" });
+    legacy.close();
+
+    const repository = await openAnimeRepository("midahoshi-anime-sync-catalog");
+    try {
+      expect(repository).toBeInstanceOf(CatalogLibraryAnimeRepositoryAdapter);
+      expect(await repository.getAll()).toEqual([]);
+      expect(await repository.getSyncOperations()).toEqual([]);
+      const production = await openDB("midahoshi-anime-sync-catalog");
+      const metadata = await production.get("migrationMetadata", "migration");
+      production.close();
+      expect(metadata?.value).toMatchObject({ schemaVersion: 1, mode: "fresh_catalog" });
+      const original = await openDB("midahoshi-anime-sync");
+      expect(await original.get("legacySentinel", "keep-me")).toEqual({ id: "keep-me" });
+      expect(original.version).toBe(10);
+      original.close();
+    } finally {
+      repository.close();
+    }
+  });
+
   it("opens an existing v1 migration sandbox through the catalog/library adapter", async () => {
     const name = await createCatalogSandbox();
     const repository = await openAnimeRepository(name);
