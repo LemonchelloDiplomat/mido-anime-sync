@@ -60,9 +60,15 @@ export function validateLegacyMigrationPlan(plan: LegacyMigrationPlan): LegacyMi
     }
   }
 
+  const libraryMemberships = new Set<string>();
   for (const entry of plan.libraryEntries) {
     if (!catalogIds.has(entry.catalogAnimeId)) add("orphan_library_catalog_ref", "Library entry references a missing catalog record.", [entry.id, entry.catalogAnimeId]);
     if (entry.userId !== plan.ownerId) add("inconsistent_library_owner", "Library entry has a different owner ID.", [entry.id]);
+    const membershipKey = JSON.stringify([entry.userId, entry.catalogAnimeId]);
+    if (libraryMemberships.has(membershipKey)) {
+      add("duplicate_library_membership", "A user has more than one personal library row for the same catalog title.", [entry.id, entry.userId, entry.catalogAnimeId]);
+    }
+    libraryMemberships.add(membershipKey);
     if (!Number.isInteger(entry.progress) || entry.progress < 0) add("invalid_library_progress", "Library progress must be a non-negative integer.", [entry.id]);
   }
 
