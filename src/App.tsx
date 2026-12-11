@@ -1249,7 +1249,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           if (!validateCatalogueIdentity(anime, details.anime, Boolean(anime.externalIds.shikimori))) {
             throw new Error("ID существует, но карточка не прошла проверку названия, сезона и формата.");
           }
-          const enriched = mergeAnimeMetadata(anime, details.anime, { preferIncoming: false });
           if (await persistProviderMetadata(anime, details.anime, "anilist", anilistId)) aniListResolved.add(anime.id);
         } catch (error) {
           const message = error instanceof Error ? error.message : "ошибка запроса";
@@ -1273,8 +1272,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 providerErrors.push("MAL ID для " + item.animeId + ": AniList вернул запись, не прошедшую проверку идентичности; пропущено.");
                 continue;
               }
-              const current = metadataByAnimeId.get(item.animeId) ?? original;
-              const enriched = mergeAnimeMetadata(current, item.metadata, { preferIncoming: false });
               if (await persistProviderMetadata(original, item.metadata, "anilist", item.metadata.externalIds.anilist ?? "")) aniListResolved.add(item.animeId);
             }
           },
@@ -1292,7 +1289,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           const current = metadataByAnimeId.get(anime.id) ?? anime;
           const result = await findAniListMetadataMatch(current);
           if (result) {
-            const enriched = mergeAnimeMetadata(current, result.metadata, { preferIncoming: false });
             if (await persistProviderMetadata(anime, result.metadata, "anilist", result.metadata.externalIds.anilist ?? "")) aniListResolved.add(anime.id);
           }
         } catch (error) {
