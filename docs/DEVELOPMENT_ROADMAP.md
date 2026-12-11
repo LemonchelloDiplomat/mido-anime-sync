@@ -108,14 +108,18 @@
 
 ## Этап 4. Унифицировать импорт, экспорт и синхронизацию
 
+**Progress update (2026-12-12):** shared six-provider import boundary is implemented on `feature/six-provider-sync-completion`. Streaming account imports and MAL/AniList/Shikimori sync snapshots now pass through the same provider identity resolver. YummyAnime status/favorite writes now have a fresh-snapshot diff, explicit preview/confirmation and read-back verification. Remaining work in this stage includes durable queue/retry integration across providers, unified conflict/diff UI, baseline advancement gates, and provider export mapping.
+
 ### 4.1 Единый import pipeline
 `Fetch → Parse → Validate → Resolve identity → Preview → Apply`
 
-- [ ] Ввести ProviderImportAdapter contract.
-- [ ] Все импорты возвращают canonical ImportBatch с catalog candidates, provider entries, warnings, field coverage и provenance.
-- [ ] Неизвестные значения не затирают известные.
-- [ ] Exact IDs auto-link; exact title+year only where explicitly safe; fuzzy only manual.
-- [ ] Добавить partial import/resume и duplicate collision report.
+- [x] Ввести ProviderImportAdapter contract с единым Fetch → Parse → Validate → Resolve потоком и AbortSignal.
+- [x] Добавить canonical ProviderImportBatch: catalog candidates, provider entries, warnings, field coverage и provider provenance через исходные provider rows.
+- [x] Неизвестные значения сохраняются с known-флагами; отсутствие данных не превращается в ноль/null/false.
+- [x] Exact IDs auto-link; exact title + year + format применяется только при единственном безопасном совпадении; fuzzy остаётся только ручным.
+- [x] Защитить duplicate provider IDs и конкурирующие claims на одну каталожную карточку; неоднозначные связи отправляются на manual review.
+- [ ] Добавить partial import/resume и persisted duplicate collision report.
+- [x] Подключить общий identity reconciliation к импортам AnimeGO/YummyAnime/Anixart и к remote snapshots MAL/AniList/Shikimori.
 
 ### 4.2 Единый export pipeline
 `Select scope → Map capabilities → Build payload → Preview → Confirm → Write → Read-back`
