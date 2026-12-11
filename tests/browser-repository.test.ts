@@ -2990,7 +2990,7 @@ describe("BrowserAnimeRepository migration regression", () => {
       inspectionRequest.onerror = () => reject(inspectionRequest.error);
     });
 
-    expect(migratedDatabase.version).toBe(10);
+    expect(migratedDatabase.version).toBe(11);
     expect(migratedDatabase.objectStoreNames.contains("appMetadata")).toBe(true);
     expect(migratedDatabase.objectStoreNames.contains("importHistory")).toBe(true);
     expect(migratedDatabase.objectStoreNames.contains("libraryMembership")).toBe(true);
