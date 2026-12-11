@@ -157,7 +157,7 @@ export interface StreamingAccountProvider {
   readonly id: StreamingProviderId;
   readonly capabilities: Pick<
     StreamingProviderCapabilities,
-    "accountConnection" | "listImport" | "listWrite" |
+    "accountConnection" | "listImport" | "listWrite" | "ratingWrite" |
     "watchProgressRead" | "watchProgressWrite"
   >;
   connect(): Promise<void>;
