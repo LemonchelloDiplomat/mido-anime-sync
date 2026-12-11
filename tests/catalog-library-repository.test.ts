@@ -134,6 +134,30 @@ describe("CatalogLibraryRepository", () => {
     expect((await indexedDB.databases()).some((database) => database.name === missing)).toBe(false);
   });
 
+  it("rejects metadata provenance that invents a source for a legacy field", async () => {
+    const name = await createSandbox();
+    const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    try {
+      const invalid = {
+        ...makeCatalog("mido:invalid-provenance" as CatalogAnimeId),
+        metadataProvenance: {
+          year: {
+            origin: "legacy_unknown",
+            provider: "anilist",
+            externalId: "100",
+            fetchedAt: "2026-12-01T00:00:00.000Z",
+            confidence: "unknown",
+          },
+        },
+      } as unknown as CatalogAnimeRecord;
+      await expect(repository.saveCatalogAnime(invalid))
+        .rejects.toThrow("Legacy metadata provenance must remain explicitly unknown.");
+      expect(await repository.getCatalogAnime(invalid.id)).toBeUndefined();
+    } finally {
+      repository.close();
+    }
+  });
+
   it("creates and updates library/provider rows only when their catalog record exists", async () => {
     const name = await createSandbox();
     const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
