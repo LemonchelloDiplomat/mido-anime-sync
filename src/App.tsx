@@ -3324,8 +3324,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <p>Всё твоё аниме. В одном месте. Без хаоса.</p>
             </div>
 
-            <button className="add-button" onClick={openAddModal}>
-              ＋ Добавить аниме
+            <button className="add-button" onClick={() => { setSearchPageOpen(true); setSearchQuery(""); }}>
+              ＋ Найти аниме в каталоге
             </button>
           </section>
 
@@ -3876,12 +3876,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 </h3>
                 <p>
                   {library.length === 0
-                    ? "Добавь первое аниме или позже импортируй свою коллекцию."
+                    ? "Найди тайтл в каталоге или подключи сервис, чтобы импортировать свою коллекцию."
                     : "Попробуй изменить запрос или фильтр."}
                 </p>
                 {library.length === 0 && (
-                  <button className="add-button" onClick={openAddModal}>
-                    ＋ Добавить первое аниме
+                  <button className="add-button" onClick={() => { setSearchPageOpen(true); setSearchQuery(""); }}>
+                    ＋ Найти первое аниме
                   </button>
                 )}
               </div>
