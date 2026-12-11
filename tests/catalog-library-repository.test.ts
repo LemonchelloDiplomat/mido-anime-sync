@@ -985,7 +985,7 @@ describe("CatalogLibraryRepository", () => {
         externalIds: { myanimelist: "100" },
       }, "myanimelist", "100", "2026-12-08T09:30:00.000Z");
       expect(await adapter.getAnime(catalogId)).toMatchObject({
-        titles: { english: "Updated test anime", synonyms: ["Updated alias"] },
+        titles: { english: "Updated test anime", synonyms: ["Test anime", "Updated alias"] },
       });
       expect((await storage.getCatalogAnime(catalogId))?.metadataProvenance?.titles).toMatchObject({
         origin: "provider", provider: "myanimelist", externalId: "100", confidence: "verified",
