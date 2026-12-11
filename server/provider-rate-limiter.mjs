@@ -9,6 +9,7 @@ export function createProviderRateLimiter(options) {
   const maxRequestsPerMinute = Math.max(1, Math.floor(options.maxRequestsPerMinute));
   let tail = Promise.resolve();
   let lastStartedAt = 0;
+  let hasStarted = false;
   let requestStarts = [];
 
   return async function run(request) {
@@ -20,7 +21,7 @@ export function createProviderRateLimiter(options) {
     try {
       let currentTime = now();
       requestStarts = requestStarts.filter((startedAt) => currentTime - startedAt < 60_000);
-      const spacingDelay = Math.max(0, lastStartedAt + minIntervalMs - currentTime);
+      const spacingDelay = hasStarted ? Math.max(0, lastStartedAt + minIntervalMs - currentTime) : 0;
       const minuteDelay = requestStarts.length >= maxRequestsPerMinute
         ? Math.max(0, requestStarts[0] + 60_000 - currentTime)
         : 0;
@@ -28,6 +29,7 @@ export function createProviderRateLimiter(options) {
       if (delay > 0) await sleep(delay);
       currentTime = now();
       lastStartedAt = currentTime;
+      hasStarted = true;
       requestStarts.push(currentTime);
       return await request();
     } finally {
