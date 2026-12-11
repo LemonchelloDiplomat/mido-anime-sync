@@ -2748,6 +2748,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     setError("");
     try {
       const anime = previous.anime;
+      const animeGoTitleUrl = anime.providerMetadata?.animego?.titleUrl;
+      const animeGoExternalId = anime.externalIds.animego;
       const entry: AnimeListEntry = {
         ...previous.entry,
         animeId: anime.id,
@@ -2871,8 +2873,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       const anime = await repository.getAnime(id);
       if (!anime) throw new Error("Аниме уже отсутствует в библиотеке.");
       const sourceEntries = await repository.getSourceEntries(id);
-      const animeGoTitleUrl = anime.providerMetadata?.animego?.titleUrl;
-      const animeGoExternalId = anime.externalIds.animego;
       const createdAt = new Date().toISOString();
       const hasRemoteEntries = sourceEntries.some((entry) => entry.source !== "local");
       const deletionIntents: SyncDeletionIntent[] = sourceEntries.flatMap((entry) => {
