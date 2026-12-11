@@ -1,4 +1,5 @@
 mod commands;
+mod network_dns;
 mod animego_bridge;
 mod animego_event_bridge;
 mod animego_script_inspector;
@@ -37,6 +38,7 @@ pub fn run() {
             commands::diagnostics_write_log,
             commands::diagnostics_read_logs,
             commands::diagnostics_clear_logs,
+            network_dns::network_dns_set,
             commands::streaming_secret_get,
             commands::streaming_secret_set,
             commands::streaming_secret_remove,
