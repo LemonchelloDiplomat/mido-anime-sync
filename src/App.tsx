@@ -45,6 +45,7 @@ import { buildProviderImportBatch } from "./services/provider-import-pipeline.js
 import { providerImportJournal } from "./services/provider-import-journal.js";
 import { buildProviderExportPayload, getUnknownProviderExportFields } from "./services/provider-export-pipeline.js";
 import { withAccountSyncLock } from "./services/account-sync-lock.js";
+import { logDiagnostic, normalizeDiagnosticError } from "./services/diagnostics.js";
 import { mergeAnimeGoTitleMetadata, normalizeAnimeGoAccountList, normalizeAnimeGoFetchedAt, type AnimeGoAccountListPayload } from "./services/animego-account-import.js";
 import { AnimeGoCatalogProvider } from "./services/animego.js";
 import { animeGoProviderWriteQueue, ProviderWriteQueueRunner } from "./services/durable-provider-write-queue.js";
@@ -1900,6 +1901,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         conflictCount: 0,
         recoveredCount: 0,
       });
+      await logDiagnostic({ level: "INFO", category: getProviderLabel(provider), operation: "account-sync", message: "Запуск двусторонней синхронизации.", details: { sessionId, recoverInterruptedSessions } });
+      await logDiagnostic({ level: "DEBUG", category: getProviderLabel(provider), operation: "fetch-account-list", message: "Получаем удалённый снимок списка." });
       const payload = await fetchAccountList(provider);
       const fetchedRemoteSnapshot = provider === "mal"
         ? parseMyAnimeListApiList(payload.data)
@@ -1907,6 +1910,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           ? parseAniListAccountList(payload.data, payload.scoreFormat as AniListScoreFormat)
           : parseShikimoriAccountList(payload.data);
       let remoteSnapshot = fetchedRemoteSnapshot;
+      await logDiagnostic({ level: "INFO", category: getProviderLabel(provider), operation: "parse-account-list", message: "Удалённый список получен и разобран.", details: { reportedCount: payload.count, parsedCount: remoteSnapshot.entries.length, animeCount: remoteSnapshot.anime.length } });
       if (payload.count !== remoteSnapshot.entries.length) {
         throw new Error("Количество записей в ответе сервиса не совпадает с разобранным списком. Синхронизация и удаления заблокированы.");
       }
@@ -1987,6 +1991,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       if (importBatch.summary.accepted !== remoteSnapshot.entries.length) {
         throw new Error("Не все записи сервиса прошли проверку импорта. Синхронизация остановлена без записи изменений.");
       }
+      await logDiagnostic({ level: importBatch.warnings.length > 0 ? "WARN" : "INFO", category: getProviderLabel(provider), operation: "resolve-provider-identities", message: "Проверка идентичности записей завершена.", details: { accepted: importBatch.summary.accepted, warnings: importBatch.warnings.length, candidates: importBatch.summary.candidates } });
       if (importBatch.warnings.length > 0) {
         const details = importBatch.warnings.slice(0, 5).map((warning) =>
           warning.externalId + ": " + warning.message
@@ -2021,6 +2026,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }));
       const plan = createBidirectionalSyncPlan(localItems, remoteSnapshot, provider);
       const deletionDetection = detectRemoteDeletions(localItems, remoteSnapshot, provider);
+      await logDiagnostic({ level: "INFO", category: getProviderLabel(provider), operation: "build-sync-plan", message: "План синхронизации построен.", details: { remoteCreates: plan.remoteCreates.length, remoteUpdates: plan.remoteUpdates.length, localCreates: plan.localCreates.length, localUpdates: plan.localUpdates.length, conflicts: plan.conflicts.length, deletionCandidates: deletionDetection.localRemovals.length, deletionConflicts: deletionDetection.conflicts.length } });
       if (deletionDetection.blockedReason) throw new Error(deletionDetection.blockedReason);
 
       const remoteDeletionCandidates = await resolvePendingRemoteDeletionIntents(
@@ -2553,6 +2559,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }
 
       await refreshLibrary();
+      await logDiagnostic({ level: failures.length > 0 ? "WARN" : "INFO", category: getProviderLabel(provider), operation: "account-sync", message: "Сверка и запись синхронизации завершены.", details: { sessionId, remoteSucceeded, localSucceeded, remoteDeleted, localRemoved, failures: failures.length, unresolvedConflicts: unresolvedConflictCount } });
       const completedOperations = await activeRepository.getSyncOperations();
       const currentSessionOperations = completedOperations.filter((operation) => operation.sessionId === sessionId);
       await activeRepository.updateSyncSession(sessionId, {
@@ -2583,7 +2590,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         "\n\nРезервная копия скачана."
       );
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Не удалось выполнить двустороннюю синхронизацию.";
+      const normalized = normalizeDiagnosticError(err);
+      const message = normalized.message || "Не удалось выполнить двустороннюю синхронизацию.";
+      await logDiagnostic({ level: "ERROR", category: getProviderLabel(provider), operation: "account-sync", message, details: { sessionId, errorName: normalized.name, ...(normalized.stack ? { stack: normalized.stack } : {}) } });
       setIntegrationStatusError(message);
       try {
         await activeRepository.updateSyncSession(sessionId, {
