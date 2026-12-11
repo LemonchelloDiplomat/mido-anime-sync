@@ -64,6 +64,18 @@ describe("durable provider write queue", () => {
     expect(await animego.list()).toEqual([]);
   });
 
+  it("processes only jobs belonging to the provider-specific queue", async () => {
+    const yummy = new DurableProviderWriteQueue("yummyanime");
+    const animego = new DurableProviderWriteQueue("animego");
+    await yummy.enqueue({ provider: "yummyanime", kind: "favorite", externalId: "81", payload: { favorite: true } });
+    await animego.enqueue({ ...sample, externalId: "12345" });
+    const executed: string[] = [];
+    const result = await yummy.process(async job => { executed.push(job.provider); }, { now: Date.now() + 1 });
+    expect(result.succeeded).toBe(1);
+    expect(executed).toEqual(["yummyanime"]);
+    expect((await animego.list()).map(job => job.externalId)).toEqual(["12345"]);
+  });
+
   it("validates YummyAnime list IDs and boolean favorite payloads", async () => {
     const yummy = new DurableProviderWriteQueue("yummyanime");
     await expect(yummy.enqueue({
