@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import { validateCatalogMetadataProvenance } from "../core/catalog-library-model.js";
 import type {
   CatalogAnimeRecord,
   ProviderLibraryEntry,
@@ -105,6 +106,9 @@ export class CatalogLibraryRepository {
     assertRecordId(record.id, "Catalog record");
     if (!record.identity || !Array.isArray(record.metadataSources) || !Array.isArray(record.relationIds)) {
       throw new Error("Catalog record is missing required identity or relationship metadata.");
+    }
+    if (record.metadataProvenance !== undefined) {
+      validateCatalogMetadataProvenance(record.metadataProvenance);
     }
 
     // Provider IDs are unique aliases, not catalog primary keys. Enforce that
