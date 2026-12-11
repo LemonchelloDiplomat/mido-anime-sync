@@ -569,7 +569,8 @@ export function StreamingAccountManagerPanel({
                     {anixartImportMessage && <p role="status">{anixartImportMessage}</p>}
                   </div>
                 )}
-                {provider.id === "animego" && syncMessage && <small role="status">{syncMessage}</small>}
+                {provider.id === "animego" && listImportMessage && <small role="status">{listImportMessage}</small>}
+                                {provider.id === "animego" && syncMessage && <small role="status">{syncMessage}</small>}
                 {provider.id === "animego" && failedWriteCount > 0 && (
                   <div className="native-account-actions">
                     <small role="alert">Не удалось выполнить операций: {failedWriteCount}. Они сохранены и не будут потеряны.</small>
