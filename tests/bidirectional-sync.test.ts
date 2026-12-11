@@ -334,6 +334,56 @@ describe("Shikimori bidirectional sync", () => {
 });
 
 
+describe("partial field conflict reconciliation", () => {
+  it("applies independent remote fields locally while preserving a conflicting progress value", () => {
+    const localAnime = anime("local:partial");
+    const remoteAnime = anime("mal:partial");
+    const baseline = entry(localAnime.id, "myanimelist", "2026-11-15T10:00:00.000Z", {
+      status: "WATCHING", progress: 4, score: 80,
+    });
+    const localEntry = entry(localAnime.id, "local", "2026-11-17T10:00:00.000Z", {
+      status: "WATCHING", progress: 6, score: 80,
+    });
+    const remoteEntry = entry(remoteAnime.id, "myanimelist", "2026-11-18T10:00:00.000Z", {
+      status: "COMPLETED", progress: 5, score: 80,
+    });
+    const plan = createBidirectionalSyncPlan(
+      [{ anime: localAnime, entry: localEntry, baseline }],
+      remoteSnapshot([remoteAnime], [remoteEntry]),
+      "mal",
+    );
+    expect(plan.conflicts).toMatchObject([{ field: "progress", localValue: 6, remoteValue: 5 }]);
+    expect(plan.localUpdates).toHaveLength(1);
+    expect(plan.localUpdates[0]?.entry.status).toBe("COMPLETED");
+    expect(plan.localUpdates[0]?.entry.progress).toBe(6);
+    expect(plan.remoteUpdates).toHaveLength(0);
+  });
+
+  it("applies independent local fields remotely without overwriting a remote conflict", () => {
+    const localAnime = anime("local:partial-remote");
+    const remoteAnime = anime("mal:partial-remote");
+    const baseline = entry(localAnime.id, "myanimelist", "2026-11-15T10:00:00.000Z", {
+      status: "WATCHING", progress: 4, score: 80,
+    });
+    const localEntry = entry(localAnime.id, "local", "2026-11-18T10:00:00.000Z", {
+      status: "COMPLETED", progress: 6, score: 80,
+    });
+    const remoteEntry = entry(remoteAnime.id, "myanimelist", "2026-11-17T10:00:00.000Z", {
+      status: "DROPPED", progress: 5, score: 80,
+    });
+    const plan = createBidirectionalSyncPlan(
+      [{ anime: localAnime, entry: localEntry, baseline }],
+      remoteSnapshot([remoteAnime], [remoteEntry]),
+      "mal",
+    );
+    expect(plan.conflicts).toMatchObject([{ field: "status", localValue: "COMPLETED", remoteValue: "DROPPED" }]);
+    expect(plan.remoteUpdates).toHaveLength(1);
+    expect(plan.remoteUpdates[0]?.entry.status).toBe("DROPPED");
+    expect(plan.remoteUpdates[0]?.entry.progress).toBe(6);
+    expect(plan.localUpdates).toHaveLength(0);
+  });
+});
+
 describe("shared metadata bidirectional sync", () => {
   it("propagates a local-only rewatch count change to the provider", () => {
     const localAnime = anime("local:rewatch");
