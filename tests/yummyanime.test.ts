@@ -165,7 +165,7 @@ describe("YummyAnime adapter", () => {
     const list = parseYummyAccountSnapshot({
       response: [{
         anime_id: 10003, title: "List Chronicle",
-        user: { rating: 9, list: { list: { id: 0, title: "Watching" }, progress: 2, is_fav: true } },
+        user: { rate: 9, list: { list: { id: 0, title: "Watching" }, progress: 2, is_fav: true } },
       }],
     });
     const history = parseYummyWatchHistory({
