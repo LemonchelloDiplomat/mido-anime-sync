@@ -248,7 +248,7 @@ describe("BrowserAnimeRepository merge", () => {
     expect(await repo.getAllCatalogAnime()).toEqual([anime]);
     expect(await repo.getEntry(anime.id)).toBeUndefined();
 
-    await repo.saveEntry(makeEntry(anime.id, 2, "2026-11-18T10:00:00.000Z"));
+    await repo.saveEntry({ ...makeEntry(anime.id, 2, "2026-11-18T10:00:00.000Z"), source: "local" });
     expect(await repo.getAll()).toHaveLength(1);
     expect(await repo.getEntry(anime.id)).toMatchObject({ progress: 2 });
   });
@@ -282,7 +282,7 @@ describe("BrowserAnimeRepository merge", () => {
     const anime = makeAnime("remove-from-personal-library");
     anime.externalIds = { myanimelist: "701", anilist: "702" };
     await repo.saveAnime(anime);
-    await repo.saveEntry(makeEntry(anime.id, 5, "2026-11-18T10:00:00.000Z"));
+    await repo.saveEntry({ ...makeEntry(anime.id, 5, "2026-11-18T10:00:00.000Z"), source: "local" });
     await repo.saveSourceEntry({
       ...makeEntry(anime.id, 4, "2026-11-18T11:00:00.000Z"),
       source: "anilist",
@@ -370,7 +370,7 @@ describe("BrowserAnimeRepository merge", () => {
     const repo = await createRepository();
     const anime = makeAnime("provider-row-delete");
     await repo.saveAnime(anime);
-    const local = makeEntry(anime.id, 6, "2026-11-18T10:00:00.000Z");
+    const local = { ...makeEntry(anime.id, 6, "2026-11-18T10:00:00.000Z"), source: "local" as const };
     await repo.saveEntry(local);
     await repo.saveSourceEntry({
       ...makeEntry(anime.id, 4, "2026-11-18T11:00:00.000Z"),
@@ -2240,7 +2240,7 @@ describe("BrowserAnimeRepository sync operation journal", () => {
     const now = "2026-11-18T12:00:00.000Z";
     await repo.saveAnime(makeAnime("remove-one"));
     await repo.saveAnime(makeAnime("remove-two"));
-    await repo.saveEntry(makeEntry("remove-one", 4, now));
+    await repo.saveEntry({ ...makeEntry("remove-one", 4, now), source: "local" });
     await repo.saveSourceEntry({
       ...makeEntry("remove-one", 4, now),
       source: "anilist",
@@ -3771,7 +3771,7 @@ describe("BrowserAnimeRepository full user-data backups", () => {
     const source = await createRepository();
     const restored = await createRepository();
     const anime = makeAnime("full-backup-anime");
-    const entry = makeEntry(anime.id, 4, "2026-12-11T10:00:00.000Z");
+    const entry = { ...makeEntry(anime.id, 4, "2026-12-11T10:00:00.000Z"), source: "local" as const };
     await source.saveAnime(anime);
     await source.saveEntry(entry);
 
