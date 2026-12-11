@@ -932,12 +932,21 @@ describe("CatalogLibraryRepository", () => {
       ]);
 
       const anime = await adapter.getAnime(catalogId);
-      await adapter.updateAnimeMetadata(catalogId, {
+      await expect(adapter.updateAnimeMetadata(catalogId, {
         ...anime!,
+        titles: { english: "Unattributed update", synonyms: [] },
+      })).rejects.toThrow(/Direct catalogue metadata updates are disabled/);
+
+      await adapter.enrichAnimeMetadata(catalogId, {
+        id: catalogId,
         titles: { english: "Updated test anime", synonyms: ["Updated alias"] },
-      });
+        externalIds: { myanimelist: "100" },
+      }, "myanimelist", "100", "2026-12-08T09:30:00.000Z");
       expect(await adapter.getAnime(catalogId)).toMatchObject({
         titles: { english: "Updated test anime", synonyms: ["Updated alias"] },
+      });
+      expect((await storage.getCatalogAnime(catalogId))?.metadataProvenance?.titles).toMatchObject({
+        origin: "provider", provider: "myanimelist", externalId: "100", confidence: "verified",
       });
 
       await adapter.saveSourceEntries([
