@@ -290,6 +290,7 @@ export function StreamingAccountManagerPanel({
     try {
       await logDiagnostic({ level: "INFO", category: "AnimeGO", operation: "account-sync", message: "Начата синхронизация аккаунта.", details: { trigger } });
       const result = await withAccountSyncLock(onSyncAnimeGo);
+      await logDiagnostic({ level: "INFO", category: "AnimeGO", operation: "account-sync", message: "Синхронизация завершена.", details: { trigger, imported: result.imported, queued: result.queued, deleted: result.deleted ?? 0, conflicts: result.conflicts ?? 0 } });
       if ((result.conflicts ?? 0) === 0) await onWakeAnimeGoQueue?.();
       if (onGetAnimeGoConflicts) setSyncConflicts(await onGetAnimeGoConflicts());
       setSyncMessage(
@@ -298,7 +299,7 @@ export function StreamingAccountManagerPanel({
     } catch (cause) {
       const normalized = normalizeDiagnosticError(cause);
       await logDiagnostic({ level: "ERROR", category: "AnimeGO", operation: "account-sync", message: normalized.message, details: { trigger, errorName: normalized.name, ...(normalized.stack ? { stack: normalized.stack } : {}) } });
-      setError(normalized.message || "Не удалось синхронизировать AnimeGO.");
+      setError((trigger === "automatic" ? "Автоматическая синхронизация AnimeGO не удалась: " : "") + (normalized.message || "Не удалось синхронизировать AnimeGO."));
     } finally {
       syncInFlightRef.current = false;
       setSyncLoading(false);
