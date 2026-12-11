@@ -58,6 +58,22 @@ describe("Shikimori account list importer", () => {
     expect(snapshot.sourceEntries).toEqual(snapshot.entries);
   });
 
+  it("marks omitted optional account fields unknown instead of interpreting them as zero", () => {
+    const snapshot = parseShikimoriAccountList([{
+      id: 9001,
+      status: "watching",
+      anime: { id: 9002, name: "Partial Account Record" },
+    }]);
+    expect(snapshot.entries[0]).toMatchObject({
+      sourceMetadata: {
+        statusKnown: true,
+        progressKnown: false,
+        scoreKnown: false,
+        favoriteKnown: false,
+      },
+    });
+  });
+
   it("accepts numeric-string MAL IDs and the camelCase API alias", () => {
     const snapshot = parseShikimoriAccountList([
       {
