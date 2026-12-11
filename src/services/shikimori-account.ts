@@ -267,6 +267,10 @@ export function parseShikimoriAccountList(
       },
       sourceMetadata: {
         shikimoriRateId: raw.id,
+        statusKnown: typeof raw.status === "string" && raw.status.length > 0,
+        progressKnown: raw.episodes !== undefined && finiteNumber(raw.episodes) !== null,
+        scoreKnown: raw.score !== undefined && finiteNumber(raw.score) !== null,
+        favoriteKnown: false,
         originalScore: raw.score ?? 0,
         scoreScale: 10,
         rewatches: raw.rewatches ?? 0,
