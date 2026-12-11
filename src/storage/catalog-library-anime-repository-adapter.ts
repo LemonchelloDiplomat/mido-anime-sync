@@ -833,10 +833,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       Promise.all(library.map((entry) => this.toLibraryEntry(entry))),
       Promise.all(providers.map((entry) => this.toProviderSourceEntry(entry))),
     ]);
-    const sourceEntries: AnimeSourceEntry[] = [
-      ...providerSourceEntries,
-      ...preservedLocalRows,
-    ];
+    const sourceEntries: AnimeSourceEntry[] = providerSourceEntries;
     const animeRelations = relations.map(({ sourceCatalogAnimeId, targetCatalogAnimeId, ...relation }) => ({
       ...relation, sourceAnimeId: sourceCatalogAnimeId, targetAnimeId: targetCatalogAnimeId,
     }));
