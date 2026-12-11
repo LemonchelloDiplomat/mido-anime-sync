@@ -3400,6 +3400,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 );
               })}
               <StreamingAccountManagerPanel
+                networkReady={dnsApplyState === "applied"}
                 failedWriteCount={animeGoFailedWriteCount}
                 onRetryFailedWrites={async () => {
                   if (!animeGoQueueRunnerRef.current) throw new Error("Сначала восстанови подключение AnimeGO.");
