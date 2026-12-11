@@ -954,13 +954,11 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
 
   async snapshot() {
     const ownerId = await this.getOwnerId();
-    const [items, catalog, library, providers, relations, resolutions, operations, sessions, deletions,
+    const [catalog, library, relations, resolutions, operations, sessions, deletions,
       preservedLocalRows, unresolvedProviderRows, providerLibraryDeletionIntents] =
       await Promise.all([
-        this.getAll(),
         this.repository.listCatalogAnime(),
         this.repository.listLibraryEntries(ownerId),
-        this.repository.listProviderEntries({ userId: ownerId }),
         this.repository.listRelations(),
         this.repository.listConflictResolutions(),
         this.getSyncOperations(),
@@ -970,6 +968,15 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         this.sidecar.getUnresolvedProviderEntries(),
         this.repository.listProviderDeletionIntents(ownerId),
       ]);
+    // A portable backup includes the complete catalogue, even entries hidden
+    // from the active personal list while remote deletion is pending.
+    const items = await Promise.all(catalog.map(async (record) => {
+      const personal = library.find((entry) => entry.catalogAnimeId === record.id);
+      return {
+        anime: await this.toIdentity(record),
+        entry: personal ? await this.toLibraryEntry(personal) : undefined,
+      };
+    }));
     const sourceEntries: AnimeSourceEntry[] = [];
     for (const item of items) sourceEntries.push(...await this.getSourceEntries(item.anime.id));
     const animeRelations = relations.map(({ sourceCatalogAnimeId, targetCatalogAnimeId, ...relation }) => ({
