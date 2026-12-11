@@ -1,7 +1,28 @@
-import type { AnimeIdentity, AnimeListEntry, AnimeSnapshotV4, ServiceId } from "../core/types.js";
+impo
+
+/** Executes the common Fetch → Parse → Validate → Resolve pipeline. */
+export async function fetchProviderImportBatch<TPayload>(
+  adapter: ProviderImportAdapter<TPayload>,
+  existingAnime: readonly AnimeIdentity[],
+  options: { signal?: AbortSignal; now?: () => string } = {},
+): Promise<ProviderImportBatch> {
+  if (options.signal?.aborted) throw new DOMException("Import cancelled.", "AbortError");
+  const payload = await adapter.fetch(options.signal);
+  if (options.signal?.aborted) throw new DOMException("Import cancelled.", "AbortError");
+  const rows = await adapter.parse(payload, options.signal);
+  if (options.signal?.aborted) throw new DOMException("Import cancelled.", "AbortError");
+  return buildProviderImportBatch(adapter.provider, rows, existingAnime, (options.now ?? (() => new Date().toISOString()))());
+}
+rt type { AnimeIdentity, AnimeListEntry, AnimeSnapshotV4, ServiceId } from "../core/types.js";
 import { isSafeAutomaticExactTitleMatch } from "../core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 import { attachResolvedExternalIds, resolveExternalId } from "../core/external-id-resolver.js";
+
+export interface ProviderImportAdapter<TPayload = unknown> {
+  readonly provider: ServiceId;
+  fetch(signal?: AbortSignal): Promise<TPayload>;
+  parse(payload: TPayload, signal?: AbortSignal): Promise<readonly ProviderImportRow[]> | readonly ProviderImportRow[];
+}
 
 export interface ProviderImportRow {
   anime: AnimeIdentity;
