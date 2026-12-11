@@ -80,6 +80,7 @@ export function createStreamingTrackerSyncPlan(
   provider: ServiceId,
   local: readonly { anime: AnimeIdentity; entry?: AnimeListEntry; baseline?: AnimeListEntry }[],
   remote: readonly { anime: AnimeIdentity; entry: AnimeListEntry }[],
+  options: { conflictPolicy?: "manual" | "last-modified-wins" } = {},
 ): TrackerSyncPlan {
   const localById = new Map<string, typeof local[number]>(); const remoteById = new Map<string, typeof remote[number]>();
   for (const item of local) { const id=item.anime.externalIds[provider]; if (!id) continue; if(localById.has(id)) throw new Error("Duplicate local external ID: "+id); localById.set(id,item); }
@@ -104,6 +105,17 @@ export function createStreamingTrackerSyncPlan(
       if(item.baseline && item.baseline.sourceMetadata?.[knownKey] !== false) {
         const bv=item.baseline[field]; const localChanged=!Object.is(lv,bv); const remoteChanged=!Object.is(rv,bv);
         if(localChanged&&remoteChanged) {
+          if(options.conflictPolicy==="last-modified-wins"&&
+              Number.isFinite(localTimestamp)&&Number.isFinite(remoteTimestamp)&&localTimestamp!==remoteTimestamp) {
+            if(remoteTimestamp>localTimestamp) {
+              (localDesired as unknown as Record<string,unknown>)[field]=rv;
+              toLocal.push(field);
+            } else {
+              (remoteDesired as unknown as Record<string,unknown>)[field]=lv;
+              toRemote.push(field);
+            }
+            continue;
+          }
           plan.conflicts.push({animeId:item.anime.id,field,localValue:lv,remoteValue:rv,baselineValue:bv});
           continue;
         }

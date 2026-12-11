@@ -41,6 +41,27 @@ describe("streaming tracker sync",()=>{
  });
 
  it("never infers a deletion from a missing remote row",()=>{const a=anime("l","Example","77");const plan=createStreamingTrackerSyncPlan("yummyanime",[{anime:a,entry:entry("l",2),baseline:entry("l",2)}],[]);expect(plan.deletions).toEqual([]);expect(plan.unmatchedLocal).toHaveLength(1);expect(plan.remoteUpdates).toHaveLength(0);});
+ it("uses last-modified-wins for YummyAnime concurrent field changes",()=>{
+  const a=anime("l","Example","77");
+  const baseline=entry("l",4,"2026-01-01T00:00:00.000Z");
+  const localNewer=entry("l",6,"2026-01-03T00:00:00.000Z");
+  const remoteOlder=entry("r",5,"2026-01-02T00:00:00.000Z");
+  const localWins=createStreamingTrackerSyncPlan("yummyanime",[
+    {anime:a,entry:localNewer,baseline},
+  ],[{anime:anime("r","Example","77"),entry:remoteOlder}],{conflictPolicy:"last-modified-wins"});
+  expect(localWins.remoteUpdates[0]?.entry.progress).toBe(6);
+  expect(localWins.localUpdates).toHaveLength(0);
+  expect(localWins.conflicts).toHaveLength(0);
+
+  const localOlder=entry("l",6,"2026-01-02T00:00:00.000Z");
+  const remoteNewer=entry("r",5,"2026-01-03T00:00:00.000Z");
+  const remoteWins=createStreamingTrackerSyncPlan("yummyanime",[
+    {anime:a,entry:localOlder,baseline},
+  ],[{anime:anime("r","Example","77"),entry:remoteNewer}],{conflictPolicy:"last-modified-wins"});
+  expect(remoteWins.localUpdates[0]?.entry.progress).toBe(5);
+  expect(remoteWins.remoteUpdates).toHaveLength(0);
+  expect(remoteWins.conflicts).toHaveLength(0);
+ });
  it("reports concurrent changes on the same field",()=>{const a=anime("l","Example","77");const plan=createStreamingTrackerSyncPlan("yummyanime",[{anime:a,entry:entry("l",6),baseline:entry("l",4)}],[{anime:anime("r","Example","77"),entry:entry("r",5)}]);expect(plan.conflicts[0]?.field).toBe("progress");expect(plan.remoteUpdates).toHaveLength(0);});
  it("applies independent fields while keeping conflicting fields untouched on both sides",()=>{
   const a=anime("l","Example","77");

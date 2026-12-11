@@ -145,7 +145,7 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
           ...(baseline?{baseline}:{}),
         };
       }));
-      const plan=createStreamingTrackerSyncPlan("yummyanime",localWithBaselines,remoteRows);
+      const plan=createStreamingTrackerSyncPlan("yummyanime",localWithBaselines,remoteRows,{conflictPolicy:"last-modified-wins"});
       const localById=new Map(localWithBaselines.map(item=>[item.anime.id,item]));
       const operations:Array<
         | {externalId:string;kind:"list";listId:number;animeId:string;title:string}
