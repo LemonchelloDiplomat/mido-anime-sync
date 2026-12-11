@@ -694,6 +694,20 @@ export function validateSnapshot(value: unknown): AnimeSnapshotV4 {
       ? validateAnimeRelations(v.animeRelations, animeIds)
       : [];
   const deletionIntents = validateDeletionIntents(v.deletionIntents, anime, animeIds);
+  let libraryMembership: string[] | undefined;
+  if (v.libraryMembership !== undefined) {
+    if (v.schemaVersion !== 4 || !Array.isArray(v.libraryMembership)) {
+      throw new Error("Invalid library membership list");
+    }
+    const membershipIds = new Set<string>();
+    libraryMembership = v.libraryMembership.map((raw) => {
+      if (typeof raw !== "string" || !raw.trim() || !animeIds.has(raw) || membershipIds.has(raw)) {
+        throw new Error("Invalid or duplicate library membership ID");
+      }
+      membershipIds.add(raw);
+      return raw;
+    });
+  }
 
   const snapshot: AnimeSnapshotV4 = {
     schemaVersion: 4,
@@ -706,6 +720,7 @@ export function validateSnapshot(value: unknown): AnimeSnapshotV4 {
     sourceEntries: structuredClone(sourceEntries),
     conflictResolutions: structuredClone(conflictResolutions),
     animeRelations: structuredClone(animeRelations),
+    ...(libraryMembership !== undefined ? { libraryMembership: [...libraryMembership] } : {}),
     deletionIntents: structuredClone(deletionIntents),
   };
 
