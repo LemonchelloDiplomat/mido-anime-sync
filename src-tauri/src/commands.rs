@@ -979,9 +979,16 @@ fn update_animego_cookie_jar(
     }
 }
 
-fn reqwest_error_detail(error: &reqwest::Error) -> String {
-    let mut parts = vec![error.without_url().to_string()];
-    let mut source = std::error::Error::source(error);
+fn describe_reqwest_error(error: reqwest::Error) -> (&'static str, String) {
+    let is_timeout = error.is_timeout();
+    let is_connect = error.is_connect();
+    let is_request = error.is_request();
+    let is_body = error.is_body();
+
+    // Remove the request URL before collecting the nested transport chain.
+    let error = error.without_url();
+    let mut parts = vec![error.to_string()];
+    let mut source = std::error::Error::source(&error);
     while let Some(cause) = source {
         let detail = cause.to_string();
         if !detail.is_empty() && !parts.iter().any(|part| part == &detail) {
@@ -990,12 +997,10 @@ fn reqwest_error_detail(error: &reqwest::Error) -> String {
         source = cause.source();
         if parts.len() >= 5 { break; }
     }
-    parts.join(": ").chars().take(900).collect()
-}
 
-fn classify_animego_transport_error(error: &reqwest::Error, detail: &str) -> &'static str {
+    let detail = parts.join(": ").chars().take(900).collect::<String>();
     let normalized = detail.to_ascii_lowercase();
-    if error.is_timeout() {
+    let kind = if is_timeout {
         "timeout"
     } else if normalized.contains("dns")
         || normalized.contains("resolve")
@@ -1009,15 +1014,17 @@ fn classify_animego_transport_error(error: &reqwest::Error, detail: &str) -> &'s
         || normalized.contains("handshake")
     {
         "tls"
-    } else if error.is_connect() {
+    } else if is_connect {
         "connection"
-    } else if error.is_request() {
+    } else if is_request {
         "request"
-    } else if error.is_body() {
+    } else if is_body {
         "response-body"
     } else {
         "transport"
-    }
+    };
+
+    (kind, detail)
 }
 
 fn append_animego_transport_diagnostic(kind: &str, message: &str) {
@@ -1077,8 +1084,7 @@ async fn animego_fetch_account_page(
     log::debug!(target: "mido::animego", "Account-list page request started");
     let response = outgoing.send().await
         .map_err(|error| {
-            let safe_error = reqwest_error_detail(&error);
-            let kind = classify_animego_transport_error(&error, &safe_error);
+            let (kind, safe_error) = describe_reqwest_error(error);
             let message = format!("AnimeGO request failed ({kind}): {safe_error}");
             log::error!(target: "mido::animego", "Account-list transport failure ({kind}): {safe_error}");
             append_animego_transport_diagnostic(kind, &message);
