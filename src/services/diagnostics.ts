@@ -78,7 +78,7 @@ export async function logDiagnostic(input: Omit<DiagnosticEvent, "id" | "timesta
     message: redactDiagnosticText(input.message).slice(0, 2_000),
     ...(input.details ? { details: redactDiagnosticDetails(input.details) as Record<string, unknown> } : {}),
   };
-  await writeNativeEvent(event);
+  void writeNativeEvent(event);
   writeTail = writeTail.then(async () => {
     try {
       const db = await openDiagnosticsDatabase();
