@@ -37,7 +37,14 @@ export interface ProviderCapabilitiesV2 {
     fileImport: boolean;
     fileExport: boolean;
   };
+  /** Per-title list fields, measured in episode count where applicable. */
   fields: Record<ProviderField, ProviderFieldCapability>;
+  /** Per-video playback position/history. Separate from list episode count. */
+  playbackProgress: {
+    read: boolean;
+    write: boolean;
+    semantics?: string;
+  };
   limitations: readonly string[];
 }
 
@@ -70,6 +77,7 @@ export const ADAPTER_CAPABILITIES_V2: Record<ServiceId, ProviderCapabilitiesV2> 
     id: "myanimelist", label: "MyAnimeList", family: "catalog-account",
     catalog: noCatalog,
     account: { connect: true, listRead: true, listCreate: true, listDelete: true, fileImport: true, fileExport: true },
+    playbackProgress: { read: false, write: false },
     fields: {
       status: field(true, true, { semantics: "MAL status enum mapped to Mido AnimeStatus." }),
       progress: field(true, true, { unit: "episodes" }),
@@ -82,6 +90,7 @@ export const ADAPTER_CAPABILITIES_V2: Record<ServiceId, ProviderCapabilitiesV2> 
     id: "anilist", label: "AniList", family: "catalog-account",
     catalog: noCatalog,
     account: { connect: true, listRead: true, listCreate: true, listDelete: true, fileImport: true, fileExport: true },
+    playbackProgress: { read: false, write: false },
     fields: {
       status: field(true, true),
       progress: field(true, true, { unit: "episodes" }),
@@ -94,6 +103,7 @@ export const ADAPTER_CAPABILITIES_V2: Record<ServiceId, ProviderCapabilitiesV2> 
     id: "shikimori", label: "Shikimori", family: "catalog-account",
     catalog: noCatalog,
     account: { connect: true, listRead: true, listCreate: true, listDelete: true, fileImport: false, fileExport: false },
+    playbackProgress: { read: false, write: false },
     fields: {
       status: field(true, true),
       progress: field(true, true, { unit: "episodes" }),
@@ -106,6 +116,7 @@ export const ADAPTER_CAPABILITIES_V2: Record<ServiceId, ProviderCapabilitiesV2> 
     id: "animego", label: "AnimeGO", family: "streaming-account",
     catalog: streamingCatalog,
     account: { connect: true, listRead: true, listCreate: true, listDelete: true, fileImport: false, fileExport: false },
+    playbackProgress: { read: true, write: false, semantics: "Playback events can be observed; per-video position writes are not exposed by the account adapter." },
     fields: {
       status: field(true, true),
       progress: field(true, true, { unit: "episodes", semantics: "Watched episode count, verified through provider read-back." }),
@@ -121,6 +132,7 @@ export const ADAPTER_CAPABILITIES_V2: Record<ServiceId, ProviderCapabilitiesV2> 
     id: "anixart", label: "Anixart", family: "streaming-account",
     catalog: noCatalog,
     account: { connect: true, listRead: true, listCreate: false, listDelete: false, fileImport: true, fileExport: false },
+    playbackProgress: { read: false, write: false },
     fields: {
       status: field(true, false),
       progress: field(false, false, { unit: "episodes", semantics: "Last-view metadata is not treated as confirmed watch progress." }),
@@ -137,6 +149,7 @@ export const ADAPTER_CAPABILITIES_V2: Record<ServiceId, ProviderCapabilitiesV2> 
     id: "yummyanime", label: "YummyAnime", family: "streaming-account",
     catalog: streamingCatalog,
     account: { connect: true, listRead: true, listCreate: true, listDelete: false, fileImport: false, fileExport: false },
+    playbackProgress: { read: true, write: true, semantics: "Per-video watch position/history; distinct from the episode count in the personal list." },
     fields: {
       status: field(true, true, { semantics: "Writes require an explicit provider list ID; no guessed status mapping." }),
       progress: field(true, false, { unit: "episodes", semantics: "List progress can be imported; playback history is a separate data source." }),
