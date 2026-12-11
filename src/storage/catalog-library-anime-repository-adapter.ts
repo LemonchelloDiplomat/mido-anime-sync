@@ -34,6 +34,7 @@ import { CatalogLibraryRepository } from "./catalog-library-repository.js";
 import type { AnimeRepositoryPort } from "./anime-repository-port.js";
 import { CatalogLibraryOperationalSidecar } from "./catalog-library-operational-sidecar.js";
 import { validateEntry, validateSnapshot } from "./snapshot-validation.js";
+import { validateAnimeFullBackup, type AnimeFullBackupV1, type AnimeMetadataProvenanceBackupRecord } from "./full-backup.js";
 import type { LegacyMigrationPlan } from "./legacy-migration-mapper.js";
 
 
@@ -939,6 +940,81 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       },
       operational: { syncOperations: operations, syncSessions: sessions },
     };
+  }
+
+  /**
+   * Exports the catalog, personal/provider list state, provenance and
+   * operational journals as the same portable full-backup format as v2.
+   */
+  async fullBackupSnapshot(): Promise<AnimeFullBackupV1> {
+    const library = await this.snapshot();
+    const [catalog, importHistory] = await Promise.all([
+      this.repository.listCatalogAnime(),
+      this.sidecar.getImportHistory(),
+    ]);
+    const metadataProvenance: AnimeMetadataProvenanceBackupRecord[] = catalog.flatMap((record) =>
+      record.metadataProvenance
+        ? [{
+            animeId: record.id,
+            provenance: structuredClone(record.metadataProvenance),
+            sources: structuredClone(record.metadataSources),
+          }]
+        : [],
+    );
+    return validateAnimeFullBackup({
+      format: "mido-anime-sync-full-backup",
+      version: 2,
+      exportedAt: library.exportedAt,
+      library,
+      syncOperations: library.operational.syncOperations,
+      syncSessions: library.operational.syncSessions,
+      importHistory,
+      metadataProvenance,
+    });
+  }
+
+  /**
+   * Validates the entire backup before writes, restores its catalog provenance
+   * alongside the snapshot, and replaces import history without retaining
+   * records that are absent from the backup.
+   */
+  async restoreFullBackup(value: unknown): Promise<void> {
+    const backup = validateAnimeFullBackup(value);
+    const provenanceByAnimeId = new Map(
+      (backup.metadataProvenance ?? []).map((item) => [item.animeId, item]),
+    );
+    const relationIdsByAnime = new Map<string, string[]>();
+    for (const relation of backup.library.animeRelations) {
+      for (const animeId of [relation.sourceAnimeId, relation.targetAnimeId]) {
+        const ids = relationIdsByAnime.get(animeId) ?? [];
+        ids.push(relation.id);
+        relationIdsByAnime.set(animeId, ids);
+      }
+    }
+    const catalogRecordOverrides = new Map<string, CatalogAnimeRecord>();
+    for (const anime of backup.library.anime) {
+      const provenance = provenanceByAnimeId.get(anime.id);
+      if (!provenance) continue;
+      const { id, ...identity } = structuredClone(anime);
+      catalogRecordOverrides.set(id, {
+        id: id as CatalogAnimeId,
+        identity,
+        createdAt: backup.exportedAt,
+        updatedAt: backup.exportedAt,
+        metadataSources: structuredClone(provenance.sources),
+        metadataProvenance: structuredClone(provenance.provenance),
+        relationIds: relationIdsByAnime.get(id) ?? [],
+      });
+    }
+    const libraryWithOperations = {
+      ...backup.library,
+      operational: {
+        syncOperations: backup.syncOperations,
+        syncSessions: backup.syncSessions,
+      },
+    };
+    await this.applySnapshot(libraryWithOperations, true, catalogRecordOverrides);
+    await this.sidecar.replaceImportHistory(backup.importHistory);
   }
 
   async mergeSnapshot(value: unknown): Promise<void> {
