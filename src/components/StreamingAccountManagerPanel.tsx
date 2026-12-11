@@ -8,6 +8,9 @@ import type { AnixartAccountListSnapshot } from "../services/anixart-mobile-api.
 import { withAccountSyncLock } from "../services/account-sync-lock.js";
 import { logDiagnostic, normalizeDiagnosticError } from "../services/diagnostics.js";
 
+type AnimeGoNativeProgressEvent = { stage: string; listType: number | null; page: number | null; itemsFetched: number; message: string };
+type AnimeGoTauriEventBridge = { listen?: <T>(event: string, handler: (event: { payload: T }) => void) => Promise<() => void> };
+
 interface ProviderCard {
   id: StreamingProviderId;
   name: string;
@@ -388,8 +391,20 @@ export function StreamingAccountManagerPanel({
     setError("");
     setListImportMessage("");
     setSyncMessage("");
-    setAnimeGoImportProgress({ stage: "fetching", message: "Запрашиваем личный список AnimeGO. Ожидаем ответ сайта..." });
+    setAnimeGoImportProgress({ stage: "fetching", message: "Запрашиваем личный список AnimeGO..." });
+    let unlisten: (() => void) | null = null;
     try {
+      const eventBridge = (window as Window & { __TAURI__?: { event?: AnimeGoTauriEventBridge } }).__TAURI__?.event;
+      if (runtime.platform === "windows-native" && eventBridge?.listen) {
+        unlisten = await eventBridge.listen<AnimeGoNativeProgressEvent>("animego-account-list-progress", ({ payload }) => {
+          if (!payload || typeof payload.message !== "string") return;
+          setAnimeGoImportProgress({
+            stage: "fetching",
+            completed: Number.isFinite(payload.itemsFetched) ? payload.itemsFetched : 0,
+            message: payload.message,
+          });
+        });
+      }
       const result = await runtime.accounts.fetchList("animego") as AnimeGoAccountListResponse;
       setListPreview(result);
       setAnimeGoImportProgress({
@@ -408,6 +423,7 @@ export function StreamingAccountManagerPanel({
       setAnimeGoImportProgress(null);
       setError(cause instanceof Error ? cause.message : "Не удалось импортировать список AnimeGO.");
     } finally {
+      unlisten?.();
       setListLoading(false);
       setListImporting(false);
     }
@@ -589,13 +605,14 @@ export function StreamingAccountManagerPanel({
                 {provider.id === "animego" && animeGoImportProgress && (
                   <div className="native-account-list-preview" role="status" aria-live="polite">
                     <strong>{animeGoImportProgress.message}</strong>
-                    {animeGoImportProgress.total !== undefined && animeGoImportProgress.total > 0 && (
+                    {animeGoImportProgress.total !== undefined && animeGoImportProgress.total > 0 ? (
                       <>
                         <progress value={animeGoImportProgress.completed ?? 0} max={animeGoImportProgress.total} />
                         <small>{animeGoImportProgress.completed ?? 0} / {animeGoImportProgress.total}</small>
                       </>
-                    )}
-                    {animeGoImportProgress.stage === "fetching" && <small>На этом этапе точное количество станет известно после ответа AnimeGO.</small>}
+                    ) : animeGoImportProgress.stage === "fetching" && animeGoImportProgress.completed !== undefined ? (
+                      <small>Уникальных записей получено на данный момент: {animeGoImportProgress.completed}</small>
+                    ) : null}
                   </div>
                 )}
                 {provider.id === "animego" && listImportMessage && <small role="status">{listImportMessage}</small>}

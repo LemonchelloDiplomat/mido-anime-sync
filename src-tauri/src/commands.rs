@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use uuid::Uuid;
+use tauri::Emitter;
 use crate::animego_script_inspector::{inspect_animego_script, AnimeGoScriptRouteCandidate};
 
 const KEYRING_SERVICE: &str = "com.mido-anime-sync.streaming";
@@ -1122,8 +1123,43 @@ async fn animego_fetch_account_page(
     Ok(AnimeGoHttpPage { status, text: String::from_utf8_lossy(&bytes).into_owned() })
 }
 
+fn emit_animego_list_progress(
+    app: &tauri::AppHandle,
+    stage: &str,
+    list_type: Option<u8>,
+    page: Option<usize>,
+    items_fetched: usize,
+    message: &str,
+) {
+    let _ = app.emit("animego-account-list-progress", serde_json::json!({
+        "stage": stage,
+        "listType": list_type,
+        "page": page,
+        "itemsFetched": items_fetched,
+        "message": message,
+    }));
+}
+
 #[tauri::command]
-pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, String> {
+pub async fn animego_account_list_fetch(app: tauri::AppHandle) -> Result<AnimeGoAccountListResponse, String> {
+    const OVERALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
+    match tokio::time::timeout(OVERALL_TIMEOUT, animego_account_list_fetch_inner(app.clone())).await {
+        Ok(result) => result,
+        Err(_) => {
+            emit_animego_list_progress(
+                &app,
+                "timeout",
+                None,
+                None,
+                0,
+                "AnimeGO не ответил за 180 секунд. Импорт остановлен, локальная библиотека не изменена.",
+            );
+            Err("Превышено общее время ожидания AnimeGO (180 секунд). Проверь соединение и повтори импорт.".to_string())
+        }
+    }
+}
+
+async fn animego_account_list_fetch_inner(app: tauri::AppHandle) -> Result<AnimeGoAccountListResponse, String> {
     log::info!(target: "mido::animego", "Starting account-list synchronization");
     let raw = streaming_secret_get(ANIMEGO_SESSION_KEY.to_string())?
         .ok_or_else(|| "Сначала подключи аккаунт AnimeGO.".to_string())?;
@@ -1149,6 +1185,7 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
         .build()
         .map_err(|_| "Не удалось запустить защищённый HTTP-клиент AnimeGO.".to_string())?;
 
+    emit_animego_list_progress(&app, "session", None, None, 0, "Проверяем сессию AnimeGO...");
     log::debug!(target: "mido::animego", "Checking stored AnimeGO session against the home page");
     let home = animego_fetch_account_page(&client, &mut cookies, "/", ANIMEGO_ORIGIN, None).await
         .map_err(|error| format!("AnimeGO session check (GET /): {error}"))?;
@@ -1179,6 +1216,7 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
     let mut seen = std::collections::HashSet::new();
 
     for list_type in 1u8..=6u8 {
+        emit_animego_list_progress(&app, "category", Some(list_type), None, all_items.len(), &format!("Загружаем категорию {list_type} из 6..."));
         log::info!(target: "mido::animego", "Fetching AnimeGO list category {list_type}");
         let referer = format!("{ANIMEGO_ORIGIN}/profile/{}?type={}", session.user_id, list_type);
         let profile_path = format!("/profile/{}?type={}", session.user_id, list_type);
@@ -1224,6 +1262,7 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
                     all_items.push(item);
                 }
             }
+            emit_animego_list_progress(&app, "page", Some(list_type), Some(page_count), all_items.len(), &format!("Категория {list_type}/6, страница {page_count}: всего получено {} уникальных записей.", all_items.len()));
 
             let Some(next_url) = parsed.next_page_url else { break; };
             if !visited_next_urls.insert(next_url.clone()) {
@@ -1244,6 +1283,7 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
                 return Err(format!("AnimeGO не смог загрузить следующую страницу списка (HTTP {}).", page.status));
             }
         }
+        emit_animego_list_progress(&app, "category-complete", Some(list_type), Some(page_count), all_items.len(), &format!("Категория {list_type}/6 завершена: {item_count} записей."));
         log::info!(target: "mido::animego", "AnimeGO category {list_type} completed: {page_count} pages, {item_count} entries");
         lists.push(AnimeGoAccountListSummary { list_type, page_count, item_count });
     }
@@ -1253,6 +1293,7 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
         .map_err(|_| "Не удалось обновить защищённую сессию AnimeGO.".to_string())?;
     streaming_secret_set(ANIMEGO_SESSION_KEY.to_string(), serialized)?;
 
+    emit_animego_list_progress(&app, "completed", None, None, all_items.len(), &format!("Получено {} уникальных записей. Подготавливаем локальный импорт...", all_items.len()));
     log::info!(target: "mido::animego", "AnimeGO account-list synchronization completed: {} unique entries", all_items.len());
     Ok(AnimeGoAccountListResponse {
         provider: "animego",
@@ -2235,12 +2276,13 @@ pub async fn animego_account_status_write(
 
 #[tauri::command]
 pub async fn animego_account_delete(
+    app: tauri::AppHandle,
     title_url: String,
 ) -> Result<AnimeGoDeleteWriteResult, String> {
     let (safe_title, http_status, submitted, duration_ms) =
         animego_submit_list_mutation(title_url, None).await?;
     let anime_id = safe_title.path().trim_end_matches('/').rsplit('-').next().unwrap_or("");
-    let fetched = animego_account_list_fetch().await?;
+    let fetched = animego_account_list_fetch(app).await?;
     let verified = !fetched.items.iter().any(|item| item.anime_id.as_deref() == Some(anime_id));
     Ok(AnimeGoDeleteWriteResult {
         provider: "animego", title_url: safe_title.to_string(),
