@@ -3,6 +3,7 @@ import {
   clearDiagnosticEvents,
   exportDiagnosticEvents,
   getDiagnosticEvents,
+  getDiagnosticEventKey,
   type DiagnosticEvent,
   type DiagnosticLevel,
 } from "../services/diagnostics.js";
@@ -96,12 +97,7 @@ export function DiagnosticsPanel() {
       ) : (
         <div className="diagnostics-list">
           {visibleEvents.map((event, index) => {
-            // Native JSONL events may not have an IndexedDB id, and several
-            // events can share the same ISO timestamp. Include the position
-            // as a final fallback so React always receives a unique key.
-            const eventKey = event.id != null
-              ? "diagnostic-" + event.id
-              : "diagnostic-" + event.timestamp + "-" + event.category + "-" + event.operation + "-" + index;
+            const eventKey = getDiagnosticEventKey(event, index);
             return (
             <article className={"diagnostic-event diagnostic-event--" + event.level.toLowerCase()} key={eventKey}>
               <button type="button" className="diagnostic-event-main" onClick={() => setExpandedKey(expandedKey === eventKey ? null : eventKey)}>
