@@ -2685,9 +2685,11 @@ export class BrowserAnimeRepository {
    */
   async restoreSnapshot(value: unknown, operationalBackup?: AnimeFullBackupV1): Promise<void> {
     const snapshot = validateSnapshot(value);
+    const restoredMembershipIds = snapshot.libraryMembership ?? snapshot.entries.map((entry) => entry.animeId);
+    const membershipIdSet = new Set(restoredMembershipIds);
     const sourceAnimeIds = new Set(snapshot.sourceEntries.map((entry) => entry.animeId));
     const fallbackLocalEntries = snapshot.entries
-      .filter((entry) => !sourceAnimeIds.has(entry.animeId))
+      .filter((entry) => membershipIdSet.has(entry.animeId) && !sourceAnimeIds.has(entry.animeId))
       .map((entry) => ({ ...structuredClone(entry), source: "local" as const }));
     const restoredSourceEntries = mergeSourceEntries(snapshot.sourceEntries, fallbackLocalEntries);
     const conflictResolutions = mergeConflictResolutions(
@@ -2809,7 +2811,7 @@ export class BrowserAnimeRepository {
         ...restoredSourceEntries.map((item) =>
           sourceEntriesStore.put(structuredClone(item)),
         ),
-        ...(snapshot.libraryMembership ?? snapshot.entries.map((entry) => entry.animeId)).map((animeId) => membershipStore.put({
+        ...restoredMembershipIds.map((animeId) => membershipStore.put({
           animeId,
           inLibrary: true,
           updatedAt: new Date().toISOString(),
