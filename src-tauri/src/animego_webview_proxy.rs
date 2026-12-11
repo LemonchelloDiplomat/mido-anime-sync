@@ -105,11 +105,15 @@ fn start_inner() -> Result<String, String> {
 }
 
 async fn handle_connection(mut client: TcpStream) -> Result<(), String> {
-    let header = match read_header(&mut client).await {
-        Ok(header) => header,
-        Err(error) => {
+    let header = match timeout(Duration::from_secs(10), read_header(&mut client)).await {
+        Ok(Ok(header)) => header,
+        Ok(Err(error)) => {
             let _ = write_proxy_error(&mut client, "400 Bad Request").await;
             return Err(error);
+        }
+        Err(_) => {
+            let _ = write_proxy_error(&mut client, "408 Request Timeout").await;
+            return Err("Proxy request header timed out.".into());
         }
     };
 
