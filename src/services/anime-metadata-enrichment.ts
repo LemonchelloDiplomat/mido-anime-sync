@@ -182,7 +182,13 @@ export async function discoverExternalIdEnrichment(
   anime: AnimeIdentity,
   providers: AnimeMetadataLookupProvider[],
   searchText = "",
-  options: { onlyMissingIds?: boolean; maxQueries?: number; stopAfterStrongMatch?: boolean } = {},
+  options: {
+    onlyMissingIds?: boolean;
+    maxQueries?: number;
+    stopAfterStrongMatch?: boolean;
+    /** Called after each provider has been evaluated, before the next provider starts. */
+    onProviderCandidates?: (provider: ServiceId, candidates: MetadataEnrichmentCandidate[]) => void | Promise<void>;
+  } = {},
 ): Promise<MetadataEnrichmentReport> {
   const manualSearchTerm = searchText.trim();
   const searchIdentity: AnimeIdentity = manualSearchTerm ? {
@@ -241,6 +247,7 @@ export async function discoverExternalIdEnrichment(
       }
     }
     candidates.push(...providerCandidates);
+    await options.onProviderCandidates?.(provider.service, providerCandidates);
   }
   candidates.sort((x, y) => y.score - x.score);
   return { animeId: anime.id, candidates, skippedProviders, errors };
