@@ -21,6 +21,7 @@ export type LegacyMigrationIssueCode =
   | "duplicate_source_entry"
   | "orphan_source_entry"
   | "orphan_aggregate_entry"
+  | "duplicate_aggregate_entry"
   | "orphan_conflict_resolution"
   | "orphan_relation"
   | "self_relation"
@@ -147,6 +148,7 @@ export function analyzeLegacyMigration(input: LegacyMigrationInput): LegacyMigra
     });
   }
 
+  const aggregateEntryAnimeIds = new Set<string>();
   for (const entry of input.entries) {
     if (!animeIds.has(entry.animeId)) {
       issues.push({
@@ -156,6 +158,15 @@ export function analyzeLegacyMigration(input: LegacyMigrationInput): LegacyMigra
         records: [entry.animeId],
       });
     }
+    if (aggregateEntryAnimeIds.has(entry.animeId)) {
+      issues.push({
+        code: "duplicate_aggregate_entry",
+        severity: "blocking",
+        message: `More than one aggregate library entry uses anime "${entry.animeId}".`,
+        records: [entry.animeId],
+      });
+    }
+    aggregateEntryAnimeIds.add(entry.animeId);
   }
 
   for (const resolution of input.conflictResolutions ?? []) {

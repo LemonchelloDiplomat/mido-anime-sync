@@ -180,9 +180,29 @@ export class CatalogLibraryRepository {
     const transaction = this.db.transaction(["catalog", "libraryEntries"], "readwrite");
     const done = transaction.done;
     try {
-      const catalogRecord = await transaction.objectStore("catalog").get(entry.catalogAnimeId);
+      const catalogStore = transaction.objectStore("catalog");
+      const libraryStore = transaction.objectStore("libraryEntries");
+      const [catalogRecord, existingEntries] = await Promise.all([
+        catalogStore.get(entry.catalogAnimeId),
+        libraryStore.getAll(),
+      ]);
       if (!catalogRecord) throw new Error(`Unknown catalogAnimeId: ${entry.catalogAnimeId}`);
-      await transaction.objectStore("libraryEntries").put(clone(entry));
+
+      // A user may have only one personal row for a canonical catalog title.
+      // Keep this check in the same readwrite transaction as the put so two
+      // windows cannot create duplicate memberships concurrently.
+      const duplicate = existingEntries.find((candidate) =>
+        candidate.id !== entry.id &&
+        candidate.userId === entry.userId &&
+        candidate.catalogAnimeId === entry.catalogAnimeId
+      );
+      if (duplicate) {
+        throw new Error(
+          `Library membership conflict: user "${entry.userId}" already has catalog title "${entry.catalogAnimeId}" in entry "${duplicate.id}".`,
+        );
+      }
+
+      await libraryStore.put(clone(entry));
       await done;
     } catch (error) {
       try { transaction.abort(); } catch { /* transaction may already be inactive */ }

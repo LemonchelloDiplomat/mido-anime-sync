@@ -77,6 +77,24 @@ describe("legacy migration plan validator", () => {
     ]));
   });
 
+  it("rejects more than one personal library row for the same catalog title", async () => {
+    const plan = await buildLegacyMigrationPlan({
+      anime: [anime],
+      entries: [aggregate],
+      sourceEntries: [provider],
+      migratedAt: "2026-12-08T00:00:00.000Z",
+    });
+    const entry = plan.libraryEntries[0]!;
+    plan.libraryEntries.push({
+      ...entry,
+      id: "library-entry:duplicate" as typeof entry.id,
+    });
+
+    const report = validateLegacyMigrationPlan(plan);
+    expect(report.valid).toBe(false);
+    expect(report.issues.map(issue => issue.code)).toContain("duplicate_library_membership");
+  });
+
   it("rejects duplicate relation IDs and multiple conflict resolutions for one title", async () => {
     const plan = await buildLegacyMigrationPlan({
       anime: [anime],
