@@ -9,10 +9,19 @@ pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             use tauri::Manager;
-            let log_dir = app.path().app_log_dir()?;
-            std::fs::create_dir_all(&log_dir)?;
-            diagnostics::initialize(log_dir.join("mido-diagnostics.jsonl"))?;
-            log::info!(target: "mido::startup", "Native diagnostics initialized");
+            match app.path().app_log_dir() {
+                Ok(log_dir) => {
+                    if let Err(error) = std::fs::create_dir_all(&log_dir) {
+                        eprintln!("[Mido diagnostics] Could not create native log directory: {error}");
+                    } else if let Err(error) = diagnostics::initialize(log_dir.join("mido-diagnostics.jsonl")) {
+                        eprintln!("[Mido diagnostics] Could not initialize native file logging: {error}");
+                    } else {
+                        log::info!(target: "mido::startup", "Native diagnostics initialized");
+                    }
+                }
+                Err(error) => eprintln!("[Mido diagnostics] Native log directory is unavailable: {error}"),
+            }
+            // Logging is best-effort. A diagnostics filesystem problem must never prevent the library from opening.
             Ok(())
         })
         .on_window_event(|window, event| {
