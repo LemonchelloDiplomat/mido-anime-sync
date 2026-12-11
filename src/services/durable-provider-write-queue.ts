@@ -104,41 +104,58 @@ function safeError(error: unknown): string {
 export class DurableProviderWriteQueue {
   async enqueue(input: NewProviderWriteJob): Promise<ProviderWriteJob> {
     validate(input);
-    const now = new Date().toISOString();
-    const job: ProviderWriteJob = {
-      ...structuredClone(input), id: crypto.randomUUID(), state: "pending", attempts: 0,
-      createdAt: now, updatedAt: now, nextAttemptAt: Date.now(), lastError: null,
-    };
-    const db = await database();
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    const pending = await tx.store.index("by-state").getAll("pending");
-    for (const previous of pending) {
-      if (previous.provider === job.provider && previous.externalId === job.externalId &&
-          (previous.kind === job.kind || job.kind === "delete")) {
-        // A confirmed local delete supersedes every pending write for the same
-        // remote title. Never replay progress/status/rating after deletion.
-        await tx.store.delete(previous.id);
+    return withProviderWriteQueueLock(async () => {
+      const now = new Date().toISOString();
+      const job: ProviderWriteJob = {
+        ...structuredClone(input), id: crypto.randomUUID(), state: "pending", attempts: 0,
+        createdAt: now, updatedAt: now, nextAttemptAt: Date.now(), lastError: null,
+      };
+      const db = await database();
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      const pending = await tx.store.index("by-state").getAll("pending");
+      for (const previous of pending) {
+        if (previous.provider === job.provider && previous.externalId === job.externalId &&
+            (previous.kind === job.kind || job.kind === "delete")) {
+          // A confirmed local delete supersedes every pending write for the same
+          // remote title. Never replay progress/status/rating after deletion.
+          await tx.store.delete(previous.id);
+        }
       }
-    }
-    await tx.store.put(job);
-    await tx.done;
-    return job;
+      await tx.store.put(job);
+      await tx.done;
+      return job;
+    });
   }
 
   async list(): Promise<ProviderWriteJob[]> {
     return (await database()).getAllFromIndex(STORE_NAME, "by-created");
   }
 
-  /** Atomically discard all queued writes before replacing or clearing local library state. */
-  async clearAll(): Promise<number> {
+  /**
+   * Holds the cross-window queue lock while the caller snapshots the jobs,
+   * saves a safety backup, clears the queue and mutates the local library.
+   * New enqueues and remote writes wait until the operation completes.
+   */
+  async withPausedQueue<T>(
+    operation: (jobs: ProviderWriteJob[], clearQueue: () => Promise<number>) => Promise<T>,
+  ): Promise<T> {
     return withProviderWriteQueueLock(async () => {
       const db = await database();
-      const transaction = db.transaction(STORE_NAME, "readwrite");
-      const jobs = await transaction.store.getAll();
-      await transaction.store.clear();
-      await transaction.done;
-      return jobs.length;
+      const jobs = await db.getAllFromIndex(STORE_NAME, "by-created");
+      const clearQueue = async (): Promise<number> => {
+        const transaction = db.transaction(STORE_NAME, "readwrite");
+        const current = await transaction.store.getAll();
+        await transaction.store.clear();
+        await transaction.done;
+        return current.length;
+      };
+      return operation(jobs, clearQueue);
     });
+  }
+
+  /** Atomically discard all queued writes. Prefer withPausedQueue around library mutations. */
+  async clearAll(): Promise<number> {
+    return this.withPausedQueue(async (_jobs, clearQueue) => clearQueue());
   }
 
   async pendingCount(): Promise<number> {
