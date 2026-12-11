@@ -21,6 +21,7 @@ import type {
 } from "../core/types.js";
 
 import { validateSnapshot, validateEntry } from "./snapshot-validation.js";
+import { validateAnimeFullBackup, type AccountImportHistoryRecord, type AnimeFullBackupV1 } from "./full-backup.js";
 
 interface AnimeSyncDB extends DBSchema {
   anime: {
@@ -70,17 +71,7 @@ interface AnimeSyncDB extends DBSchema {
   };
   importHistory: {
     key: string;
-    value: {
-      id: string;
-      provider: "animego" | "yummyanime";
-      kind: "account_list_import";
-      status: "succeeded" | "failed";
-      importedCount: number;
-      skippedCount: number;
-      startedAt: string;
-      finishedAt: string;
-      error?: string;
-    };
+    value: AccountImportHistoryRecord;
     indexes: { "by-started-at": string; "by-provider": string };
   };
   libraryMembership: {
@@ -1865,7 +1856,7 @@ export class BrowserAnimeRepository {
         };
       });
       const updatedSessions = sessions.map((session) => {
-        if (!interruptedSessionIds.has(session.sessionId)) return session;
+        if (!interruptedSessionIds.has(session.sessionId) && session.status !== "running") return session;
         const sessionOperations = updatedOperations.filter(
           (operation) => operation.sessionId === session.sessionId,
         );
@@ -1892,12 +1883,19 @@ export class BrowserAnimeRepository {
         ...sourceRecords.map((entry) => sourceStore.delete([entry.animeId, entry.source])),
         ...relatedRelations.map((relation) => relationStore.delete(relation.id)),
         ...deletionIntents.map((intent) => deletionStore.put(structuredClone(intent))),
-        ...updatedOperations
-          .filter((operation, index) => operation !== operations[index])
-          .map((operation) => operationsStore.put(operation)),
-        ...updatedSessions
-          .filter((session, index) => session !== sessions[index])
-          .map((session) => sessionsStore.put(session)),
+        ...(operationalBackup
+          ? updatedOperations.map((operation) => operationsStore.put(operation))
+          : updatedOperations
+              .filter((operation, index) => operation !== operations[index])
+              .map((operation) => operationsStore.put(operation))),
+        ...(operationalBackup
+          ? updatedSessions.map((session) => sessionsStore.put(session))
+          : updatedSessions
+              .filter((session, index) => session !== sessions[index])
+              .map((session) => sessionsStore.put(session))),
+        ...(operationalBackup
+          ? importHistory.map((record) => importHistoryStore.put(structuredClone(record)))
+          : []),
       ]);
 
       await transactionDone;
@@ -2003,6 +2001,82 @@ export class BrowserAnimeRepository {
       animeRelations: animeRelations.map((item) => structuredClone(item)),
       deletionIntents: deletionIntents.map((item) => structuredClone(item)),
     };
+  }
+
+  /**
+   * Exports all user-owned local data in one readonly transaction.
+   * Authentication credentials are held outside IndexedDB and are never exported.
+   */
+  async fullBackupSnapshot(): Promise<AnimeFullBackupV1> {
+    const transaction = this.db.transaction(
+      [
+        "anime",
+        "entries",
+        "sourceEntries",
+        "conflictResolutions",
+        "animeRelations",
+        "deletionIntents",
+        "syncOperations",
+        "syncSessions",
+        "importHistory",
+      ],
+      "readonly",
+    );
+
+    const [
+      anime,
+      entries,
+      sourceEntries,
+      storedResolutions,
+      animeRelations,
+      deletionIntents,
+      syncOperations,
+      syncSessions,
+      importHistory,
+    ] = await Promise.all([
+      transaction.objectStore("anime").getAll(),
+      transaction.objectStore("entries").getAll(),
+      transaction.objectStore("sourceEntries").getAll(),
+      transaction.objectStore("conflictResolutions").getAll(),
+      transaction.objectStore("animeRelations").getAll(),
+      transaction.objectStore("deletionIntents").getAll(),
+      transaction.objectStore("syncOperations").getAll(),
+      transaction.objectStore("syncSessions").getAll(),
+      transaction.objectStore("importHistory").getAll(),
+    ]);
+    await transaction.done;
+
+    const exportedAt = new Date().toISOString();
+    const library: AnimeSnapshotV4 = {
+      schemaVersion: 4,
+      exportedAt,
+      anime: anime.map((item) => structuredClone(item)),
+      entries: entries.map((item) => structuredClone(item)),
+      sourceEntries: sourceEntries.map((item) => structuredClone(item)),
+      conflictResolutions: mergeConflictResolutions(sourceEntries, storedResolutions)
+        .map((item) => structuredClone(item)),
+      animeRelations: animeRelations.map((item) => structuredClone(item)),
+      deletionIntents: deletionIntents.map((item) => structuredClone(item)),
+    };
+
+    return validateAnimeFullBackup({
+      format: "mido-anime-sync-full-backup",
+      version: 1,
+      exportedAt,
+      library,
+      syncOperations,
+      syncSessions,
+      importHistory,
+    });
+  }
+
+  /**
+   * Restores library data and merges operational history in the same IndexedDB transaction.
+   * Pending operations from both the current database and backup are cancelled, never replayed.
+   */
+  async restoreFullBackup(value: unknown): Promise<void> {
+    const backup = validateAnimeFullBackup(value);
+    await this.restoreSnapshot(backup.library, backup);
   }
 
   /**
@@ -2383,7 +2457,7 @@ export class BrowserAnimeRepository {
    * Все изменения выполняются одной IndexedDB-транзакцией: либо применится
    * весь снимок вместе с обновлением журнала, либо не изменится ничего.
    */
-  async restoreSnapshot(value: unknown): Promise<void> {
+  async restoreSnapshot(value: unknown, operationalBackup?: AnimeFullBackupV1): Promise<void> {
     const snapshot = validateSnapshot(value);
     const conflictResolutions = mergeConflictResolutions(
       snapshot.sourceEntries,
@@ -2406,6 +2480,7 @@ export class BrowserAnimeRepository {
         "syncOperations",
         "syncSessions",
         "deletionIntents",
+        "importHistory",
       ],
       "readwrite",
     );
@@ -2421,11 +2496,27 @@ export class BrowserAnimeRepository {
       const operationsStore = transaction.objectStore("syncOperations");
       const sessionsStore = transaction.objectStore("syncSessions");
       const deletionIntentsStore = transaction.objectStore("deletionIntents");
+      const importHistoryStore = transaction.objectStore("importHistory");
 
-      const [operations, sessions] = await Promise.all([
+      const [currentOperations, currentSessions, currentImportHistory] = await Promise.all([
         operationsStore.getAll(),
         sessionsStore.getAll(),
+        importHistoryStore.getAll(),
       ]);
+      const mergeById = <T,>(current: T[], incoming: T[], getId: (item: T) => string): T[] => {
+        const merged = new Map(current.map((item) => [getId(item), item]));
+        for (const item of incoming) merged.set(getId(item), item);
+        return [...merged.values()];
+      };
+      const operations = operationalBackup
+        ? mergeById(currentOperations, operationalBackup.syncOperations, (item) => item.id)
+        : currentOperations;
+      const sessions = operationalBackup
+        ? mergeById(currentSessions, operationalBackup.syncSessions, (item) => item.sessionId)
+        : currentSessions;
+      const importHistory = operationalBackup
+        ? mergeById(currentImportHistory, operationalBackup.importHistory, (item) => item.id)
+        : currentImportHistory;
 
       const restoredAt = new Date().toISOString();
       const interruptedSessionIds = new Set<string>();
@@ -2475,6 +2566,7 @@ export class BrowserAnimeRepository {
         resolutionStore.clear(),
         relationStore.clear(),
         deletionIntentsStore.clear(),
+        ...(operationalBackup ? [operationsStore.clear(), sessionsStore.clear(), importHistoryStore.clear()] : []),
       ]);
 
       await Promise.all([
