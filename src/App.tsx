@@ -2229,8 +2229,20 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         }
       }
 
-      // Backup is created before the first write to either side.
-      downloadSnapshot(await activeRepository.snapshot());
+      // A cancelled native Save dialog must stop the entire sync before any
+      // provider or local mutation. Never continue after an unconfirmed backup.
+      const backupResult = await downloadSnapshot(await activeRepository.snapshot());
+      if (backupResult === null) {
+        await activeRepository.updateSyncSession(sessionId, {
+          status: "cancelled",
+          finishedAt: new Date().toISOString(),
+          unchangedCount: plan.unchanged,
+          conflictCount: plan.conflicts.length + unresolvedDeletionConflicts,
+          recoveredCount: recoveredOperations,
+        });
+        window.alert("Синхронизация отменена: резервная копия не была сохранена. Изменения не выполнялись.");
+        return;
+      }
 
       const journalCreatedAt = new Date().toISOString();
       const remoteChangesToApply = [...remoteCreates, ...remoteUpdates];
