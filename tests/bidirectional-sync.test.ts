@@ -115,6 +115,27 @@ describe("bidirectional sync planner", () => {
     expect(plan.remoteUpdates).toHaveLength(0);
   });
 
+  it("does not treat omitted provider fields as zero, null or false", () => {
+    const localAnime = anime("local:10");
+    const localEntry = entry(localAnime.id, "local", "2026-11-17T10:00:00.000Z", {
+      status: "COMPLETED", progress: 9, score: 90, favorite: true,
+    });
+    const remoteEntry = entry("mal:10", "myanimelist", "2026-11-18T10:00:00.000Z", {
+      status: "WATCHING", progress: 0, score: null, favorite: false,
+      sourceMetadata: {
+        statusKnown: false, progressKnown: false, scoreKnown: false, favoriteKnown: false,
+      },
+    });
+    const plan = createBidirectionalSyncPlan(
+      [{ anime: localAnime, entry: localEntry }],
+      remoteSnapshot([anime("mal:10")], [remoteEntry]),
+      "mal",
+    );
+    expect(plan.localUpdates).toHaveLength(0);
+    expect(plan.remoteUpdates).toHaveLength(0);
+    expect(plan.conflicts).toHaveLength(0);
+  });
+
   it("does not sync AniList favorites to MAL", () => {
     const localAnime = anime("local:10");
     const plan = createBidirectionalSyncPlan(
