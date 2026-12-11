@@ -145,7 +145,12 @@ describe("safe remote deletion workflow", () => {
     });
 
     expect(deleteAccountEntry).toHaveBeenCalledWith("mal", { externalId: "100" });
-    expect(retryResult).toMatchObject({ succeeded: 1, deleted: 1, failures: [] });
+    expect(retryResult).toMatchObject({
+      succeeded: 1,
+      deleted: 1,
+      failures: [],
+      succeededIntentIds: [intent().id],
+    });
     expect(pending.size).toBe(0);
     expect(journal.get(retryOperation.id)).toMatchObject({
       status: "succeeded",
