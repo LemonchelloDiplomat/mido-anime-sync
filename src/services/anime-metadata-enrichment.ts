@@ -328,7 +328,7 @@ export function validateCatalogueIdentity(source: AnimeIdentity, candidate: Anim
 }
 
 /** Resolve AniList through a newly discovered exact MAL ID, with identity validation. */
-export async function findAniListMetadataByMalId(anime: AnimeIdentity): Promise<{ metadata: AnimeIdentity; score: number; reasons: string[] } | null> {
+export async function findAniListMetadataByMalId(anime: AnimeIdentity): Promise<{ metadata: AnimeIdentity; providerMetadata: AnimeIdentity; score: number; reasons: string[] } | null> {
   const malId = anime.externalIds.myanimelist?.trim();
   if (!malId) return null;
   const metadata = await fetchAniListAnimeByMalId(malId);
