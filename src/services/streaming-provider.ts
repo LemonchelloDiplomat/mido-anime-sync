@@ -61,6 +61,17 @@ export function getStreamingProviderCapabilities(provider: StreamingProviderId):
   return structuredClone(STREAMING_PROVIDER_CAPABILITIES[provider]);
 }
 
+/** A per-video playback position. It is not the episode count in a personal list. */
+export interface StreamingPlaybackProgress {
+  provider: StreamingProviderId;
+  animeExternalId: string;
+  episodeExternalId: string;
+  voiceExternalId?: string;
+  positionSeconds: number;
+  durationSeconds: number;
+  updatedAt?: string | null;
+}
+
 export interface StreamingSearchQuery {
   query: string;
   page?: number;
@@ -165,8 +176,9 @@ export interface StreamingAccountProvider {
   isConnected(): Promise<boolean>;
   importList(signal?: AbortSignal): Promise<AnimeListEntry[]>;
   updateListEntry?(entry: AnimeListEntry): Promise<void>;
-  importWatchProgress?(signal?: AbortSignal): Promise<AnimeListEntry[]>;
-  updateWatchProgress?(entry: AnimeListEntry): Promise<void>;
+  updateRating?(entry: AnimeListEntry): Promise<void>;
+  importWatchProgress?(signal?: AbortSignal): Promise<StreamingPlaybackProgress[]>;
+  updateWatchProgress?(progress: StreamingPlaybackProgress): Promise<void>;
 }
 
 /**
