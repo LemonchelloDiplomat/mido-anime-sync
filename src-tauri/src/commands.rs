@@ -1058,7 +1058,7 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
     let (confirmed_user_id, confirmed_label) = animego_user_from_html(&home.text)
         .ok_or_else(|| {
             let body = home.text.to_ascii_lowercase();
-            let login_marker = body.contains("/login") || body.contains("name=" + "\\\"username\\\"") || body.contains("войти");
+            let login_marker = body.contains("/login") || body.contains("login") || body.contains("войти");
             let challenge_marker = body.contains("captcha") || body.contains("cloudflare") || body.contains("challenge");
             format!(
                 "AnimeGO returned HTTP 200 but the authenticated account marker was not found ({} bytes; login marker: {}; challenge marker: {}). The saved cookies may have expired, the site may require an additional check, or its page markup may have changed.",
