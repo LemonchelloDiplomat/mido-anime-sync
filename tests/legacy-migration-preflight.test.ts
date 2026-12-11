@@ -77,6 +77,25 @@ describe("legacy migration preflight", () => {
     expect(report.issues.map((issue) => issue.code)).toContain("duplicate_provider_external_id");
   });
 
+  it("blocks a provider row whose external ID conflicts with the aggregate identity", () => {
+    const row: AnimeSourceEntry = {
+      ...providerEntry,
+      sourceMetadata: { externalId: "animego:wrong-id" },
+    };
+    const report = analyzeLegacyMigration({
+      anime: [anime],
+      entries: [],
+      sourceEntries: [row],
+    });
+
+    expect(report.status).toBe("blocked");
+    expect(report.blockingIssueCount).toBe(1);
+    expect(report.issues[0]).toMatchObject({
+      code: "conflicting_provider_external_id",
+      severity: "blocking",
+    });
+  });
+
   it("warns about provider rows without external IDs and preserves them for manual mapping", () => {
     const noExternalIdAnime: AnimeIdentity = {
       id: "anixart:without-id",
