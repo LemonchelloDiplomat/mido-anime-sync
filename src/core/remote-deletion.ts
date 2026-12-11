@@ -71,10 +71,11 @@ export async function executeRemoteDeletions(
       update: Partial<SyncOperation>,
     ) => Promise<void>;
   },
-): Promise<{ succeeded: number; deleted: number; failures: string[] }> {
+): Promise<{ succeeded: number; deleted: number; failures: string[]; succeededIntentIds: string[] }> {
   let succeeded = 0;
   let deleted = 0;
   const failures: string[] = [];
+  const succeededIntentIds: string[] = [];
 
   for (let index = 0; index < candidates.length; index += 1) {
     const candidate = candidates[index]!;
@@ -93,6 +94,7 @@ export async function executeRemoteDeletions(
       await dependencies.updateSyncOperation(operation.id, { status: "succeeded" });
       succeeded += 1;
       deleted += 1;
+      succeededIntentIds.push(candidate.intent.id);
     } catch (error) {
       const message = error instanceof Error ? error.message : "ошибка удаления";
       await dependencies.updateSyncOperation(operation.id, {
@@ -108,5 +110,5 @@ export async function executeRemoteDeletions(
     }
   }
 
-  return { succeeded, deleted, failures };
+  return { succeeded, deleted, failures, succeededIntentIds };
 }
