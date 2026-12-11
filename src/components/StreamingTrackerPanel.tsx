@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { AnimeIdentity, AnimeListEntry, AnimeStatus } from "../core/types.js";
 import { normalizeYummyLists, yummyTrackerApi, type YummyAccountStatus } from "../services/streaming-tracker-api.js";
 import { ProviderWriteQueueRunner, yummyAnimeProviderWriteQueue, type ProviderWriteJob } from "../services/durable-provider-write-queue.js";
-import { buildYummySyncWritePlan } from "../services/yummyanime-sync-plan.js";
+import { createStreamingTrackerSyncPlan } from "../services/streaming-tracker-sync.js";
 
 type LibraryRow = { anime: AnimeIdentity; entry: AnimeListEntry | undefined };
 type NormalizedRow = { anime: AnimeIdentity; entry: AnimeListEntry };
@@ -33,9 +33,11 @@ function UnavailableProviderRow({ id, mark, name, detail }: {
   </article>;
 }
 
-export function StreamingTrackerPanel({ items, onImport }: {
+export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onApplyLocalUpdates }: {
   items: LibraryRow[];
   onImport: (rows: NormalizedRow[]) => Promise<void>;
+  onGetSourceEntries: (animeId: string) => Promise<AnimeListEntry[]>;
+  onApplyLocalUpdates: (entries: AnimeListEntry[]) => Promise<void>;
   /** Kept temporarily for compatibility with the previous Anixart file-import caller. */
   onImportAnixart: (file: File) => Promise<{ imported: number; skipped: number }>;
 }) {
@@ -113,53 +115,120 @@ export function StreamingTrackerPanel({ items, onImport }: {
     try{
       const payload=await yummyTrackerApi.lists();
       const remoteRows=normalizeYummyLists(payload);
-      const numericMapping=Object.fromEntries(
-        Object.entries(mapping).filter(([,value])=>value!=="").map(([key,value])=>[key,Number(value)])
-      ) as Partial<Record<AnimeStatus,number>>;
-      const plan=buildYummySyncWritePlan(items,remoteRows,numericMapping);
-      if(plan.duplicateExternalIds.length){
-        setMessage("Повторяющиеся YummyAnime ID пропущены: "+plan.duplicateExternalIds.slice(0,10).join(", "));
-      }
-      if(!plan.operations.length){
-        const failedJobs=(await yummyAnimeProviderWriteQueue.list()).filter(job=>job.state==="failed");
-        if(failedJobs.length&&window.confirm("Есть "+failedJobs.length+" неудачных операций YummyAnime. Повторить их с проверкой результата?")){
-          await yummyAnimeProviderWriteQueue.retryFailed();
-          await yummyRunnerRef.current?.wake();
+      const localWithBaselines=await Promise.all(items.map(async item=>{
+        const sourceEntries=await onGetSourceEntries(item.anime.id);
+        return {
+          anime:item.anime,
+          entry:item.entry,
+          baseline:sourceEntries.find(source=>source.source==="yummyanime"),
+        };
+      }));
+      const plan=createStreamingTrackerSyncPlan("yummyanime",localWithBaselines,remoteRows);
+      const localById=new Map(localWithBaselines.map(item=>[item.anime.id,item]));
+      const operations:Array<
+        | {externalId:string;kind:"list";listId:number;animeId:string;title:string}
+        | {externalId:string;kind:"favorite";favorite:boolean;animeId:string;title:string}
+      >=[];
+      const unmappedStatuses=new Set<AnimeStatus>();
+      const titleFor=(anime:AnimeIdentity)=>anime.titles.english||anime.titles.romaji||anime.titles.native||anime.id;
+
+      for(const change of plan.remoteUpdates){
+        for(const field of change.fields){
+          if(field==="status"){
+            const listId=mapping[change.entry.status];
+            if(listId==="")unmappedStatuses.add(change.entry.status);
+            else if(listId!==undefined)operations.push({
+              externalId:change.externalId,kind:"list",listId:Number(listId),
+              animeId:change.animeId,title:titleFor(localById.get(change.animeId)?.anime??items.find(item=>item.anime.id===change.animeId)!.anime),
+            });
+          }else if(field==="favorite"){
+            operations.push({
+              externalId:change.externalId,kind:"favorite",favorite:change.entry.favorite,
+              animeId:change.animeId,title:titleFor(localById.get(change.animeId)?.anime??items.find(item=>item.anime.id===change.animeId)!.anime),
+            });
+          }
         }
-        await onImport(remoteRows);
-        setMessage("Нет новых изменений. Базовый снимок обновлён. Пропущено записей: "+plan.skipped+
-          (failedJobs.length?". Неудачные операции: "+failedJobs.length:"")+
-          (plan.unmappedStatuses.length?". Не настроены статусы: "+plan.unmappedStatuses.map(value=>STATUS_LABELS[value]).join(", "):""));
-        return;
       }
-      const preview=plan.operations.slice(0,20).map(operation=>
+
+      // A local title with a known YummyAnime ID but no remote list row is a
+      // create candidate. Only status/favorite are writable by this adapter.
+      for(const anime of plan.unmatchedLocal){
+        const local=localById.get(anime.id);
+        if(!local?.entry)continue;
+        const externalId=anime.externalIds.yummyanime;
+        if(!externalId)continue;
+        const listId=mapping[local.entry.status];
+        if(listId==="")unmappedStatuses.add(local.entry.status);
+        else if(listId!==undefined)operations.push({
+          externalId,kind:"list",listId:Number(listId),animeId:anime.id,title:titleFor(anime),
+        });
+        if(local.entry.favorite)operations.push({
+          externalId,kind:"favorite",favorite:true,animeId:anime.id,title:titleFor(anime),
+        });
+      }
+
+      const conflictAnimeIds=new Set(plan.conflicts.map(conflict=>conflict.animeId));
+      const safeRemoteRows=remoteRows.filter(row=>{
+        const local=localWithBaselines.find(item=>item.anime.externalIds.yummyanime===row.anime.externalIds.yummyanime);
+        return !local||!conflictAnimeIds.has(local.anime.id);
+      });
+      const localUpdates=plan.localUpdates.map(change=>({...change.entry,source:"local" as const}));
+      const conflictPreview=plan.conflicts.slice(0,10).map(conflict=>
+        "• "+(localById.get(conflict.animeId)?.anime.titles.english??conflict.animeId)+
+        " · "+conflict.field+": local="+String(conflict.localValue)+", YummyAnime="+String(conflict.remoteValue)
+      ).join("\\n");
+      const unsupportedSummary=plan.unsupportedLocalChanges.reduce((count,change)=>count+change.fields.length,0);
+      const preview=operations.slice(0,20).map(operation=>
         "• "+operation.title+" · "+(operation.kind==="list"?"список ID "+operation.listId:"избранное: "+(operation.favorite?"включить":"выключить"))
       ).join("\\n");
+
+      if(!operations.length&&!localUpdates.length&&!plan.unmatchedRemote.length){
+        if(plan.conflicts.length){
+          setMessage("Обнаружены конфликты, они оставлены без изменений.\\n"+conflictPreview+
+            (plan.conflicts.length>10?"\\n…и ещё "+(plan.conflicts.length-10):""));
+          return;
+        }
+        await onImport(safeRemoteRows);
+        setMessage("Изменений нет. Базовый снимок YummyAnime обновлён."+
+          (unsupportedSummary?". Локально сохранены неподдерживаемые изменения прогресса/оценок: "+unsupportedSummary:""));
+        return;
+      }
+
       const confirmed=window.confirm(
-        "План синхронизации YummyAnime:\\n"+
-        "Изменений для отправки: "+plan.operations.length+
-        "\\nПропущено записей без однозначного ID: "+plan.skipped+
-        (plan.unmappedStatuses.length?"\\nСтатусы без выбранного списка: "+plan.unmappedStatuses.map(value=>STATUS_LABELS[value]).join(", "):"")+
-        "\\n\\n"+preview+(plan.operations.length>20?"\\n…и ещё "+(plan.operations.length-20):"")+
-        "\\n\\nПрогресс и оценки остаются локальными: текущий capability contract не разрешает их запись. Продолжить?"
+        "План двусторонней синхронизации YummyAnime:\\n"+
+        "Изменений локально из сервиса: "+localUpdates.length+
+        "\\nИзменений для отправки: "+operations.length+
+        "\\nНовых удалённых записей для импорта: "+plan.unmatchedRemote.length+
+        "\\nКонфликтных полей (будут пропущены): "+plan.conflicts.length+
+        "\\nЛокальных полей без поддержки записи: "+unsupportedSummary+
+        (unmappedStatuses.size?"\\nСтатусы без сопоставленного списка: "+[...unmappedStatuses].map(value=>STATUS_LABELS[value]).join(", "):"")+
+        "\\n\\n"+preview+(operations.length>20?"\\n…и ещё "+(operations.length-20):"")+
+        (plan.conflicts.length?"\\n\\nКонфликты:\\n"+conflictPreview:"")+
+        "\\n\\nПрогресс и оценки не отправляются. Продолжить?"
       );
-      if(!confirmed){setMessage("Синхронизация отменена. Ничего не отправлено.");return;}
-      const retriedFailed=await yummyAnimeProviderWriteQueue.retryFailed();
-      for(const operation of plan.operations){
+      if(!confirmed){setMessage("Синхронизация отменена. Ничего не изменено.");return;}
+
+      // Persist the current remote baseline for non-conflicting titles only.
+      // Conflicting rows retain their previous baseline until explicit resolution.
+      await onImport(safeRemoteRows);
+      if(localUpdates.length)await onApplyLocalUpdates(localUpdates);
+
+      for(const operation of operations){
         await yummyAnimeProviderWriteQueue.enqueue(operation.kind==="list"
           ? {provider:"yummyanime",kind:"list",externalId:operation.externalId,payload:{listId:operation.listId}}
           : {provider:"yummyanime",kind:"favorite",externalId:operation.externalId,payload:{favorite:operation.favorite}});
       }
-      await yummyRunnerRef.current?.wake();
+      if(operations.length)await yummyRunnerRef.current?.wake();
       const jobs=await yummyAnimeProviderWriteQueue.list();
       const pending=jobs.filter(job=>job.state==="pending"||job.state==="processing").length;
       setMessage(
-        "Добавлено в надёжную очередь: "+plan.operations.length+
-        ". Повторно поставлено неудачных операций: "+retriedFailed+
+        "Локально применено: "+localUpdates.length+
+        ". Добавлено в надёжную очередь: "+operations.length+
         ". Ожидают выполнения/подтверждения: "+pending+
-        ". Пропущено записей: "+plan.skipped+
-        (plan.unmappedStatuses.length?". Не настроены статусы: "+plan.unmappedStatuses.map(value=>STATUS_LABELS[value]).join(", "):"")+
-        ". Каждая операция будет проверена повторным чтением YummyAnime."
+        ". Конфликтов оставлено без изменений: "+plan.conflicts.length+
+        ". Неподдерживаемых локальных изменений: "+unsupportedSummary+
+        (unmappedStatuses.size?". Не настроены статусы: "+[...unmappedStatuses].map(value=>STATUS_LABELS[value]).join(", "):"")+
+        ". Каждая отправленная операция проверяется повторным чтением YummyAnime."
       );
     }catch(e){setError(e instanceof Error?e.message:"Не удалось синхронизировать список YummyAnime.");}
     finally{setBusy(false);}
