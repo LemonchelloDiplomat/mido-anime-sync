@@ -312,6 +312,9 @@ describe("BrowserAnimeRepository merge", () => {
     const snapshot = await repo.snapshot();
     expect(snapshot.entries).toHaveLength(1);
     expect(snapshot.libraryMembership).toEqual([]);
+    const backup = await repo.fullBackupSnapshot();
+    expect(backup.library.libraryMembership).toEqual([]);
+    expect(backup.library.deletionIntents).toEqual([intent]);
   });
 
   it("merges provider aggregate rows without creating personal membership when explicitly excluded", async () => {
