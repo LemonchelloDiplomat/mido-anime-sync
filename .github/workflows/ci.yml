@@ -53,3 +53,5 @@ jobs:
           workspaces: src-tauri -> target
       - name: Check Windows Tauri native shell
         run: cargo check --manifest-path src-tauri/Cargo.toml
+      - name: Run Windows Tauri Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
