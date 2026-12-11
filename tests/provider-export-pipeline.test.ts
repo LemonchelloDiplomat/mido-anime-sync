@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AnimeListEntry, ServiceId } from "../src/core/types.js";
-import { buildProviderExportPayload } from "../src/services/provider-export-pipeline.js";
+import { buildProviderExportPayload, getUnknownProviderExportFields } from "../src/services/provider-export-pipeline.js";
 
 function entry(provider: ServiceId): AnimeListEntry {
   return {
@@ -38,6 +38,18 @@ describe("capability-aware provider export pipeline", () => {
       }
     },
   );
+
+  it("blocks full-entry writes when a provider snapshot explicitly omitted writable fields", () => {
+    const partial = {
+      ...entry("shikimori"),
+      sourceMetadata: { statusKnown: true, progressKnown: false, scoreKnown: false },
+    };
+    expect(getUnknownProviderExportFields("shikimori", partial)).toEqual(["progress", "score"]);
+    expect(getUnknownProviderExportFields("myanimelist", {
+      ...partial,
+      sourceMetadata: { favoriteKnown: false },
+    })).toEqual([]);
+  });
 
   it("allows provider adapters to map normalized values before transport", () => {
     const payload = buildProviderExportPayload("myanimelist", "321", entry("myanimelist"), {

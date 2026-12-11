@@ -42,7 +42,7 @@ import type { AnimeGoAccountListResponse } from "./services/platform/web-streami
 import { initializeStreamingRuntimeFromHost } from "./services/platform/runtime-bootstrap.js";
 import { buildProviderImportBatch } from "./services/provider-import-pipeline.js";
 import { providerImportJournal } from "./services/provider-import-journal.js";
-import { buildProviderExportPayload } from "./services/provider-export-pipeline.js";
+import { buildProviderExportPayload, getUnknownProviderExportFields } from "./services/provider-export-pipeline.js";
 import { mergeAnimeGoTitleMetadata, normalizeAnimeGoAccountList, normalizeAnimeGoFetchedAt, type AnimeGoAccountListPayload } from "./services/animego-account-import.js";
 import { AnimeGoCatalogProvider } from "./services/animego.js";
 import { animeGoProviderWriteQueue, ProviderWriteQueueRunner } from "./services/durable-provider-write-queue.js";
@@ -2365,6 +2365,15 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           if (provider === "shikimori" && existingRemoteAnime &&
               (!Number.isSafeInteger(shikimoriRateId) || shikimoriRateId! <= 0)) {
             throw new Error("Не удалось определить Shikimori rate ID для обновления записи. Синхронизация не создаст дубликат.");
+          }
+          const unknownFields = existingRemoteEntry
+            ? getUnknownProviderExportFields(providerSource, existingRemoteEntry)
+            : [];
+          if (unknownFields.length) {
+            throw new Error(
+              "Запись не отправлена: сервис не вернул поля " + unknownFields.join(", ") +
+              ". Обновление целой записи могло бы затереть эти данные. Повтори получение списка после восстановления полей."
+            );
           }
           const exportPayload = buildProviderExportPayload(providerSource, change.externalId, change.entry);
           if (exportPayload.fields.status === undefined ||

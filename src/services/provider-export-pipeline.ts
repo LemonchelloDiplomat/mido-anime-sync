@@ -29,6 +29,21 @@ export interface ProviderExportMapper {
  * snapshots are never included. Provider adapters can map normalized values
  * to their own enums/scales before transport.
  */
+/**
+ * Full-entry account endpoints replace all writable personal fields at once.
+ * Refuse that write when the latest provider snapshot explicitly omitted a
+ * writable field, otherwise a default null/zero could erase remote user data.
+ */
+export function getUnknownProviderExportFields(
+  provider: ServiceId,
+  entry: AnimeListEntry,
+): ProviderExportField[] {
+  return (["status", "progress", "score", "favorite"] as const).filter((field) =>
+    providerFieldSupports(provider, field, "write") &&
+    entry.sourceMetadata?.[field + "Known"] === false
+  );
+}
+
 export function buildProviderExportPayload(
   provider: ServiceId,
   externalId: string,
