@@ -164,8 +164,10 @@ export class CatalogLibraryOperationalSidecar {
     await this.repository.deleteSidecarRecord(SIDEcar_KEYS.appMetadata, key, "key");
   }
 
-  async replaceImportHistory(records: PreservedImportHistoryRecord[]): Promise<void> {
-    if (!Array.isArray(records)) throw new Error("Import history must be an array.");
+  async replaceImportHistory(records: unknown[]): Promise<void> {
+    if (!Array.isArray(records) || records.some((record) =>
+      !record || typeof record !== "object" || typeof (record as { id?: unknown }).id !== "string"
+    )) throw new Error("Import history must contain records with stable IDs.");
     await this.repository.replaceSidecarCollection(SIDEcar_KEYS.importHistory, records);
   }
 
