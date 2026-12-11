@@ -130,6 +130,7 @@ describe("application repository factory", () => {
       });
       expect(await repository.getEntry(providerAnime.id)).toBeUndefined();
       expect(await repository.getSourceEntries(providerAnime.id)).toHaveLength(1);
+      expect(await repository.getProviderDeletionIntents?.("animego")).toHaveLength(1);
       expect((await repository.getAll()).some((item) => item.anime.id === providerAnime.id)).toBe(false);
 
       const deletionBackup = await repository.fullBackupSnapshot?.();
