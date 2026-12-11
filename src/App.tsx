@@ -1156,7 +1156,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           externalIdOwners.set(key, previousOwner && previousOwner !== item.anime.id ? "__conflict__" : item.anime.id);
         }
       }
-      const persistMetadata = async (original: AnimeIdentity, enriched: AnimeIdentity): Promise<boolean> => {
+      const persistMetadata = async (
+        original: AnimeIdentity,
+        enriched: AnimeIdentity,
+        evidence?: { identity: AnimeIdentity; provider: ServiceId; externalId: string },
+      ): Promise<boolean> => {
         const conflict = Object.entries(enriched.externalIds).find(([service, externalId]) => {
           if (!externalId?.trim()) return false;
           const normalizedId = externalId.trim();
@@ -1170,8 +1174,18 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           return false;
         }
         if (JSON.stringify(enriched) !== JSON.stringify(original)) {
-          await db.updateAnimeMetadata(original.id, enriched);
-          metadataByAnimeId.set(original.id, enriched);
+          if (evidence) {
+            await db.enrichAnimeMetadata(
+              original.id,
+              evidence.identity,
+              evidence.provider,
+              evidence.externalId,
+              new Date().toISOString(),
+            );
+          } else {
+            await db.updateAnimeMetadata(original.id, enriched);
+          }
+          metadataByAnimeId.set(original.id, await db.getAnime(original.id) ?? enriched);
           persistedAnimeIds.add(original.id);
           setMetadataProgress((previous) => previous
             ? { ...previous, saved: persistedAnimeIds.size }
@@ -1203,7 +1217,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             throw new Error("ID существует, но карточка не прошла проверку названия, сезона и формата.");
           }
           const enriched = mergeAnimeMetadata(anime, details.anime, { preferIncoming: false });
-          if (await persistMetadata(anime, enriched)) aniListResolved.add(anime.id);
+          if (await persistMetadata(anime, enriched, { identity: details.anime, provider: "anilist", externalId: anilistId })) aniListResolved.add(anime.id);
         } catch (error) {
           const message = error instanceof Error ? error.message : "ошибка запроса";
           providerErrors.push("AniList ID " + anilistId + ": " + message);
@@ -1228,7 +1242,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               }
               const current = metadataByAnimeId.get(item.animeId) ?? original;
               const enriched = mergeAnimeMetadata(current, item.metadata, { preferIncoming: false });
-              if (await persistMetadata(original, enriched)) aniListResolved.add(item.animeId);
+              const sourceAniListId = item.metadata.externalIds.anilist?.trim();
+              if (sourceAniListId && await persistMetadata(original, enriched, { identity: item.metadata, provider: "anilist", externalId: sourceAniListId })) aniListResolved.add(item.animeId);
             }
           },
         });
