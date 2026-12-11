@@ -202,13 +202,19 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
   }
 
   private async toLibraryEntry(entry: UserLibraryEntry): Promise<AnimeListEntry> {
+    const validStatuses = new Set(["PLANNING", "WATCHING", "COMPLETED", "ON_HOLD", "DROPPED", "REWATCHING"]);
+    const updatedAt = entry.updatedAt;
     return {
       animeId: entry.catalogAnimeId,
-      status: entry.status,
-      progress: entry.progress,
-      score: entry.score,
-      favorite: entry.favorite,
-      updatedAt: entry.updatedAt,
+      status: validStatuses.has(entry.status) ? entry.status : "PLANNING",
+      progress: Number.isInteger(entry.progress) && entry.progress >= 0 ? entry.progress : 0,
+      score: typeof entry.score === "number" && Number.isFinite(entry.score) && entry.score >= 0 && entry.score <= 100
+        ? entry.score
+        : null,
+      favorite: typeof entry.favorite === "boolean" ? entry.favorite : false,
+      updatedAt: typeof updatedAt === "string" && Number.isFinite(Date.parse(updatedAt))
+        ? updatedAt
+        : new Date(0).toISOString(),
       source: "local",
       ...(entry.sharedMetadata ? { sharedMetadata: structuredClone(entry.sharedMetadata) } : {}),
     };
