@@ -2046,11 +2046,12 @@ export class BrowserAnimeRepository {
         "conflictResolutions",
         "animeRelations",
         "deletionIntents",
+        "libraryMembership",
       ],
       "readonly",
     );
 
-    const [anime, entries, sourceEntries, storedResolutions, animeRelations, deletionIntents] =
+    const [anime, entries, sourceEntries, storedResolutions, animeRelations, deletionIntents, memberships] =
       await Promise.all([
         transaction.objectStore("anime").getAll(),
         transaction.objectStore("entries").getAll(),
@@ -2058,6 +2059,7 @@ export class BrowserAnimeRepository {
         transaction.objectStore("conflictResolutions").getAll(),
         transaction.objectStore("animeRelations").getAll(),
         transaction.objectStore("deletionIntents").getAll(),
+        transaction.objectStore("libraryMembership").getAll(),
       ]);
 
     await transaction.done;
@@ -2066,12 +2068,15 @@ export class BrowserAnimeRepository {
       sourceEntries,
       storedResolutions,
     );
+    const memberIds = new Set(
+      memberships.filter((membership) => membership.inLibrary !== false).map((membership) => membership.animeId),
+    );
 
     return {
       schemaVersion: 4,
       exportedAt: new Date().toISOString(),
       anime: anime.map((item) => structuredClone(item)),
-      entries: entries.map((item) => structuredClone(item)),
+      entries: entries.filter((item) => memberIds.has(item.animeId)).map((item) => structuredClone(item)),
       sourceEntries: sourceEntries.map((item) => structuredClone(item)),
       conflictResolutions: conflictResolutions.map((item) =>
         structuredClone(item),
