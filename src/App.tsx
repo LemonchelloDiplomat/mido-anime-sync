@@ -1286,6 +1286,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         }
       }
 
+      if (aniListUnavailable) unavailableLookupProviders.add("anilist");
+
       for (const [localId, enriched] of metadataByAnimeId) {
         for (const [service, externalId] of Object.entries(enriched.externalIds)) {
           if (!externalId?.trim()) continue;
