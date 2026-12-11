@@ -1021,6 +1021,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       syncSessions: library.operational.syncSessions,
       importHistory,
       metadataProvenance,
+      providerDeletionIntents: library.preserved.providerLibraryDeletionIntents,
     });
   }
 
@@ -1071,6 +1072,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     };
     await this.applySnapshot(libraryWithOperations, true, catalogRecordOverrides);
     await this.sidecar.replaceImportHistory(backup.importHistory);
+    await this.sidecar.replaceProviderDeletionIntents(backup.providerDeletionIntents ?? []);
   }
 
   async mergeSnapshot(value: unknown): Promise<void> {
