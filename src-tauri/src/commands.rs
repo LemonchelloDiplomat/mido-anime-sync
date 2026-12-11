@@ -577,12 +577,13 @@ pub async fn animego_auth_open(app: tauri::AppHandle) -> Result<(), String> {
         let url = format!("{ANIMEGO_ORIGIN}/login").parse()
             .map_err(|_| "Некорректный адрес входа AnimeGO.".to_string())?;
         let builder = WebviewWindowBuilder::new(&app, ANIMEGO_AUTH_WINDOW, WebviewUrl::External(url));
-        // Ensure the process-wide proxy was initialized before WebView2 startup.
-        // All WebViews share identical browser arguments and keep their existing
-        // profile/cookie storage.
+        // Use the same proxy configuration as the main WebView. Both windows
+        // therefore share the existing WebView2 data directory and cookie profile.
         #[cfg(target_os = "windows")]
-        crate::animego_webview_proxy::initialize_before_webview()
-            .map_err(|_| "Не удалось запустить защищённый сетевой канал AnimeGO.".to_string())?;
+        let builder = builder.proxy_url(
+            crate::animego_webview_proxy::initialize_before_webview()
+                .map_err(|_| "Не удалось запустить защищённый сетевой канал AnimeGO.".to_string())?,
+        );
 
         builder
             .title("Вход в AnimeGO")
