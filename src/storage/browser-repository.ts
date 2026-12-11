@@ -2377,10 +2377,10 @@ export class BrowserAnimeRepository {
         resolutionStore.put(structuredClone(item)),
       ),
       ...animeRelations.map((item) => relationStore.put(structuredClone(item))),
-      ...incoming.entries.map((entry) => membershipStore.put({
-        animeId: entry.animeId,
+      ...(incoming.libraryMembership ?? incoming.entries.map((entry) => entry.animeId)).map((animeId) => membershipStore.put({
+        animeId,
         inLibrary: true,
-        updatedAt: entry.updatedAt,
+        updatedAt: new Date().toISOString(),
         origin: "snapshot-import",
       })),
     ];
@@ -2644,10 +2644,10 @@ export class BrowserAnimeRepository {
         ...mergedRelations.map((relation) =>
           relationStore.put(structuredClone(relation)),
         ),
-        ...incoming.entries.map((entry) => membershipStore.put({
-          animeId: mappings[entry.animeId] ?? entry.animeId,
+        ...(incoming.libraryMembership ?? incoming.entries.map((entry) => entry.animeId)).map((animeId) => membershipStore.put({
+          animeId: mappings[animeId] ?? animeId,
           inLibrary: true,
-          updatedAt: entry.updatedAt,
+          updatedAt: new Date().toISOString(),
           origin: "snapshot-import",
         })),
         ...currentMemberships.map((membership) => membershipStore.put(structuredClone(membership))),
@@ -2809,10 +2809,10 @@ export class BrowserAnimeRepository {
         ...restoredSourceEntries.map((item) =>
           sourceEntriesStore.put(structuredClone(item)),
         ),
-        ...snapshot.entries.map((entry) => membershipStore.put({
-          animeId: entry.animeId,
+        ...(snapshot.libraryMembership ?? snapshot.entries.map((entry) => entry.animeId)).map((animeId) => membershipStore.put({
+          animeId,
           inLibrary: true,
-          updatedAt: entry.updatedAt,
+          updatedAt: new Date().toISOString(),
           origin: "snapshot-restore",
         })),
         ...conflictResolutions.map((item) =>
