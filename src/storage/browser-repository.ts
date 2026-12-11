@@ -440,7 +440,7 @@ function filterMirroredLocalEntries(entries: AnimeSourceEntry[]): AnimeSourceEnt
   });
 }
 
-function buildMergedEntries(
+export function buildMergedEntries(
   sourceEntries: AnimeSourceEntry[],
   resolutions: ConflictResolution[] = [],
 ): AnimeListEntry[] {
