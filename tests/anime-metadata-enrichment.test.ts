@@ -41,6 +41,37 @@ describe("external ID metadata enrichment", () => {
     expect(report.candidates[0]).toMatchObject({ provider: "anilist", externalId: "999", score: 100, status: "suggested" });
   });
 
+  it("emits verified candidates before starting the next provider lookup", async () => {
+    const source = anime("animego:214", "animego", "214");
+    const anilistCandidate = anime("anilist:999", "anilist", "999");
+    const shikimoriCandidate = anime("shikimori:777", "shikimori", "777");
+    const events: string[] = [];
+    const providers: AnimeMetadataLookupProvider[] = [
+      {
+        service: "anilist",
+        searchByTitle: async () => [anilistCandidate],
+      },
+      {
+        service: "shikimori",
+        searchByTitle: async () => {
+          events.push("search:shikimori");
+          return [shikimoriCandidate];
+        },
+      },
+    ];
+
+    const report = await discoverExternalIdEnrichment(source, providers, "", {
+      onProviderCandidates: async (provider, candidates) => {
+        events.push(`callback:${provider}:${candidates.length}`);
+      },
+    });
+
+    expect(events[0]).toBe("callback:anilist:1");
+    expect(events[1]).toBe("search:shikimori");
+    expect(events).toContain("callback:shikimori:1");
+    expect(report.candidates.map((candidate) => candidate.externalId)).toEqual(["999", "777"]);
+  });
+
   it("does not use episode-count differences as a rejection signal", async () => {
     const source = anime("animego:214", "animego", "214", { episodes: 120 });
     const candidate = anime("anilist:999", "anilist", "999", { episodes: 24 });
