@@ -1887,6 +1887,7 @@ export class BrowserAnimeRepository {
         "deletionIntents",
         "syncOperations",
         "syncSessions",
+        "libraryMembership",
       ],
       "readwrite",
     );
@@ -1902,6 +1903,7 @@ export class BrowserAnimeRepository {
       const deletionStore = transaction.objectStore("deletionIntents");
       const operationsStore = transaction.objectStore("syncOperations");
       const sessionsStore = transaction.objectStore("syncSessions");
+      const membershipStore = transaction.objectStore("libraryMembership");
 
       const [sourceRecords, relations, operations, sessions] = await Promise.all([
         sourceStore.getAll(IDBKeyRange.bound([id, ""], [id, "\uffff"])),
@@ -1964,6 +1966,7 @@ export class BrowserAnimeRepository {
       await Promise.all([
         animeStore.delete(id),
         entriesStore.delete(id),
+        membershipStore.delete(id),
         resolutionStore.delete(id),
         ...sourceRecords.map((entry) => sourceStore.delete([entry.animeId, entry.source])),
         ...relatedRelations.map((relation) => relationStore.delete(relation.id)),
@@ -2012,10 +2015,8 @@ export class BrowserAnimeRepository {
       const entriesStore = transaction.objectStore("entries");
       const sourceStore = transaction.objectStore("sourceEntries");
       const resolutionStore = transaction.objectStore("conflictResolutions");
-      await Promise.all([
-        sourceStore.delete([animeId, source]),
-        sourceStore.delete([animeId, "local"]),
-      ]);
+      // Removing a provider row must never erase the user's own local state.
+      await sourceStore.delete([animeId, source]);
       const remaining = await sourceStore.getAll(
         IDBKeyRange.bound([animeId, ""], [animeId, "\uffff"]),
       );
