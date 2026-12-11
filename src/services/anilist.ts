@@ -298,7 +298,8 @@ export async function searchAniListAnime(
   }
 
   if (!response.ok) {
-    throw new Error(`AniList вернул ошибку HTTP ${response.status}.`);
+    const body = (await response.text()).replace(/\\s+/g, " ").slice(0, 400).trim();
+    throw new Error(`AniList вернул ошибку HTTP ${response.status}.${body ? " Ответ сервера: " + body : ""}`);
   }
 
   const payload = (await response.json()) as AniListSearchResponse;
@@ -613,7 +614,7 @@ const DETAILS_QUERY = `
       popularity
       favourites
       countryOfOrigin
-          genres
+      genres
       description(asHtml: false)
       bannerImage
       season
@@ -698,7 +699,8 @@ export async function fetchAniListAnimeDetails(
     throw new Error("AniList временно ограничил частоту запросов. Попробуй через минуту.");
   }
   if (!response.ok) {
-    throw new Error(`AniList вернул ошибку HTTP ${response.status}.`);
+    const body = (await response.text()).replace(/\\s+/g, " ").slice(0, 400).trim();
+    throw new Error(`AniList вернул ошибку HTTP ${response.status}.${body ? " Ответ сервера: " + body : ""}`);
   }
 
   const payload = (await response.json()) as AniListDetailsResponse;
