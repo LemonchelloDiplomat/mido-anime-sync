@@ -85,9 +85,19 @@ describe("durable provider write queue", () => {
     await expect(yummy.enqueue({
       provider: "yummyanime", kind: "favorite", externalId: "77", payload: {},
     })).rejects.toThrow("must be boolean");
-    await expect(yummy.enqueue({
+    const progress = await yummy.enqueue({
       provider: "yummyanime", kind: "progress", externalId: "77", payload: { progress: 5 },
-    })).rejects.toThrow("Unsupported YummyAnime write kind");
+    });
+    const rating = await yummy.enqueue({
+      provider: "yummyanime", kind: "rating", externalId: "77", payload: { rating: 8 },
+    });
+    const clearRating = await yummy.enqueue({
+      provider: "yummyanime", kind: "rating", externalId: "78", payload: { rating: null },
+    });
+    expect([progress.kind, rating.kind, clearRating.payload.rating]).toEqual(["progress", "rating", null]);
+    await expect(yummy.enqueue({
+      provider: "yummyanime", kind: "rating", externalId: "79", payload: { rating: 11 },
+    })).rejects.toThrow(/null or an integer from 1 to 10/i);
   });
 
   it("removes a job after successful execution", async () => {
