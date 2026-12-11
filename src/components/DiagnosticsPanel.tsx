@@ -110,7 +110,8 @@ export function DiagnosticsPanel() {
                 <pre className="diagnostic-details">{JSON.stringify(event.details ?? {}, null, 2)}</pre>
               )}
             </article>
-          ))}
+            );
+          })}
         </div>
       )}
       <p className="diagnostics-footnote">Хранится локально в отдельной базе диагностики. Максимум 2 000 событий. Экспортируй отчёт перед отправкой на проверку.</p>
