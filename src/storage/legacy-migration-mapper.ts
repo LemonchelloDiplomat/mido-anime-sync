@@ -11,8 +11,9 @@ import {
   analyzeLegacyMigration,
   type LegacyMigrationInput,
 } from "./legacy-migration-preflight.js";
-import type {
-  CatalogAnimeRecord,
+import {
+  createLegacyMetadataProvenance,
+  type CatalogAnimeRecord,
   CatalogAnimeId,
   LibraryOwnerId,
   ProviderLibraryEntry,
@@ -117,6 +118,7 @@ export async function buildLegacyMigrationPlan(
     createdAt: input.migratedAt,
     updatedAt: input.migratedAt,
     metadataSources: [],
+    metadataProvenance: createLegacyMetadataProvenance(identityWithoutId(anime)),
     relationIds: (input.animeRelations ?? [])
       .filter((relation) => relation.sourceAnimeId === anime.id || relation.targetAnimeId === anime.id)
       .map((relation) => relation.id),
