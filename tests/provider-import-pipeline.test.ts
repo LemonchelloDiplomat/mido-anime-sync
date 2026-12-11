@@ -75,13 +75,17 @@ describe("shared provider import pipeline", () => {
     expect(ambiguous.warnings[0]?.code).toBe("ambiguous-title");
     expect(ambiguous.snapshot.anime[0]?.id).toBe("remote:1");
 
+    const existingWithAnixart = {
+      ...first,
+      externalIds: { myanimelist: "55", anixart: "99" },
+    };
     const conflictingIncoming = {
       ...incoming,
-      externalIds: { anixart: "100", myanimelist: "different" },
+      externalIds: { anixart: "99", myanimelist: "different" },
     };
     const conflict = buildProviderImportBatch("anixart", [
       { anime: conflictingIncoming, entry: entry(conflictingIncoming.id, "anixart") },
-    ], [first]);
+    ], [existingWithAnixart]);
     expect(conflict.warnings[0]?.code).toBe("identity-review");
     expect(conflict.snapshot.anime[0]?.id).toBe("remote:1");
   });
@@ -115,9 +119,6 @@ describe("shared provider import pipeline", () => {
 
   it("rejects rows whose declared source does not match the selected provider", () => {
     const incoming = anime("remote:1", "anixart", "77");
-    expect(() => buildProviderImportBatch("animego", [
-      { anime: incoming, entry: entry(incoming.id, "anixart") },
-    ], [])).not.toThrow();
     const batch = buildProviderImportBatch("animego", [
       { anime: incoming, entry: entry(incoming.id, "anixart") },
     ], []);
