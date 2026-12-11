@@ -846,7 +846,10 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       return Number.isFinite(parsed) ? parsed : 0;
     };
     const entryByAnime = new Map(current.entries.map((entry) => [entry.animeId, structuredClone(entry)]));
-    for (const entry of incoming.entries) {
+    const incomingMembershipIds = new Set(
+      incoming.libraryMembership ?? incoming.entries.map((entry) => entry.animeId),
+    );
+    for (const entry of incoming.entries.filter((item) => incomingMembershipIds.has(item.animeId))) {
       const existing = entryByAnime.get(entry.animeId);
       if (!existing || getTimestamp(entry.updatedAt) >= getTimestamp(existing.updatedAt)) {
         entryByAnime.set(entry.animeId, structuredClone(entry));
@@ -977,7 +980,10 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     }
 
     const entriesByAnime = new Map<string, AnimeListEntry>();
-    for (const entry of incoming.entries) {
+    const incomingMembershipIds = new Set(
+      incoming.libraryMembership ?? incoming.entries.map((entry) => entry.animeId),
+    );
+    for (const entry of incoming.entries.filter((item) => incomingMembershipIds.has(item.animeId))) {
       const mapped = { ...structuredClone(entry), animeId: remap(entry.animeId) };
       const previous = entriesByAnime.get(mapped.animeId);
       if (previous && stableSerialize(previous) !== stableSerialize(mapped)) {
@@ -1095,7 +1101,12 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       };
     });
 
-    const libraryEntries: UserLibraryEntry[] = snapshot.entries.map((entry) => ({
+    const membershipIds = new Set(
+      snapshot.libraryMembership ?? snapshot.entries.map((entry) => entry.animeId),
+    );
+    const libraryEntries: UserLibraryEntry[] = snapshot.entries
+      .filter((entry) => membershipIds.has(entry.animeId))
+      .map((entry) => ({
       id: `library-entry:${entry.animeId}` as UserLibraryEntryId,
       userId: ownerId,
       catalogAnimeId: entry.animeId as CatalogAnimeId,
