@@ -2102,6 +2102,7 @@ export class BrowserAnimeRepository {
         "syncOperations",
         "syncSessions",
         "importHistory",
+        "libraryMembership",
       ],
       "readonly",
     );
@@ -2116,6 +2117,7 @@ export class BrowserAnimeRepository {
       syncOperations,
       syncSessions,
       importHistory,
+      memberships,
     ] = await Promise.all([
       transaction.objectStore("anime").getAll(),
       transaction.objectStore("entries").getAll(),
@@ -2126,15 +2128,19 @@ export class BrowserAnimeRepository {
       transaction.objectStore("syncOperations").getAll(),
       transaction.objectStore("syncSessions").getAll(),
       transaction.objectStore("importHistory").getAll(),
+      transaction.objectStore("libraryMembership").getAll(),
     ]);
     await transaction.done;
 
     const exportedAt = new Date().toISOString();
+    const memberIds = new Set(
+      memberships.filter((membership) => membership.inLibrary !== false).map((membership) => membership.animeId),
+    );
     const library: AnimeSnapshotV4 = {
       schemaVersion: 4,
       exportedAt,
       anime: anime.map((item) => structuredClone(item)),
-      entries: entries.map((item) => structuredClone(item)),
+      entries: entries.filter((item) => memberIds.has(item.animeId)).map((item) => structuredClone(item)),
       sourceEntries: sourceEntries.map((item) => structuredClone(item)),
       conflictResolutions: mergeConflictResolutions(sourceEntries, storedResolutions)
         .map((item) => structuredClone(item)),
