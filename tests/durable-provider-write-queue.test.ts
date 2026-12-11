@@ -112,6 +112,26 @@ describe("durable provider write queue", () => {
     });
   });
 
+  it("a newer write supersedes a terminally failed write of the same field", async () => {
+    const queue = new DurableProviderWriteQueue();
+    const old = await queue.enqueue(sample);
+    for (let attempt = 0; attempt < 12; attempt++) {
+      await queue.process(async () => { throw new Error("rejected"); }, { now: Date.now() + 100_000_000 });
+    }
+    expect((await queue.list()).find(job => job.id === old.id)?.state).toBe("failed");
+    const newer = await queue.enqueue({ ...sample, payload: { progress: 9 } });
+    expect(await queue.list()).toEqual([expect.objectContaining({ id: newer.id, state: "pending", payload: { progress: 9 } })]);
+  });
+
+  it("removes unsent writes when the remote field wins reconciliation", async () => {
+    const queue = new DurableProviderWriteQueue("yummyanime");
+    const first = await queue.enqueue({ provider: "yummyanime", kind: "rating", externalId: "91", payload: { rating: 8 } });
+    const other = await queue.enqueue({ provider: "yummyanime", kind: "progress", externalId: "91", payload: { progress: 4 } });
+    expect(await queue.removeUnsent("yummyanime", "91", "rating")).toBe(1);
+    expect((await queue.list()).map(job => job.id)).toEqual([other.id]);
+    expect((await queue.list()).map(job => job.id)).not.toContain(first.id);
+  });
+
   it("notifies the owner UI when queue jobs change", async () => {
     vi.stubGlobal("navigator", { onLine: false });
     const queue = new DurableProviderWriteQueue();

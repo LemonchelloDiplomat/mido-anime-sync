@@ -123,8 +123,12 @@ export class DurableProviderWriteQueue {
     };
     const db = await database();
     const tx = db.transaction(STORE_NAME, "readwrite");
-    const pending = (await tx.store.index("by-state").getAll("pending")).filter(job => !this.providerFilter || job.provider === this.providerFilter);
-    for (const previous of pending) {
+    const [pending, failed] = await Promise.all([
+      tx.store.index("by-state").getAll("pending"),
+      tx.store.index("by-state").getAll("failed"),
+    ]);
+    const unsent = [...pending, ...failed].filter(previous => !this.providerFilter || previous.provider === this.providerFilter);
+    for (const previous of unsent) {
       if (previous.provider === job.provider && previous.externalId === job.externalId &&
           (previous.kind === job.kind || job.kind === "delete" || previous.kind === "delete")) {
         // A confirmed local delete supersedes every pending write for the same
@@ -140,6 +144,29 @@ export class DurableProviderWriteQueue {
   async list(): Promise<ProviderWriteJob[]> {
     const jobs = await (await database()).getAllFromIndex(STORE_NAME, "by-created");
     return this.providerFilter ? jobs.filter(job => job.provider === this.providerFilter) : jobs;
+  }
+
+  /** Remove stale, not-yet-sent writes after the remote side wins reconciliation. */
+  async removeUnsent(
+    provider: ProviderWriteJob["provider"],
+    externalId: string,
+    kind: ProviderWriteJob["kind"],
+  ): Promise<number> {
+    if (this.providerFilter && this.providerFilter !== provider) {
+      throw new Error("Write job belongs to another provider queue.");
+    }
+    const db = await database();
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    const [pending, failed] = await Promise.all([
+      tx.store.index("by-state").getAll("pending"),
+      tx.store.index("by-state").getAll("failed"),
+    ]);
+    const matches = [...pending, ...failed].filter(job =>
+      job.provider === provider && job.externalId === externalId && job.kind === kind
+    );
+    for (const job of matches) await tx.store.delete(job.id);
+    await tx.done;
+    return matches.length;
   }
 
   async pendingCount(): Promise<number> {

@@ -288,7 +288,7 @@ export function StreamingAccountManagerPanel({
     setSyncMessage("");
     try {
       const result = await withAccountSyncLock(onSyncAnimeGo);
-      await onWakeAnimeGoQueue?.();
+      if ((result.conflicts ?? 0) === 0) await onWakeAnimeGoQueue?.();
       if (onGetAnimeGoConflicts) setSyncConflicts(await onGetAnimeGoConflicts());
       setSyncMessage(
         `Синхронизация завершена. Получено/обновлено: ${result.imported}. Удалено из библиотеки: ${result.deleted ?? 0}. В очереди отправки: ${result.queued}. Конфликты: ${result.conflicts === undefined ? "пока не проверяются" : result.conflicts}.`,

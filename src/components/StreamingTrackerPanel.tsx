@@ -158,7 +158,7 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
         | {externalId:string;kind:"rating";rating:number|null;animeId:string;title:string}
       >=[];
       const unmappedStatuses=new Set<AnimeStatus>();
-      const remoteMissingWithBaseline:string[]=[];
+      const remoteMissingWithBaseline:Array<{externalId:string;title:string}>=[];
       const titleFor=(anime:AnimeIdentity)=>anime.titles.english||anime.titles.romaji||anime.titles.native||anime.id;
 
       for(const change of plan.remoteUpdates){
@@ -203,7 +203,7 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
         // Its absence may be a remote deletion or an incomplete API response;
         // never recreate it automatically or advance its baseline.
         if(local.baseline){
-          remoteMissingWithBaseline.push(titleFor(anime));
+          remoteMissingWithBaseline.push({externalId:anime.externalIds.yummyanime!,title:titleFor(anime)});
           continue;
         }
         const externalId=anime.externalIds.yummyanime;
@@ -256,6 +256,23 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
         !localWithBaselines.some(item=>item.anime.externalIds.yummyanime===row.anime.externalIds.yummyanime)
       ).length;
       const localUpdates=plan.localUpdates.map(change=>({...change.entry,source:"local" as const}));
+      // If YummyAnime is newer, discard stale queued local writes for those
+      // exact fields so a delayed retry cannot overwrite the accepted remote value.
+      for(const change of plan.localUpdates){
+        const externalId=localById.get(change.animeId)?.anime.externalIds.yummyanime;
+        if(!externalId)continue;
+        for(const field of change.fields){
+          const kind=field==="status"?"list":field==="favorite"?"favorite":field==="progress"?"progress":"rating";
+          await yummyAnimeProviderWriteQueue.removeUnsent("yummyanime",externalId,kind);
+        }
+      }
+      // A previously synced title missing from the latest list is not recreated
+      // automatically; cancel stale queued writes until the remote state is known again.
+      for(const missing of remoteMissingWithBaseline){
+        for(const kind of ["list","favorite","progress","rating"] as const){
+          await yummyAnimeProviderWriteQueue.removeUnsent("yummyanime",missing.externalId,kind);
+        }
+      }
       const conflictPreview=plan.conflicts.slice(0,10).map(conflict=>
         "• "+(localById.get(conflict.animeId)?.anime.titles.english??conflict.animeId)+
         " · "+conflict.field+": local="+String(conflict.localValue)+", YummyAnime="+String(conflict.remoteValue)
