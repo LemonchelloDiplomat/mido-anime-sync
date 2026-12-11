@@ -108,7 +108,7 @@
 
 ## Этап 4. Унифицировать импорт, экспорт и синхронизацию
 
-**Progress update (2026-12-12):** shared six-provider import boundary is implemented on `feature/six-provider-sync-completion`. Streaming account imports and MAL/AniList/Shikimori sync snapshots now pass through the same provider identity resolver. YummyAnime status/favorite writes now have a fresh-snapshot diff, explicit preview/confirmation and read-back verification. Additional progress (2026-12-12): the import journal now persists blocked collision reports and resumes chunked imports after interruption. A shared export payload contract is wired into the catalog account sync and YummyAnime planner; AnimeGO retains its durable native write queue, while Anixart is explicitly read-only. MAL, AniList and Shikimori server requests are throttled with serialized provider rate limiters. Remaining work is end-to-end runtime verification on the user's Windows installation and final review of the complete six-provider stack.
+**Progress update (2026-12-12):** shared six-provider import boundary is implemented on `feature/six-provider-sync-completion`. Streaming account imports and MAL/AniList/Shikimori sync snapshots now pass through the same provider identity resolver. YummyAnime status/favorite writes now have a fresh-snapshot diff, explicit preview/confirmation and read-back verification. Additional progress (2026-12-12): the import journal now persists blocked collision reports and resumes chunked imports after interruption. A shared export payload contract is wired into the catalog account sync and YummyAnime planner; AnimeGO retains its durable native write queue, while Anixart is explicitly read-only. MAL, AniList and Shikimori server requests are throttled with serialized provider rate limiters. Remaining work is end-to-end runtime verification on the user's Windows installation and final review of the complete six-provider stack. Regression hardening after CI exposed three YummyAnime edge cases: a complete watch-history snapshot now resets progress to zero when a title has no watched events; history pagination uses raw API row counts so malformed events cannot truncate later pages; and the client validates numeric anime/video IDs correctly. The local history route no longer clamps offsets at 10,000. These fixes have dedicated regression tests. CI is necessary but does not close Stage 4: live account read/write verification and Windows Tauri runtime checks remain open.
 
 ### 4.1 Единый import pipeline
 `Fetch → Parse → Validate → Resolve identity → Preview → Apply`
@@ -140,8 +140,13 @@
 - [x] Retry/backoff, idempotent status/list writes, read-back verification и provider throttling; AniList ограничен консервативным режимом 28 запросов/минуту.
 - [x] Baseline advances only after full successful reconciliation.
 - [x] Provider list progress отделён от playback position и player progress.
+- [x] YummyAnime: регрессия нулевого прогресса, raw-row pagination, большие offsets и числовые ID покрыты отдельными тестами.
+- [ ] Запустить Windows Tauri runtime на реальном профиле и подтвердить загрузку/сохранение provider baselines без повреждения личной библиотеки.
+- [ ] Для каждого подключённого сервиса выполнить read-only account refresh и сверить количество/поля с сайтом или официальным API.
+- [ ] Для каждого поддерживаемого write-поля выполнить контролируемое изменение, повторное чтение и сверку persisted value; Anixart и unsupported-поля проверить как read-only.
+- [ ] Проверить offline → online, отмену операции, повтор после сбоя и восстановление очереди/журнала на Windows runtime.
 
-**Готово, когда:** все шесть сервисов проходят через общие import/export/sync contracts и capability registry, сохраняя собственные transports/parsers; неподдерживаемые операции не эмулируются.
+**Готово, когда:** все шесть сервисов проходят через общие import/export/sync contracts и capability registry, сохраняют собственные transports/parsers, а перечисленные Windows/live-account проверки завершены и задокументированы; неподдерживаемые операции не эмулируются.
 
 ## Этап 5. Довести Anixart до полноценной интеграции
 
