@@ -199,7 +199,7 @@ export function applyCatalogMetadataEnrichment(
   const mergedProvenance = mergeCatalogMetadataProvenance(
     record.metadataProvenance,
     incomingProvenance,
-    { replaceVerifiedFields: options.replaceVerifiedFields },
+    options.replaceVerifiedFields ? { replaceVerifiedFields: options.replaceVerifiedFields } : {},
   );
   const identity = structuredClone(record.identity) as Omit<AnimeIdentity, "id">;
   const acceptedFields: CatalogMetadataField[] = [];
