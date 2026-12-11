@@ -19,7 +19,9 @@ pub fn run() {
             if !browser_args.trim().is_empty() {
                 browser_args.push(' ');
             }
-            browser_args.push_str(&format!("--proxy-server={proxy_url}"));
+            browser_args.push_str(&format!(
+                "--proxy-server={proxy_url} --proxy-bypass-list=localhost;127.0.0.1;[::1];*.localhost;<local>"
+            ));
             std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", browser_args);
         }
         Err(error) => {
