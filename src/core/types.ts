@@ -296,6 +296,8 @@ export interface AnimeSnapshotV4 {
   sourceEntries: AnimeSourceEntry[];
   conflictResolutions: ConflictResolution[];
   animeRelations: AnimeRelation[];
+  /** Explicit personal-library membership. Older backups infer membership from entries. */
+  libraryMembership?: string[];
   /** Pending explicit local deletions that must be confirmed on the provider at next sync. */
   deletionIntents?: SyncDeletionIntent[];
 }
