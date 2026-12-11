@@ -1012,6 +1012,7 @@ async fn animego_fetch_account_page(
         outgoing = outgoing.header("Turbo-Frame", frame_id);
     }
 
+    log::debug!(target: "mido::animego", "Account-list page request started");
     let response = outgoing.send().await
         .map_err(|error| {
             let kind = if error.is_timeout() { "timeout" }
@@ -1019,9 +1020,12 @@ async fn animego_fetch_account_page(
                 else if error.is_request() { "request" }
                 else if error.is_body() { "response-body" }
                 else { "transport" };
-            format!("AnimeGO request failed ({kind}): {error}")
+            let safe_error = error.without_url().to_string();
+            log::error!(target: "mido::animego", "Account-list transport failure ({kind}): {safe_error}");
+            format!("AnimeGO request failed ({kind}): {safe_error}")
         })?;
     let status = response.status().as_u16();
+    log::debug!(target: "mido::animego", "Account-list page responded with HTTP {status}");
     let final_url = response.url().clone();
     if final_url.scheme() != "https" || final_url.host_str() != Some("animego.me") {
         return Err("AnimeGO перенаправил запрос за пределы разрешённого домена.".to_string());
@@ -1045,6 +1049,7 @@ async fn animego_fetch_account_page(
 
 #[tauri::command]
 pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, String> {
+    log::info!(target: "mido::animego", "Starting account-list synchronization");
     let raw = streaming_secret_get(ANIMEGO_SESSION_KEY.to_string())?
         .ok_or_else(|| "Сначала подключи аккаунт AnimeGO.".to_string())?;
     let mut session: AnimeGoStoredSession = serde_json::from_str(&raw)
@@ -1069,6 +1074,7 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
         .build()
         .map_err(|_| "Не удалось запустить защищённый HTTP-клиент AnimeGO.".to_string())?;
 
+    log::debug!(target: "mido::animego", "Checking stored AnimeGO session against the home page");
     let home = animego_fetch_account_page(&client, &mut cookies, "/", ANIMEGO_ORIGIN, None).await\n        .map_err(|error| format!("AnimeGO session check (GET /): {error}"))?;
     if !(200..300).contains(&home.status) {
         return Err(format!("AnimeGO не подтвердил сессию (HTTP {}). Повтори вход в аккаунт.", home.status));
@@ -1097,6 +1103,7 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
     let mut seen = std::collections::HashSet::new();
 
     for list_type in 1u8..=6u8 {
+        log::info!(target: "mido::animego", "Fetching AnimeGO list category {list_type}");
         let referer = format!("{ANIMEGO_ORIGIN}/profile/{}?type={}", session.user_id, list_type);
         let profile_path = format!("/profile/{}?type={}", session.user_id, list_type);
         let mut page = animego_fetch_account_page(&client, &mut cookies, &profile_path, ANIMEGO_ORIGIN, None).await\n            .map_err(|error| format!("AnimeGO list category {list_type} (GET profile): {error}"))?;
@@ -1131,6 +1138,7 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
             }
 
             page_count = page_count.saturating_add(1);
+            log::debug!(target: "mido::animego", "AnimeGO category {list_type}, page {page_count}: parsed {} entries", parsed.items.len());
             item_count += parsed.items.len();
             for item in parsed.items {
                 if seen.insert(item.list_entry_id.clone()) {
@@ -1157,6 +1165,7 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
                 return Err(format!("AnimeGO не смог загрузить следующую страницу списка (HTTP {}).", page.status));
             }
         }
+        log::info!(target: "mido::animego", "AnimeGO category {list_type} completed: {page_count} pages, {item_count} entries");
         lists.push(AnimeGoAccountListSummary { list_type, page_count, item_count });
     }
 
@@ -1165,6 +1174,7 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
         .map_err(|_| "Не удалось обновить защищённую сессию AnimeGO.".to_string())?;
     streaming_secret_set(ANIMEGO_SESSION_KEY.to_string(), serialized)?;
 
+    log::info!(target: "mido::animego", "AnimeGO account-list synchronization completed: {} unique entries", all_items.len());
     Ok(AnimeGoAccountListResponse {
         provider: "animego",
         account: AnimeGoAccountIdentity {
