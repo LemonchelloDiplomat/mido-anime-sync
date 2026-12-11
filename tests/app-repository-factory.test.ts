@@ -135,10 +135,18 @@ describe("application repository factory", () => {
       const deletionBackup = await repository.fullBackupSnapshot?.();
       expect(deletionBackup?.library.anime.some((item) => item.id === providerAnime.id)).toBe(true);
       expect(deletionBackup?.providerDeletionIntents).toHaveLength(1);
-      await repository.restoreFullBackup?.(deletionBackup);
+      const restoredBackup = deletionBackup && {
+        ...deletionBackup,
+        providerDeletionIntents: deletionBackup.providerDeletionIntents?.map((intent) => ({
+          ...intent, userId: "previous-device-owner",
+        })),
+      };
+      await repository.restoreFullBackup?.(restoredBackup);
       expect(await repository.getAnime(providerAnime.id)).toBeDefined();
       expect((await repository.getAll()).some((item) => item.anime.id === providerAnime.id)).toBe(false);
-      expect((await repository.fullBackupSnapshot?.())?.providerDeletionIntents).toHaveLength(1);
+      const restoredIntents = (await repository.fullBackupSnapshot?.())?.providerDeletionIntents;
+      expect(restoredIntents).toHaveLength(1);
+      expect(restoredIntents?.[0]?.userId).not.toBe("previous-device-owner");
 
       await repository.saveEntry({
         animeId: providerAnime.id,
