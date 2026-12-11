@@ -156,7 +156,7 @@ describe("YummyAnime adapter", () => {
       titles: { romaji: "Nested Chronicle" },
       posterUrl: "https://img.example/nested.jpg",
     });
-    expect(snapshot.entries[0]).toMatchObject({ animeId: "yummyanime:10002", progress: 2 });
+    expect(snapshot.entries[0]).toMatchObject({ animeId: "yummyanime:10002", progress: 2, sourceMetadata: { statusKnown: false, progressKnown: true, scoreKnown: false, favoriteKnown: false } });
     expect(snapshot.entries[0]?.sourceMetadata?.videoIds).toEqual(["51001", "51002"]);
   });
 
