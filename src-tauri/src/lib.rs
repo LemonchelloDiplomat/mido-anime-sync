@@ -2,10 +2,19 @@ mod commands;
 mod animego_bridge;
 mod animego_event_bridge;
 mod animego_script_inspector;
+mod diagnostics;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            use tauri::Manager;
+            let log_dir = app.path().app_log_dir()?;
+            std::fs::create_dir_all(&log_dir)?;
+            diagnostics::initialize(log_dir.join("mido-diagnostics.jsonl"))?;
+            log::info!(target: "mido::startup", "Native diagnostics initialized");
+            Ok(())
+        })
         .on_window_event(|window, event| {
             if window.label() == "animego-auth" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -16,6 +25,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::backup_save_json,
+            commands::diagnostics_write_log,
+            commands::diagnostics_read_logs,
+            commands::diagnostics_clear_logs,
             commands::streaming_secret_get,
             commands::streaming_secret_set,
             commands::streaming_secret_remove,
