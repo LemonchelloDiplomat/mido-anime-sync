@@ -1131,6 +1131,8 @@ export class BrowserAnimeRepository {
   }
 
   async getEntry(animeId: string): Promise<AnimeListEntry | undefined> {
+    const membership = await this.db.get("libraryMembership", animeId);
+    if (!membership || membership.inLibrary === false) return undefined;
     const value = await this.db.get("entries", animeId);
     return value ? structuredClone(value) : undefined;
   }
@@ -1246,25 +1248,49 @@ export class BrowserAnimeRepository {
       entry: AnimeListEntry | undefined;
     }>
   > {
-    const transaction = this.db.transaction(["anime", "entries"], "readonly");
+    const transaction = this.db.transaction(["anime", "entries", "libraryMembership"], "readonly");
 
-    const [animeList, entriesList] = await Promise.all([
+    const [animeList, entriesList, memberships] = await Promise.all([
       transaction.objectStore("anime").getAll(),
       transaction.objectStore("entries").getAll(),
+      transaction.objectStore("libraryMembership").getAll(),
     ]);
 
     await transaction.done;
 
+    const memberIds = new Set(
+      memberships.filter((membership) => membership.inLibrary !== false).map((membership) => membership.animeId),
+    );
     const entriesByAnimeId = new Map(
       entriesList.map((entry) => [entry.animeId, entry]),
     );
 
-    return animeList.map((anime) => ({
-      anime: structuredClone(anime),
-      entry: entriesByAnimeId.has(anime.id)
-        ? structuredClone(entriesByAnimeId.get(anime.id)!)
-        : undefined,
-    }));
+    return animeList
+      .filter((anime) => memberIds.has(anime.id))
+      .map((anime) => ({
+        anime: structuredClone(anime),
+        entry: entriesByAnimeId.has(anime.id)
+          ? structuredClone(entriesByAnimeId.get(anime.id)!)
+          : undefined,
+      }));
+  }
+
+  /** All locally cached catalog records, including titles outside the personal library. */
+  async getAllCatalogAnime(): Promise<AnimeIdentity[]> {
+    return (await this.db.getAll("anime")).map((anime) => structuredClone(anime));
+  }
+
+  /** Resolves a catalog record by an exact provider ID without requiring library membership. */
+  async findAnimeByExternalId(provider: ServiceId, externalId: string): Promise<AnimeIdentity | undefined> {
+    const normalized = externalId.trim();
+    if (!normalized) return undefined;
+    const matches = (await this.db.getAll("anime")).filter(
+      (anime) => anime.externalIds[provider]?.trim() === normalized,
+    );
+    if (matches.length > 1) {
+      throw new Error(`Ambiguous catalog identity for ${provider} external ID "${normalized}".`);
+    }
+    return matches[0] ? structuredClone(matches[0]) : undefined;
   }
 
   /**
