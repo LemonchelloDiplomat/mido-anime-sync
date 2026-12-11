@@ -15,6 +15,7 @@ const SIDEcar_KEYS = {
   libraryMembership: "otherStore:libraryMembership",
   localSourceEntries: "localSourceEntries",
   unresolvedProviderEntries: "unresolvedProviderEntries",
+  providerDeletionIntents: "providerDeletionIntents",
 } as const;
 
 export interface PreservedAppMetadataRecord {
@@ -169,6 +170,14 @@ export class CatalogLibraryOperationalSidecar {
       !record || typeof record !== "object" || typeof (record as { id?: unknown }).id !== "string"
     )) throw new Error("Import history must contain records with stable IDs.");
     await this.repository.replaceSidecarCollection(SIDEcar_KEYS.importHistory, records);
+  }
+
+  async replaceProviderDeletionIntents(records: unknown[]): Promise<void> {
+    if (!Array.isArray(records) || records.some((record) =>
+      !record || typeof record !== "object" ||
+      typeof (record as { id?: unknown }).id !== "string"
+    )) throw new Error("Provider deletion intents must contain stable IDs.");
+    await this.repository.replaceSidecarCollection(SIDEcar_KEYS.providerDeletionIntents, records);
   }
 
   async getImportHistory(): Promise<PreservedImportHistoryRecord[]> {
