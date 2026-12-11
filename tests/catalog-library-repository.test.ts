@@ -910,6 +910,36 @@ describe("CatalogLibraryRepository", () => {
   });
 
 
+  it("preserves provenance only for unchanged catalogue fields when applying a legacy snapshot", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      const original = makeCatalog();
+      const provenance = createProviderMetadataProvenance(
+        original.identity,
+        "myanimelist",
+        "100",
+        "2026-12-01T00:00:00.000Z",
+      );
+      await storage.saveCatalogAnime({ ...original, metadataProvenance: provenance });
+      const snapshot = await adapter.snapshot();
+      snapshot.anime[0]!.titles = { english: "Changed by imported snapshot", synonyms: [] };
+      await adapter.restoreSnapshot(snapshot);
+
+      const restored = await storage.getCatalogAnime(catalogId);
+      expect(restored?.identity.titles.english).toBe("Changed by imported snapshot");
+      expect(restored?.metadataProvenance?.titles).toMatchObject({
+        origin: "legacy_unknown", confidence: "unknown",
+      });
+      expect(restored?.metadataProvenance?.episodes).toMatchObject({
+        origin: "provider", provider: "myanimelist", externalId: "100",
+      });
+    } finally {
+      adapter.close();
+    }
+  });
+
   it("covers remaining repository-port operations: metadata, relations, conflicts, sessions and deletion intents", async () => {
     const name = await createSandbox();
     const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
