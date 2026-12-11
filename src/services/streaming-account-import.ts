@@ -24,5 +24,6 @@ export function reconcileStreamingAccountSnapshot(
     if (!anime) throw new Error("Streaming account entry references a missing anime: " + entry.animeId);
     return { anime, entry };
   });
-  return buildProviderImportBatch(provider, importRows, existingAnime, snapshot.exportedAt).snapshot;
+  const batch = buildProviderImportBatch(provider, importRows, existingAnime, snapshot.exportedAt);
+  return { ...batch.snapshot, entries: batch.snapshot.sourceEntries };
 }
