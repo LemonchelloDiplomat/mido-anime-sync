@@ -2153,12 +2153,12 @@ export class BrowserAnimeRepository {
       if (row.key.startsWith("catalogMetadataProvenance:")) {
         const animeId = row.key.slice("catalogMetadataProvenance:".length);
         const item = metadataByAnimeId.get(animeId) ?? {};
-        item.provenance = typeof row.value === "string" ? row.value : undefined;
+        if (typeof row.value === "string") item.provenance = row.value;
         metadataByAnimeId.set(animeId, item);
       } else if (row.key.startsWith("catalogMetadataSources:")) {
         const animeId = row.key.slice("catalogMetadataSources:".length);
         const item = metadataByAnimeId.get(animeId) ?? {};
-        item.sources = typeof row.value === "string" ? row.value : undefined;
+        if (typeof row.value === "string") item.sources = row.value;
         metadataByAnimeId.set(animeId, item);
       }
     }
