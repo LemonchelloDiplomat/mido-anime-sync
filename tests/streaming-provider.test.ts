@@ -22,12 +22,12 @@ describe("streaming provider contracts", () => {
   it("declares account and progress capabilities only where implemented", () => {
     expect(STREAMING_PROVIDER_CAPABILITIES.yummyanime).toMatchObject({
       accountConnection: true, listImport: true, listWrite: true,
-      watchProgressRead: false, watchProgressWrite: false,
+      watchProgressRead: true, watchProgressWrite: false,
     });
     expect(getStreamingProviderCapabilities("animego")).toMatchObject({
       catalogSearch: true, titleDetails: true,
-      accountConnection: true, listImport: true, listWrite: false,
-      watchProgressRead: true, watchProgressWrite: false,
+      accountConnection: true, listImport: true, listWrite: true,
+      watchProgressRead: true, watchProgressWrite: true,
     });
     expect(getStreamingProviderCapabilities("anixart")).toMatchObject({
       catalogSearch: false, titleDetails: false, seasonsAndEpisodes: false, voiceTracks: false,
@@ -37,6 +37,30 @@ describe("streaming provider contracts", () => {
     const copy = getStreamingProviderCapabilities("animego");
     copy.limitations?.push("mutated");
     expect(STREAMING_PROVIDER_CAPABILITIES.animego.limitations).not.toContain("mutated");
+  });
+
+  it("projects streaming capabilities from the canonical adapter registry", () => {
+    expect(STREAMING_PROVIDER_CAPABILITIES.animego).toMatchObject({
+      catalogSearch: true,
+      titleDetails: true,
+      seasonsAndEpisodes: true,
+      voiceTracks: true,
+      listWrite: true,
+      watchProgressRead: true,
+      watchProgressWrite: true,
+    });
+    expect(STREAMING_PROVIDER_CAPABILITIES.yummyanime).toMatchObject({
+      listWrite: true,
+      watchProgressRead: true,
+      watchProgressWrite: false,
+    });
+    expect(STREAMING_PROVIDER_CAPABILITIES.anixart).toMatchObject({
+      catalogSearch: false,
+      listImport: true,
+      listWrite: false,
+      watchProgressRead: false,
+      watchProgressWrite: false,
+    });
   });
 
   it("maps streaming provider IDs to existing source-entry IDs", () => {
