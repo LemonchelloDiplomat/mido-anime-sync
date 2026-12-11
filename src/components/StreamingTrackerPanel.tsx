@@ -169,6 +169,8 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
       const operations:Array<
         | {externalId:string;kind:"list";listId:number;animeId:string;title:string}
         | {externalId:string;kind:"favorite";favorite:boolean;animeId:string;title:string}
+        | {externalId:string;kind:"progress";progress:number;animeId:string;title:string}
+        | {externalId:string;kind:"rating";rating:number|null;animeId:string;title:string}
       >=[];
       const unmappedStatuses=new Set<AnimeStatus>();
       const titleFor=(anime:AnimeIdentity)=>anime.titles.english||anime.titles.romaji||anime.titles.native||anime.id;
@@ -188,6 +190,18 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
           }else if(field==="favorite"&&typeof exportable.fields.favorite==="boolean"){
             operations.push({
               externalId:change.externalId,kind:"favorite",favorite:exportable.fields.favorite,
+              animeId:change.animeId,title:titleFor(localAnime),
+            });
+          }else if(field==="progress"&&typeof exportable.fields.progress==="number"){
+            operations.push({
+              externalId:change.externalId,kind:"progress",progress:exportable.fields.progress,
+              animeId:change.animeId,title:titleFor(localAnime),
+            });
+          }else if(field==="score"&&exportable.fields.score!==undefined){
+            const score=exportable.fields.score;
+            operations.push({
+              externalId:change.externalId,kind:"rating",
+              rating:score===null||score<=0?null:Math.max(1,Math.min(10,Math.round(score/10))),
               animeId:change.animeId,title:titleFor(localAnime),
             });
           }
@@ -212,6 +226,13 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
         if(exportable.fields.favorite===true)operations.push({
           externalId,kind:"favorite",favorite:true,animeId:anime.id,title:titleFor(anime),
         });
+        if(typeof exportable.fields.progress==="number"&&exportable.fields.progress>0)operations.push({
+          externalId,kind:"progress",progress:exportable.fields.progress,animeId:anime.id,title:titleFor(anime),
+        });
+        if(typeof exportable.fields.score==="number"&&exportable.fields.score>0)operations.push({
+          externalId,kind:"rating",rating:Math.max(1,Math.min(10,Math.round(exportable.fields.score/10))),
+          animeId:anime.id,title:titleFor(anime),
+        });
       }
 
       const conflictAnimeIds=new Set(plan.conflicts.map(conflict=>conflict.animeId));
@@ -226,7 +247,11 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
       ).join("\\n");
       const unsupportedSummary=plan.unsupportedLocalChanges.reduce((count,change)=>count+change.fields.length,0);
       const preview=operations.slice(0,20).map(operation=>
-        "• "+operation.title+" · "+(operation.kind==="list"?"список ID "+operation.listId:"избранное: "+(operation.favorite?"включить":"выключить"))
+        "• "+operation.title+" · "+
+        (operation.kind==="list"?"список ID "+operation.listId:
+          operation.kind==="favorite"?"избранное: "+(operation.favorite?"включить":"выключить"):
+          operation.kind==="progress"?"прогресс: "+operation.progress:
+          "оценка: "+(operation.rating??"удалить"))
       ).join("\\n");
 
       if(!operations.length&&!localUpdates.length&&!plan.unmatchedRemote.length){
@@ -261,9 +286,14 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
       if(localUpdates.length)await onApplyLocalUpdates(localUpdates);
 
       for(const operation of operations){
-        await yummyAnimeProviderWriteQueue.enqueue(operation.kind==="list"
-          ? {provider:"yummyanime",kind:"list",externalId:operation.externalId,payload:{listId:operation.listId}}
-          : {provider:"yummyanime",kind:"favorite",externalId:operation.externalId,payload:{favorite:operation.favorite}});
+        const job=operation.kind==="list"
+          ? {provider:"yummyanime" as const,kind:"list" as const,externalId:operation.externalId,payload:{listId:operation.listId}}
+          : operation.kind==="favorite"
+            ? {provider:"yummyanime" as const,kind:"favorite" as const,externalId:operation.externalId,payload:{favorite:operation.favorite}}
+            : operation.kind==="progress"
+              ? {provider:"yummyanime" as const,kind:"progress" as const,externalId:operation.externalId,payload:{progress:operation.progress}}
+              : {provider:"yummyanime" as const,kind:"rating" as const,externalId:operation.externalId,payload:{rating:operation.rating}};
+        await yummyAnimeProviderWriteQueue.enqueue(job);
       }
       if(operations.length)await yummyRunnerRef.current?.wake();
       const jobs=await yummyAnimeProviderWriteQueue.list();
@@ -275,7 +305,7 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
         ". Конфликтов оставлено без изменений: "+plan.conflicts.length+
         ". Неподдерживаемых локальных изменений: "+unsupportedSummary+
         (unmappedStatuses.size?". Не настроены статусы: "+[...unmappedStatuses].map(value=>STATUS_LABELS[value]).join(", "):"")+
-        ". Каждая отправленная операция проверяется повторным чтением YummyAnime."
+        ". Прогресс и оценки подтверждаются отдельной проверкой YummyAnime; остальные поля проверяются повторным чтением списка."+(historyWarning?"\\n"+historyWarning:"")
       );
     }catch(e){setError(e instanceof Error?e.message:"Не удалось синхронизировать список YummyAnime.");}
     finally{setBusy(false);}
