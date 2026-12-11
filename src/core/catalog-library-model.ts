@@ -46,6 +46,58 @@ export interface CatalogMetadataSource {
   suppliedFields: string[];
 }
 
+export type CatalogMetadataField = Exclude<
+  keyof AnimeIdentity,
+  "id" | "externalIds" | "providerScores" | "providerMetadata"
+>;
+
+export interface CatalogMetadataProvenance {
+  /** Legacy records are explicitly marked unverified instead of inventing a provider. */
+  origin: "provider" | "legacy_unknown";
+  provider: ServiceId | null;
+  externalId: string | null;
+  fetchedAt: string | null;
+  confidence: "verified" | "inferred" | "unknown";
+}
+
+export type CatalogMetadataProvenanceMap = Partial<
+  Record<CatalogMetadataField, CatalogMetadataProvenance>
+>;
+
+/** Fields present in the legacy row, with unknown source retained explicitly. */
+export function createLegacyMetadataProvenance(
+  identity: Omit<AnimeIdentity, "id">,
+): CatalogMetadataProvenanceMap {
+  const fields: CatalogMetadataField[] = [
+    "titles", "year", "format", "episodes", "episodesAired", "durationMinutes",
+    "endDate", "season", "seasonYear", "sourceMaterial", "countryOfOrigin",
+    "synopsis", "background", "bannerUrl", "genres", "themes", "demographics",
+    "tags", "studios", "producers", "licensors", "staff", "ageRating",
+    "posterUrl", "averageScore", "startDate", "startDateParts", "endDateParts",
+    "releaseStatus",
+  ];
+  const provenance: CatalogMetadataProvenanceMap = {};
+  for (const field of fields) {
+    const value = identity[field];
+    if (value === undefined || value === null) continue;
+    if (typeof value === "string" && value.trim() === "") continue;
+    if (Array.isArray(value) && value.length === 0) continue;
+    if (field === "titles") {
+      const titles = value as AnimeIdentity["titles"];
+      if (!titles.english?.trim() && !titles.romaji?.trim() &&
+          !titles.native?.trim() && titles.synonyms.length === 0) continue;
+    }
+    provenance[field] = {
+      origin: "legacy_unknown",
+      provider: null,
+      externalId: null,
+      fetchedAt: null,
+      confidence: "unknown",
+    };
+  }
+  return provenance;
+}
+
 /** User-owned state. No provider token, provider entry ID or remote baseline. */
 export interface UserLibraryEntry {
   id: UserLibraryEntryId;
