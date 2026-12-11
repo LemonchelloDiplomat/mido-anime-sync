@@ -171,7 +171,7 @@ function validateProviderWriteQueue(value: unknown): ProviderWriteJob[] {
       !isNonEmptyString(raw.id) ||
       raw.provider !== "animego" ||
       !kinds.includes(raw.kind as (typeof kinds)[number]) ||
-      !/^\\d+$/.test(String(raw.externalId ?? "")) ||
+      !/^\d+$/.test(String(raw.externalId ?? "")) ||
       !isNonEmptyString(raw.titleUrl) ||
       !states.includes(raw.state as (typeof states)[number]) ||
       !isCount(raw.attempts) ||
@@ -190,9 +190,9 @@ function validateProviderWriteQueue(value: unknown): ProviderWriteJob[] {
     try { url = new URL(raw.titleUrl); } catch {
       throw new Error("В очереди AnimeGO обнаружена некорректная ссылка на тайтл.");
     }
-    const urlId = url.pathname.match(/-(\\d+)\\/?$/)?.[1];
+    const urlId = url.pathname.match(/-(\d+)\/?$/)?.[1];
     if (url.protocol !== "https:" || url.hostname !== "animego.me" ||
-      !/^\\/anime\\/[^/]+-\\d+\\/?$/.test(url.pathname) || urlId !== raw.externalId) {
+      !/^\/anime\/[^/]+-\d+\/?$/.test(url.pathname) || urlId !== raw.externalId) {
       throw new Error("В очереди AnimeGO обнаружена некорректная ссылка или несовпадающий ID.");
     }
 
