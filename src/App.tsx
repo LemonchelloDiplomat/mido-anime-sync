@@ -2304,6 +2304,61 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       remoteDeleted += deletionResult.deleted;
       failures.push(...deletionResult.failures);
 
+      // The catalog model has its own durable deletion queue. Reconcile it
+      // against the provider snapshot so clears/removals also work when no
+      // legacy SyncDeletionIntent was created by the UI.
+      if (activeRepository.getProviderDeletionIntents &&
+          activeRepository.acknowledgeProviderDeletionIntent) {
+        const providerDeletionIntents = await activeRepository.getProviderDeletionIntents(providerSource);
+        const legacyCandidateByExternalId = new Map(
+          remoteDeletionCandidates.map((candidate) => [candidate.intent.externalId, candidate]),
+        );
+        const succeededLegacyIntentIds = new Set(deletionResult.succeededIntentIds);
+        for (const intent of providerDeletionIntents) {
+          const legacyCandidate = legacyCandidateByExternalId.get(intent.externalId);
+          if (legacyCandidate) {
+            if (succeededLegacyIntentIds.has(legacyCandidate.intent.id)) {
+              await activeRepository.acknowledgeProviderDeletionIntent(intent.id);
+            }
+            // A failed legacy deletion already has a retryable journal entry.
+            continue;
+          }
+
+          const remoteAnime = remoteSnapshot.anime.find(
+            (anime) => anime.externalIds[providerSource] === intent.externalId,
+          );
+          const remoteEntry = remoteAnime
+            ? remoteSnapshot.entries.find((entry) => entry.animeId === remoteAnime.id)
+            : undefined;
+          if (!remoteAnime || !remoteEntry) {
+            await activeRepository.acknowledgeProviderDeletionIntent(intent.id);
+            continue;
+          }
+
+          const entryId = provider === "anilist"
+            ? Number(remoteEntry.sourceMetadata?.anilistEntryId)
+            : provider === "shikimori"
+              ? Number(remoteEntry.sourceMetadata?.shikimoriRateId)
+              : undefined;
+          if (provider !== "mal" && (!Number.isSafeInteger(entryId) || entryId! <= 0)) {
+            failures.push(intent.catalogAnimeId + " (не удалось определить ID удалённой записи провайдера)");
+            continue;
+          }
+          try {
+            await deleteAccountEntry(provider, {
+              externalId: intent.externalId,
+              ...(entryId !== undefined ? { entryId } : {}),
+            });
+            await activeRepository.acknowledgeProviderDeletionIntent(intent.id);
+            remoteSucceeded += 1;
+            remoteDeleted += 1;
+          } catch (error) {
+            failures.push(intent.catalogAnimeId + " (удаление на сервисе: " +
+              (error instanceof Error ? error.message : "ошибка") + ")");
+          }
+        }
+      }
+
       for (let index = 0; index < localChangesToApply.length; index += 1) {
         const change = localChangesToApply[index]!;
         const operation = localJournalOperations[index]!;
