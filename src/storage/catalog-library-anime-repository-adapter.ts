@@ -266,7 +266,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         const entry = entriesByCatalogId.get(record.id)!;
         return {
           anime: await this.toIdentity(record),
-          entry: await this.toLibraryEntry(entry),
+          entry: (await this.getEntry(record.id)) ?? await this.toLibraryEntry(entry),
         };
       }));
   }
