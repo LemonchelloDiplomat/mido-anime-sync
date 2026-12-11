@@ -78,6 +78,7 @@ export async function fetchAllYummyAnimeHistory(): Promise<import("../core/types
   const exportedAt = new Date().toISOString();
   const pageSize = 500;
   const maxPages = 200;
+  let complete = false;
   for (let page = 0; page < maxPages; page++) {
     const snapshot = await fetchYummyAnimeHistory(pageSize, page * pageSize);
     for (const anime of snapshot.anime) animeById.set(anime.id, anime);
@@ -98,7 +99,13 @@ export async function fetchAllYummyAnimeHistory(): Promise<import("../core/types
         },
       });
     }
-    if (snapshot.entries.length < pageSize) break;
+    if (snapshot.entries.length < pageSize) {
+      complete = true;
+      break;
+    }
+  }
+  if (!complete) {
+    throw new Error("История YummyAnime превысила безопасный предел страниц; неполный снимок нельзя использовать для синхронизации прогресса.");
   }
   const anime = [...animeById.values()];
   const entries = [...entriesById.values()];
