@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AnimeIdentity, AnimeListEntry, AnimeStatus } from "../core/types.js";
 import { normalizeYummyLists, yummyTrackerApi, type YummyAccountStatus } from "../services/streaming-tracker-api.js";
-import { runConfirmedTrackerWrites } from "../services/streaming-tracker-write-queue.js";
+import { ProviderWriteQueueRunner, yummyAnimeProviderWriteQueue, type ProviderWriteJob } from "../services/durable-provider-write-queue.js";
 import { buildYummySyncWritePlan } from "../services/yummyanime-sync-plan.js";
 
 type LibraryRow = { anime: AnimeIdentity; entry: AnimeListEntry | undefined };
@@ -49,6 +49,31 @@ export function StreamingTrackerPanel({ items, onImport }: {
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
   const [importCount,setImportCount]=useState<number|null>(null);
+  const onImportRef=useRef(onImport);
+  const yummyRunnerRef=useRef<ProviderWriteQueueRunner|null>(null);
+  useEffect(()=>{onImportRef.current=onImport;},[onImport]);
+  useEffect(()=>{
+    const runner=new ProviderWriteQueueRunner(yummyAnimeProviderWriteQueue,async(job:ProviderWriteJob)=>{
+      if(job.provider!=="yummyanime")throw new Error("Job belongs to another provider.");
+      if(job.kind==="list")await yummyTrackerApi.setList(job.externalId,job.payload.listId!);
+      else if(job.kind==="favorite")await yummyTrackerApi.setFavorite(job.externalId,job.payload.favorite!);
+      else throw new Error("Unsupported YummyAnime write operation: "+job.kind);
+      const snapshot=await yummyTrackerApi.lists();
+      const verified=normalizeYummyLists(snapshot).find(row=>row.anime.externalIds.yummyanime===job.externalId);
+      if(!verified)throw new Error("YummyAnime read-back did not return the updated title.");
+      if(job.kind==="list"&&String(verified.entry.sourceMetadata?.yummyanimeListId??"")!==String(job.payload.listId)) {
+        throw new Error("YummyAnime list change was not confirmed by read-back.");
+      }
+      if(job.kind==="favorite"&&(verified.entry.sourceMetadata?.favoriteKnown!==true||verified.entry.favorite!==job.payload.favorite)) {
+        throw new Error("YummyAnime favorite change was not confirmed by read-back.");
+      }
+      await onImportRef.current(normalizeYummyLists(snapshot));
+    });
+    yummyRunnerRef.current=runner;
+    void runner.start().catch(error=>setError(error instanceof Error?error.message:"Не удалось запустить очередь YummyAnime."));
+    return ()=>{runner.stop();yummyRunnerRef.current=null;};
+  },[]);
+
   const options=useMemo(()=>lists.flatMap(list=>{
     const id=String(list.id??""); const label=String(list.name??list.title??list.label??("Список "+id));
     return ["0","1","2","3","5"].includes(id)?[{value:id,label}]:[];
@@ -86,9 +111,6 @@ export function StreamingTrackerPanel({ items, onImport }: {
   async function syncStatuses(){
     setBusy(true);setError("");setMessage("");
     try{
-      // Always compare against a fresh account snapshot. Never infer that a
-      // missing list row means favorite=false or that an unknown status is a
-      // request to move the title.
       const payload=await yummyTrackerApi.lists();
       const remoteRows=normalizeYummyLists(payload);
       const numericMapping=Object.fromEntries(
@@ -96,12 +118,12 @@ export function StreamingTrackerPanel({ items, onImport }: {
       ) as Partial<Record<AnimeStatus,number>>;
       const plan=buildYummySyncWritePlan(items,remoteRows,numericMapping);
       if(plan.duplicateExternalIds.length){
-        setMessage("Найдены повторяющиеся YummyAnime ID. Эти записи пропущены: "+plan.duplicateExternalIds.slice(0,10).join(", ")+(plan.duplicateExternalIds.length>10?"…":""));
+        setMessage("Повторяющиеся YummyAnime ID пропущены: "+plan.duplicateExternalIds.slice(0,10).join(", "));
       }
       if(!plan.operations.length){
         await onImport(remoteRows);
-        setMessage("Нет подтверждённых изменений для отправки. Базовый снимок YummyAnime обновлён. Пропущено записей: "+plan.skipped+
-          (plan.unmappedStatuses.length?". Не настроено соответствие статусов: "+plan.unmappedStatuses.map(value=>STATUS_LABELS[value]).join(", "):""));
+        setMessage("Нет подтверждённых изменений. Базовый снимок обновлён. Пропущено записей: "+plan.skipped+
+          (plan.unmappedStatuses.length?". Не настроены статусы: "+plan.unmappedStatuses.map(value=>STATUS_LABELS[value]).join(", "):""));
         return;
       }
       const preview=plan.operations.slice(0,20).map(operation=>
@@ -113,34 +135,23 @@ export function StreamingTrackerPanel({ items, onImport }: {
         "\\nПропущено записей без однозначного ID: "+plan.skipped+
         (plan.unmappedStatuses.length?"\\nСтатусы без выбранного списка: "+plan.unmappedStatuses.map(value=>STATUS_LABELS[value]).join(", "):"")+
         "\\n\\n"+preview+(plan.operations.length>20?"\\n…и ещё "+(plan.operations.length-20):"")+
-        "\\n\\nПрогресс и оценки не отправляются, так как текущий адаптер не объявляет их доступными для записи. Продолжить?"
+        "\\n\\nПрогресс и оценки остаются локальными: текущий capability contract не разрешает их запись. Продолжить?"
       );
       if(!confirmed){setMessage("Синхронизация отменена. Ничего не отправлено.");return;}
-      const result=await runConfirmedTrackerWrites(plan.operations,async operation=>{
-        if(operation.kind==="list") await yummyTrackerApi.setList(operation.externalId,operation.listId);
-        else await yummyTrackerApi.setFavorite(operation.externalId,operation.favorite);
-      });
-      // Read-back is mandatory: a successful HTTP response alone is not
-      // treated as proof that the provider persisted the requested value.
-      const verifiedPayload=await yummyTrackerApi.lists();
-      const verifiedRows=normalizeYummyLists(verifiedPayload);
-      await onImport(verifiedRows);
-      const verifiedById=new Map(verifiedRows.map(row=>[row.anime.externalIds.yummyanime??"",row]));
-      const verified=result.succeeded.filter(operation=>{
-        const row=verifiedById.get(operation.externalId);
-        if(!row)return false;
-        if(operation.kind==="list")return String(row.entry.sourceMetadata?.yummyanimeListId??"")===String(operation.listId);
-        return row.entry.sourceMetadata?.favoriteKnown===true&&row.entry.favorite===operation.favorite;
-      }).length;
-      const notVerified=result.succeeded.length-verified;
+      for(const operation of plan.operations){
+        await yummyAnimeProviderWriteQueue.enqueue(operation.kind==="list"
+          ? {provider:"yummyanime",kind:"list",externalId:operation.externalId,payload:{listId:operation.listId}}
+          : {provider:"yummyanime",kind:"favorite",externalId:operation.externalId,payload:{favorite:operation.favorite}});
+      }
+      await yummyRunnerRef.current?.wake();
+      const jobs=await yummyAnimeProviderWriteQueue.list();
+      const pending=jobs.filter(job=>job.state==="pending"||job.state==="processing").length;
       setMessage(
-        "Отправлено операций: "+result.succeeded.length+
-        ". Подтверждено чтением: "+verified+
-        (notVerified?". Не подтверждено чтением: "+notVerified:"")+
-        (result.failed?". Остановлено на ID "+result.failed.externalId+": "+result.error:"")+
-        (result.cancelled?". Операция отменена.":"")+
+        "Добавлено в надёжную очередь: "+plan.operations.length+
+        ". Ожидают выполнения/подтверждения: "+pending+
         ". Пропущено записей: "+plan.skipped+
-        (plan.unmappedStatuses.length?". Не настроены статусы: "+plan.unmappedStatuses.map(value=>STATUS_LABELS[value]).join(", "):"")
+        (plan.unmappedStatuses.length?". Не настроены статусы: "+plan.unmappedStatuses.map(value=>STATUS_LABELS[value]).join(", "):"")+
+        ". Каждая операция будет проверена повторным чтением YummyAnime."
       );
     }catch(e){setError(e instanceof Error?e.message:"Не удалось синхронизировать список YummyAnime.");}
     finally{setBusy(false);}
