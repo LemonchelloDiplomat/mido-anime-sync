@@ -1617,6 +1617,15 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     if (deletionIntents.length) await this.saveDeletionIntents(deletionIntents);
   }
 
+  async getProviderDeletionIntents(provider?: ServiceId): Promise<ProviderLibraryDeletionIntent[]> {
+    const intents = await this.repository.listProviderDeletionIntents(await this.getOwnerId());
+    return provider ? intents.filter((intent) => intent.provider === provider) : intents;
+  }
+
+  async acknowledgeProviderDeletionIntent(id: string): Promise<boolean> {
+    return this.repository.acknowledgeProviderDeletionIntent(id);
+  }
+
   async deleteSourceEntry(animeId: string, source: ServiceId): Promise<void> {
     await this.repository.deleteProviderEntriesForAnime(animeId, source, await this.getOwnerId());
   }
