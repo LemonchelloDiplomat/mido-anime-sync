@@ -208,7 +208,7 @@ export class DurableProviderWriteQueue {
     const limit = Math.max(1, Math.min(100, options.limit ?? 20));
     const db = await database();
     const tx = db.transaction(STORE_NAME, "readwrite");
-    const pending = await tx.store.index("by-state").getAll("pending");
+    const pending = (await tx.store.index("by-state").getAll("pending")).filter(job => !this.providerFilter || job.provider === this.providerFilter);
     const ready = pending.filter(job => job.nextAttemptAt <= nowMs)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(0, limit);
     for (const job of ready) {
