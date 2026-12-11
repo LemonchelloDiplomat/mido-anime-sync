@@ -791,9 +791,12 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         this.sidecar.getUnresolvedProviderEntries(),
       ]);
     const anime = await Promise.all(catalog.map((record) => this.toIdentity(record)));
-    const entries = await Promise.all(library.map((entry) => this.toLibraryEntry(entry)));
+    const [entries, providerSourceEntries] = await Promise.all([
+      Promise.all(library.map((entry) => this.toLibraryEntry(entry))),
+      Promise.all(providers.map((entry) => this.toProviderSourceEntry(entry))),
+    ]);
     const sourceEntries: AnimeSourceEntry[] = [
-      ...providers.map((entry) => this.toProviderSourceEntry(entry)),
+      ...providerSourceEntries,
       ...preservedLocalRows,
       ...unresolvedProviderRows,
     ];
