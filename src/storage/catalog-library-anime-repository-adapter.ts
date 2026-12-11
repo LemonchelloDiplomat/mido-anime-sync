@@ -1288,6 +1288,8 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     }
     const existing = await this.repository.getLibraryEntryByCatalogAnimeId(id, ownerId);
     if (existing) await this.repository.deleteLibraryEntry(existing.id);
+    const localRows = await this.sidecar.getPreservedLocalSourceEntries();
+    await this.sidecar.replacePreservedLocalSourceEntries(localRows.filter((entry) => entry.animeId !== id));
     if (deletionIntents.length) {
       const current = await this.sidecar.getDeletionIntents();
       const merged = new Map(current.map((intent) => [intent.id, intent]));
