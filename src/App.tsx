@@ -3183,6 +3183,29 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 onSyncAnimeGo={async () => {
                   const accounts = activeStreamingRuntime?.accounts;
                   if (!accounts?.fetchList) throw new Error("Нативное подключение AnimeGO недоступно.");
+                  let providerDeletionSucceeded = 0;
+                  let providerDeletionPending = 0;
+                  if (repository?.getProviderDeletionIntents && repository.acknowledgeProviderDeletionIntent &&
+                      accounts.deleteFromList) {
+                    const pending = await repository.getProviderDeletionIntents("animego");
+                    for (const intent of pending) {
+                      try {
+                        const anime = await repository.getAnime(intent.catalogAnimeId);
+                        const metadata = anime?.providerMetadata?.animego as Record<string, unknown> | undefined;
+                        const titleUrl = typeof metadata?.titleUrl === "string" ? metadata.titleUrl : "";
+                        if (!titleUrl) {
+                          providerDeletionPending += 1;
+                          continue;
+                        }
+                        const result = await accounts.deleteFromList("animego", titleUrl);
+                        if (!result.verified) throw new Error("AnimeGO has not confirmed the list deletion yet.");
+                        await repository.acknowledgeProviderDeletionIntent(intent.id);
+                        providerDeletionSucceeded += 1;
+                      } catch {
+                        providerDeletionPending += 1;
+                      }
+                    }
+                  }
                   const payload = await accounts.fetchList("animego") as AnimeGoAccountListResponse;
                   const currentItems = repository ? await repository.getAll() : [];
                   const remoteIds = new Set(payload.items.map((item) => item.animeId).filter((id): id is string => Boolean(id)));
@@ -3215,7 +3238,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   await animeGoQueueRunnerRef.current?.wake();
                   const queued = (await animeGoProviderWriteQueue.list()).filter((job) => job.state === "pending" || job.state === "processing").length;
                   const conflicts = (await listAnimeGoConflicts()).length;
-                  return { imported: summary.imported, queued, deleted: missingAnimeGoEntries.length, conflicts };
+                  return {
+                    imported: summary.imported,
+                    queued,
+                    deleted: missingAnimeGoEntries.length,
+                    providerDeletionSucceeded,
+                    providerDeletionPending,
+                    conflicts,
+                  };
                 }}
               />
               <StreamingTrackerPanel
