@@ -1,11 +1,13 @@
 use std::{
     net::{IpAddr, SocketAddr},
     sync::OnceLock,
+    time::Duration,
 };
 use tokio::{
     io::{copy_bidirectional, AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
     sync::Mutex,
+    time::timeout,
 };
 
 const MAX_PROXY_HEADER_BYTES: usize = 16 * 1024;
@@ -88,25 +90,40 @@ async fn handle_connection(mut client: TcpStream) -> Result<(), String> {
         }
     };
 
-    let destinations = match crate::network_dns::resolve_host_addresses(&hostname, port).await {
-        Ok(destinations) => destinations,
-        Err(error) => {
+    let destinations = match timeout(
+        Duration::from_secs(12),
+        crate::network_dns::resolve_host_addresses(&hostname, port),
+    )
+    .await
+    {
+        Ok(Ok(destinations)) => destinations,
+        Ok(Err(error)) => {
             let _ = write_proxy_error(&mut client, "502 Bad Gateway").await;
             return Err(format!("DNS resolution failed for {hostname}: {error}"));
+        }
+        Err(_) => {
+            let _ = write_proxy_error(&mut client, "504 Gateway Timeout").await;
+            return Err(format!("DNS resolution timed out for {hostname}."));
         }
     };
 
     let mut upstream = None;
-    for destination in destinations {
-        match TcpStream::connect(destination).await {
-            Ok(stream) => {
+    for destination in destinations.into_iter().take(8) {
+        match timeout(Duration::from_secs(8), TcpStream::connect(destination)).await {
+            Ok(Ok(stream)) => {
                 upstream = Some(stream);
                 break;
             }
-            Err(error) => {
+            Ok(Err(error)) => {
                 log::debug!(
                     target: "mido::animego::webview_proxy",
                     "Could not connect to resolved public endpoint {destination}: {error}"
+                );
+            }
+            Err(_) => {
+                log::debug!(
+                    target: "mido::animego::webview_proxy",
+                    "Connection to resolved public endpoint {destination} timed out"
                 );
             }
         }
@@ -185,8 +202,14 @@ fn parse_connect_target(header: &[u8]) -> Result<(String, u16), String> {
         || hostname.len() > 253
         || hostname.parse::<IpAddr>().is_ok()
         || !hostname
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-'))
+            .split('.')
+            .all(|label| {
+                !label.is_empty()
+                    && label.len() <= 63
+                    && !label.starts_with('-')
+                    && !label.ends_with('-')
+                    && label.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+            })
         || hostname == "localhost"
         || hostname.ends_with(".localhost")
         || hostname.ends_with(".local")
@@ -239,6 +262,7 @@ mod tests {
     #[test]
     fn rejects_malformed_authorities() {
         assert!(parse_connect_target(b"CONNECT animego..me:443 HTTP/1.1\r\n\r\n").is_err());
+        assert!(parse_connect_target(b"CONNECT -animego.me:443 HTTP/1.1\r\n\r\n").is_err());
         assert!(parse_connect_target(b"CONNECT animego.me HTTP/1.1\r\n\r\n").is_err());
         assert!(parse_connect_target(b"CONNECT animego.me:abc HTTP/1.1\r\n\r\n").is_err());
     }
