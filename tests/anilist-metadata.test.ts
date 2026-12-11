@@ -176,7 +176,7 @@ describe("AniList metadata provider", () => {
     expect(batches[0]?.matches[0]?.animeId).toBe("mal:52991");
   }, 15_000);
 
-  it("splits large libraries into batches of twenty", async () => {
+  it("splits large libraries into bounded batches of eight", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(
       async (_input, init) => {
         const request = JSON.parse(String(init?.body)) as {
@@ -202,7 +202,7 @@ describe("AniList metadata provider", () => {
       onBatch: (batch) => { progress.push(batch.completed); },
     });
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(progress).toEqual([20, 21]);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(progress).toEqual([8, 16, 21]);
   }, 15_000);
 });
