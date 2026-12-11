@@ -166,9 +166,10 @@ export class CatalogLibraryRepository {
         existing,
         incoming,
         incomingProvenance,
-        options.replaceVerifiedFields
-          ? { now: options.now, replaceVerifiedFields: options.replaceVerifiedFields }
-          : { now: options.now },
+        {
+          ...(options.now ? { now: options.now } : {}),
+          ...(options.replaceVerifiedFields ? { replaceVerifiedFields: options.replaceVerifiedFields } : {}),
+        },
       );
 
       const allRecords = await store.getAll();
