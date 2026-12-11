@@ -71,7 +71,6 @@ describe("snapshot validation fallback", () => {
       sourceEntries: [],
       conflictResolutions: [],
       animeRelations: [],
-      libraryMembership: ["deleted-anime"],
       deletionIntents: [{
         id: "delete-mal-123",
         provider: "mal",
@@ -110,6 +109,7 @@ describe("snapshot validation fallback", () => {
       sourceEntries: [],
       conflictResolutions: [],
       animeRelations: [],
+      libraryMembership: ["deleted-anime"],
       deletionIntents: [{
         id: "delete-mal-123",
         provider: "mal",
