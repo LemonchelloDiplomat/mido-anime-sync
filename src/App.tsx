@@ -3302,11 +3302,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 failedWriteCount={animeGoFailedWriteCount}
                 onRetryFailedWrites={async () => {
                   if (!animeGoQueueRunnerRef.current) throw new Error("Сначала восстанови подключение AnimeGO.");
-                  const count = await animeGoProviderWriteQueue.retryFailed();
-                  if ((await listAnimeGoConflicts()).length === 0) {
-                    await animeGoQueueRunnerRef.current.start();
-                    await animeGoQueueRunnerRef.current.wake();
+                  if ((await listAnimeGoConflicts()).length > 0) {
+                    throw new Error("Сначала разреши конфликты AnimeGO, затем повтори неудачные операции.");
                   }
+                  const count = await animeGoProviderWriteQueue.retryFailed();
+                  await animeGoQueueRunnerRef.current.start();
+                  await animeGoQueueRunnerRef.current.wake();
                   return count;
                 }}
                 runtime={activeStreamingRuntime}
