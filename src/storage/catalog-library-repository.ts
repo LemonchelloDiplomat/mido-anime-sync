@@ -240,7 +240,7 @@ export class CatalogLibraryRepository {
       throw new Error("Library score must be between 0 and 100, or null.");
     }
 
-    const transaction = this.db.transaction(["catalog", "libraryEntries", "migrationSidecar"], "readwrite");
+    const transaction = this.db.transaction(["catalog", "libraryEntries"], "readwrite");
     const done = transaction.done;
     try {
       const catalogRecord = await transaction.objectStore("catalog").get(entry.catalogAnimeId);
