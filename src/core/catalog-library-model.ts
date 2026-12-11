@@ -34,6 +34,8 @@ export interface CatalogAnimeRecord {
   createdAt: string;
   updatedAt: string;
   metadataSources: CatalogMetadataSource[];
+  /** Per-field source and confidence; optional only for pre-provenance sandbox fixtures. */
+  metadataProvenance?: CatalogMetadataProvenanceMap;
   /** Links to separately catalogued seasons, remakes and related works. */
   relationIds: string[];
 }
