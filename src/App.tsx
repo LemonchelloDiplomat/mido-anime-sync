@@ -43,6 +43,7 @@ import { initializeStreamingRuntimeFromHost } from "./services/platform/runtime-
 import { buildProviderImportBatch } from "./services/provider-import-pipeline.js";
 import { providerImportJournal } from "./services/provider-import-journal.js";
 import { buildProviderExportPayload, getUnknownProviderExportFields } from "./services/provider-export-pipeline.js";
+import { withAccountSyncLock } from "./services/account-sync-lock.js";
 import { mergeAnimeGoTitleMetadata, normalizeAnimeGoAccountList, normalizeAnimeGoFetchedAt, type AnimeGoAccountListPayload } from "./services/animego-account-import.js";
 import { AnimeGoCatalogProvider } from "./services/animego.js";
 import { animeGoProviderWriteQueue, ProviderWriteQueueRunner } from "./services/durable-provider-write-queue.js";
@@ -202,7 +203,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   useEffect(() => {
     const accounts = activeStreamingRuntime?.accounts;
     if (!accounts?.setRating && !accounts?.setProgress && !accounts?.setStatus && !accounts?.deleteFromList) return;
-    const runner = new ProviderWriteQueueRunner(animeGoProviderWriteQueue, async (job) => {
+    const runner = new ProviderWriteQueueRunner(animeGoProviderWriteQueue, async (job) => withAccountSyncLock(async () => {
       if (job.provider !== "animego" || !job.titleUrl) throw new Error("This job is not a valid AnimeGO write.");
       if (job.kind === "rating" && typeof job.payload.rating === "number" && accounts.setRating) {
         const result = await accounts.setRating("animego", job.titleUrl, job.payload.rating);
@@ -234,7 +235,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         return;
       }
       throw new Error("This AnimeGO write operation is unavailable in the current runtime.");
-    }, (jobs) => {
+    }), (jobs) => {
       setAnimeGoFailedWriteCount(jobs.filter((job) => job.state === "failed").length);
     });
     animeGoQueueRunnerRef.current = runner;
@@ -3310,6 +3311,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 runtimeRefreshing={runtimeRefreshing}
                 runtimeRefreshError={runtimeRefreshError}
                 onImportAnimeGoList={async (payload) => { await importAnimeGoAccountLists(payload); }}
+                onWakeAnimeGoQueue={async () => {
+                  await animeGoQueueRunnerRef.current?.start();
+                  await animeGoQueueRunnerRef.current?.wake();
+                }}
                 onImportAnixartList={importAnixartAccountList}
                 onMigrateAnixartMetadata={async () => {
                   if (!repository) throw new Error("Локальная библиотека ещё не готова.");
@@ -3414,8 +3419,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     }
                     if (missingAnimeGoEntries.length) await refreshLibrary();
                   }
-                  await animeGoQueueRunnerRef.current?.start();
-                  await animeGoQueueRunnerRef.current?.wake();
                   const queued = (await animeGoProviderWriteQueue.list()).filter((job) => job.state === "pending" || job.state === "processing").length;
                   const conflicts = (await listAnimeGoConflicts()).length;
                   return {

@@ -1,4 +1,5 @@
 import { openDB, type IDBPDatabase } from "idb";
+import { AccountSyncLockUnavailableError } from "./account-sync-lock.js";
 import type { AnimeStatus } from "../core/types.js";
 
 export type ProviderWriteKind = "rating" | "status" | "progress" | "delete" | "list" | "favorite";
@@ -225,12 +226,24 @@ export class DurableProviderWriteQueue {
 
     let succeeded = 0;
     let failed = 0;
+    let deferred = pending.length - ready.length;
     for (const job of ready) {
       try {
         await execute(structuredClone(job));
         await db.delete(STORE_NAME, job.id);
         succeeded++;
       } catch (error) {
+        if (error instanceof AccountSyncLockUnavailableError) {
+          await db.put(STORE_NAME, {
+            ...job,
+            state: "pending",
+            updatedAt: new Date().toISOString(),
+            nextAttemptAt: Date.now() + 5_000,
+            lastError: null,
+          });
+          deferred += 1;
+          continue;
+        }
         const attempts = job.attempts + 1;
         const terminal = attempts >= MAX_ATTEMPTS;
         const delay = Math.min(MAX_RETRY_MS, BASE_RETRY_MS * 2 ** Math.min(attempts - 1, 16));
@@ -245,7 +258,7 @@ export class DurableProviderWriteQueue {
         failed++;
       }
     }
-    return { succeeded, failed, deferred: pending.length - ready.length };
+    return { succeeded, failed, deferred };
   }
 }
 

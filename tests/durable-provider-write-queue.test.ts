@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DurableProviderWriteQueue, ProviderWriteQueueRunner } from "../src/services/durable-provider-write-queue.js";
+import { AccountSyncLockUnavailableError } from "../src/services/account-sync-lock.js";
 
 const sample = {
   provider: "animego" as const,
@@ -99,6 +100,16 @@ describe("durable provider write queue", () => {
     await expect(yummy.enqueue({
       provider: "yummyanime", kind: "rating", externalId: "79", payload: { rating: 11 },
     })).rejects.toThrow(/null or an integer from 1 to 10/i);
+  });
+
+  it("defers a provider write while another account sync owns the shared lock", async () => {
+    const queue = new DurableProviderWriteQueue();
+    const job = await queue.enqueue(sample);
+    const result = await queue.process(async () => { throw new AccountSyncLockUnavailableError(); }, { now: Date.now() + 1 });
+    expect(result).toMatchObject({ succeeded: 0, failed: 0, deferred: 1 });
+    expect((await queue.list())[0]).toMatchObject({
+      id: job.id, state: "pending", attempts: 0, lastError: null,
+    });
   });
 
   it("notifies the owner UI when queue jobs change", async () => {

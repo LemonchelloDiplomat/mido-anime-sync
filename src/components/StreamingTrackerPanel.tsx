@@ -37,9 +37,10 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
   const [importCount,setImportCount]=useState<number|null>(null);
   const onImportRef=useRef(onImport);
   const yummyRunnerRef=useRef<ProviderWriteQueueRunner|null>(null);
+  const queueStartRequestedRef=useRef(false);
   useEffect(()=>{onImportRef.current=onImport;},[onImport]);
   useEffect(()=>{
-    const runner=new ProviderWriteQueueRunner(yummyAnimeProviderWriteQueue,async(job:ProviderWriteJob)=>{
+    const runner=new ProviderWriteQueueRunner(yummyAnimeProviderWriteQueue,async(job:ProviderWriteJob)=>withAccountSyncLock(async()=>{
       if(job.provider!=="yummyanime")throw new Error("Job belongs to another provider.");
       let verifiedProgress:number|undefined;
       if(job.kind==="list")await yummyTrackerApi.setList(job.externalId,job.payload.listId!);
@@ -75,9 +76,11 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
         },
       };
       await onImportRef.current([verifiedRow]);
-    },(jobs)=>setFailedWriteCount(jobs.filter(job=>job.state==="failed").length));
+    }),(jobs)=>setFailedWriteCount(jobs.filter(job=>job.state==="failed").length));
     yummyRunnerRef.current=runner;
-    void runner.start().catch(error=>setError(error instanceof Error?error.message:"Не удалось запустить очередь YummyAnime."));
+    void yummyAnimeProviderWriteQueue.list().then(jobs=>
+      setFailedWriteCount(jobs.filter(job=>job.state==="failed").length)
+    ).catch(error=>setError(error instanceof Error?error.message:"Не удалось прочитать очередь YummyAnime."));
     return ()=>{runner.stop();yummyRunnerRef.current=null;};
   },[]);
 
@@ -273,6 +276,7 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
           return;
         }
         await onImport(safeRemoteRows);
+        queueStartRequestedRef.current=true;
         setMessage("Изменений нет. Базовый снимок YummyAnime обновлён."+
           (unsupportedSummary?". Локально сохранены неподдерживаемые изменения: "+unsupportedSummary:"")+
           (remoteMissingWithBaseline.length?". Записей, отсутствующих на сервисе при наличии прежнего снимка, оставлено локально без автоматического восстановления: "+remoteMissingWithBaseline.length:"")+
@@ -299,6 +303,7 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
       // Conflicting rows retain their previous baseline until explicit resolution.
       await onImport(safeRemoteRows);
       if(localUpdates.length)await onApplyLocalUpdates(localUpdates);
+      if(plan.conflicts.length===0)queueStartRequestedRef.current=true;
 
       for(const operation of operations){
         const job=operation.kind==="list"
@@ -310,7 +315,6 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
               : {provider:"yummyanime" as const,kind:"rating" as const,externalId:operation.externalId,payload:{rating:operation.rating}};
         await yummyAnimeProviderWriteQueue.enqueue(job);
       }
-      if(operations.length)await yummyRunnerRef.current?.wake();
       const jobs=await yummyAnimeProviderWriteQueue.list();
       const pending=jobs.filter(job=>job.state==="pending"||job.state==="processing").length;
       setMessage(
@@ -329,6 +333,12 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
   async function syncStatuses(){
     try{
       await withAccountSyncLock(performSyncStatuses);
+      if(queueStartRequestedRef.current){
+        queueStartRequestedRef.current=false;
+        await yummyAnimeProviderWriteQueue.retryFailed();
+        await yummyRunnerRef.current?.start();
+        await yummyRunnerRef.current?.wake();
+      }
     }catch(e){
       setError(e instanceof Error?e.message:"Не удалось получить блокировку синхронизации.");
     }
@@ -336,12 +346,7 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
   async function retryFailedWrites(){
     if(failedWriteCount===0||busy)return;
     setBusy(true);setError("");setMessage("");
-    try{
-      const count=await yummyAnimeProviderWriteQueue.retryFailed();
-      await yummyRunnerRef.current?.wake();
-      setMessage("Повторно поставлено в очередь операций YummyAnime: "+count+".");
-    }catch(e){setError(e instanceof Error?e.message:"Не удалось повторить операции YummyAnime.");}
-    finally{setBusy(false);}
+    await syncStatuses();
   }
   async function disconnect(){
     setBusy(true);setError("");setMessage("");

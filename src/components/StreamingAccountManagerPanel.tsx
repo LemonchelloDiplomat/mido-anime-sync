@@ -39,6 +39,7 @@ interface Props {
   onSyncAnimeGo?: () => Promise<{ imported: number; queued: number; deleted?: number; conflicts?: number }>;
   failedWriteCount?: number;
   onRetryFailedWrites?: () => Promise<number>;
+  onWakeAnimeGoQueue?: () => Promise<void>;
   onGetAnimeGoConflicts?: () => Promise<AnimeGoSyncConflict[]>;
   onResolveAnimeGoConflict?: (conflictId: string, choice: AnimeGoConflictChoice) => Promise<AnimeGoSyncConflict[]>;
   onImportAnixartList?: (result: AnixartAccountListSnapshot) => Promise<void>;
@@ -53,6 +54,7 @@ export function StreamingAccountManagerPanel({
   onSyncAnimeGo,
   failedWriteCount = 0,
   onRetryFailedWrites,
+  onWakeAnimeGoQueue,
   onGetAnimeGoConflicts,
   onResolveAnimeGoConflict,
   onImportAnixartList,
@@ -286,6 +288,7 @@ export function StreamingAccountManagerPanel({
     setSyncMessage("");
     try {
       const result = await withAccountSyncLock(onSyncAnimeGo);
+      await onWakeAnimeGoQueue?.();
       if (onGetAnimeGoConflicts) setSyncConflicts(await onGetAnimeGoConflicts());
       setSyncMessage(
         `Синхронизация завершена. Получено/обновлено: ${result.imported}. Удалено из библиотеки: ${result.deleted ?? 0}. В очереди отправки: ${result.queued}. Конфликты: ${result.conflicts === undefined ? "пока не проверяются" : result.conflicts}.`,
