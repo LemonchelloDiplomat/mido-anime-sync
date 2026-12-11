@@ -1385,6 +1385,25 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     }
   }
 
+  async function createUserBackupSnapshot(): Promise<AnimeSnapshot | AnimeFullBackupV1> {
+    if (!repository) throw new Error("Библиотека ещё не готова.");
+    const snapshot = repository.fullBackupSnapshot
+      ? await repository.fullBackupSnapshot()
+      : await repository.snapshot();
+    if ("format" in snapshot) {
+      return {
+        ...snapshot,
+        providerWriteQueue: await animeGoProviderWriteQueue.list(),
+      };
+    }
+    return snapshot;
+  }
+
+  async function cancelPendingAnimeGoWrites(): Promise<number> {
+    await animeGoQueueRunnerRef.current?.stopAndWait();
+    return animeGoProviderWriteQueue.clearAll();
+  }
+
   async function downloadSnapshot(snapshot: AnimeSnapshot | AnimeFullBackupV1): Promise<string | null> {
     const json = JSON.stringify(snapshot, null, 2);
     const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
@@ -1447,9 +1466,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     setBackupExporting(true);
     setBackupExportStatus("");
     try {
-      const snapshot = repository.fullBackupSnapshot
-        ? await repository.fullBackupSnapshot()
-        : await repository.snapshot();
+      const snapshot = await createUserBackupSnapshot();
       const result = await downloadSnapshot(snapshot);
       setError("");
       setBackupExportStatus(
@@ -1587,6 +1604,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     setRestoring(true);
     setError("");
 
+    let discardedProviderWrites = 0;
     try {
       // Re-check the preview immediately before replacing anything. If the
       // library changed since file selection, require the user to review again.
@@ -1599,13 +1617,16 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }
 
       // Download a complete safety copy before replacing any local data.
-      const safetyBackup = repository.fullBackupSnapshot
-        ? await repository.fullBackupSnapshot()
-        : current;
+      const safetyBackup = await createUserBackupSnapshot();
       const safetyBackupResult = await downloadSnapshot(safetyBackup);
       if (safetyBackupResult === null) {
         throw new Error("Восстановление отменено: сначала сохрани резервную копию текущих данных.");
       }
+
+      // AnimeGO writes live in a separate IndexedDB database. Drain any active
+      // request and clear the queue so jobs from the previous library cannot
+      // mutate the restored library's remote counterpart.
+      discardedProviderWrites = await cancelPendingAnimeGoWrites();
       if ("library" in restoreBackup) {
         if (!repository.restoreFullBackup) {
           throw new Error("Эта версия хранилища не поддерживает восстановление полной резервной копии.");
@@ -1625,9 +1646,17 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       setRestoreBackup(null);
       setRestorePreview(null);
       setRestoreFormat("");
-      window.alert("Восстановление завершено. Перед заменой библиотеки скачана её предыдущая резервная копия.");
+      window.alert(
+        "Восстановление завершено. Перед заменой библиотеки скачана её предыдущая резервная копия." +
+        (discardedProviderWrites > 0
+          ? " Отменено отложенных изменений AnimeGO: " + discardedProviderWrites + ". Они не будут отправлены повторно."
+          : ""),
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось восстановить резервную копию.");
+      const message = err instanceof Error ? err.message : "Не удалось восстановить резервную копию.";
+      setError(message + (discardedProviderWrites > 0
+        ? " Очередь отложенных изменений AnimeGO очищена (" + discardedProviderWrites + "); её прежние задания сохранены в аварийной резервной копии."
+        : ""));
     } finally {
       restoreInProgressRef.current = false;
       setRestoring(false);
@@ -1654,17 +1683,17 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     setDeletingLibrary(true);
     setError("");
 
+    let discardedProviderWrites = 0;
     const clear = async () => {
       if (syncInProgressRef.current || accountSyncing || restoreInProgressRef.current || metadataEnriching || importing || restoring || saving || addingCatalogId) {
         throw new Error("Появилась другая операция с библиотекой. Очистка отменена.");
       }
-      const backup = activeRepository.fullBackupSnapshot
-        ? await activeRepository.fullBackupSnapshot()
-        : await activeRepository.snapshot();
+      const backup = await createUserBackupSnapshot();
       const backupResult = await downloadSnapshot(backup);
       if (backupResult === null) {
         throw new Error("Очистка отменена: резервная копия не была сохранена.");
       }
+      discardedProviderWrites = await cancelPendingAnimeGoWrites();
       await activeRepository.clearLibrary();
       await refreshLibrary();
 
@@ -1680,7 +1709,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       setRestoreBackup(null);
       setRestorePreview(null);
       setRestoreFormat("");
-      window.alert("Локальная библиотека очищена. Резервная копия скачана. Данные на MAL и AniList не затронуты.");
+      window.alert(
+        "Локальная библиотека очищена. Резервная копия скачана. Данные на MAL и AniList не затронуты." +
+        (discardedProviderWrites > 0
+          ? " Отменено отложенных изменений AnimeGO: " + discardedProviderWrites + "."
+          : ""),
+      );
     };
 
     try {
@@ -1699,7 +1733,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         await clear();
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось очистить локальную библиотеку.");
+      const message = err instanceof Error ? err.message : "Не удалось очистить локальную библиотеку.";
+      setError(message + (discardedProviderWrites > 0
+        ? " Очередь отложенных изменений AnimeGO очищена (" + discardedProviderWrites + ")."
+        : ""));
     } finally {
       setDeletingLibrary(false);
     }
@@ -3533,7 +3570,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 <strong>Внимание: текущая библиотека будет заменена целиком.</strong>
                 <p>Записи, которых нет в резервной копии, будут удалены. Перед восстановлением приложение автоматически скачает текущую библиотеку отдельным JSON-файлом. Незавершённые операции синхронизации будут отмечены как прерванные. Ожидающие удаления из резервной копии также будут восстановлены и потребуют подтверждения при следующей синхронизации.</p>
                 <p>Файл: {restoreFormat}. После проверки нажми «Восстановить библиотеку» для подтверждения.</p>
-                {"library" in restoreBackup && <p>В файле также содержится {restoreBackup.syncOperations.length} операций, {restoreBackup.syncSessions.length} сессий синхронизации и {restoreBackup.importHistory.length} записей импорта. Незавершённые операции будут безопасно отменены, чтобы не отправить старые изменения повторно.</p>}
+                {"library" in restoreBackup && <p>В файле также содержится {restoreBackup.syncOperations.length} операций, {restoreBackup.syncSessions.length} сессий синхронизации, {restoreBackup.importHistory.length} записей импорта и {restoreBackup.providerWriteQueue?.length ?? 0} отложенных изменений AnimeGO. Отложенные изменения AnimeGO не будут автоматически восстановлены или отправлены повторно. Текущая очередь приложения будет очищена перед заменой библиотеки.</p>}
               </div>
 
               <div className="import-actions">
