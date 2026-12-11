@@ -566,7 +566,7 @@ export class BrowserAnimeRepository {
   static async open(
     databaseName = "midahoshi-anime-sync",
   ): Promise<BrowserAnimeRepository> {
-    const db = await openDB<AnimeSyncDB>(databaseName, 10, {
+    const db = await openDB<AnimeSyncDB>(databaseName, 11, {
       upgrade(database, oldVersion, _newVersion, transaction) {
         if (oldVersion < 1) {
           database.createObjectStore("anime", {
@@ -635,7 +635,7 @@ export class BrowserAnimeRepository {
           : database.createObjectStore("appMetadata", { keyPath: "key" });
         metadata.put({
           key: "schemaVersion",
-          value: 10,
+          value: 11,
           updatedAt: new Date().toISOString(),
         });
 
@@ -655,7 +655,50 @@ export class BrowserAnimeRepository {
       },
     });
 
-    return new BrowserAnimeRepository(db);
+    const repository = new BrowserAnimeRepository(db);
+    await repository.initializeLibraryMembership();
+    return repository;
+  }
+
+  /**
+   * One-time compatibility backfill. Existing aggregate entries represented
+   * the user's library before membership was stored separately. If the new
+   * store is already populated, preserve its explicit membership decisions.
+   */
+  private async initializeLibraryMembership(): Promise<void> {
+    const transaction = this.db.transaction(
+      ["appMetadata", "entries", "libraryMembership"],
+      "readwrite",
+    );
+    const metadataStore = transaction.objectStore("appMetadata");
+    const entriesStore = transaction.objectStore("entries");
+    const membershipStore = transaction.objectStore("libraryMembership");
+    const marker = await metadataStore.get("libraryMembershipInitializedV1");
+    if (marker) {
+      await transaction.done;
+      return;
+    }
+
+    const [entries, existingMemberships] = await Promise.all([
+      entriesStore.getAll(),
+      membershipStore.getAll(),
+    ]);
+    if (existingMemberships.length === 0) {
+      for (const entry of entries) {
+        await membershipStore.put({
+          animeId: entry.animeId,
+          inLibrary: true,
+          addedAt: entry.updatedAt,
+          origin: "legacy-backfill",
+        });
+      }
+    }
+    await metadataStore.put({
+      key: "libraryMembershipInitializedV1",
+      value: 1,
+      updatedAt: new Date().toISOString(),
+    });
+    await transaction.done;
   }
 
 
