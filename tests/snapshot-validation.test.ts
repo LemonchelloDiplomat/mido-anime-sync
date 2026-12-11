@@ -109,6 +109,7 @@ describe("snapshot validation fallback", () => {
       sourceEntries: [],
       conflictResolutions: [],
       animeRelations: [],
+      libraryMembership: ["deleted-anime"],
       deletionIntents: [{
         id: "delete-mal-123",
         provider: "mal",
@@ -118,7 +119,47 @@ describe("snapshot validation fallback", () => {
         entry: deletedEntry,
         createdAt: "2026-11-15T12:00:00.000Z",
       }],
-    })).toThrow(/still in the library/i);
+    })).toThrow(/still in the personal library/i);
+  });
+
+  it("allows a deletion intent while the catalog record remains outside personal membership", () => {
+    const deletedAnime = {
+      id: "catalog-only-anime",
+      titles: { english: "Catalog Only Anime", synonyms: [] },
+      externalIds: { myanimelist: "456" },
+    };
+    const deletedEntry: AnimeListEntry = {
+      animeId: "catalog-only-anime",
+      source: "myanimelist",
+      status: "WATCHING",
+      progress: 2,
+      score: null,
+      favorite: false,
+      updatedAt: "2026-11-15T12:00:00.000Z",
+    };
+    const snapshot = validateSnapshot({
+      schemaVersion: 4,
+      exportedAt: "2026-11-15T12:00:00.000Z",
+      anime: [deletedAnime],
+      entries: [],
+      sourceEntries: [deletedEntry],
+      conflictResolutions: [],
+      animeRelations: [],
+      libraryMembership: [],
+      deletionIntents: [{
+        id: "delete-mal-456",
+        provider: "mal",
+        animeId: "catalog-only-anime",
+        externalId: "456",
+        anime: deletedAnime,
+        entry: deletedEntry,
+        createdAt: "2026-11-15T12:00:00.000Z",
+      }],
+    });
+
+    expect(snapshot.anime).toHaveLength(1);
+    expect(snapshot.libraryMembership).toEqual([]);
+    expect(snapshot.deletionIntents).toHaveLength(1);
   });
 
   it("restores V2 source entries from entries when sourceEntries is empty", () => {
@@ -196,6 +237,36 @@ describe("snapshot validation fallback", () => {
       progress: 7,
       source: "anilist",
     });
+  });
+
+  it("validates explicit personal membership independently from provider aggregate entries", () => {
+    const snapshot = validateSnapshot({
+      schemaVersion: 4,
+      exportedAt: "2026-11-15T12:00:00.000Z",
+      anime,
+      entries: [makeEntry()],
+      sourceEntries: [makeEntry()],
+      conflictResolutions: [],
+      animeRelations: [],
+      libraryMembership: [],
+    });
+
+    expect(snapshot.entries).toHaveLength(1);
+    expect(snapshot.libraryMembership).toEqual([]);
+  });
+
+  it("rejects duplicate or unknown personal membership IDs", () => {
+    const base = {
+      schemaVersion: 4,
+      exportedAt: "2026-11-15T12:00:00.000Z",
+      anime,
+      entries: [makeEntry()],
+      sourceEntries: [makeEntry()],
+      conflictResolutions: [],
+      animeRelations: [],
+    };
+    expect(() => validateSnapshot({ ...base, libraryMembership: ["legacy-anime", "legacy-anime"] })).toThrow(/membership/i);
+    expect(() => validateSnapshot({ ...base, libraryMembership: ["missing-anime"] })).toThrow(/membership/i);
   });
 
   it("preserves aggregate entries for anime without source entries in mixed snapshots", () => {

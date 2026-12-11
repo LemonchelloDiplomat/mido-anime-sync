@@ -239,6 +239,154 @@ describe("BrowserAnimeRepository merge", () => {
     expect(snapshot.anime.map((anime) => anime.id)).toContain("anime-13");
   });
 
+  it("keeps catalog-only records out of the personal library until a local entry is added", async () => {
+    const repo = await createRepository();
+    const anime = makeAnime("catalog-only");
+    await repo.saveAnime(anime);
+
+    expect(await repo.getAll()).toEqual([]);
+    expect(await repo.getAllCatalogAnime()).toEqual([anime]);
+    expect(await repo.getLibraryEntry(anime.id)).toBeUndefined();
+
+    await repo.saveEntry({ ...makeEntry(anime.id, 2, "2026-11-18T10:00:00.000Z"), source: "local" });
+    expect(await repo.getAll()).toHaveLength(1);
+    expect(await repo.getEntry(anime.id)).toMatchObject({ progress: 2 });
+  });
+
+  it("backfills personal membership from legacy aggregate entries exactly once", async () => {
+    const repository = await createRepository();
+    const internal = repository as unknown as {
+      db: {
+        name: string;
+        clear: (store: string) => Promise<void>;
+        delete: (store: string, key: string) => Promise<void>;
+      };
+    };
+    const databaseName = internal.db.name;
+    const anime = makeAnime("legacy-membership");
+    await repository.saveAnime(anime);
+    await repository.saveEntry(makeEntry(anime.id, 3, "2026-11-18T10:00:00.000Z"));
+
+    await internal.db.clear("libraryMembership");
+    await internal.db.delete("appMetadata", "libraryMembershipInitializedV1");
+    repository.close();
+
+    const reopened = await BrowserAnimeRepository.open(databaseName);
+    repositories.push(reopened);
+    expect(await reopened.getAll()).toHaveLength(1);
+    expect((await reopened.snapshot()).libraryMembership).toEqual([anime.id]);
+  });
+
+  it("removes only personal membership while preserving catalog and provider list rows", async () => {
+    const repo = await createRepository();
+    const anime = makeAnime("remove-from-personal-library");
+    anime.externalIds = { myanimelist: "701", anilist: "702" };
+    await repo.saveAnime(anime);
+    await repo.saveEntry({ ...makeEntry(anime.id, 5, "2026-11-18T10:00:00.000Z"), source: "local" });
+    await repo.saveSourceEntry({
+      ...makeEntry(anime.id, 4, "2026-11-18T11:00:00.000Z"),
+      source: "anilist",
+    });
+    const remoteEntry = {
+      ...makeEntry(anime.id, 4, "2026-11-18T11:00:00.000Z"),
+      source: "anilist" as const,
+    };
+    const intent: SyncDeletionIntent = {
+      id: "delete-mal-remove-from-library",
+      provider: "mal",
+      animeId: anime.id,
+      externalId: "701",
+      anime,
+      entry: { ...remoteEntry, source: "myanimelist" },
+      createdAt: "2026-11-18T12:00:00.000Z",
+    };
+
+    await repo.removeFromLibrary(anime.id, [intent]);
+
+    expect(await repo.getAnime(anime.id)).toEqual(anime);
+    expect(await repo.getLibraryEntry(anime.id)).toBeUndefined();
+    expect(await repo.getAll()).toEqual([]);
+    expect(await repo.getAllCatalogAnime()).toEqual([anime]);
+    expect(await repo.getSourceEntries(anime.id)).toEqual([remoteEntry]);
+    expect(await repo.getDeletionIntents("mal")).toEqual([intent]);
+    const snapshot = await repo.snapshot();
+    expect(snapshot.entries).toHaveLength(1);
+    expect(snapshot.libraryMembership).toEqual([]);
+    const backup = await repo.fullBackupSnapshot();
+    expect(backup.library.libraryMembership).toEqual([]);
+    expect(backup.library.deletionIntents).toEqual([intent]);
+  });
+
+  it("merges provider aggregate rows without creating personal membership when explicitly excluded", async () => {
+    const repo = await createRepository();
+    const anime = makeAnime("merged-catalog-only");
+    const providerEntry = {
+      ...makeEntry(anime.id, 4, "2026-11-18T11:00:00.000Z"),
+      source: "anilist" as const,
+    };
+    await repo.mergeSnapshot({
+      schemaVersion: 4,
+      exportedAt: "2026-11-18T12:00:00.000Z",
+      anime: [anime],
+      entries: [providerEntry],
+      sourceEntries: [providerEntry],
+      conflictResolutions: [],
+      animeRelations: [],
+      libraryMembership: [],
+    });
+
+    expect(await repo.getAll()).toEqual([]);
+    expect(await repo.getAllCatalogAnime()).toEqual([anime]);
+    expect(await repo.getSourceEntries(anime.id)).toEqual([providerEntry]);
+    expect((await repo.snapshot()).libraryMembership).toEqual([]);
+  });
+
+  it("restores provider snapshots without re-adding explicitly removed library membership", async () => {
+    const repo = await createRepository();
+    const anime = makeAnime("restored-catalog-only");
+    const providerEntry = {
+      ...makeEntry(anime.id, 4, "2026-11-18T11:00:00.000Z"),
+      source: "anilist" as const,
+    };
+    await repo.restoreSnapshot({
+      schemaVersion: 4,
+      exportedAt: "2026-11-18T12:00:00.000Z",
+      anime: [anime],
+      entries: [providerEntry],
+      sourceEntries: [providerEntry],
+      conflictResolutions: [],
+      animeRelations: [],
+      libraryMembership: [],
+    });
+
+    expect(await repo.getAll()).toEqual([]);
+    expect(await repo.getAllCatalogAnime()).toEqual([anime]);
+    expect(await repo.getLibraryEntry(anime.id)).toBeUndefined();
+    expect(await repo.getSourceEntries(anime.id)).toEqual([providerEntry]);
+    expect((await repo.snapshot()).libraryMembership).toEqual([]);
+  });
+
+  it("keeps local watch state when a provider list row is removed", async () => {
+    const repo = await createRepository();
+    const anime = makeAnime("provider-row-delete");
+    await repo.saveAnime(anime);
+    const local = { ...makeEntry(anime.id, 6, "2026-11-18T10:00:00.000Z"), source: "local" as const };
+    await repo.saveEntry(local);
+    await repo.saveSourceEntry({
+      ...makeEntry(anime.id, 4, "2026-11-18T11:00:00.000Z"),
+      source: "shikimori",
+    });
+
+    await repo.deleteSourceEntry(anime.id, "shikimori");
+
+    expect(await repo.getEntry(anime.id)).toMatchObject({
+      status: local.status,
+      progress: 6,
+    });
+    expect(await repo.getSourceEntries(anime.id)).toEqual([local]);
+    expect(await repo.getAll()).toHaveLength(1);
+  });
+
   it("rejects a backup merge when an incoming provider ID belongs to another local anime", async () => {
     const repo = await createRepository();
     const existing = makeAnime("existing");
@@ -2087,12 +2235,12 @@ describe("BrowserAnimeRepository sync operation journal", () => {
     ]);
   });
 
-  it("clears local library data while preserving and closing sync history", async () => {
+  it("clears personal membership while preserving catalog, provider rows and sync history", async () => {
     const repo = await createRepository();
     const now = "2026-11-18T12:00:00.000Z";
     await repo.saveAnime(makeAnime("remove-one"));
     await repo.saveAnime(makeAnime("remove-two"));
-    await repo.saveEntry(makeEntry("remove-one", 4, now));
+    await repo.saveEntry({ ...makeEntry("remove-one", 4, now), source: "local" });
     await repo.saveSourceEntry({
       ...makeEntry("remove-one", 4, now),
       source: "anilist",
@@ -2136,18 +2284,23 @@ describe("BrowserAnimeRepository sync operation journal", () => {
     await repo.clearLibrary();
 
     const snapshot = await repo.snapshot();
-    expect(snapshot.anime).toEqual([]);
-    expect(snapshot.entries).toEqual([]);
-    expect(snapshot.sourceEntries).toEqual([]);
-    expect(snapshot.conflictResolutions).toEqual([]);
-    expect(snapshot.animeRelations).toEqual([]);
+    expect(snapshot.anime).toHaveLength(2);
+    expect(snapshot.entries).toHaveLength(1);
+    expect(snapshot.sourceEntries).toEqual([
+      expect.objectContaining({ animeId: "remove-one", source: "anilist" }),
+    ]);
+    expect(snapshot.libraryMembership).toEqual([]);
+    expect(snapshot.animeRelations).toHaveLength(1);
     expect(snapshot.deletionIntents).toEqual([]);
+    expect(await repo.getAll()).toEqual([]);
+    expect(await repo.getAnime("remove-one")).toBeDefined();
+    expect(await repo.getLibraryEntry("remove-one")).toBeUndefined();
     expect(await repo.getUnfinishedSyncOperations()).toEqual([]);
     expect(await repo.getSyncOperations()).toMatchObject([
       {
         id: operation.id,
         status: "cancelled",
-        error: expect.stringContaining("полной очисткой"),
+        error: expect.stringContaining("очисткой личной библиотеки"),
       },
     ]);
     expect(await repo.getSyncSessions()).toMatchObject([
@@ -2155,7 +2308,7 @@ describe("BrowserAnimeRepository sync operation journal", () => {
         sessionId: session.sessionId,
         status: "cancelled",
         pendingCount: 0,
-        error: expect.stringContaining("полной очисткой"),
+        error: expect.stringContaining("очисткой личной библиотеки"),
       },
     ]);
   });
@@ -2764,7 +2917,7 @@ describe("BrowserAnimeRepository identity reconciliation", () => {
 
 
 describe("BrowserAnimeRepository migration regression", () => {
-  it("upgrades a version 7 database to version 10 without losing user data", async () => {
+  it("upgrades a version 7 database to version 11 without losing user data", async () => {
     const name = `anime-sync-v7-upgrade-${Date.now()}-${Math.random()}`;
     const request = indexedDB.open(name, 7);
     request.onupgradeneeded = () => {
@@ -2837,7 +2990,7 @@ describe("BrowserAnimeRepository migration regression", () => {
       inspectionRequest.onerror = () => reject(inspectionRequest.error);
     });
 
-    expect(migratedDatabase.version).toBe(10);
+    expect(migratedDatabase.version).toBe(11);
     expect(migratedDatabase.objectStoreNames.contains("appMetadata")).toBe(true);
     expect(migratedDatabase.objectStoreNames.contains("importHistory")).toBe(true);
     expect(migratedDatabase.objectStoreNames.contains("libraryMembership")).toBe(true);
@@ -2858,7 +3011,7 @@ describe("BrowserAnimeRepository migration regression", () => {
       getRequest.onsuccess = () => resolve(getRequest.result);
       getRequest.onerror = () => reject(getRequest.error);
     });
-    expect(schemaVersion).toMatchObject({ key: "schemaVersion", value: 10 });
+    expect(schemaVersion).toMatchObject({ key: "schemaVersion", value: 11 });
 
     migratedDatabase.close();
   });
@@ -3618,7 +3771,7 @@ describe("BrowserAnimeRepository full user-data backups", () => {
     const source = await createRepository();
     const restored = await createRepository();
     const anime = makeAnime("full-backup-anime");
-    const entry = makeEntry(anime.id, 4, "2026-12-11T10:00:00.000Z");
+    const entry = { ...makeEntry(anime.id, 4, "2026-12-11T10:00:00.000Z"), source: "local" as const };
     await source.saveAnime(anime);
     await source.saveEntry(entry);
 
@@ -3667,6 +3820,7 @@ describe("BrowserAnimeRepository full user-data backups", () => {
 
     const backup = await source.fullBackupSnapshot();
     expect(backup.library.anime).toHaveLength(1);
+    expect(backup.library.libraryMembership).toEqual([anime.id]);
     expect(backup.syncOperations).toHaveLength(1);
     expect(backup.syncSessions).toHaveLength(1);
     expect(backup.importHistory).toHaveLength(1);
@@ -3675,6 +3829,7 @@ describe("BrowserAnimeRepository full user-data backups", () => {
 
     expect(await restored.getAnime(anime.id)).toMatchObject({ titles: { english: anime.titles.english } });
     expect(await restored.getEntry(anime.id)).toMatchObject({ progress: 4 });
+    expect(await restored.getAll()).toHaveLength(1);
     expect(await restored.getSyncOperations()).toMatchObject([
       { id: operation.id, status: "cancelled" },
     ]);

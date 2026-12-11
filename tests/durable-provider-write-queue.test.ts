@@ -72,6 +72,20 @@ describe("durable provider write queue", () => {
     expect(await queue.pendingCount()).toBe(0);
   });
 
+  it("cancels a pending delete when a title is explicitly added back", async () => {
+    const queue = new DurableProviderWriteQueue();
+    await queue.enqueue({
+      provider: "animego",
+      kind: "delete",
+      externalId: "12345",
+      titleUrl: "https://animego.me/anime/example-12345",
+      payload: {},
+    });
+
+    expect(await queue.cancelPendingDelete("animego", "12345")).toBe(1);
+    expect(await queue.list()).toHaveLength(0);
+  });
+
   it("keeps the queue paused while a caller archives and clears it", async () => {
     const queue = new DurableProviderWriteQueue();
     const job = await queue.enqueue(sample);

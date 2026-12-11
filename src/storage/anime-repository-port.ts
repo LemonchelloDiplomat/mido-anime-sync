@@ -10,6 +10,8 @@ export type AnimeRepositoryPort = Pick<
   | "close"
   | "clearLibrary"
   | "getAll"
+  | "getAllCatalogAnime"
+  | "findAnimeByExternalId"
   | "getAnime"
   | "getEntry"
   | "getSourceEntries"
@@ -43,5 +45,6 @@ export type AnimeRepositoryPort = Pick<
   | "mergeSnapshotWithMappings"
   | "restoreSnapshot"
   | "deleteAnime"
+  | "removeFromLibrary"
   | "deleteSourceEntry"
 > & Partial<Pick<BrowserAnimeRepository, "fullBackupSnapshot" | "restoreFullBackup">>;

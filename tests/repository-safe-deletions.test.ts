@@ -102,7 +102,7 @@ describe("safe deletion persistence", () => {
     expect(await repo.getAnime(item.id)).toMatchObject({ id: item.id });
   });
 
-  it("removes the local override but preserves another provider entry", async () => {
+  it("preserves the local override when a provider row is removed", async () => {
     const repo = await createRepository();
     const item = anime("local:override");
     const malEntry = entry(item.id, "myanimelist", 4);
@@ -113,10 +113,14 @@ describe("safe deletion persistence", () => {
 
     await repo.deleteSourceEntry(item.id, "myanimelist");
 
-    expect(await repo.getSourceEntries(item.id)).toEqual([anilistEntry]);
+    expect(await repo.getSourceEntries(item.id)).toEqual([anilistEntry, localEntry]);
     expect(await repo.getEntry(item.id)).toMatchObject({
-      source: "anilist",
-      progress: 7,
+      source: "local",
+      progress: 8,
+    });
+    expect(await repo.getLibraryEntry(item.id)).toMatchObject({
+      source: "local",
+      progress: 8,
     });
   });
 

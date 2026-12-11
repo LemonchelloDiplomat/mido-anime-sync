@@ -440,7 +440,7 @@ function filterMirroredLocalEntries(entries: AnimeSourceEntry[]): AnimeSourceEnt
   });
 }
 
-function buildMergedEntries(
+export function buildMergedEntries(
   sourceEntries: AnimeSourceEntry[],
   resolutions: ConflictResolution[] = [],
 ): AnimeListEntry[] {
@@ -566,7 +566,7 @@ export class BrowserAnimeRepository {
   static async open(
     databaseName = "midahoshi-anime-sync",
   ): Promise<BrowserAnimeRepository> {
-    const db = await openDB<AnimeSyncDB>(databaseName, 10, {
+    const db = await openDB<AnimeSyncDB>(databaseName, 11, {
       upgrade(database, oldVersion, _newVersion, transaction) {
         if (oldVersion < 1) {
           database.createObjectStore("anime", {
@@ -635,7 +635,7 @@ export class BrowserAnimeRepository {
           : database.createObjectStore("appMetadata", { keyPath: "key" });
         metadata.put({
           key: "schemaVersion",
-          value: 10,
+          value: 11,
           updatedAt: new Date().toISOString(),
         });
 
@@ -655,7 +655,50 @@ export class BrowserAnimeRepository {
       },
     });
 
-    return new BrowserAnimeRepository(db);
+    const repository = new BrowserAnimeRepository(db);
+    await repository.initializeLibraryMembership();
+    return repository;
+  }
+
+  /**
+   * One-time compatibility backfill. Existing aggregate entries represented
+   * the user's library before membership was stored separately. If the new
+   * store is already populated, preserve its explicit membership decisions.
+   */
+  private async initializeLibraryMembership(): Promise<void> {
+    const transaction = this.db.transaction(
+      ["appMetadata", "entries", "libraryMembership"],
+      "readwrite",
+    );
+    const metadataStore = transaction.objectStore("appMetadata");
+    const entriesStore = transaction.objectStore("entries");
+    const membershipStore = transaction.objectStore("libraryMembership");
+    const marker = await metadataStore.get("libraryMembershipInitializedV1");
+    if (marker) {
+      await transaction.done;
+      return;
+    }
+
+    const [entries, existingMemberships] = await Promise.all([
+      entriesStore.getAll(),
+      membershipStore.getAll(),
+    ]);
+    if (existingMemberships.length === 0) {
+      for (const entry of entries) {
+        await membershipStore.put({
+          animeId: entry.animeId,
+          inLibrary: true,
+          addedAt: entry.updatedAt,
+          origin: "legacy-backfill",
+        });
+      }
+    }
+    await metadataStore.put({
+      key: "libraryMembershipInitializedV1",
+      value: 1,
+      updatedAt: new Date().toISOString(),
+    });
+    await transaction.done;
   }
 
 
@@ -755,7 +798,7 @@ export class BrowserAnimeRepository {
     }
 
     const transaction = this.db.transaction(
-      ["anime", "entries", "sourceEntries", "conflictResolutions", "deletionIntents"],
+      ["anime", "entries", "sourceEntries", "conflictResolutions", "deletionIntents", "libraryMembership"],
       "readwrite",
     );
     const transactionDone = transaction.done;
@@ -767,7 +810,8 @@ export class BrowserAnimeRepository {
       const sourceStore = transaction.objectStore("sourceEntries");
       const resolutionStore = transaction.objectStore("conflictResolutions");
       const deletionStore = transaction.objectStore("deletionIntents");
-  
+      const membershipStore = transaction.objectStore("libraryMembership");
+
       const currentAnime = await animeStore.getAll();
       const exactMatches = currentAnime.filter((candidate) =>
         candidate.id === anime.id ||
@@ -804,6 +848,12 @@ export class BrowserAnimeRepository {
 
       await animeStore.put(canonicalAnime);
       await sourceStore.put(canonicalEntry);
+      await membershipStore.put({
+        animeId: canonicalId,
+        inLibrary: true,
+        updatedAt: new Date().toISOString(),
+        origin: "explicit-add",
+      });
 
       const sourceEntries = await sourceStore.getAll(
         IDBKeyRange.bound([canonicalId, ""], [canonicalId, "\uffff"]),
@@ -939,7 +989,7 @@ export class BrowserAnimeRepository {
     if (entries.length === 0) return;
 
     const transaction = this.db.transaction(
-      ["anime", "entries", "sourceEntries", "conflictResolutions"],
+      ["anime", "entries", "sourceEntries", "conflictResolutions", "libraryMembership"],
       "readwrite",
     );
     const transactionDone = transaction.done;
@@ -950,6 +1000,7 @@ export class BrowserAnimeRepository {
       const entriesStore = transaction.objectStore("entries");
       const sourceStore = transaction.objectStore("sourceEntries");
       const resolutionStore = transaction.objectStore("conflictResolutions");
+      const membershipStore = transaction.objectStore("libraryMembership");
       const affectedAnimeIds = new Set<string>();
 
       for (const entry of entries) {
@@ -957,6 +1008,14 @@ export class BrowserAnimeRepository {
         if (!anime) throw new Error(`Unknown animeId: ${entry.animeId}`);
 
         await sourceStore.put(structuredClone(entry));
+        if (entry.source === "local") {
+          await membershipStore.put({
+            animeId: entry.animeId,
+            inLibrary: true,
+            updatedAt: entry.updatedAt,
+            origin: "local-state",
+          });
+        }
         affectedAnimeIds.add(entry.animeId);
       }
 
@@ -1076,6 +1135,13 @@ export class BrowserAnimeRepository {
     return value ? structuredClone(value) : undefined;
   }
 
+  async getLibraryEntry(animeId: string): Promise<AnimeListEntry | undefined> {
+    const membership = await this.db.get("libraryMembership", animeId);
+    if (!membership || membership.inLibrary === false) return undefined;
+    const value = await this.db.get("entries", animeId);
+    return value ? structuredClone(value) : undefined;
+  }
+
   async getSourceEntries(animeId: string): Promise<AnimeSourceEntry[]> {
     const entries = await this.db.getAll(
       "sourceEntries",
@@ -1187,25 +1253,49 @@ export class BrowserAnimeRepository {
       entry: AnimeListEntry | undefined;
     }>
   > {
-    const transaction = this.db.transaction(["anime", "entries"], "readonly");
+    const transaction = this.db.transaction(["anime", "entries", "libraryMembership"], "readonly");
 
-    const [animeList, entriesList] = await Promise.all([
+    const [animeList, entriesList, memberships] = await Promise.all([
       transaction.objectStore("anime").getAll(),
       transaction.objectStore("entries").getAll(),
+      transaction.objectStore("libraryMembership").getAll(),
     ]);
 
     await transaction.done;
 
+    const memberIds = new Set(
+      memberships.filter((membership) => membership.inLibrary !== false).map((membership) => membership.animeId),
+    );
     const entriesByAnimeId = new Map(
       entriesList.map((entry) => [entry.animeId, entry]),
     );
 
-    return animeList.map((anime) => ({
-      anime: structuredClone(anime),
-      entry: entriesByAnimeId.has(anime.id)
-        ? structuredClone(entriesByAnimeId.get(anime.id)!)
-        : undefined,
-    }));
+    return animeList
+      .filter((anime) => memberIds.has(anime.id))
+      .map((anime) => ({
+        anime: structuredClone(anime),
+        entry: entriesByAnimeId.has(anime.id)
+          ? structuredClone(entriesByAnimeId.get(anime.id)!)
+          : undefined,
+      }));
+  }
+
+  /** All locally cached catalog records, including titles outside the personal library. */
+  async getAllCatalogAnime(): Promise<AnimeIdentity[]> {
+    return (await this.db.getAll("anime")).map((anime) => structuredClone(anime));
+  }
+
+  /** Resolves a catalog record by an exact provider ID without requiring library membership. */
+  async findAnimeByExternalId(provider: ServiceId, externalId: string): Promise<AnimeIdentity | undefined> {
+    const normalized = externalId.trim();
+    if (!normalized) return undefined;
+    const matches = (await this.db.getAll("anime")).filter(
+      (anime) => anime.externalIds[provider]?.trim() === normalized,
+    );
+    if (matches.length > 1) {
+      throw new Error(`Ambiguous catalog identity for ${provider} external ID "${normalized}".`);
+    }
+    return matches[0] ? structuredClone(matches[0]) : undefined;
   }
 
   /**
@@ -1802,6 +1892,7 @@ export class BrowserAnimeRepository {
         "deletionIntents",
         "syncOperations",
         "syncSessions",
+        "libraryMembership",
       ],
       "readwrite",
     );
@@ -1817,6 +1908,7 @@ export class BrowserAnimeRepository {
       const deletionStore = transaction.objectStore("deletionIntents");
       const operationsStore = transaction.objectStore("syncOperations");
       const sessionsStore = transaction.objectStore("syncSessions");
+      const membershipStore = transaction.objectStore("libraryMembership");
 
       const [sourceRecords, relations, operations, sessions] = await Promise.all([
         sourceStore.getAll(IDBKeyRange.bound([id, ""], [id, "\uffff"])),
@@ -1879,6 +1971,7 @@ export class BrowserAnimeRepository {
       await Promise.all([
         animeStore.delete(id),
         entriesStore.delete(id),
+        membershipStore.delete(id),
         resolutionStore.delete(id),
         ...sourceRecords.map((entry) => sourceStore.delete([entry.animeId, entry.source])),
         ...relatedRelations.map((relation) => relationStore.delete(relation.id)),
@@ -1898,6 +1991,122 @@ export class BrowserAnimeRepository {
       } catch {
         // The transaction may already have completed or aborted.
       }
+      await transactionDone.catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /**
+   * Removes only the user's library membership and local state.
+   * Catalog identity, relations and provider list rows remain available.
+   */
+  async removeFromLibrary(
+    id: string,
+    deletionIntents: SyncDeletionIntent[] = [],
+  ): Promise<void> {
+    if (deletionIntents.some((intent) => intent.animeId !== id)) {
+      throw new Error("Deletion intents must belong to the anime being removed from the library");
+    }
+    if (deletionIntents.length > 0) {
+      validateSnapshot({
+        schemaVersion: 4,
+        exportedAt: new Date().toISOString(),
+        anime: [],
+        entries: [],
+        sourceEntries: [],
+        conflictResolutions: [],
+        animeRelations: [],
+        deletionIntents,
+      });
+    }
+
+    const transaction = this.db.transaction(
+      ["anime", "entries", "sourceEntries", "conflictResolutions", "libraryMembership", "deletionIntents", "syncOperations", "syncSessions"],
+      "readwrite",
+    );
+    const transactionDone = transaction.done;
+    void transactionDone.catch(() => undefined);
+
+    try {
+      const animeStore = transaction.objectStore("anime");
+      const entriesStore = transaction.objectStore("entries");
+      const sourceStore = transaction.objectStore("sourceEntries");
+      const resolutionStore = transaction.objectStore("conflictResolutions");
+      const membershipStore = transaction.objectStore("libraryMembership");
+      const deletionStore = transaction.objectStore("deletionIntents");
+      const operationsStore = transaction.objectStore("syncOperations");
+      const sessionsStore = transaction.objectStore("syncSessions");
+
+      if (!(await animeStore.get(id))) {
+        throw new Error("Аниме отсутствует в каталоге.");
+      }
+
+      const [operations, sessions] = await Promise.all([
+        operationsStore.getAll(),
+        sessionsStore.getAll(),
+      ]);
+      const interruptedSessionIds = new Set(
+        operations
+          .filter((operation) =>
+            operation.animeId === id &&
+            (operation.status === "pending" || operation.status === "in_progress"),
+          )
+          .map((operation) => operation.sessionId),
+      );
+      const removedAt = new Date().toISOString();
+      const updatedOperations = operations.map((operation) => {
+        if (!interruptedSessionIds.has(operation.sessionId) ||
+            (operation.status !== "pending" && operation.status !== "in_progress")) return operation;
+        return {
+          ...operation,
+          status: "cancelled" as const,
+          error: "Сеанс прерван удалением тайтла из личной библиотеки.",
+          updatedAt: removedAt,
+        };
+      });
+      const updatedSessions = sessions.map((session) => {
+        if (!interruptedSessionIds.has(session.sessionId)) return session;
+        const sessionOperations = updatedOperations.filter((operation) => operation.sessionId === session.sessionId);
+        return {
+          ...session,
+          status: "cancelled" as const,
+          finishedAt: removedAt,
+          operationCount: sessionOperations.length,
+          succeededCount: sessionOperations.filter((operation) => operation.status === "succeeded").length,
+          failedCount: sessionOperations.filter((operation) => operation.status === "failed").length,
+          pendingCount: 0,
+          error: "Сеанс прерван удалением тайтла из личной библиотеки.",
+        };
+      });
+
+      await Promise.all([
+        entriesStore.delete(id),
+        membershipStore.delete(id),
+        sourceStore.delete([id, "local"]),
+        ...deletionIntents.map((intent) => deletionStore.put(structuredClone(intent))),
+        ...updatedOperations
+          .filter((operation, index) => operation !== operations[index])
+          .map((operation) => operationsStore.put(operation)),
+        ...updatedSessions
+          .filter((session, index) => session !== sessions[index])
+          .map((session) => sessionsStore.put(session)),
+      ]);
+
+      const remainingSourceEntries = (await sourceStore.getAll())
+        .filter((entry) => entry.animeId === id);
+      const resolution = await resolutionStore.get(id);
+      const validResolutions = mergeConflictResolutions(
+        remainingSourceEntries,
+        resolution ? [resolution] : [],
+      );
+      const mergedEntry = buildMergedEntries(remainingSourceEntries, validResolutions)[0];
+      if (mergedEntry) await entriesStore.put(mergedEntry);
+      else await entriesStore.delete(id);
+      if (resolution && validResolutions.length === 0) await resolutionStore.delete(id);
+
+      await transactionDone;
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
       await transactionDone.catch(() => undefined);
       throw error;
     }
@@ -1927,10 +2136,8 @@ export class BrowserAnimeRepository {
       const entriesStore = transaction.objectStore("entries");
       const sourceStore = transaction.objectStore("sourceEntries");
       const resolutionStore = transaction.objectStore("conflictResolutions");
-      await Promise.all([
-        sourceStore.delete([animeId, source]),
-        sourceStore.delete([animeId, "local"]),
-      ]);
+      // Removing a provider row must never erase the user's own local state.
+      await sourceStore.delete([animeId, source]);
       const remaining = await sourceStore.getAll(
         IDBKeyRange.bound([animeId, ""], [animeId, "\uffff"]),
       );
@@ -1961,11 +2168,12 @@ export class BrowserAnimeRepository {
         "conflictResolutions",
         "animeRelations",
         "deletionIntents",
+        "libraryMembership",
       ],
       "readonly",
     );
 
-    const [anime, entries, sourceEntries, storedResolutions, animeRelations, deletionIntents] =
+    const [anime, entries, sourceEntries, storedResolutions, animeRelations, deletionIntents, memberships] =
       await Promise.all([
         transaction.objectStore("anime").getAll(),
         transaction.objectStore("entries").getAll(),
@@ -1973,6 +2181,7 @@ export class BrowserAnimeRepository {
         transaction.objectStore("conflictResolutions").getAll(),
         transaction.objectStore("animeRelations").getAll(),
         transaction.objectStore("deletionIntents").getAll(),
+        transaction.objectStore("libraryMembership").getAll(),
       ]);
 
     await transaction.done;
@@ -1981,12 +2190,16 @@ export class BrowserAnimeRepository {
       sourceEntries,
       storedResolutions,
     );
+    const animeIds = new Set(anime.map((item) => item.id));
 
     return {
       schemaVersion: 4,
       exportedAt: new Date().toISOString(),
       anime: anime.map((item) => structuredClone(item)),
       entries: entries.map((item) => structuredClone(item)),
+      libraryMembership: memberships
+        .filter((membership) => membership.inLibrary !== false && animeIds.has(membership.animeId))
+        .map((membership) => membership.animeId),
       sourceEntries: sourceEntries.map((item) => structuredClone(item)),
       conflictResolutions: conflictResolutions.map((item) =>
         structuredClone(item),
@@ -2012,6 +2225,7 @@ export class BrowserAnimeRepository {
         "syncOperations",
         "syncSessions",
         "importHistory",
+        "libraryMembership",
       ],
       "readonly",
     );
@@ -2026,6 +2240,7 @@ export class BrowserAnimeRepository {
       syncOperations,
       syncSessions,
       importHistory,
+      memberships,
     ] = await Promise.all([
       transaction.objectStore("anime").getAll(),
       transaction.objectStore("entries").getAll(),
@@ -2036,15 +2251,20 @@ export class BrowserAnimeRepository {
       transaction.objectStore("syncOperations").getAll(),
       transaction.objectStore("syncSessions").getAll(),
       transaction.objectStore("importHistory").getAll(),
+      transaction.objectStore("libraryMembership").getAll(),
     ]);
     await transaction.done;
 
     const exportedAt = new Date().toISOString();
+    const animeIds = new Set(anime.map((item) => item.id));
     const library: AnimeSnapshotV4 = {
       schemaVersion: 4,
       exportedAt,
       anime: anime.map((item) => structuredClone(item)),
       entries: entries.map((item) => structuredClone(item)),
+      libraryMembership: memberships
+        .filter((membership) => membership.inLibrary !== false)
+        .map((membership) => membership.animeId),
       sourceEntries: sourceEntries.map((item) => structuredClone(item)),
       conflictResolutions: mergeConflictResolutions(sourceEntries, storedResolutions)
         .map((item) => structuredClone(item)),
@@ -2134,6 +2354,7 @@ export class BrowserAnimeRepository {
         "conflictResolutions",
         "animeRelations",
         "deletionIntents",
+        "libraryMembership",
       ],
       "readwrite",
     );
@@ -2144,6 +2365,7 @@ export class BrowserAnimeRepository {
     const resolutionStore = transaction.objectStore("conflictResolutions");
     const relationStore = transaction.objectStore("animeRelations");
     const deletionStore = transaction.objectStore("deletionIntents");
+    const membershipStore = transaction.objectStore("libraryMembership");
     const pendingDeletions = await deletionStore.getAll();
     const intentsToCancel = pendingDeletions.filter((intent) => {
       const service = getProviderServiceId(intent.provider);
@@ -2161,6 +2383,12 @@ export class BrowserAnimeRepository {
         resolutionStore.put(structuredClone(item)),
       ),
       ...animeRelations.map((item) => relationStore.put(structuredClone(item))),
+      ...(incoming.libraryMembership ?? incoming.entries.map((entry) => entry.animeId)).map((animeId) => membershipStore.put({
+        animeId,
+        inLibrary: true,
+        updatedAt: new Date().toISOString(),
+        origin: "snapshot-import",
+      })),
     ];
 
     await Promise.all(requests);
@@ -2224,6 +2452,7 @@ export class BrowserAnimeRepository {
         "conflictResolutions",
         "animeRelations",
         "deletionIntents",
+        "libraryMembership",
       ],
       "readwrite",
     );
@@ -2237,6 +2466,7 @@ export class BrowserAnimeRepository {
     const resolutionStore = transaction.objectStore("conflictResolutions");
     const relationStore = transaction.objectStore("animeRelations");
     const deletionStore = transaction.objectStore("deletionIntents");
+    const membershipStore = transaction.objectStore("libraryMembership");
 
     try {
       const [
@@ -2246,6 +2476,7 @@ export class BrowserAnimeRepository {
         currentResolutions,
         currentRelations,
         currentDeletionIntents,
+        currentMemberships,
       ] = await Promise.all([
         animeStore.getAll(),
         entriesStore.getAll(),
@@ -2253,6 +2484,7 @@ export class BrowserAnimeRepository {
         resolutionStore.getAll(),
         relationStore.getAll(),
         deletionStore.getAll(),
+        membershipStore.getAll(),
       ]);
 
       const currentAnimeMap = new Map(
@@ -2418,6 +2650,13 @@ export class BrowserAnimeRepository {
         ...mergedRelations.map((relation) =>
           relationStore.put(structuredClone(relation)),
         ),
+        ...(incoming.libraryMembership ?? incoming.entries.map((entry) => entry.animeId)).map((animeId) => membershipStore.put({
+          animeId: mappings[animeId] ?? animeId,
+          inLibrary: true,
+          updatedAt: new Date().toISOString(),
+          origin: "snapshot-import",
+        })),
+        ...currentMemberships.map((membership) => membershipStore.put(structuredClone(membership))),
       ]);
 
       await transactionDone;
@@ -2452,11 +2691,18 @@ export class BrowserAnimeRepository {
    */
   async restoreSnapshot(value: unknown, operationalBackup?: AnimeFullBackupV1): Promise<void> {
     const snapshot = validateSnapshot(value);
+    const restoredMembershipIds = snapshot.libraryMembership ?? snapshot.entries.map((entry) => entry.animeId);
+    const membershipIdSet = new Set(restoredMembershipIds);
+    const sourceAnimeIds = new Set(snapshot.sourceEntries.map((entry) => entry.animeId));
+    const fallbackLocalEntries = snapshot.entries
+      .filter((entry) => membershipIdSet.has(entry.animeId) && !sourceAnimeIds.has(entry.animeId))
+      .map((entry) => ({ ...structuredClone(entry), source: "local" as const }));
+    const restoredSourceEntries = mergeSourceEntries(snapshot.sourceEntries, fallbackLocalEntries);
     const conflictResolutions = mergeConflictResolutions(
-      snapshot.sourceEntries,
+      restoredSourceEntries,
       snapshot.conflictResolutions,
     );
-    const entries = buildMergedEntries(snapshot.sourceEntries, conflictResolutions);
+    const entries = buildMergedEntries(restoredSourceEntries, conflictResolutions);
 
     assertRelationsReferenceExistingAnime(
       snapshot.animeRelations,
@@ -2474,6 +2720,7 @@ export class BrowserAnimeRepository {
         "syncSessions",
         "deletionIntents",
         "importHistory",
+        "libraryMembership",
       ],
       "readwrite",
     );
@@ -2490,6 +2737,7 @@ export class BrowserAnimeRepository {
       const sessionsStore = transaction.objectStore("syncSessions");
       const deletionIntentsStore = transaction.objectStore("deletionIntents");
       const importHistoryStore = transaction.objectStore("importHistory");
+      const membershipStore = transaction.objectStore("libraryMembership");
 
       const [currentOperations, currentSessions, currentImportHistory] = await Promise.all([
         operationsStore.getAll(),
@@ -2559,15 +2807,22 @@ export class BrowserAnimeRepository {
         resolutionStore.clear(),
         relationStore.clear(),
         deletionIntentsStore.clear(),
+        membershipStore.clear(),
         ...(operationalBackup ? [operationsStore.clear(), sessionsStore.clear(), importHistoryStore.clear()] : []),
       ]);
 
       await Promise.all([
         ...snapshot.anime.map((item) => animeStore.put(structuredClone(item))),
         ...entries.map((item) => entriesStore.put(structuredClone(item))),
-        ...snapshot.sourceEntries.map((item) =>
+        ...restoredSourceEntries.map((item) =>
           sourceEntriesStore.put(structuredClone(item)),
         ),
+        ...restoredMembershipIds.map((animeId) => membershipStore.put({
+          animeId,
+          inLibrary: true,
+          updatedAt: new Date().toISOString(),
+          origin: "snapshot-restore",
+        })),
         ...conflictResolutions.map((item) =>
           resolutionStore.put(structuredClone(item)),
         ),
@@ -2608,14 +2863,18 @@ export class BrowserAnimeRepository {
    * Полностью очищает локальную библиотеку, сохраняя историю синхронизации.
    * Незавершённые операции и запущенные сеансы помечаются отменёнными.
    */
+  /**
+   * Clears only the personal library. Shared catalog metadata, relations and
+   * provider list snapshots remain intact; no remote provider data is changed.
+   * Pending sync sessions are cancelled so they cannot repopulate stale state.
+   */
   async clearLibrary(): Promise<void> {
     const transaction = this.db.transaction(
       [
-        "anime",
         "entries",
         "sourceEntries",
         "conflictResolutions",
-        "animeRelations",
+        "libraryMembership",
         "deletionIntents",
         "syncOperations",
         "syncSessions",
@@ -2626,42 +2885,34 @@ export class BrowserAnimeRepository {
     void transactionDone.catch(() => undefined);
 
     try {
-      const animeStore = transaction.objectStore("anime");
       const entriesStore = transaction.objectStore("entries");
       const sourceEntriesStore = transaction.objectStore("sourceEntries");
       const resolutionStore = transaction.objectStore("conflictResolutions");
-      const relationStore = transaction.objectStore("animeRelations");
+      const membershipStore = transaction.objectStore("libraryMembership");
       const deletionIntentsStore = transaction.objectStore("deletionIntents");
       const operationsStore = transaction.objectStore("syncOperations");
       const sessionsStore = transaction.objectStore("syncSessions");
 
-      const [operations, sessions] = await Promise.all([
+      const [sourceEntries, operations, sessions] = await Promise.all([
+        sourceEntriesStore.getAll(),
         operationsStore.getAll(),
         sessionsStore.getAll(),
       ]);
       const clearedAt = new Date().toISOString();
       const interruptedSessionIds = new Set<string>();
-
       const updatedOperations = operations.map((operation) => {
-        if (operation.status !== "pending" && operation.status !== "in_progress") {
-          return operation;
-        }
+        if (operation.status !== "pending" && operation.status !== "in_progress") return operation;
         interruptedSessionIds.add(operation.sessionId);
         return {
           ...operation,
           status: "cancelled" as const,
-          error: "Операция прервана полной очисткой локальной библиотеки.",
+          error: "Операция прервана очисткой личной библиотеки.",
           updatedAt: clearedAt,
         };
       });
-
       const updatedSessions = sessions.map((session) => {
-        if (session.status !== "running" && !interruptedSessionIds.has(session.sessionId)) {
-          return session;
-        }
-        const sessionOperations = updatedOperations.filter(
-          (operation) => operation.sessionId === session.sessionId,
-        );
+        if (session.status !== "running" && !interruptedSessionIds.has(session.sessionId)) return session;
+        const sessionOperations = updatedOperations.filter((operation) => operation.sessionId === session.sessionId);
         return {
           ...session,
           status: "cancelled" as const,
@@ -2670,17 +2921,17 @@ export class BrowserAnimeRepository {
           succeededCount: sessionOperations.filter((operation) => operation.status === "succeeded").length,
           failedCount: sessionOperations.filter((operation) => operation.status === "failed").length,
           pendingCount: 0,
-          error: "Сеанс прерван полной очисткой локальной библиотеки.",
+          error: "Сеанс прерван очисткой личной библиотеки.",
         };
       });
 
+      const localAnimeIds = new Set(sourceEntries.filter((entry) => entry.source === "local").map((entry) => entry.animeId));
       await Promise.all([
-        animeStore.clear(),
-        entriesStore.clear(),
-        sourceEntriesStore.clear(),
-        resolutionStore.clear(),
-        relationStore.clear(),
+        membershipStore.clear(),
         deletionIntentsStore.clear(),
+        ...sourceEntries
+          .filter((entry) => entry.source === "local")
+          .map((entry) => sourceEntriesStore.delete([entry.animeId, "local"])),
         ...updatedOperations
           .filter((operation, index) => operation !== operations[index])
           .map((operation) => operationsStore.put(operation)),
@@ -2689,13 +2940,20 @@ export class BrowserAnimeRepository {
           .map((session) => sessionsStore.put(session)),
       ]);
 
+      for (const animeId of localAnimeIds) {
+        const remaining = (await sourceEntriesStore.getAll())
+          .filter((entry) => entry.animeId === animeId);
+        const resolution = await resolutionStore.get(animeId);
+        const validResolutions = mergeConflictResolutions(remaining, resolution ? [resolution] : []);
+        const merged = buildMergedEntries(remaining, validResolutions)[0];
+        if (merged) await entriesStore.put(merged);
+        else await entriesStore.delete(animeId);
+        if (resolution && validResolutions.length === 0) await resolutionStore.delete(animeId);
+      }
+
       await transactionDone;
     } catch (error) {
-      try {
-        transaction.abort();
-      } catch {
-        // Транзакция могла уже завершиться или прерваться.
-      }
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
       await transactionDone.catch(() => undefined);
       throw error;
     }

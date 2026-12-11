@@ -56,7 +56,7 @@ export class CatalogLibraryOperationalSidecar {
   async getSyncOperations(): Promise<SyncOperation[]> {
     return (await this.repository.getSidecarCollection(SIDEcar_KEYS.syncOperations))
       .map((record) => structuredClone(record as SyncOperation))
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      .sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""));
   }
 
   async saveSyncOperations(operations: SyncOperation[]): Promise<void> {
@@ -99,7 +99,7 @@ export class CatalogLibraryOperationalSidecar {
   async getSyncSessions(): Promise<SyncSession[]> {
     return (await this.repository.getSidecarCollection(SIDEcar_KEYS.syncSessions))
       .map((record) => structuredClone(record as SyncSession))
-      .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+      .sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? ""));
   }
 
   async saveSyncSession(session: SyncSession): Promise<void> {

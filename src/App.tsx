@@ -91,8 +91,8 @@ type ImportIdentityDiagnostics = {
   withMyAnimeListId: number;
   withoutMyAnimeListId: number;
   apiReportedWithMyAnimeListId: number | null;
-  matchedInLibrary: number;
-  withMyAnimeListIdNotInLibrary: number;
+  matchedInCatalog: number;
+  withMyAnimeListIdNotInCatalog: number;
   sampleMissingAnimeIds: number[];
   sampleUnmatchedTitles: string[];
 };
@@ -614,25 +614,24 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     setCatalogError("");
 
     try {
-      const currentItems = await repository.getAll();
-      const existing = currentItems.find(({ anime: current }) =>
+      const catalogItems = await repository.getAllCatalogAnime();
+      const existingMatches = catalogItems.filter((current) =>
         current.id === anime.id ||
-        (anime.externalIds.myanimelist != null &&
-          current.externalIds.myanimelist === anime.externalIds.myanimelist) ||
-        (anime.externalIds.anilist != null &&
-          current.externalIds.anilist === anime.externalIds.anilist) ||
-        (anime.externalIds.shikimori != null &&
-          current.externalIds.shikimori === anime.externalIds.shikimori) ||
-        (anime.externalIds.yummyanime != null &&
-          current.externalIds.yummyanime === anime.externalIds.yummyanime) ||
-        (anime.externalIds.animego != null &&
-          current.externalIds.animego === anime.externalIds.animego) ||
-        (anime.externalIds.anixart != null &&
-          current.externalIds.anixart === anime.externalIds.anixart)
+        Object.entries(anime.externalIds).some(([provider, externalId]) =>
+          Boolean(externalId?.trim() &&
+            current.externalIds[provider as ServiceId]?.trim() === externalId.trim()),
+        ),
       );
+      const distinctMatches = [...new Map(existingMatches.map((item) => [item.id, item])).values()];
+      if (distinctMatches.length > 1) {
+        throw new Error("Найдено несколько карточек каталога с совпадающими внешними ID. Сначала нужно безопасно разрешить конфликт идентификаторов.");
+      }
+      const currentAnime = distinctMatches[0];
+      const existing = currentAnime
+        ? { anime: currentAnime, entry: await repository.getLibraryEntry(currentAnime.id) }
+        : undefined;
 
       const targetId = existing?.anime.id ?? anime.id;
-      const currentAnime = existing?.anime;
       const mergedAnime: AnimeIdentity = {
         ...mergeAnimeMetadata(anime, currentAnime ?? anime),
         id: targetId,
@@ -642,6 +641,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         },
       };
 
+      if (mergedAnime.externalIds.animego) {
+        await animeGoProviderWriteQueue.cancelPendingDelete("animego", mergedAnime.externalIds.animego);
+      }
       await repository.saveAnime(mergedAnime);
 
       if (!existing?.entry) {
@@ -713,11 +715,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
   async function importStreamingAccountSnapshot(snapshot: AnimeSnapshotV4, provider: "animego" | "yummyanime" | "anixart") {
     if (!repository) throw new Error("Локальная библиотека ещё не готова.");
-    const currentItems = await repository.getAll();
-    const reconciled = reconcileStreamingAccountSnapshot(
-      snapshot,
-      currentItems.map((item) => item.anime),
-    );
+    const importSnapshot: AnimeSnapshotV4 = {
+      ...snapshot,
+      libraryMembership: snapshot.libraryMembership ?? [
+        ...new Set(snapshot.sourceEntries.map((entry) => entry.animeId)),
+      ],
+    };
+    const currentCatalog = await repository.getAllCatalogAnime();
+    const reconciled = reconcileStreamingAccountSnapshot(importSnapshot, currentCatalog);
     // Account-list endpoints often omit progress, score or favorite. Preserve
     // the last known provider value instead of interpreting omission as zero/null/false.
     const sourceEntries = await Promise.all(reconciled.sourceEntries.map(async (entry) => {
@@ -784,19 +789,28 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
   async function importAnimeGoAccountList(payload: AnimeGoAccountListPayload) {
     const normalized = normalizeAnimeGoAccountList(payload);
+    const pendingDeleteIds = new Set(
+      (await animeGoProviderWriteQueue.list())
+        .filter((job) => job.kind === "delete")
+        .map((job) => job.externalId),
+    );
+    const importableRows = normalized.rows.filter(
+      (row) => !row.anime.externalIds.animego || !pendingDeleteIds.has(row.anime.externalIds.animego),
+    );
+    const skipped = normalized.skipped + normalized.rows.length - importableRows.length;
     const snapshot: AnimeSnapshotV4 = {
       schemaVersion: 4,
       exportedAt: new Date().toISOString(),
-      anime: normalized.rows.map((row) => row.anime),
+      anime: importableRows.map((row) => row.anime),
       entries: [],
-      sourceEntries: normalized.rows.map((row) => row.entry),
+      sourceEntries: importableRows.map((row) => row.entry),
       conflictResolutions: [],
       animeRelations: [],
     };
     await importStreamingAccountSnapshot(snapshot, "animego");
     window.alert(
       "Импорт AnimeGO завершён. Добавлено или обновлено записей: " +
-      normalized.rows.length + ". Пропущено некорректных строк: " + normalized.skipped +
+      importableRows.length + ". Пропущено некорректных или ожидающих удаления строк: " + skipped +
       ". Прогресс и избранное не изменялись.",
     );
   }
@@ -818,13 +832,21 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     payload: AnimeGoAccountListResponse,
     options: { silent?: boolean; enrichMetadata?: boolean; reconcile?: boolean } = {},
   ) {
+    const pendingDeleteIds = new Set(
+      (await animeGoProviderWriteQueue.list())
+        .filter((job) => job.kind === "delete")
+        .map((job) => job.externalId),
+    );
+    const importableItems = payload.items.filter(
+      (item) => !item.animeId || !pendingDeleteIds.has(item.animeId),
+    );
     const rows: Array<{ anime: AnimeIdentity; entry: AnimeListEntry }> = [];
-    let skipped = 0;
+    let skipped = payload.items.length - importableItems.length;
     for (const list of payload.lists) {
       const normalized = normalizeAnimeGoAccountList({
         listType: list.listType,
         sourceUrl: "https://animego.me/profile/" + payload.account.userId + "?type=" + list.listType,
-        entries: payload.items
+        entries: importableItems
           .filter((item) => item.listType === list.listType)
           .map((item) => ({
             animeId: item.animeId ?? "",
@@ -1682,7 +1704,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
     const count = library.length;
     const confirmed = window.confirm(
-      `Удалить всю локальную библиотеку? Будет удалено аниме и все локальные записи (${count} тайтлов), исходные записи сервисов, связи, решения конфликтов и ожидающие удаления. Данные на MyAnimeList и AniList НЕ изменятся. История синхронизации и подключения аккаунтов сохранятся. Перед очисткой приложение скачает резервную копию.`,
+      `Удалить все тайтлы из личной библиотеки? Будут удалены личные статусы, прогресс, оценки и избранное (${count} тайтлов). Общий каталог, метаданные, связи и сохранённые записи подключённых сервисов останутся. Данные на внешних сервисах не изменятся. При следующем импорте или синхронизации записи из внешних списков могут снова попасть в личную библиотеку. Незавершённая синхронизация будет отменена. Перед очисткой приложение скачает резервную копию.`,
     );
     if (!confirmed) return;
 
@@ -1722,7 +1744,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       setRestorePreview(null);
       setRestoreFormat("");
       window.alert(
-        "Локальная библиотека очищена. Резервная копия скачана. Данные на MAL и AniList не затронуты." +
+        "Личная библиотека очищена. Каталог и сохранённые записи сервисов остались. Данные на внешних сервисах не изменены. Резервная копия скачана." +
         (discardedProviderWrites > 0
           ? " Отменено отложенных изменений AnimeGO: " + discardedProviderWrites + "."
           : ""),
@@ -1767,27 +1789,24 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         : provider === "anilist"
           ? parseAniListAccountList(payload.data, payload.scoreFormat as AniListScoreFormat)
           : parseShikimoriAccountList(payload.data);
-      const currentLibrary = await repository.getAll();
-      const analysis = createImportPreview(
-        snapshot.anime,
-        currentLibrary.map((item) => item.anime),
-      );
+      const currentCatalog = await repository.getAllCatalogAnime();
+      const analysis = createImportPreview(snapshot.anime, currentCatalog);
       setImportSnapshot(snapshot);
       setImportFormat(getProviderLabel(provider) + " account");
       setImportAnalysis(analysis);
       setImportSuggestions(createImportTitleSuggestions(
         analysis,
-        currentLibrary.map((item) => item.anime),
+        currentCatalog,
       ));
 
       if (provider === "shikimori") {
         const importedWithMalId = snapshot.anime.filter((anime) => Boolean(anime.externalIds.myanimelist?.trim()));
         const localMalIds = new Set(
-          currentLibrary
-            .map((item) => item.anime.externalIds.myanimelist?.trim())
+          currentCatalog
+            .map((anime) => anime.externalIds.myanimelist?.trim())
             .filter((id): id is string => Boolean(id)),
         );
-        const matchedInLibrary = importedWithMalId.filter((anime) =>
+        const matchedInCatalog = importedWithMalId.filter((anime) =>
           localMalIds.has(anime.externalIds.myanimelist!.trim()),
         );
         const unmatched = importedWithMalId.filter((anime) =>
@@ -1799,8 +1818,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           withMyAnimeListId: importedWithMalId.length,
           withoutMyAnimeListId: snapshot.anime.length - importedWithMalId.length,
           apiReportedWithMyAnimeListId: payload.identityCoverage?.withMyAnimeListId ?? null,
-          matchedInLibrary: matchedInLibrary.length,
-          withMyAnimeListIdNotInLibrary: unmatched.length,
+          matchedInCatalog: matchedInCatalog.length,
+          withMyAnimeListIdNotInCatalog: unmatched.length,
           sampleMissingAnimeIds: payload.identityCoverage?.sampleMissingAnimeIds ?? [],
           sampleUnmatchedTitles: unmatched.slice(0, 5).map((anime) =>
             (anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? anime.id) +
@@ -2451,7 +2470,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     if (!repository || !importSnapshot || importing) return;
     if (
       importIdentityDiagnostics?.provider === "shikimori" &&
-      importIdentityDiagnostics.matchedInLibrary === 0
+      importIdentityDiagnostics.matchedInCatalog === 0
     ) {
       setError("Импорт Shikimori заблокирован: ни один MAL ID не совпал с локальной библиотекой. Сначала проверь сопоставление идентификаторов.");
       return;
@@ -2461,11 +2480,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     setError("");
 
     try {
-      const currentLibrary = await repository.getAll();
-      const freshAnalysis = createImportPreview(
-        importSnapshot.anime,
-        currentLibrary.map((item) => item.anime),
-      );
+      const currentCatalog = await repository.getAllCatalogAnime();
+      const freshAnalysis = createImportPreview(importSnapshot.anime, currentCatalog);
 
       setImportAnalysis(freshAnalysis);
 
@@ -2476,7 +2492,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       for (const item of freshAnalysis.items) {
         const selectedTargetId = importManualMappings[item.imported.id];
         const selectedTarget = selectedTargetId
-          ? currentLibrary.find((candidate) => candidate.anime.id === selectedTargetId)?.anime
+          ? currentCatalog.find((candidate) => candidate.id === selectedTargetId)
           : null;
         if (selectedTargetId && !selectedTarget) {
           throw new Error("Выбранная запись для ручного сопоставления больше не существует.");
@@ -2698,32 +2714,26 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   async function handleDelete(id: string) {
     if (!repository) return;
     if (syncInProgressRef.current || restoreInProgressRef.current || accountSyncing) {
-      setError("Нельзя удалять аниме во время синхронизации или восстановления.");
+      setError("Нельзя удалять тайтл во время синхронизации или восстановления.");
       return;
     }
 
     const confirmed = window.confirm(
-      "Удалить аниме из локальной библиотеки?\n\nДля AnimeGO удаление будет поставлено в очередь и выполнено автоматически при доступности аккаунта. Для MAL/AniList приложение запомнит намерение удалить связанные записи при следующей синхронизации.",
+      "Удалить тайтл из личной библиотеки?\n\nКарточка и метаданные останутся в общем каталоге. Если для тайтла есть подтверждённая ссылка и ID AnimeGO, запись будет поставлена в очередь на удаление. Для MAL/AniList приложение сохранит намерение удалить связанные записи при следующей синхронизации. В сервисах без подтверждённого удаления внешняя запись останется и может снова появиться после импорта.",
     );
     if (!confirmed) return;
 
     try {
       const anime = await repository.getAnime(id);
-      if (!anime) throw new Error("Аниме уже отсутствует в библиотеке.");
+      if (!anime) throw new Error("Карточка аниме отсутствует в каталоге.");
       const sourceEntries = await repository.getSourceEntries(id);
       const animeGoTitleUrl = anime.providerMetadata?.animego?.titleUrl;
       const animeGoExternalId = anime.externalIds.animego;
-      if (animeGoExternalId && typeof animeGoTitleUrl === "string" &&
-          sourceEntries.some((entry) => entry.source === "animego")) {
-        await animeGoProviderWriteQueue.enqueue({
-          provider: "animego",
-          kind: "delete",
-          externalId: animeGoExternalId,
-          titleUrl: animeGoTitleUrl,
-          payload: {},
-        });
-        await animeGoQueueRunnerRef.current?.wake();
-      }
+      const shouldDeleteFromAnimeGo = Boolean(
+        animeGoExternalId &&
+        typeof animeGoTitleUrl === "string" &&
+        sourceEntries.some((entry) => entry.source === "animego"),
+      );
       const createdAt = new Date().toISOString();
       const deletionIntents: SyncDeletionIntent[] = sourceEntries.flatMap((entry) => {
         if (entry.source !== "myanimelist" && entry.source !== "anilist") return [];
@@ -2740,21 +2750,39 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           createdAt,
         }];
       });
-      if (deletionIntents.length > 0) {
-        downloadSnapshot(await repository.snapshot());
+
+      if (shouldDeleteFromAnimeGo || deletionIntents.length > 0) {
+        const backupResult = await downloadSnapshot(await createUserBackupSnapshot());
+        if (backupResult === null) {
+          throw new Error("Удаление отменено: сначала сохрани резервную копию текущей библиотеки.");
+        }
       }
-      await repository.deleteAnime(id, deletionIntents);
+
+      await repository.removeFromLibrary(id, deletionIntents);
+      if (shouldDeleteFromAnimeGo && animeGoExternalId && typeof animeGoTitleUrl === "string") {
+        await animeGoProviderWriteQueue.enqueue({
+          provider: "animego",
+          kind: "delete",
+          externalId: animeGoExternalId,
+          titleUrl: animeGoTitleUrl,
+          payload: {},
+        });
+      }
       await refreshLibrary();
-      if (deletionIntents.length > 0) {
-        window.alert("Аниме удалено локально. На следующей синхронизации приложение предложит удалить связанные записи на MAL/AniList.");
+      if (shouldDeleteFromAnimeGo || deletionIntents.length > 0) {
+        await animeGoQueueRunnerRef.current?.wake();
+        window.alert(
+          "Тайтл удалён из личной библиотеки. Карточка осталась в каталоге. " +
+          (shouldDeleteFromAnimeGo ? "Удаление AnimeGO поставлено в очередь. " : "") +
+          (deletionIntents.length > 0 ? "Удаление связанных записей MAL/AniList будет обработано при следующей синхронизации." : ""),
+        );
+      } else {
+        setCatalogActionMessage("Тайтл удалён из личной библиотеки. Карточка осталась в каталоге.");
       }
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Не удалось удалить аниме.",
-      );
+      setError(err instanceof Error ? err.message : "Не удалось удалить тайтл из личной библиотеки.");
     }
   }
-
 
   const pendingWatchEventMatches = pendingWatchEvent
     ? findExactAnimeTitleMatches(library.map((item) => item.anime), pendingWatchEvent.title)
@@ -3150,9 +3178,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 onImportAnixartList={importAnixartAccountList}
                 onMigrateAnixartMetadata={async () => {
                   if (!repository) throw new Error("Локальная библиотека ещё не готова.");
-                  const current = await repository.getAll();
+                  const current = await repository.getAllCatalogAnime();
                   const result = await migrateStoredAnixartMetadata(
-                    current.map((item) => item.anime),
+                    current,
                     (animeId, metadata) => repository!.updateAnimeMetadata(animeId, metadata),
                   );
                   await refreshLibrary();
@@ -3167,7 +3195,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   if (!sourceEntry) throw new Error("Запись AnimeGO не найдена в локальной библиотеке.");
                   if (choice === "remote") {
                     const timestamp = new Date().toISOString();
-                    const localEntry = await repository.getEntry(conflict.animeId);
+                    const localEntry = await repository.getLibraryEntry(conflict.animeId);
                     if (!localEntry) throw new Error("Локальная запись аниме не найдена.");
                     if (conflict.field === "status") {
                       sourceEntry.status = conflict.remoteValue as AnimeStatus;
@@ -3257,7 +3285,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <div className="integration-danger-zone">
                 <div>
                   <h3>Очистка локальной библиотеки</h3>
-                  <p>Удаляет все локальные записи и данные библиотеки. Аккаунты MAL и AniList, а также данные на самих сервисах не затрагиваются. Перед очисткой автоматически скачивается резервная копия.</p>
+                  <p>Удаляет личные статусы, прогресс, оценки и членство в библиотеке. Общий каталог, метаданные и сохранённые записи подключённых сервисов остаются. Внешние списки не меняются; при следующем импорте их записи могут снова попасть в личную библиотеку. Перед очисткой автоматически скачивается резервная копия.</p>
                 </div>
                 <button
                   type="button"
@@ -3738,7 +3766,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   <p>
                     MAL ID найдено: {importIdentityDiagnostics.withMyAnimeListId} из {importIdentityDiagnostics.total}.
                     Без MAL ID: {importIdentityDiagnostics.withoutMyAnimeListId}.
-                    Совпадений с локальной библиотекой по MAL ID: {importIdentityDiagnostics.matchedInLibrary}.
+                    Совпадений с каталогом по MAL ID: {importIdentityDiagnostics.matchedInCatalog}.
                   </p>
                   {importIdentityDiagnostics.apiReportedWithMyAnimeListId !== null &&
                     importIdentityDiagnostics.apiReportedWithMyAnimeListId !== importIdentityDiagnostics.withMyAnimeListId && (
@@ -3752,7 +3780,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   {importIdentityDiagnostics.sampleUnmatchedTitles.length > 0 && (
                     <p>Примеры MAL ID, которых нет в локальной библиотеке: {importIdentityDiagnostics.sampleUnmatchedTitles.join("; ")}.</p>
                   )}
-                  {importIdentityDiagnostics.matchedInLibrary === 0 && (
+                  {importIdentityDiagnostics.matchedInCatalog === 0 && (
                     <p>Импорт заблокирован: нет ни одного подтверждённого совпадения с библиотекой. Новые записи не будут добавлены.</p>
                   )}
                 </div>
@@ -3796,7 +3824,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     importing ||
                     hasDuplicateManualImportTargets ||
                     (importIdentityDiagnostics?.provider === "shikimori" &&
-                      importIdentityDiagnostics.matchedInLibrary === 0)
+                      importIdentityDiagnostics.matchedInCatalog === 0)
                   }
                 >
                   {importing ? "Импорт..." : `Импортировать ${importSnapshot.anime.length} аниме`}
@@ -4107,7 +4135,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                           className="small-action delete-action"
                           onClick={() => void handleDelete(anime.id)}
                         >
-                          Удалить
+                          Убрать из библиотеки
                         </button>
                       </div>
                     </article>

@@ -431,7 +431,7 @@ describe("CatalogLibraryRepository", () => {
   });
 
 
-  it("clears catalog and list data atomically while retaining completed sync history", async () => {
+  it("clears personal membership while preserving catalog/provider data and completed sync history", async () => {
     const name = await createSandbox();
     const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
     const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
@@ -447,7 +447,7 @@ describe("CatalogLibraryRepository", () => {
       await storage.replaceSidecarCollection("deletionIntents", [{ id: "delete-1" }]);
       await adapter.clearLibrary();
       expect(await storage.getCounts()).toMatchObject({
-        catalog: 0, libraryEntries: 0, providerEntries: 0, relations: 0, conflictResolutions: 0,
+        catalog: 1, libraryEntries: 0, providerEntries: 1, relations: 0, conflictResolutions: 0,
       });
       expect(await storage.getSidecarCollection("deletionIntents")).toEqual([]);
       expect(await storage.getSidecarCollection("otherStore:syncOperations")).toEqual([

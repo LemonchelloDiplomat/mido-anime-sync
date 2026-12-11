@@ -545,7 +545,7 @@ function validateAnimeRelations(
 function validateDeletionIntents(
   value: unknown,
   anime: AnimeIdentity[],
-  animeIds: Set<string>,
+  libraryMembershipIds: Set<string>,
 ): SyncDeletionIntent[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new Error("Invalid deletion intents list");
@@ -577,8 +577,8 @@ function validateDeletionIntents(
     if (intentIds.has(intent.id)) throw new Error("Duplicate deletion intent ID");
     intentIds.add(intent.id);
 
-    if (animeIds.has(intent.animeId) || intent.anime.id !== intent.animeId || intent.entry.animeId !== intent.animeId) {
-      throw new Error("Deletion intent references an anime that is still in the library");
+    if (libraryMembershipIds.has(intent.animeId) || intent.anime.id !== intent.animeId || intent.entry.animeId !== intent.animeId) {
+      throw new Error("Deletion intent references an anime that is still in the personal library");
     }
 
     validateAnimeList([intent.anime]);
@@ -589,8 +589,8 @@ function validateDeletionIntents(
       throw new Error("Deletion intent provider identity does not match its anime and entry");
     }
 
-    if (anime.some((item) => item.externalIds[service] === intent.externalId)) {
-      throw new Error("Deletion intent external ID is already assigned to another library anime");
+    if (anime.some((item) => item.id !== intent.animeId && item.externalIds[service] === intent.externalId)) {
+      throw new Error("Deletion intent external ID is already assigned to another catalog anime");
     }
 
     const providerKey = JSON.stringify([intent.provider, intent.externalId]);
@@ -693,7 +693,24 @@ export function validateSnapshot(value: unknown): AnimeSnapshotV4 {
     v.schemaVersion === 4
       ? validateAnimeRelations(v.animeRelations, animeIds)
       : [];
-  const deletionIntents = validateDeletionIntents(v.deletionIntents, anime, animeIds);
+  let libraryMembership: string[] | undefined;
+  if (v.libraryMembership !== undefined) {
+    if (v.schemaVersion !== 4 || !Array.isArray(v.libraryMembership)) {
+      throw new Error("Invalid library membership list");
+    }
+    const membershipIds = new Set<string>();
+    libraryMembership = v.libraryMembership.map((raw) => {
+      if (typeof raw !== "string" || !raw.trim() || !animeIds.has(raw) || membershipIds.has(raw)) {
+        throw new Error("Invalid or duplicate library membership ID");
+      }
+      membershipIds.add(raw);
+      return raw;
+    });
+  }
+  const effectiveMembershipIds = new Set(
+    libraryMembership ?? entries.map((entry) => entry.animeId),
+  );
+  const deletionIntents = validateDeletionIntents(v.deletionIntents, anime, effectiveMembershipIds);
 
   const snapshot: AnimeSnapshotV4 = {
     schemaVersion: 4,
@@ -706,6 +723,7 @@ export function validateSnapshot(value: unknown): AnimeSnapshotV4 {
     sourceEntries: structuredClone(sourceEntries),
     conflictResolutions: structuredClone(conflictResolutions),
     animeRelations: structuredClone(animeRelations),
+    ...(libraryMembership !== undefined ? { libraryMembership: [...libraryMembership] } : {}),
     deletionIntents: structuredClone(deletionIntents),
   };
 

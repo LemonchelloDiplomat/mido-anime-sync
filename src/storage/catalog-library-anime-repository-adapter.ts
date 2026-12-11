@@ -13,7 +13,7 @@ import type {
 } from "../core/types.js";
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 import { findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts } from "../core/identity-reconciliation.js";
-import type { AnimeMergePreview } from "./browser-repository.js";
+import { buildMergedEntries, type AnimeMergePreview } from "./browser-repository.js";
 import type {
   CatalogAnimeId,
   CatalogAnimeRecord,
@@ -146,8 +146,44 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
   }
 
   async clearLibrary(): Promise<void> {
-    await this.repository.clearAllLibraryData();
-    this.ownerId = null;
+    const ownerId = await this.getOwnerId();
+    const [operations, sessions] = await Promise.all([
+      this.sidecar.getSyncOperations(),
+      this.sidecar.getSyncSessions(),
+    ]);
+    const interruptedSessionIds = new Set(
+      operations
+        .filter((operation) => operation.status === "pending" || operation.status === "in_progress")
+        .map((operation) => operation.sessionId),
+    );
+    const clearedAt = new Date().toISOString();
+    const updatedOperations = operations.map((operation) =>
+      operation.status === "pending" || operation.status === "in_progress"
+        ? {
+            ...operation,
+            status: "cancelled" as const,
+            error: "Operation cancelled because the personal library was cleared.",
+            updatedAt: clearedAt,
+          }
+        : operation,
+    );
+    await this.sidecar.saveSyncOperations(updatedOperations);
+    for (const session of sessions) {
+      if (session.status !== "running" && !interruptedSessionIds.has(session.sessionId)) continue;
+      const sessionOperations = updatedOperations.filter((operation) => operation.sessionId === session.sessionId);
+      await this.sidecar.updateSyncSession(session.sessionId, {
+        status: "cancelled",
+        finishedAt: clearedAt,
+        operationCount: sessionOperations.length,
+        succeededCount: sessionOperations.filter((operation) => operation.status === "succeeded").length,
+        failedCount: sessionOperations.filter((operation) => operation.status === "failed").length,
+        pendingCount: 0,
+        error: "Session cancelled because the personal library was cleared.",
+      });
+    }
+    await this.repository.clearLibrary(ownerId);
+    await this.sidecar.replacePreservedLocalSourceEntries([]);
+    await this.sidecar.saveDeletionIntents([]);
   }
 
   private async getOwnerId(): Promise<LibraryOwnerId> {
@@ -166,13 +202,19 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
   }
 
   private async toLibraryEntry(entry: UserLibraryEntry): Promise<AnimeListEntry> {
+    const validStatuses = new Set(["PLANNING", "WATCHING", "COMPLETED", "ON_HOLD", "DROPPED", "REWATCHING"]);
+    const updatedAt = entry.updatedAt;
     return {
       animeId: entry.catalogAnimeId,
-      status: entry.status,
-      progress: entry.progress,
-      score: entry.score,
-      favorite: entry.favorite,
-      updatedAt: entry.updatedAt,
+      status: validStatuses.has(entry.status) ? entry.status : "PLANNING",
+      progress: Number.isInteger(entry.progress) && entry.progress >= 0 ? entry.progress : 0,
+      score: typeof entry.score === "number" && Number.isFinite(entry.score) && entry.score >= 0 && entry.score <= 100
+        ? entry.score
+        : null,
+      favorite: typeof entry.favorite === "boolean" ? entry.favorite : false,
+      updatedAt: typeof updatedAt === "string" && Number.isFinite(Date.parse(updatedAt))
+        ? updatedAt
+        : new Date(0).toISOString(),
       source: "local",
       ...(entry.sharedMetadata ? { sharedMetadata: structuredClone(entry.sharedMetadata) } : {}),
     };
@@ -180,14 +222,23 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
 
   private async toProviderSourceEntry(entry: ProviderLibraryEntry): Promise<AnimeSourceEntry> {
     const knowledge = entry.fieldKnowledge;
+    const progress = entry.progress;
+    const score = entry.score;
+    const updatedAt = entry.updatedAt ?? entry.fetchedAt;
     return {
       animeId: entry.catalogAnimeId,
       source: entry.provider,
       status: knowledge.status && entry.status ? entry.status : "PLANNING",
-      progress: knowledge.progress && entry.progress !== null ? entry.progress : 0,
-      score: knowledge.score ? entry.score : null,
-      favorite: knowledge.favorite && entry.favorite !== null ? entry.favorite : false,
-      updatedAt: entry.updatedAt ?? entry.fetchedAt ?? new Date(0).toISOString(),
+      progress: knowledge.progress && typeof progress === "number" && Number.isInteger(progress) && progress >= 0
+        ? progress
+        : 0,
+      score: knowledge.score && typeof score === "number" && Number.isFinite(score) && score >= 0 && score <= 100
+        ? score
+        : null,
+      favorite: knowledge.favorite && typeof entry.favorite === "boolean" ? entry.favorite : false,
+      updatedAt: typeof updatedAt === "string" && Number.isFinite(Date.parse(updatedAt))
+        ? updatedAt
+        : new Date(0).toISOString(),
       sourceMetadata: {
         ...structuredClone(entry.providerMetadata),
         externalId: entry.externalId,
@@ -206,6 +257,14 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
   }
 
   async getEntry(animeId: string): Promise<AnimeListEntry | undefined> {
+    const [sourceEntries, resolution] = await Promise.all([
+      this.getSourceEntries(animeId),
+      this.getConflictResolution(animeId),
+    ]);
+    return buildMergedEntries(sourceEntries, resolution ? [resolution] : [])[0];
+  }
+
+  async getLibraryEntry(animeId: string): Promise<AnimeListEntry | undefined> {
     const entry = await this.repository.getLibraryEntryByCatalogAnimeId(animeId, await this.getOwnerId());
     return entry ? this.toLibraryEntry(entry) : undefined;
   }
@@ -216,13 +275,24 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       this.repository.listLibraryEntries(await this.getOwnerId()),
     ]);
     const entriesByCatalogId = new Map(library.map((entry) => [entry.catalogAnimeId, entry]));
-    return Promise.all(catalog.map(async (record) => {
-      const entry = entriesByCatalogId.get(record.id);
-      return {
-        anime: await this.toIdentity(record),
-        entry: entry ? await this.toLibraryEntry(entry) : undefined,
-      };
-    }));
+    return Promise.all(catalog
+      .filter((record) => entriesByCatalogId.has(record.id))
+      .map(async (record) => {
+        const entry = entriesByCatalogId.get(record.id)!;
+        return {
+          anime: await this.toIdentity(record),
+          entry: (await this.getEntry(record.id)) ?? await this.toLibraryEntry(entry),
+        };
+      }));
+  }
+
+  async getAllCatalogAnime(): Promise<AnimeIdentity[]> {
+    return Promise.all((await this.repository.listCatalogAnime()).map((record) => this.toIdentity(record)));
+  }
+
+  async findAnimeByExternalId(provider: ServiceId, externalId: string): Promise<AnimeIdentity | undefined> {
+    const record = await this.repository.findCatalogAnimeByExternalId(provider, externalId);
+    return record ? this.toIdentity(record) : undefined;
   }
 
   async getSourceEntries(animeId: string): Promise<AnimeSourceEntry[]> {
@@ -231,7 +301,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       this.sidecar.getPreservedLocalSourceEntries(),
       this.sidecar.getUnresolvedProviderEntries(),
     ]);
-    const localEntry = await this.getEntry(animeId);
+    const localEntry = await this.getLibraryEntry(animeId);
     const rows: AnimeSourceEntry[] = [];
     if (localEntry) rows.push(localEntry);
     for (const provider of providers) rows.push(await this.toProviderSourceEntry(provider));
@@ -758,13 +828,13 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
   }
 
   async snapshot() {
-    const [items, catalog, library, providers, relations, resolutions, operations, sessions, deletions,
+    const ownerId = await this.getOwnerId();
+    const [catalog, library, providers, relations, resolutions, operations, sessions, deletions,
       preservedLocalRows, unresolvedProviderRows] =
       await Promise.all([
-        this.getAll(),
         this.repository.listCatalogAnime(),
-        this.repository.listLibraryEntries(await this.getOwnerId()),
-        this.repository.listProviderEntries({ userId: await this.getOwnerId() }),
+        this.repository.listLibraryEntries(ownerId),
+        this.repository.listProviderEntries({ userId: ownerId }),
         this.repository.listRelations(),
         this.repository.listConflictResolutions(),
         this.getSyncOperations(),
@@ -773,16 +843,21 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         this.sidecar.getPreservedLocalSourceEntries(),
         this.sidecar.getUnresolvedProviderEntries(),
       ]);
-    const sourceEntries: AnimeSourceEntry[] = [];
-    for (const item of items) sourceEntries.push(...await this.getSourceEntries(item.anime.id));
+    const anime = await Promise.all(catalog.map((record) => this.toIdentity(record)));
+    const [entries, providerSourceEntries] = await Promise.all([
+      Promise.all(library.map((entry) => this.toLibraryEntry(entry))),
+      Promise.all(providers.map((entry) => this.toProviderSourceEntry(entry))),
+    ]);
+    const sourceEntries: AnimeSourceEntry[] = providerSourceEntries;
     const animeRelations = relations.map(({ sourceCatalogAnimeId, targetCatalogAnimeId, ...relation }) => ({
       ...relation, sourceAnimeId: sourceCatalogAnimeId, targetAnimeId: targetCatalogAnimeId,
     }));
     return {
       schemaVersion: 4 as const,
       exportedAt: new Date().toISOString(),
-      anime: items.map((item) => item.anime),
-      entries: items.flatMap((item) => item.entry ? [item.entry] : []),
+      anime,
+      entries,
+      libraryMembership: library.map((entry) => entry.catalogAnimeId),
       sourceEntries,
       conflictResolutions: resolutions.map(({ catalogAnimeId, ...rest }) => ({ ...rest, animeId: catalogAnimeId })),
       animeRelations,
@@ -827,7 +902,10 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       return Number.isFinite(parsed) ? parsed : 0;
     };
     const entryByAnime = new Map(current.entries.map((entry) => [entry.animeId, structuredClone(entry)]));
-    for (const entry of incoming.entries) {
+    const incomingMembershipIds = new Set(
+      incoming.libraryMembership ?? incoming.entries.map((entry) => entry.animeId),
+    );
+    for (const entry of incoming.entries.filter((item) => incomingMembershipIds.has(item.animeId))) {
       const existing = entryByAnime.get(entry.animeId);
       if (!existing || getTimestamp(entry.updatedAt) >= getTimestamp(existing.updatedAt)) {
         entryByAnime.set(entry.animeId, structuredClone(entry));
@@ -958,7 +1036,10 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     }
 
     const entriesByAnime = new Map<string, AnimeListEntry>();
-    for (const entry of incoming.entries) {
+    const incomingMembershipIds = new Set(
+      incoming.libraryMembership ?? incoming.entries.map((entry) => entry.animeId),
+    );
+    for (const entry of incoming.entries.filter((item) => incomingMembershipIds.has(item.animeId))) {
       const mapped = { ...structuredClone(entry), animeId: remap(entry.animeId) };
       const previous = entriesByAnime.get(mapped.animeId);
       if (previous && stableSerialize(previous) !== stableSerialize(mapped)) {
@@ -1076,7 +1157,12 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       };
     });
 
-    const libraryEntries: UserLibraryEntry[] = snapshot.entries.map((entry) => ({
+    const membershipIds = new Set(
+      snapshot.libraryMembership ?? snapshot.entries.map((entry) => entry.animeId),
+    );
+    const libraryEntries: UserLibraryEntry[] = snapshot.entries
+      .filter((entry) => membershipIds.has(entry.animeId))
+      .map((entry) => ({
       id: `library-entry:${entry.animeId}` as UserLibraryEntryId,
       userId: ownerId,
       catalogAnimeId: entry.animeId as CatalogAnimeId,
@@ -1254,6 +1340,35 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
 
   async restoreSnapshot(value: unknown): Promise<void> {
     await this.applySnapshot(value, true);
+  }
+
+  async removeFromLibrary(id: string, deletionIntents: SyncDeletionIntent[] = []): Promise<void> {
+    const ownerId = await this.getOwnerId();
+    if (deletionIntents.some((intent) => intent.animeId !== id)) {
+      throw new Error("Deletion intents must belong to the catalog title being removed from the library.");
+    }
+    if (deletionIntents.length) {
+      validateSnapshot({
+        schemaVersion: 4,
+        exportedAt: new Date().toISOString(),
+        anime: [],
+        entries: [],
+        sourceEntries: [],
+        conflictResolutions: [],
+        animeRelations: [],
+        deletionIntents,
+      });
+    }
+    const existing = await this.repository.getLibraryEntryByCatalogAnimeId(id, ownerId);
+    if (existing) await this.repository.deleteLibraryEntry(existing.id);
+    const localRows = await this.sidecar.getPreservedLocalSourceEntries();
+    await this.sidecar.replacePreservedLocalSourceEntries(localRows.filter((entry) => entry.animeId !== id));
+    if (deletionIntents.length) {
+      const current = await this.sidecar.getDeletionIntents();
+      const merged = new Map(current.map((intent) => [intent.id, intent]));
+      for (const intent of deletionIntents) merged.set(intent.id, structuredClone(intent));
+      await this.sidecar.saveDeletionIntents([...merged.values()]);
+    }
   }
 
   async deleteAnime(id: string, deletionIntents: SyncDeletionIntent[] = []): Promise<void> {
