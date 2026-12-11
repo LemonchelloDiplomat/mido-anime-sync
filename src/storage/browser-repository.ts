@@ -3,7 +3,7 @@ import { detectMaxProgressStatusConflicts } from "../core/conflicts.js";
 import { getProviderServiceId } from "../core/provider-capabilities.js";
 import { findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts, isSafeAutomaticExactTitleMatch } from "../core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
-import { applyCatalogMetadataEnrichment, createLegacyMetadataProvenance, createProviderMetadataProvenance, type CatalogAnimeRecord, type CatalogMetadataField, type CatalogMetadataProvenanceMap } from "../core/catalog-library-model.js";
+import { applyCatalogMetadataEnrichment, createLegacyMetadataProvenance, createProviderMetadataProvenance, type CatalogAnimeRecord, type CatalogMetadataField, type CatalogMetadataProvenanceMap, type CatalogMetadataSource } from "../core/catalog-library-model.js";
 import { mergeLocalAnimeEntries, type LocalEntryFieldChoices, type LocalEntryMergeResult } from "../core/local-entry-merge.js";
 
 import type {
@@ -22,7 +22,7 @@ import type {
 } from "../core/types.js";
 
 import { validateSnapshot, validateEntry } from "./snapshot-validation.js";
-import { validateAnimeFullBackup, type AccountImportHistoryRecord, type AnimeFullBackupV1 } from "./full-backup.js";
+import { validateAnimeFullBackup, type AccountImportHistoryRecord, type AnimeFullBackupV1, type AnimeMetadataProvenanceBackupRecord } from "./full-backup.js";
 
 interface AnimeSyncDB extends DBSchema {
   anime: {
@@ -1893,6 +1893,7 @@ export class BrowserAnimeRepository {
         "deletionIntents",
         "syncOperations",
         "syncSessions",
+        "appMetadata",
       ],
       "readwrite",
     );
@@ -2103,6 +2104,7 @@ export class BrowserAnimeRepository {
         "syncOperations",
         "syncSessions",
         "importHistory",
+        "appMetadata",
       ],
       "readonly",
     );
@@ -2117,6 +2119,7 @@ export class BrowserAnimeRepository {
       syncOperations,
       syncSessions,
       importHistory,
+      appMetadata,
     ] = await Promise.all([
       transaction.objectStore("anime").getAll(),
       transaction.objectStore("entries").getAll(),
@@ -2127,6 +2130,7 @@ export class BrowserAnimeRepository {
       transaction.objectStore("syncOperations").getAll(),
       transaction.objectStore("syncSessions").getAll(),
       transaction.objectStore("importHistory").getAll(),
+      transaction.objectStore("appMetadata").getAll(),
     ]);
     await transaction.done;
 
@@ -2143,14 +2147,44 @@ export class BrowserAnimeRepository {
       deletionIntents: deletionIntents.map((item) => structuredClone(item)),
     };
 
+    const metadataByAnimeId = new Map<string, { provenance?: string; sources?: string }>();
+    for (const row of appMetadata) {
+      if (typeof row.key !== "string") continue;
+      if (row.key.startsWith("catalogMetadataProvenance:")) {
+        const animeId = row.key.slice("catalogMetadataProvenance:".length);
+        const item = metadataByAnimeId.get(animeId) ?? {};
+        if (typeof row.value === "string") item.provenance = row.value;
+        metadataByAnimeId.set(animeId, item);
+      } else if (row.key.startsWith("catalogMetadataSources:")) {
+        const animeId = row.key.slice("catalogMetadataSources:".length);
+        const item = metadataByAnimeId.get(animeId) ?? {};
+        if (typeof row.value === "string") item.sources = row.value;
+        metadataByAnimeId.set(animeId, item);
+      }
+    }
+    const animeIds = new Set(anime.map((item) => item.id));
+    const metadataProvenance: AnimeMetadataProvenanceBackupRecord[] = [];
+    for (const [animeId, stored] of metadataByAnimeId) {
+      if (!animeIds.has(animeId) || !stored.provenance) continue;
+      try {
+        const provenance = JSON.parse(stored.provenance) as CatalogMetadataProvenanceMap;
+        const sources = stored.sources ? JSON.parse(stored.sources) as CatalogMetadataSource[] : [];
+        if (!Array.isArray(sources)) throw new Error("Invalid metadata source audit list.");
+        metadataProvenance.push({ animeId, provenance, sources });
+      } catch {
+        throw new Error("Stored catalogue metadata provenance is invalid; refusing to export an incomplete backup.");
+      }
+    }
+
     return validateAnimeFullBackup({
       format: "mido-anime-sync-full-backup",
-      version: 1,
+      version: 2,
       exportedAt,
       library,
       syncOperations,
       syncSessions,
       importHistory,
+      metadataProvenance,
     });
   }
 
@@ -2565,6 +2599,7 @@ export class BrowserAnimeRepository {
         "syncSessions",
         "deletionIntents",
         "importHistory",
+        "appMetadata",
       ],
       "readwrite",
     );
@@ -2581,11 +2616,13 @@ export class BrowserAnimeRepository {
       const sessionsStore = transaction.objectStore("syncSessions");
       const deletionIntentsStore = transaction.objectStore("deletionIntents");
       const importHistoryStore = transaction.objectStore("importHistory");
+      const appMetadataStore = transaction.objectStore("appMetadata");
 
-      const [currentOperations, currentSessions, currentImportHistory] = await Promise.all([
+      const [currentOperations, currentSessions, currentImportHistory, currentAppMetadata] = await Promise.all([
         operationsStore.getAll(),
         sessionsStore.getAll(),
         importHistoryStore.getAll(),
+        appMetadataStore.getAll(),
       ]);
       const mergeById = <T,>(current: T[], incoming: T[], getId: (item: T) => string): T[] => {
         const merged = new Map(current.map((item) => [getId(item), item]));
@@ -2650,6 +2687,9 @@ export class BrowserAnimeRepository {
         resolutionStore.clear(),
         relationStore.clear(),
         deletionIntentsStore.clear(),
+        ...currentAppMetadata
+          .filter((row) => row.key.startsWith("catalogMetadataProvenance:") || row.key.startsWith("catalogMetadataSources:"))
+          .map((row) => appMetadataStore.delete(row.key)),
         ...(operationalBackup ? [operationsStore.clear(), sessionsStore.clear(), importHistoryStore.clear()] : []),
       ]);
 
@@ -2668,6 +2708,18 @@ export class BrowserAnimeRepository {
         ...(snapshot.deletionIntents ?? []).map((item) =>
           deletionIntentsStore.put(structuredClone(item)),
         ),
+        ...(operationalBackup?.metadataProvenance ?? []).flatMap((record) => [
+          appMetadataStore.put({
+            key: `catalogMetadataProvenance:${record.animeId}`,
+            value: JSON.stringify(record.provenance),
+            updatedAt: restoredAt,
+          }),
+          appMetadataStore.put({
+            key: `catalogMetadataSources:${record.animeId}`,
+            value: JSON.stringify(record.sources),
+            updatedAt: restoredAt,
+          }),
+        ]),
         ...(operationalBackup
           ? updatedOperations.map((operation) => operationsStore.put(operation))
           : updatedOperations
@@ -2710,6 +2762,7 @@ export class BrowserAnimeRepository {
         "deletionIntents",
         "syncOperations",
         "syncSessions",
+        "appMetadata",
       ],
       "readwrite",
     );
@@ -2722,6 +2775,8 @@ export class BrowserAnimeRepository {
       const sourceEntriesStore = transaction.objectStore("sourceEntries");
       const resolutionStore = transaction.objectStore("conflictResolutions");
       const relationStore = transaction.objectStore("animeRelations");
+      const appMetadataStore = transaction.objectStore("appMetadata");
+      const catalogueMetadataRows = await appMetadataStore.getAll();
       const deletionIntentsStore = transaction.objectStore("deletionIntents");
       const operationsStore = transaction.objectStore("syncOperations");
       const sessionsStore = transaction.objectStore("syncSessions");
@@ -2771,6 +2826,9 @@ export class BrowserAnimeRepository {
         sourceEntriesStore.clear(),
         resolutionStore.clear(),
         relationStore.clear(),
+        ...catalogueMetadataRows
+          .filter((row) => row.key.startsWith("catalogMetadataProvenance:") || row.key.startsWith("catalogMetadataSources:"))
+          .map((row) => appMetadataStore.delete(row.key)),
         deletionIntentsStore.clear(),
         ...updatedOperations
           .filter((operation, index) => operation !== operations[index])
