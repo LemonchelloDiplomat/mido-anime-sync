@@ -78,6 +78,66 @@ function assertNotStaleUpdate(incoming: string, current: string): void {
 export class CatalogLibraryRepository {
   private constructor(private readonly db: IDBPDatabase<CatalogLibraryDatabase>) {}
 
+  /**
+   * Opens the new production catalog database without touching the legacy
+   * database. A missing database is initialized once; an existing database
+   * must already have the exact v1 schema and a valid local owner record.
+   */
+  static async openProduction(databaseName: string): Promise<CatalogLibraryRepository> {
+    if (databaseName !== "midahoshi-anime-sync-catalog") {
+      throw new Error("The production catalog database name is not allowed.");
+    }
+    if (typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function") {
+      throw new Error("Safe IndexedDB database enumeration is unavailable.");
+    }
+
+    const existing = await indexedDB.databases();
+    const wasCreated = !existing.some((database) => database.name === databaseName);
+    let db: IDBPDatabase<CatalogLibraryDatabase> | undefined;
+    try {
+      db = await openDB<CatalogLibraryDatabase>(databaseName, 1, {
+        upgrade(database, oldVersion, _newVersion, transaction) {
+          if (oldVersion !== 0) {
+            transaction.abort();
+            return;
+          }
+          database.createObjectStore("catalog", { keyPath: "id" });
+          database.createObjectStore("libraryEntries", { keyPath: "id" });
+          database.createObjectStore("providerEntries", { keyPath: "id" });
+          database.createObjectStore("relations", { keyPath: "id" });
+          database.createObjectStore("conflictResolutions", { keyPath: "catalogAnimeId" });
+          database.createObjectStore("migrationSidecar", { keyPath: "key" });
+          database.createObjectStore("migrationMetadata", { keyPath: "key" });
+        },
+      });
+
+      const actualStores = Array.from(db.objectStoreNames).sort();
+      const expectedStores = [...STORE_NAMES].sort();
+      if (db.version !== 1 || JSON.stringify(actualStores) !== JSON.stringify(expectedStores)) {
+        throw new Error("Production catalog database schema is unsupported. No upgrade was attempted.");
+      }
+
+      const metadata = await db.get("migrationMetadata", "migration");
+      if (wasCreated) {
+        if (metadata) throw new Error("New production catalog database unexpectedly contains owner metadata.");
+        const ownerId = `local-user:${crypto.randomUUID()}`;
+        await db.put("migrationMetadata", {
+          key: "migration",
+          value: { schemaVersion: 1, ownerId, initializedAt: new Date().toISOString(), mode: "fresh_catalog" },
+        });
+      } else if (!metadata || !metadata.value || typeof metadata.value !== "object" ||
+          typeof (metadata.value as { ownerId?: unknown }).ownerId !== "string" ||
+          !(metadata.value as { ownerId: string }).ownerId.trim()) {
+        throw new Error("Production catalog database is missing valid local owner metadata. It was not modified.");
+      }
+
+      return new CatalogLibraryRepository(db);
+    } catch (error) {
+      db?.close();
+      throw error;
+    }
+  }
+
   static async openExistingMigrationSandbox(databaseName: string): Promise<CatalogLibraryRepository> {
     if (!TEST_DATABASE_PATTERN.test(databaseName)) {
       throw new Error("Only an existing isolated migration test database can be opened.");
