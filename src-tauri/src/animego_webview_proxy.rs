@@ -1,76 +1,97 @@
 use std::{
-    net::{IpAddr, SocketAddr},
+    net::{IpAddr, SocketAddr, TcpListener as StdTcpListener},
     sync::OnceLock,
     time::Duration,
 };
 use tokio::{
     io::{copy_bidirectional, AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
-    sync::Mutex,
     time::timeout,
 };
 
 const MAX_PROXY_HEADER_BYTES: usize = 16 * 1024;
 const CONNECT_ESTABLISHED: &[u8] = b"HTTP/1.1 200 Connection Established\r\nProxy-Agent: MidoAnimeSync\r\n\r\n";
 
-static PROXY_ADDRESS: OnceLock<Mutex<Option<SocketAddr>>> = OnceLock::new();
+static PROXY_URL: OnceLock<Result<String, String>> = OnceLock::new();
 
-/// Starts a loopback-only HTTP CONNECT proxy for the AnimeGO WebView.
+/// Starts the loopback proxy before Tauri creates its first WebView2 environment.
 ///
-/// The proxy never terminates TLS. It only resolves the CONNECT hostname with
-/// the DNS provider currently selected in Mido, opens a TCP tunnel, and passes
-/// encrypted bytes through unchanged.
-pub async fn start() -> Result<reqwest::Url, String> {
-    let address_lock = PROXY_ADDRESS.get_or_init(|| Mutex::new(None));
-    let mut address = address_lock.lock().await;
+/// The proxy argument is applied process-wide so every WebView2 instance uses
+/// identical environment options. This avoids WebView2 data-directory conflicts
+/// and preserves the existing shared cookie/profile store.
+pub fn initialize_before_webview() -> Result<String, String> {
+    PROXY_URL.get_or_init(start_inner).clone()
+}
 
-    if let Some(existing) = *address {
-        return proxy_url(existing);
-    }
-
-    let listener = TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))
-        .await
+fn start_inner() -> Result<String, String> {
+    let listener = StdTcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))
         .map_err(|error| format!("Could not start the local AnimeGO network proxy: {error}"))?;
+    listener
+        .set_nonblocking(true)
+        .map_err(|error| format!("Could not configure the local AnimeGO proxy: {error}"))?;
     let local_address = listener
         .local_addr()
         .map_err(|error| format!("Could not inspect the local AnimeGO proxy: {error}"))?;
+    let proxy_url = format!("http://{local_address}");
 
-    tokio::spawn(async move {
-        loop {
-            match listener.accept().await {
-                Ok((stream, peer)) => {
-                    // The listener is bound to IPv4 loopback only. Never expose
-                    // this CONNECT proxy to the local network.
-                    if !peer.ip().is_loopback() {
-                        continue;
-                    }
-                    tokio::spawn(async move {
-                        if let Err(error) = handle_connection(stream).await {
-                            log::debug!(
-                                target: "mido::animego::webview_proxy",
-                                "Local proxy connection ended: {error}"
-                            );
-                        }
-                    });
-                }
+    std::thread::Builder::new()
+        .name("mido-webview-secure-dns-proxy".to_string())
+        .spawn(move || {
+            let runtime = match tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
+                Ok(runtime) => runtime,
                 Err(error) => {
                     log::error!(
                         target: "mido::animego::webview_proxy",
-                        "Local proxy accept failed: {error}"
+                        "Could not start proxy runtime: {error}"
                     );
-                    break;
+                    return;
                 }
-            }
-        }
-    });
+            };
 
-    *address = Some(local_address);
-    proxy_url(local_address)
-}
+            runtime.block_on(async move {
+                let listener = match TcpListener::from_std(listener) {
+                    Ok(listener) => listener,
+                    Err(error) => {
+                        log::error!(
+                            target: "mido::animego::webview_proxy",
+                            "Could not activate local proxy listener: {error}"
+                        );
+                        return;
+                    }
+                };
 
-fn proxy_url(address: SocketAddr) -> Result<reqwest::Url, String> {
-    reqwest::Url::parse(&format!("http://{address}"))
-        .map_err(|_| "Could not construct the local AnimeGO proxy address.".to_string())
+                loop {
+                    match listener.accept().await {
+                        Ok((stream, peer)) => {
+                            if !peer.ip().is_loopback() {
+                                continue;
+                            }
+                            tokio::spawn(async move {
+                                if let Err(error) = handle_connection(stream).await {
+                                    log::debug!(
+                                        target: "mido::animego::webview_proxy",
+                                        "Local proxy connection ended: {error}"
+                                    );
+                                }
+                            });
+                        }
+                        Err(error) => {
+                            log::error!(
+                                target: "mido::animego::webview_proxy",
+                                "Local proxy accept failed: {error}"
+                            );
+                            break;
+                        }
+                    }
+                }
+            });
+        })
+        .map_err(|error| format!("Could not launch the local AnimeGO proxy thread: {error}"))?;
+
+    Ok(proxy_url)
 }
 
 async fn handle_connection(mut client: TcpStream) -> Result<(), String> {
