@@ -188,6 +188,7 @@ export async function discoverExternalIdEnrichment(
     stopAfterStrongMatch?: boolean;
     /** Called after each provider has been evaluated, before the next provider starts. */
     onProviderCandidates?: (provider: ServiceId, candidates: MetadataEnrichmentCandidate[]) => void | Promise<void>;
+    shouldStop?: () => boolean;
   } = {},
 ): Promise<MetadataEnrichmentReport> {
   const manualSearchTerm = searchText.trim();
@@ -199,6 +200,7 @@ export async function discoverExternalIdEnrichment(
   const skippedProviders: ServiceId[] = [];
   const errors: Array<{ provider: ServiceId; message: string }> = [];
   for (const provider of providers) {
+    if (options.shouldStop?.()) break;
     if (options.onlyMissingIds && anime.externalIds[provider.service]?.trim()) {
       skippedProviders.push(provider.service);
       continue;
@@ -207,6 +209,7 @@ export async function discoverExternalIdEnrichment(
       .slice(0, Math.max(1, Math.min(8, options.maxQueries ?? 8)));
     const found = new Map<string, { anime: AnimeIdentity; query: string }>();
     for (const title of titles) {
+      if (options.shouldStop?.()) break;
       try {
         const rows = await provider.searchByTitle(title);
         for (const row of rows) {
