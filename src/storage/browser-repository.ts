@@ -1991,6 +1991,123 @@ export class BrowserAnimeRepository {
     }
   }
 
+  /**
+   * Removes only the user's library membership and local state.
+   * Catalog identity, relations and provider list rows remain available.
+   */
+  async removeFromLibrary(
+    id: string,
+    deletionIntents: SyncDeletionIntent[] = [],
+  ): Promise<void> {
+    if (deletionIntents.some((intent) => intent.animeId !== id)) {
+      throw new Error("Deletion intents must belong to the anime being removed from the library");
+    }
+    if (deletionIntents.length > 0) {
+      validateSnapshot({
+        schemaVersion: 4,
+        exportedAt: new Date().toISOString(),
+        anime: [],
+        entries: [],
+        sourceEntries: [],
+        conflictResolutions: [],
+        animeRelations: [],
+        deletionIntents,
+      });
+    }
+
+    const transaction = this.db.transaction(
+      ["anime", "entries", "sourceEntries", "conflictResolutions", "libraryMembership", "deletionIntents", "syncOperations", "syncSessions"],
+      "readwrite",
+    );
+    const transactionDone = transaction.done;
+    void transactionDone.catch(() => undefined);
+
+    try {
+      const animeStore = transaction.objectStore("anime");
+      const entriesStore = transaction.objectStore("entries");
+      const sourceStore = transaction.objectStore("sourceEntries");
+      const resolutionStore = transaction.objectStore("conflictResolutions");
+      const membershipStore = transaction.objectStore("libraryMembership");
+      const deletionStore = transaction.objectStore("deletionIntents");
+      const operationsStore = transaction.objectStore("syncOperations");
+      const sessionsStore = transaction.objectStore("syncSessions");
+
+      if (!(await animeStore.get(id))) {
+        throw new Error("Аниме отсутствует в каталоге.");
+      }
+
+      const [operations, sessions] = await Promise.all([
+        operationsStore.getAll(),
+        sessionsStore.getAll(),
+      ]);
+      const interruptedSessionIds = new Set(
+        operations
+          .filter((operation) =>
+            operation.animeId === id &&
+            (operation.status === "pending" || operation.status === "in_progress"),
+          )
+          .map((operation) => operation.sessionId),
+      );
+      const removedAt = new Date().toISOString();
+      const updatedOperations = operations.map((operation) => {
+        if (!interruptedSessionIds.has(operation.sessionId) ||
+            (operation.status !== "pending" && operation.status !== "in_progress")) return operation;
+        return {
+          ...operation,
+          status: "cancelled" as const,
+          error: "Сеанс прерван удалением тайтла из личной библиотеки.",
+          updatedAt: removedAt,
+        };
+      });
+      const updatedSessions = sessions.map((session) => {
+        if (!interruptedSessionIds.has(session.sessionId)) return session;
+        const sessionOperations = updatedOperations.filter((operation) => operation.sessionId === session.sessionId);
+        return {
+          ...session,
+          status: "cancelled" as const,
+          finishedAt: removedAt,
+          operationCount: sessionOperations.length,
+          succeededCount: sessionOperations.filter((operation) => operation.status === "succeeded").length,
+          failedCount: sessionOperations.filter((operation) => operation.status === "failed").length,
+          pendingCount: 0,
+          error: "Сеанс прерван удалением тайтла из личной библиотеки.",
+        };
+      });
+
+      await Promise.all([
+        entriesStore.delete(id),
+        membershipStore.delete(id),
+        sourceStore.delete([id, "local"]),
+        ...deletionIntents.map((intent) => deletionStore.put(structuredClone(intent))),
+        ...updatedOperations
+          .filter((operation, index) => operation !== operations[index])
+          .map((operation) => operationsStore.put(operation)),
+        ...updatedSessions
+          .filter((session, index) => session !== sessions[index])
+          .map((session) => sessionsStore.put(session)),
+      ]);
+
+      const remainingSourceEntries = await sourceStore.getAll(
+        IDBKeyRange.bound([id, ""], [id, "\\uffff"]),
+      );
+      const resolution = await resolutionStore.get(id);
+      const validResolutions = mergeConflictResolutions(
+        remainingSourceEntries,
+        resolution ? [resolution] : [],
+      );
+      const mergedEntry = buildMergedEntries(remainingSourceEntries, validResolutions)[0];
+      if (mergedEntry) await entriesStore.put(mergedEntry);
+      else await entriesStore.delete(id);
+      if (resolution && validResolutions.length === 0) await resolutionStore.delete(id);
+
+      await transactionDone;
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await transactionDone.catch(() => undefined);
+      throw error;
+    }
+  }
+
   async getDeletionIntents(provider?: SyncDeletionIntent["provider"]): Promise<SyncDeletionIntent[]> {
     const intents = await this.db.getAll("deletionIntents");
     return intents
