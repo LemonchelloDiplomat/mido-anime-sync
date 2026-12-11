@@ -2536,7 +2536,7 @@ export class BrowserAnimeRepository {
       });
 
       const updatedSessions = sessions.map((session) => {
-        if (!interruptedSessionIds.has(session.sessionId)) return session;
+        if (!interruptedSessionIds.has(session.sessionId) && session.status !== "running") return session;
 
         const sessionOperations = updatedOperations.filter(
           (operation) => operation.sessionId === session.sessionId,
@@ -2584,12 +2584,19 @@ export class BrowserAnimeRepository {
         ...(snapshot.deletionIntents ?? []).map((item) =>
           deletionIntentsStore.put(structuredClone(item)),
         ),
-        ...updatedOperations
-          .filter((operation, index) => operation !== operations[index])
-          .map((operation) => operationsStore.put(operation)),
-        ...updatedSessions
-          .filter((session, index) => session !== sessions[index])
-          .map((session) => sessionsStore.put(session)),
+        ...(operationalBackup
+          ? updatedOperations.map((operation) => operationsStore.put(operation))
+          : updatedOperations
+              .filter((operation, index) => operation !== operations[index])
+              .map((operation) => operationsStore.put(operation))),
+        ...(operationalBackup
+          ? updatedSessions.map((session) => sessionsStore.put(session))
+          : updatedSessions
+              .filter((session, index) => session !== sessions[index])
+              .map((session) => sessionsStore.put(session))),
+        ...(operationalBackup
+          ? importHistory.map((record) => importHistoryStore.put(structuredClone(record)))
+          : []),
       ]);
 
       await transactionDone;
