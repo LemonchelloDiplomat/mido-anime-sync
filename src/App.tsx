@@ -899,7 +899,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   async function importAnimeGoAccountLists(
     payload: AnimeGoAccountListResponse,
     options: { silent?: boolean; enrichMetadata?: boolean; reconcile?: boolean } = {},
+    reportProgress?: (progress: { stage: "normalizing" | "enriching" | "saving"; completed?: number; total?: number; message: string }) => void,
   ) {
+    reportProgress?.({ stage: "normalizing", completed: 0, total: payload.items.length, message: "Разбираем полученный список AnimeGO..." });
     const rows: Array<{ anime: AnimeIdentity; entry: AnimeListEntry }> = [];
     let skipped = 0;
     for (const list of payload.lists) {
@@ -932,6 +934,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }
       seenAnimeIds.add(externalId);
       return true;
+    });
+    reportProgress?.({
+      stage: "normalizing",
+      completed: payload.items.length,
+      total: payload.items.length,
+      message: "Список разобран: " + uniqueRows.length + " уникальных записей, пропущено: " + skipped + ".",
     });
 
     const localItems = repository ? await repository.getAll() : [];
@@ -1022,6 +1030,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     let metadataFailed = 0;
     const metadataFailureReasons = new Map<string, number>();
     if (metadataTargets.length > 0) {
+      reportProgress?.({ stage: "enriching", completed: 0, total: metadataTargets.length, message: "Заполняем недостающие метаданные карточек..." });
       setMetadataEnriching(true);
       setMetadataEnrichmentError("");
       setMetadataProgress({
@@ -1059,6 +1068,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             matched: metadataMatched,
             missing: metadataFailed,
           });
+          reportProgress?.({
+            stage: "enriching",
+            completed: metadataCompleted,
+            total: metadataTargets.length,
+            message: "Метаданные: " + metadataMatched + " получено, " + metadataFailed + " ошибок.",
+          });
           await new Promise((resolve) => setTimeout(resolve, 150));
         }
       };
@@ -1073,6 +1088,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }
     }
 
+    reportProgress?.({ stage: "saving", completed: 0, total: uniqueRows.length, message: "Сохраняем записи в локальную библиотеку..." });
     const snapshot: AnimeSnapshotV4 = {
       schemaVersion: 4,
       exportedAt: normalizeAnimeGoFetchedAt(payload.fetchedAt),
@@ -1083,6 +1099,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       animeRelations: [],
     };
     await importStreamingAccountSnapshot(snapshot, "animego");
+    reportProgress?.({ stage: "saving", completed: uniqueRows.length, total: uniqueRows.length, message: "Локальная библиотека обновлена." });
     for (const baseline of baselineUpdates) await saveAnimeGoBaseline(baseline);
     for (const change of outboundChanges) {
       const exportable = buildProviderExportPayload("animego", change.externalId, change.entry);
@@ -3416,7 +3433,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 onRetryRuntime={retryStreamingRuntime}
                 runtimeRefreshing={runtimeRefreshing}
                 runtimeRefreshError={runtimeRefreshError}
-                onImportAnimeGoList={async (payload) => { await importAnimeGoAccountLists(payload); }}
+                onImportAnimeGoList={async (payload, reportProgress) => { await importAnimeGoAccountLists(payload, {}, reportProgress); }}
                 onWakeAnimeGoQueue={async () => {
                   await animeGoQueueRunnerRef.current?.start();
                   await animeGoQueueRunnerRef.current?.wake();
