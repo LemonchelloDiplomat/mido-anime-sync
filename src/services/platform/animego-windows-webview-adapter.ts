@@ -10,6 +10,7 @@ import type {
   AnimeGoProgressWriteResult,
 } from "../streaming-account-manager.js";
 import type { NativeInvoke } from "./native-platform-adapters.js";
+import { withDiagnosticSpan } from "../diagnostics.js";
 
 interface NativeAnimeGoAuthStatus {
   connected: boolean;
@@ -64,6 +65,13 @@ export class AnimeGoWindowsWebViewAdapter implements StreamingAccountAdapter {
   private lastStatus: NativeAnimeGoAuthStatus | null = null;
 
   constructor(private readonly invoke: NativeInvoke) {}
+
+  private invokeDiagnostic<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+    return withDiagnosticSpan("AnimeGO", command, () => this.invokeDiagnostic<T>(command, args), {
+      platform: "windows-native",
+      ...(args && "titleUrl" in args ? { titleUrl: String(args.titleUrl) } : {}),
+    });
+  }
 
   async connect(): Promise<StreamingAccountConnectResult> {
     throw new Error("AnimeGO uses the embedded website sign-in flow. Open the sign-in window first.");
