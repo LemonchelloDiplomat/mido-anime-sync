@@ -21,17 +21,17 @@ describe("streaming provider contracts", () => {
 
   it("declares account and progress capabilities only where implemented", () => {
     expect(STREAMING_PROVIDER_CAPABILITIES.yummyanime).toMatchObject({
-      accountConnection: true, listImport: true, listWrite: true,
+      accountConnection: true, listImport: true, listWrite: true, ratingWrite: true,
       watchProgressRead: true, watchProgressWrite: false,
     });
     expect(getStreamingProviderCapabilities("animego")).toMatchObject({
       catalogSearch: true, titleDetails: true,
-      accountConnection: true, listImport: true, listWrite: true,
+      accountConnection: true, listImport: true, listWrite: true, ratingWrite: false,
       watchProgressRead: true, watchProgressWrite: true,
     });
     expect(getStreamingProviderCapabilities("anixart")).toMatchObject({
       catalogSearch: false, titleDetails: false, seasonsAndEpisodes: false, voiceTracks: false,
-      accountConnection: true, listImport: true, listWrite: false,
+      accountConnection: true, listImport: true, listWrite: false, ratingWrite: false,
       watchProgressRead: false, watchProgressWrite: false,
     });
     const copy = getStreamingProviderCapabilities("animego");
@@ -46,13 +46,15 @@ describe("streaming provider contracts", () => {
       seasonsAndEpisodes: true,
       voiceTracks: true,
       listWrite: true,
+      ratingWrite: true,
       watchProgressRead: true,
-      watchProgressWrite: true,
+      watchProgressWrite: false,
     });
     expect(STREAMING_PROVIDER_CAPABILITIES.yummyanime).toMatchObject({
       listWrite: true,
+      ratingWrite: false,
       watchProgressRead: true,
-      watchProgressWrite: false,
+      watchProgressWrite: true,
     });
     expect(STREAMING_PROVIDER_CAPABILITIES.anixart).toMatchObject({
       catalogSearch: false,
