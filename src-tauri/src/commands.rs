@@ -14,6 +14,24 @@ const MAX_HTTP_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
 
 const MAX_BACKUP_JSON_BYTES: usize = 64 * 1024 * 1024;
 
+#[tauri::command]
+pub fn diagnostics_write_log(mut event: Value) -> Result<(), String> {
+    if !event.is_object() {
+        return Err("Diagnostic event must be a JSON object.".to_string());
+    }
+    crate::diagnostics::append_event(&mut event)
+}
+
+#[tauri::command]
+pub fn diagnostics_read_logs() -> Result<String, String> {
+    crate::diagnostics::read_events()
+}
+
+#[tauri::command]
+pub fn diagnostics_clear_logs() -> Result<(), String> {
+    crate::diagnostics::clear_events()
+}
+
 /// Opens the operating-system Save dialog and writes a complete JSON backup.
 /// The backup is passed as data only; this command never reads or mutates IndexedDB.
 #[tauri::command]
