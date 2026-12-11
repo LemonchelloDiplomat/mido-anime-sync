@@ -3,6 +3,10 @@ identifier = "allow-main-commands"
 description = "Allows the trusted main application window to use the application commands."
 commands.allow = [
   "backup_save_json",
+  "diagnostics_write_log",
+  "diagnostics_read_logs",
+  "diagnostics_clear_logs",
+  "network_dns_set",
   "streaming_secret_get",
   "streaming_secret_set",
   "streaming_secret_remove",

@@ -37,6 +37,8 @@ import { SameWorkReviewPanel } from "./components/SameWorkReviewPanel.js";
 import { DuplicateReviewPanel } from "./components/DuplicateReviewPanel.js";
 import { StreamingTrackerPanel } from "./components/StreamingTrackerPanel.js";
 import { StreamingAccountManagerPanel } from "./components/StreamingAccountManagerPanel.js";
+import { DiagnosticsPanel } from "./components/DiagnosticsPanel.js";
+import { getTauriNativeInvoke } from "./services/platform/native-platform-adapters.js";
 import type { StreamingRuntime } from "./services/platform/streaming-runtime.js";
 import type { AnimeGoAccountListResponse } from "./services/platform/web-streaming-account-manager.js";
 import { initializeStreamingRuntimeFromHost } from "./services/platform/runtime-bootstrap.js";
@@ -44,6 +46,7 @@ import { buildProviderImportBatch } from "./services/provider-import-pipeline.js
 import { providerImportJournal } from "./services/provider-import-journal.js";
 import { buildProviderExportPayload, getUnknownProviderExportFields } from "./services/provider-export-pipeline.js";
 import { withAccountSyncLock } from "./services/account-sync-lock.js";
+import { logDiagnostic, normalizeDiagnosticError } from "./services/diagnostics.js";
 import { mergeAnimeGoTitleMetadata, normalizeAnimeGoAccountList, normalizeAnimeGoFetchedAt, type AnimeGoAccountListPayload } from "./services/animego-account-import.js";
 import { AnimeGoCatalogProvider } from "./services/animego.js";
 import { animeGoProviderWriteQueue, ProviderWriteQueueRunner } from "./services/durable-provider-write-queue.js";
@@ -332,6 +335,16 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [metadataProgress, setMetadataProgress] = useState<MetadataEnrichmentProgress | null>(null);
   const [metadataEnrichmentError, setMetadataEnrichmentError] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [dnsProvider, setDnsProvider] = useState<"system" | "cloudflare" | "google">(() => {
+    try {
+      const saved = window.localStorage.getItem("mido-anime-sync:dns-provider");
+      return saved === "cloudflare" || saved === "google" ? saved : "system";
+    } catch {
+      return "system";
+    }
+  });
+  const [dnsApplyState, setDnsApplyState] = useState<"pending" | "applied" | "error" | "unavailable">("pending");
+  const [dnsApplyError, setDnsApplyError] = useState("");
   const [appLocale, setAppLocale] = useState<AppLocale>(() => getAppLocale());
   const [integrationStatus, setIntegrationStatus] = useState<IntegrationStatus | null>(null);
   const [integrationStatusLoading, setIntegrationStatusLoading] = useState(false);
@@ -349,6 +362,44 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [historyError, setHistoryError] = useState("");
   const [historyProviderFilter, setHistoryProviderFilter] = useState<"all" | SyncProvider>("all");
   const [historyStatusFilter, setHistoryStatusFilter] = useState<"all" | SyncOperation["status"]>("all");
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("mido-anime-sync:dns-provider", dnsProvider);
+    } catch {
+      // The native setting remains active for this app session if storage is unavailable.
+    }
+
+    let invoke: ReturnType<typeof getTauriNativeInvoke>;
+    try {
+      invoke = getTauriNativeInvoke();
+    } catch {
+      setDnsApplyState("unavailable");
+      setDnsApplyError("");
+      return;
+    }
+
+    let active = true;
+    setDnsApplyState("pending");
+    setDnsApplyError("");
+    void invoke<string>("network_dns_set", { provider: dnsProvider })
+      .then(() => {
+        if (active) setDnsApplyState("applied");
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setDnsApplyState("error");
+        setDnsApplyError(
+          error instanceof Error ? error.message
+            : typeof error === "string" ? error
+              : error && typeof error === "object" && "message" in error
+                ? String((error as { message: unknown }).message)
+                : "Не удалось применить DNS-сервер."
+        );
+      });
+
+    return () => { active = false; };
+  }, [dnsProvider]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -1899,6 +1950,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         conflictCount: 0,
         recoveredCount: 0,
       });
+      await logDiagnostic({ level: "INFO", category: getProviderLabel(provider), operation: "account-sync", message: "Запуск двусторонней синхронизации.", details: { sessionId, recoverInterruptedSessions } });
+      await logDiagnostic({ level: "DEBUG", category: getProviderLabel(provider), operation: "fetch-account-list", message: "Получаем удалённый снимок списка." });
       const payload = await fetchAccountList(provider);
       const fetchedRemoteSnapshot = provider === "mal"
         ? parseMyAnimeListApiList(payload.data)
@@ -1906,6 +1959,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           ? parseAniListAccountList(payload.data, payload.scoreFormat as AniListScoreFormat)
           : parseShikimoriAccountList(payload.data);
       let remoteSnapshot = fetchedRemoteSnapshot;
+      await logDiagnostic({ level: "INFO", category: getProviderLabel(provider), operation: "parse-account-list", message: "Удалённый список получен и разобран.", details: { reportedCount: payload.count, parsedCount: remoteSnapshot.entries.length, animeCount: remoteSnapshot.anime.length } });
       if (payload.count !== remoteSnapshot.entries.length) {
         throw new Error("Количество записей в ответе сервиса не совпадает с разобранным списком. Синхронизация и удаления заблокированы.");
       }
@@ -1986,6 +2040,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       if (importBatch.summary.accepted !== remoteSnapshot.entries.length) {
         throw new Error("Не все записи сервиса прошли проверку импорта. Синхронизация остановлена без записи изменений.");
       }
+      await logDiagnostic({ level: importBatch.warnings.length > 0 ? "WARN" : "INFO", category: getProviderLabel(provider), operation: "resolve-provider-identities", message: "Проверка идентичности записей завершена.", details: { accepted: importBatch.summary.accepted, warnings: importBatch.warnings.length, received: importBatch.summary.received } });
       if (importBatch.warnings.length > 0) {
         const details = importBatch.warnings.slice(0, 5).map((warning) =>
           warning.externalId + ": " + warning.message
@@ -2020,6 +2075,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }));
       const plan = createBidirectionalSyncPlan(localItems, remoteSnapshot, provider);
       const deletionDetection = detectRemoteDeletions(localItems, remoteSnapshot, provider);
+      await logDiagnostic({ level: "INFO", category: getProviderLabel(provider), operation: "build-sync-plan", message: "План синхронизации построен.", details: { remoteCreates: plan.remoteCreates.length, remoteUpdates: plan.remoteUpdates.length, localCreates: plan.localCreates.length, localUpdates: plan.localUpdates.length, conflicts: plan.conflicts.length, deletionCandidates: deletionDetection.localRemovals.length, deletionConflicts: deletionDetection.conflicts.length } });
       if (deletionDetection.blockedReason) throw new Error(deletionDetection.blockedReason);
 
       const remoteDeletionCandidates = await resolvePendingRemoteDeletionIntents(
@@ -2552,6 +2608,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }
 
       await refreshLibrary();
+      await logDiagnostic({ level: failures.length > 0 ? "WARN" : "INFO", category: getProviderLabel(provider), operation: "account-sync", message: "Сверка и запись синхронизации завершены.", details: { sessionId, remoteSucceeded, localSucceeded, remoteDeleted, localRemoved, failures: failures.length, unresolvedConflicts: unresolvedConflictCount } });
       const completedOperations = await activeRepository.getSyncOperations();
       const currentSessionOperations = completedOperations.filter((operation) => operation.sessionId === sessionId);
       await activeRepository.updateSyncSession(sessionId, {
@@ -2582,7 +2639,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         "\n\nРезервная копия скачана."
       );
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Не удалось выполнить двустороннюю синхронизацию.";
+      const normalized = normalizeDiagnosticError(err);
+      const message = normalized.message || "Не удалось выполнить двустороннюю синхронизацию.";
+      await logDiagnostic({ level: "ERROR", category: getProviderLabel(provider), operation: "account-sync", message, details: { sessionId, errorName: normalized.name, ...(normalized.stack ? { stack: normalized.stack } : {}) } });
       setIntegrationStatusError(message);
       try {
         await activeRepository.updateSyncSession(sessionId, {
@@ -3209,6 +3268,48 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           )}
           {settingsOpen && (
             <section className="integration-settings">
+              <div className="section-heading">
+                <div>
+                  <div className="eyebrow">СЕТЬ И ПОДКЛЮЧЕНИЕ</div>
+                  <h2>DNS для нативных запросов</h2>
+                  <p>Выбери, как Mido разрешает домены для синхронизации и других нативных HTTP-запросов.</p>
+                </div>
+              </div>
+              <article className="integration-provider">
+                <div className="integration-provider-info">
+                  <h3>DNS-сервер</h3>
+                  <p>
+                    Системный DNS учитывает фильтры Windows. Cloudflare и Google используют защищённый DNS-over-HTTPS внутри Mido.
+                  </p>
+                </div>
+                <select
+                  aria-label="DNS-сервер для нативных запросов"
+                  value={dnsProvider}
+                  onChange={(event) => setDnsProvider(
+                    event.target.value === "cloudflare" || event.target.value === "google"
+                      ? event.target.value
+                      : "system"
+                  )}
+                >
+                  <option value="system">Системный DNS Windows</option>
+                  <option value="cloudflare">Cloudflare DNS-over-HTTPS</option>
+                  <option value="google">Google DNS-over-HTTPS</option>
+                </select>
+              </article>
+              <p role="status" className={dnsApplyState === "error" ? "error-message" : "settings-note"}>
+                {dnsApplyState === "applied"
+                  ? dnsProvider === "system"
+                    ? "Для новых нативных запросов используется системный DNS Windows."
+                    : "Выбранный защищённый DNS применяется к новым нативным HTTP-запросам."
+                  : dnsApplyState === "pending"
+                    ? "Применяем настройки DNS..."
+                    : dnsApplyState === "unavailable"
+                      ? "Настройка DNS доступна в настольной версии Tauri."
+                      : dnsApplyError || "Не удалось применить DNS-сервер."}
+              </p>
+              <p className="settings-note">
+                Выбор Cloudflare или Google обходит локальные DNS-фильтры только для нативных запросов Mido. Окно авторизации WebView2 и другие приложения Windows продолжают использовать системный DNS. При выборе системного режима фильтрация uBlockDNS сохраняется.
+              </p>
               <article className="integration-provider">
                 <div className="integration-provider-info">
                   <h3>{t(appLocale, "language")}</h3>
@@ -3299,6 +3400,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 );
               })}
               <StreamingAccountManagerPanel
+                networkReady={dnsApplyState === "applied"}
                 failedWriteCount={animeGoFailedWriteCount}
                 onRetryFailedWrites={async () => {
                   if (!animeGoQueueRunnerRef.current) throw new Error("Сначала восстанови подключение AnimeGO.");
@@ -3471,6 +3573,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <div className="integration-security-note">
                 <strong>Безопасность:</strong> токены сохраняются локально в зашифрованном виде. Не публикуй .env.local и папку .local-data.
               </div>
+              <DiagnosticsPanel />
               <div className="integration-danger-zone">
                 <div>
                   <h3>Очистка локальной библиотеки</h3>

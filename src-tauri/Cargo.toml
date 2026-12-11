@@ -15,12 +15,13 @@ base64 = "0.22"
 
 [dependencies]
 tauri = { version = "2", features = [] }
+log = "0.4"
 rfd = "0.15"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 scraper = "0.24"
-tokio = { version = "1", features = ["time", "sync"] }
+tokio = { version = "1", features = ["time", "sync", "macros"] }
 base64 = "0.22"
 uuid = { version = "1", features = ["v4"] }
 

@@ -14,6 +14,24 @@ const MAX_HTTP_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
 
 const MAX_BACKUP_JSON_BYTES: usize = 64 * 1024 * 1024;
 
+#[tauri::command]
+pub fn diagnostics_write_log(mut event: Value) -> Result<(), String> {
+    if !event.is_object() {
+        return Err("Diagnostic event must be a JSON object.".to_string());
+    }
+    crate::diagnostics::append_event(&mut event)
+}
+
+#[tauri::command]
+pub fn diagnostics_read_logs() -> Result<String, String> {
+    crate::diagnostics::read_events()
+}
+
+#[tauri::command]
+pub fn diagnostics_clear_logs() -> Result<(), String> {
+    crate::diagnostics::clear_events()
+}
+
 /// Opens the operating-system Save dialog and writes a complete JSON backup.
 /// The backup is passed as data only; this command never reads or mutates IndexedDB.
 #[tauri::command]
@@ -308,7 +326,7 @@ pub async fn streaming_http_request(request: NativeHttpRequest) -> Result<Native
     }
 
     let redirect_provider = provider.clone();
-    let mut builder = reqwest::Client::builder()
+    let mut builder = crate::network_dns::apply_client_dns(reqwest::Client::builder())?
         .timeout(std::time::Duration::from_secs(30))
         .redirect(reqwest::redirect::Policy::custom(move |attempt| {
             if should_follow_provider_redirect(
@@ -961,6 +979,75 @@ fn update_animego_cookie_jar(
     }
 }
 
+fn describe_reqwest_error(error: reqwest::Error) -> (&'static str, String) {
+    let is_timeout = error.is_timeout();
+    let is_connect = error.is_connect();
+    let is_request = error.is_request();
+    let is_body = error.is_body();
+
+    // Remove the request URL before collecting the nested transport chain.
+    let error = error.without_url();
+    let mut parts = vec![error.to_string()];
+    let mut source = std::error::Error::source(&error);
+    while let Some(cause) = source {
+        let detail = cause.to_string();
+        if !detail.is_empty() && !parts.iter().any(|part| part == &detail) {
+            parts.push(detail);
+        }
+        source = cause.source();
+        if parts.len() >= 5 { break; }
+    }
+
+    let detail = parts.join(": ").chars().take(900).collect::<String>();
+    let normalized = detail.to_ascii_lowercase();
+    let kind = if is_timeout {
+        "timeout"
+    } else if normalized.contains("dns")
+        || normalized.contains("resolve")
+        || normalized.contains("name resolution")
+        || normalized.contains("no such host")
+        || normalized.contains("failed to lookup")
+    {
+        "dns"
+    } else if normalized.contains("tls")
+        || normalized.contains("certificate")
+        || normalized.contains("handshake")
+    {
+        "tls"
+    } else if is_connect {
+        "connection"
+    } else if is_request {
+        "request"
+    } else if is_body {
+        "response-body"
+    } else {
+        "transport"
+    };
+
+    (kind, detail)
+}
+
+fn append_animego_transport_diagnostic(kind: &str, message: &str) {
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let mut event = serde_json::json!({
+        "timestamp": format!("unix-ms:{timestamp}"),
+        "level": "ERROR",
+        "category": "AnimeGO",
+        "operation": "native-account-page-request",
+        "message": message,
+        "correlationId": Uuid::new_v4().to_string(),
+        "details": {
+            "errorKind": kind,
+            "host": "animego.me",
+            "dnsProvider": crate::network_dns::active_provider_key()
+        }
+    });
+    let _ = crate::diagnostics::append_event(&mut event);
+}
+
 async fn animego_fetch_account_page(
     client: &reqwest::Client,
     cookies: &mut HashMap<String, String>,
@@ -994,9 +1081,17 @@ async fn animego_fetch_account_page(
         outgoing = outgoing.header("Turbo-Frame", frame_id);
     }
 
+    log::debug!(target: "mido::animego", "Account-list page request started");
     let response = outgoing.send().await
-        .map_err(|_| "Не удалось связаться с AnimeGO при загрузке личного списка. Проверь интернет, DNS и доступность сайта.".to_string())?;
+        .map_err(|error| {
+            let (kind, safe_error) = describe_reqwest_error(error);
+            let message = format!("AnimeGO request failed ({kind}): {safe_error}");
+            log::error!(target: "mido::animego", "Account-list transport failure ({kind}): {safe_error}");
+            append_animego_transport_diagnostic(kind, &message);
+            message
+        })?;
     let status = response.status().as_u16();
+    log::debug!(target: "mido::animego", "Account-list page responded with HTTP {status}");
     let final_url = response.url().clone();
     if final_url.scheme() != "https" || final_url.host_str() != Some("animego.me") {
         return Err("AnimeGO перенаправил запрос за пределы разрешённого домена.".to_string());
@@ -1009,7 +1104,7 @@ async fn animego_fetch_account_page(
     let mut response = response;
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await
-        .map_err(|_| "Не удалось прочитать ответ личного списка AnimeGO.".to_string())? {
+        .map_err(|error| format!("Не удалось прочитать ответ личного списка AnimeGO: {}", error.without_url()))? {
         if bytes.len() + chunk.len() > 2 * 1024 * 1024 {
             return Err("AnimeGO вернул слишком большой ответ личного списка.".to_string());
         }
@@ -1020,6 +1115,7 @@ async fn animego_fetch_account_page(
 
 #[tauri::command]
 pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, String> {
+    log::info!(target: "mido::animego", "Starting account-list synchronization");
     let raw = streaming_secret_get(ANIMEGO_SESSION_KEY.to_string())?
         .ok_or_else(|| "Сначала подключи аккаунт AnimeGO.".to_string())?;
     let mut session: AnimeGoStoredSession = serde_json::from_str(&raw)
@@ -1030,7 +1126,7 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
     }
 
     let mut cookies = session.cookies.iter().cloned().collect::<HashMap<_, _>>();
-    let client = reqwest::Client::builder()
+    let client = crate::network_dns::apply_client_dns(reqwest::Client::builder())?
         .timeout(std::time::Duration::from_secs(20))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 5 {
@@ -1044,12 +1140,24 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
         .build()
         .map_err(|_| "Не удалось запустить защищённый HTTP-клиент AnimeGO.".to_string())?;
 
-    let home = animego_fetch_account_page(&client, &mut cookies, "/", ANIMEGO_ORIGIN, None).await?;
+    log::debug!(target: "mido::animego", "Checking stored AnimeGO session against the home page");
+    let home = animego_fetch_account_page(&client, &mut cookies, "/", ANIMEGO_ORIGIN, None).await
+        .map_err(|error| format!("AnimeGO session check (GET /): {error}"))?;
     if !(200..300).contains(&home.status) {
         return Err(format!("AnimeGO не подтвердил сессию (HTTP {}). Повтори вход в аккаунт.", home.status));
     }
     let (confirmed_user_id, confirmed_label) = animego_user_from_html(&home.text)
-        .ok_or_else(|| "AnimeGO не подтвердил действующую сессию. Возможно, сайт запросил дополнительную проверку. Повтори вход в приложении.".to_string())?;
+        .ok_or_else(|| {
+            let body = home.text.to_ascii_lowercase();
+            let login_marker = body.contains("/login") || body.contains("login") || body.contains("войти");
+            let challenge_marker = body.contains("captcha") || body.contains("cloudflare") || body.contains("challenge");
+            format!(
+                "AnimeGO returned HTTP 200 but the authenticated account marker was not found ({} bytes; login marker: {}; challenge marker: {}). The saved cookies may have expired, the site may require an additional check, or its page markup may have changed.",
+                home.text.len(),
+                if login_marker { "yes" } else { "no" },
+                if challenge_marker { "yes" } else { "no" },
+            )
+        })?;
     if confirmed_user_id != session.user_id {
         return Err("AnimeGO вернул другой аккаунт. Для безопасности импорт остановлен.".to_string());
     }
@@ -1062,12 +1170,15 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
     let mut seen = std::collections::HashSet::new();
 
     for list_type in 1u8..=6u8 {
+        log::info!(target: "mido::animego", "Fetching AnimeGO list category {list_type}");
         let referer = format!("{ANIMEGO_ORIGIN}/profile/{}?type={}", session.user_id, list_type);
         let profile_path = format!("/profile/{}?type={}", session.user_id, list_type);
-        let mut page = animego_fetch_account_page(&client, &mut cookies, &profile_path, ANIMEGO_ORIGIN, None).await?;
+        let mut page = animego_fetch_account_page(&client, &mut cookies, &profile_path, ANIMEGO_ORIGIN, None).await
+            .map_err(|error| format!("AnimeGO list category {list_type} (GET profile): {error}"))?;
         if page.status == 404 {
             let fallback_path = format!("/user/{}?type={}", session.user_id, list_type);
-            page = animego_fetch_account_page(&client, &mut cookies, &fallback_path, ANIMEGO_ORIGIN, None).await?;
+            page = animego_fetch_account_page(&client, &mut cookies, &fallback_path, ANIMEGO_ORIGIN, None).await
+                .map_err(|error| format!("AnimeGO list category {list_type} (GET fallback profile): {error}"))?;
         }
         if !(200..300).contains(&page.status) {
             return Err(format!("AnimeGO не смог открыть категорию списка {} (HTTP {}).", list_type, page.status));
@@ -1080,7 +1191,8 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
         loop {
             let base_url = reqwest::Url::parse(ANIMEGO_ORIGIN)
                 .map_err(|_| "Некорректный адрес AnimeGO.".to_string())?;
-            let parsed = parse_animego_mylist_page(&page.text, &base_url, list_type)?;
+            let parsed = parse_animego_mylist_page(&page.text, &base_url, list_type)
+                .map_err(|error| format!("AnimeGO list category {list_type}, page {} parse: {error}", page_count + 1))?;
 
             // A valid page may contain overlapping entries, but an identical
             // page payload repeated in the same category means pagination is stuck.
@@ -1096,6 +1208,7 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
             }
 
             page_count = page_count.saturating_add(1);
+            log::debug!(target: "mido::animego", "AnimeGO category {list_type}, page {page_count}: parsed {} entries", parsed.items.len());
             item_count += parsed.items.len();
             for item in parsed.items {
                 if seen.insert(item.list_entry_id.clone()) {
@@ -1117,11 +1230,12 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
                 &next_url,
                 &referer,
                 parsed.next_page_frame_id.as_deref(),
-            ).await?;
+            ).await.map_err(|error| format!("AnimeGO list category {list_type} pagination: {error}"))?;
             if !(200..300).contains(&page.status) {
                 return Err(format!("AnimeGO не смог загрузить следующую страницу списка (HTTP {}).", page.status));
             }
         }
+        log::info!(target: "mido::animego", "AnimeGO category {list_type} completed: {page_count} pages, {item_count} entries");
         lists.push(AnimeGoAccountListSummary { list_type, page_count, item_count });
     }
 
@@ -1130,6 +1244,7 @@ pub async fn animego_account_list_fetch() -> Result<AnimeGoAccountListResponse, 
         .map_err(|_| "Не удалось обновить защищённую сессию AnimeGO.".to_string())?;
     streaming_secret_set(ANIMEGO_SESSION_KEY.to_string(), serialized)?;
 
+    log::info!(target: "mido::animego", "AnimeGO account-list synchronization completed: {} unique entries", all_items.len());
     Ok(AnimeGoAccountListResponse {
         provider: "animego",
         account: AnimeGoAccountIdentity {
@@ -1465,7 +1580,7 @@ pub async fn animego_account_write_inspect(title_url: String) -> Result<AnimeGoW
     }
 
     let mut cookies = session.cookies.iter().cloned().collect::<HashMap<_, _>>();
-    let client = reqwest::Client::builder()
+    let client = crate::network_dns::apply_client_dns(reqwest::Client::builder())?
         .timeout(std::time::Duration::from_secs(20))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 5 { attempt.stop() }
@@ -1675,7 +1790,7 @@ pub async fn animego_account_rating_write(
         return Err("Сохранённая сессия AnimeGO неполная. Подключи аккаунт заново.".to_string());
     }
     let mut cookies = session.cookies.iter().cloned().collect::<HashMap<_, _>>();
-    let client = reqwest::Client::builder()
+    let client = crate::network_dns::apply_client_dns(reqwest::Client::builder())?
         .timeout(std::time::Duration::from_secs(20))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 5 { attempt.stop() }
@@ -1841,7 +1956,7 @@ async fn animego_submit_list_mutation(
         return Err("Сохранённая сессия AnimeGO неполная. Подключи аккаунт заново.".to_string());
     }
     let mut cookies = session.cookies.iter().cloned().collect::<HashMap<_, _>>();
-    let client = reqwest::Client::builder()
+    let client = crate::network_dns::apply_client_dns(reqwest::Client::builder())?
         .timeout(std::time::Duration::from_secs(20))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 5 { attempt.stop() }

@@ -1,4 +1,5 @@
 import type { StreamingProviderId } from "./streaming-provider.js";
+import { normalizeDiagnosticError, logDiagnostic } from "./diagnostics.js";
 import {
   StreamingAccountSessionVault,
   type StreamingAccountSessionInfo,
@@ -308,6 +309,8 @@ export class StreamingAccountManager {
       this.states.set(provider, status);
       return { ...status };
     } catch (error) {
+      const normalized = normalizeDiagnosticError(error);
+      void logDiagnostic({ level: "ERROR", category: provider, operation: "restore-session", message: normalized.message, details: { errorName: normalized.name, ...(normalized.stack ? { stack: normalized.stack } : {}) } });
       const status = { ...disconnectedStatus(provider), state: "error" as const, errorMessage: safeError(error) };
       this.states.set(provider, status);
       return { ...status };
@@ -419,6 +422,7 @@ function disconnectedStatus(provider: StreamingProviderId): StreamingAccountStat
 }
 
 function safeError(error: unknown): string {
-  if (error instanceof Error && error.name === "AbortError") return "Account operation cancelled.";
-  return "Account operation failed. Sensitive provider details were omitted.";
+  const normalized = normalizeDiagnosticError(error);
+  if (normalized.name === "AbortError") return "Операция отменена.";
+  return normalized.message || "Не удалось выполнить операцию аккаунта.";
 }

@@ -6,6 +6,7 @@ import type { AnimeGoAccountListResponse } from "../services/platform/web-stream
 import type { AnimeGoConflictChoice, AnimeGoSyncConflict } from "../services/animego-sync-state.js";
 import type { AnixartAccountListSnapshot } from "../services/anixart-mobile-api.js";
 import { withAccountSyncLock } from "../services/account-sync-lock.js";
+import { logDiagnostic, normalizeDiagnosticError } from "../services/diagnostics.js";
 
 interface ProviderCard {
   id: StreamingProviderId;
@@ -32,6 +33,7 @@ const PROVIDERS: ProviderCard[] = [
 interface Props {
   onMigrateAnixartMetadata?: () => Promise<{ scanned: number; eligible: number; updated: number; skipped: number; updatedFields: Record<string, number>; errors: Array<{ animeId: string; message: string }> }>;
   runtime: StreamingRuntime | null;
+  networkReady?: boolean;
   onRetryRuntime?: () => void | Promise<void>;
   runtimeRefreshing?: boolean;
   runtimeRefreshError?: string;
@@ -47,6 +49,7 @@ interface Props {
 
 export function StreamingAccountManagerPanel({
   runtime,
+  networkReady = true,
   onRetryRuntime,
   runtimeRefreshing = false,
   runtimeRefreshError = "",
@@ -70,7 +73,7 @@ export function StreamingAccountManagerPanel({
   const [retryingWrites, setRetryingWrites] = useState(false);
   const [syncConflicts, setSyncConflicts] = useState<AnimeGoSyncConflict[]>([]);
   const [resolvingConflict, setResolvingConflict] = useState<string | null>(null);
-  const syncAnimeGoRef = useRef<() => Promise<void>>(async () => undefined);
+  const syncAnimeGoRef = useRef<(trigger?: "manual" | "automatic") => Promise<void>>(async () => undefined);
   const syncInFlightRef = useRef(false);
   const [listImporting, setListImporting] = useState(false);
   const [listImportMessage, setListImportMessage] = useState("");
@@ -280,21 +283,29 @@ export function StreamingAccountManagerPanel({
     }
   }
 
-  async function syncAnimeGo() {
+  async function syncAnimeGo(trigger: "manual" | "automatic" = "manual") {
+    if (!networkReady) {
+      setError("Сначала дождись применения выбранного DNS-сервера в настройках подключения.");
+      return;
+    }
     if (!onSyncAnimeGo || syncInFlightRef.current) return;
     syncInFlightRef.current = true;
     setSyncLoading(true);
     setError("");
     setSyncMessage("");
     try {
+      await logDiagnostic({ level: "INFO", category: "AnimeGO", operation: "account-sync", message: "Начата синхронизация аккаунта.", details: { trigger } });
       const result = await withAccountSyncLock(onSyncAnimeGo);
+      await logDiagnostic({ level: "INFO", category: "AnimeGO", operation: "account-sync", message: "Синхронизация завершена.", details: { trigger, imported: result.imported, queued: result.queued, deleted: result.deleted ?? 0, conflicts: result.conflicts ?? 0 } });
       if ((result.conflicts ?? 0) === 0) await onWakeAnimeGoQueue?.();
       if (onGetAnimeGoConflicts) setSyncConflicts(await onGetAnimeGoConflicts());
       setSyncMessage(
         `Синхронизация завершена. Получено/обновлено: ${result.imported}. Удалено из библиотеки: ${result.deleted ?? 0}. В очереди отправки: ${result.queued}. Конфликты: ${result.conflicts === undefined ? "пока не проверяются" : result.conflicts}.`,
       );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Не удалось синхронизировать AnimeGO.");
+      const normalized = normalizeDiagnosticError(cause);
+      await logDiagnostic({ level: "ERROR", category: "AnimeGO", operation: "account-sync", message: normalized.message, details: { trigger, errorName: normalized.name, ...(normalized.stack ? { stack: normalized.stack } : {}) } });
+      setError((trigger === "automatic" ? "Автоматическая синхронизация AnimeGO не удалась: " : "") + (normalized.message || "Не удалось синхронизировать AnimeGO."));
     } finally {
       syncInFlightRef.current = false;
       setSyncLoading(false);
@@ -327,12 +338,12 @@ export function StreamingAccountManagerPanel({
   }
 
   useEffect(() => {
-    if (!onSyncAnimeGo || !statuses.animego?.connected) return;
+    if (!networkReady || !onSyncAnimeGo || !statuses.animego?.connected) return;
     let disposed = false;
     let timer: ReturnType<typeof setInterval> | null = null;
     const run = () => {
       if (disposed || document.visibilityState !== "visible" || !navigator.onLine) return;
-      void syncAnimeGoRef.current();
+      void syncAnimeGoRef.current("automatic");
     };
     timer = setInterval(run, 5 * 60 * 1000);
     window.addEventListener("online", run);
@@ -344,7 +355,7 @@ export function StreamingAccountManagerPanel({
       window.removeEventListener("online", run);
       document.removeEventListener("visibilitychange", run);
     };
-  }, [Boolean(onSyncAnimeGo), statuses.animego?.connected]);
+  }, [networkReady, Boolean(onSyncAnimeGo), statuses.animego?.connected]);
 
   async function retryFailedWrites() {
     if (!onRetryFailedWrites || failedWriteCount === 0 || retryingWrites) return;
@@ -471,7 +482,7 @@ export function StreamingAccountManagerPanel({
                   <span className={"integration-state" + (connected ? " connected" : "")}>{stateLabel}</span>
                 </div>
                 <p>{provider.description}</p>
-                <small>{connected && status?.accountLabel ? "Аккаунт: " + status.accountLabel : provider.limitation}</small>
+                <small>{connected && status?.accountLabel ? "Аккаунт: " + status.accountLabel : status?.errorMessage || provider.limitation}</small>
 
                 {provider.id === "animego" && runtime?.platform === "windows-native" && supported && !connected && (
                   <div className="native-account-connect-form">
@@ -529,7 +540,7 @@ export function StreamingAccountManagerPanel({
                     <button
                       className="primary-button"
                       type="button"
-                      onClick={() => void syncAnimeGo()}
+                      onClick={() => void syncAnimeGo("manual")}
                       disabled={syncLoading || listLoading || disconnecting !== null}
                     >
                       {syncLoading ? "Синхронизируем..." : "Синхронизировать сейчас"}
