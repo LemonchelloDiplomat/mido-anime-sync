@@ -1,11 +1,12 @@
-import type { AnimeIdentity, AnimeListEntry, AnimeStatus } from "../core/types.js";
+import type { AnimeIdentity, AnimeListEntry, AnimeStatus, ServiceId } from "../core/types.js";
+import { providerFieldSupports } from "../core/adapter-capabilities-v2.js";
 import { getAnimeSeasonEvidence } from "../core/matching.js";
-import type { StreamingProviderId } from "./streaming-provider.js";
 export type TrackerField = "status" | "progress" | "score" | "favorite";
 export interface TrackerConflict { animeId: string; field: TrackerField; localValue: unknown; remoteValue: unknown; baselineValue: unknown; }
 export interface TrackerChange { animeId: string; externalId: string; fields: TrackerField[]; entry: AnimeListEntry; }
 export interface TrackerSyncPlan {
-  provider: StreamingProviderId; remoteUpdates: TrackerChange[]; localUpdates: TrackerChange[];
+  provider: ServiceId; remoteUpdates: TrackerChange[]; localUpdates: TrackerChange[];
+  unsupportedLocalChanges: TrackerChange[];
   conflicts: TrackerConflict[]; unmatchedRemote: AnimeIdentity[]; unmatchedLocal: AnimeIdentity[];
   unchanged: number; deletions: [];
 }
@@ -24,7 +25,7 @@ function similarity(a: string, b: string): number {
   let overlap = 0; for (const gram of x) if (y.has(gram)) overlap += 1;
   return x.size + y.size ? 2 * overlap / (x.size + y.size) : 0;
 }
-export function findExactTrackerMatch(incoming: AnimeIdentity, local: readonly AnimeIdentity[], provider: StreamingProviderId): AnimeIdentity | null {
+export function findExactTrackerMatch(incoming: AnimeIdentity, local: readonly AnimeIdentity[], provider: ServiceId): AnimeIdentity | null {
   const id = incoming.externalIds[provider]; if (!id) return null;
   const matches = local.filter(item => item.externalIds[provider] === id);
   return matches.length === 1 ? matches[0]! : null;
@@ -76,14 +77,14 @@ export function suggestTrackerMatches(incoming: AnimeIdentity, local: readonly A
 }
 /** Conservative field-level three-way plan. It never performs writes or infers deletions. */
 export function createStreamingTrackerSyncPlan(
-  provider: StreamingProviderId,
+  provider: ServiceId,
   local: readonly { anime: AnimeIdentity; entry?: AnimeListEntry; baseline?: AnimeListEntry }[],
   remote: readonly { anime: AnimeIdentity; entry: AnimeListEntry }[],
 ): TrackerSyncPlan {
   const localById = new Map<string, typeof local[number]>(); const remoteById = new Map<string, typeof remote[number]>();
   for (const item of local) { const id=item.anime.externalIds[provider]; if (!id) continue; if(localById.has(id)) throw new Error("Duplicate local external ID: "+id); localById.set(id,item); }
   for (const item of remote) { const id=item.anime.externalIds[provider]; if (!id) continue; if(remoteById.has(id)) throw new Error("Duplicate remote external ID: "+id); remoteById.set(id,item); }
-  const plan: TrackerSyncPlan = { provider, remoteUpdates:[], localUpdates:[], conflicts:[], unmatchedRemote:[], unmatchedLocal:[], unchanged:0, deletions:[] };
+  const plan: TrackerSyncPlan = { provider, remoteUpdates:[], localUpdates:[], unsupportedLocalChanges:[], conflicts:[], unmatchedRemote:[], unmatchedLocal:[], unchanged:0, deletions:[] };
   for (const [externalId, item] of localById) {
     if (!item.entry) continue;
     const other=remoteById.get(externalId);
@@ -92,9 +93,11 @@ export function createStreamingTrackerSyncPlan(
     // adapters serialize complete entries: a conflict in one field must not
     // accidentally overwrite that field while applying another field's change.
     const localDesired={...item.entry}; const remoteDesired={...other.entry};
-    const toLocal:TrackerField[]=[]; const toRemote:TrackerField[]=[]; let touched=0;
+    const toLocal:TrackerField[]=[]; const toRemote:TrackerField[]=[]; const unsupportedLocal:TrackerField[]=[]; let touched=0;
     const localTimestamp=Date.parse(item.entry.updatedAt); const remoteTimestamp=Date.parse(other.entry.updatedAt);
     for (const field of FIELDS) {
+      if (!providerFieldSupports(provider, field, "read")) continue;
+      const canWrite = providerFieldSupports(provider, field, "write");
       const lv=item.entry[field]; const rv=other.entry[field]; if(Object.is(lv,rv)) continue; touched++;
       if(item.baseline) {
         const bv=item.baseline[field]; const localChanged=!Object.is(lv,bv); const remoteChanged=!Object.is(rv,bv);
@@ -103,18 +106,21 @@ export function createStreamingTrackerSyncPlan(
           continue;
         }
         if(remoteChanged) { (localDesired as unknown as Record<string,unknown>)[field]=rv; toLocal.push(field); }
-        else if(localChanged) { (remoteDesired as unknown as Record<string,unknown>)[field]=lv; toRemote.push(field); }
+        else if(localChanged) { if(canWrite) { (remoteDesired as unknown as Record<string,unknown>)[field]=lv; toRemote.push(field); } else unsupportedLocal.push(field); }
       } else {
         if(!Number.isFinite(localTimestamp)||!Number.isFinite(remoteTimestamp)||Math.abs(localTimestamp-remoteTimestamp)<=1000) {
           plan.conflicts.push({animeId:item.anime.id,field,localValue:lv,remoteValue:rv,baselineValue:undefined});
         } else if(remoteTimestamp>localTimestamp) {
           (localDesired as unknown as Record<string,unknown>)[field]=rv; toLocal.push(field);
-        } else {
+        } else if (canWrite) {
           (remoteDesired as unknown as Record<string,unknown>)[field]=lv; toRemote.push(field);
+        } else {
+          unsupportedLocal.push(field);
         }
       }
     }
     if(!touched) { plan.unchanged++; continue; }
+    if(unsupportedLocal.length) plan.unsupportedLocalChanges.push({animeId:item.anime.id,externalId,fields:unsupportedLocal,entry:{...localDesired,animeId:item.anime.id,source:provider}});
     if(toLocal.length) plan.localUpdates.push({animeId:item.anime.id,externalId,fields:toLocal,entry:{...localDesired,animeId:item.anime.id,source:provider}});
     if(toRemote.length) plan.remoteUpdates.push({animeId:item.anime.id,externalId,fields:toRemote,entry:{...remoteDesired,animeId:item.anime.id,source:provider}});
   }
