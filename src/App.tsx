@@ -343,6 +343,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const restoreFileInputRef = useRef<HTMLInputElement | null>(null);
   const syncInProgressRef = useRef(false);
   const [metadataEnriching, setMetadataEnriching] = useState(false);
+  const metadataCancelRequestedRef = useRef(false);
   const [metadataProgress, setMetadataProgress] = useState<MetadataEnrichmentProgress | null>(null);
   const [metadataEnrichmentError, setMetadataEnrichmentError] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -1110,6 +1111,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     if (!repository || metadataEnriching) return;
     const db = repository;
     setMetadataEnriching(true);
+    metadataCancelRequestedRef.current = false;
     setMetadataEnrichmentError("");
 
     try {
@@ -1183,11 +1185,33 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           externalIdOwners.set(key, previousOwner && previousOwner !== item.anime.id ? "__conflict__" : item.anime.id);
         }
       }
+      const persistMetadata = async (original: AnimeIdentity, enriched: AnimeIdentity): Promise<boolean> => {
+        const conflict = Object.entries(enriched.externalIds).find(([service, externalId]) => {
+          if (!externalId?.trim()) return false;
+          const owner = externalIdOwners.get(service + ":" + externalId.trim());
+          return Boolean(owner && owner !== original.id);
+        });
+        if (conflict) {
+          providerErrors.push("Внешний ID " + conflict[0] + ":" + conflict[1] +
+            " уже принадлежит другой локальной карточке; обновление этой записи пропущено.");
+          return false;
+        }
+        if (JSON.stringify(enriched) !== JSON.stringify(original)) {
+          await db.updateAnimeMetadata(original.id, enriched);
+          metadataByAnimeId.set(original.id, enriched);
+        }
+        for (const [service, externalId] of Object.entries(enriched.externalIds)) {
+          if (externalId?.trim()) externalIdOwners.set(service + ":" + externalId.trim(), original.id);
+        }
+        return true;
+      };
       const aniListResolved = new Set<string>();
 
       // Resolve existing AniList IDs individually; a stale or mismatched ID
       // becomes a per-record diagnostic, never a reason to abort the whole run.
-      for (const anime of candidates) {
+      for (let index = 0; index < candidates.length; index += 1) {
+        if (metadataCancelRequestedRef.current) break;
+        const anime = candidates[index]!;
         const anilistId = anime.externalIds.anilist?.trim();
         if (!anilistId || !/^\d+$/.test(anilistId) || !Number.isSafeInteger(Number(anilistId)) || Number(anilistId) <= 0) continue;
         try {
@@ -1196,8 +1220,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           if (!validateCatalogueIdentity(anime, details.anime, Boolean(anime.externalIds.shikimori))) {
             throw new Error("ID существует, но карточка не прошла проверку названия, сезона и формата.");
           }
-          metadataByAnimeId.set(anime.id, mergeAnimeMetadata(anime, details.anime, { preferIncoming: false }));
-          aniListResolved.add(anime.id);
+          const enriched = mergeAnimeMetadata(anime, details.anime, { preferIncoming: false });
+          if (await persistMetadata(anime, enriched)) aniListResolved.add(anime.id);
         } catch (error) {
           providerErrors.push("AniList ID " + anilistId + ": " + (error instanceof Error ? error.message : "ошибка запроса"));
         }
@@ -1210,14 +1234,15 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           !aniListResolved.has(anime.id) && !anime.externalIds.anilist?.trim()), {
           onBatch: async (batch) => {
             for (const item of batch.matches) {
+              if (metadataCancelRequestedRef.current) throw new DOMException("Остановлено пользователем.", "AbortError");
               const original = originalByCandidateId.get(item.animeId);
               if (!original || !validateCatalogueIdentity(original, item.metadata, Boolean(original.externalIds.shikimori))) {
                 providerErrors.push("MAL ID для " + item.animeId + ": AniList вернул запись, не прошедшую проверку идентичности; пропущено.");
                 continue;
               }
               const current = metadataByAnimeId.get(item.animeId) ?? original;
-              metadataByAnimeId.set(item.animeId, mergeAnimeMetadata(current, item.metadata, { preferIncoming: false }));
-              aniListResolved.add(item.animeId);
+              const enriched = mergeAnimeMetadata(current, item.metadata, { preferIncoming: false });
+              if (await persistMetadata(original, enriched)) aniListResolved.add(item.animeId);
             }
           },
         });
@@ -1227,13 +1252,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
       // Title search is the fallback for every record not resolved by a verified ID.
       for (const anime of candidates) {
+        if (metadataCancelRequestedRef.current) break;
         if (aniListResolved.has(anime.id)) continue;
         try {
           const current = metadataByAnimeId.get(anime.id) ?? anime;
           const result = await findAniListMetadataMatch(current);
           if (result) {
-            metadataByAnimeId.set(anime.id, mergeAnimeMetadata(current, result.metadata, { preferIncoming: false }));
-            aniListResolved.add(anime.id);
+            const enriched = mergeAnimeMetadata(current, result.metadata, { preferIncoming: false });
+            if (await persistMetadata(anime, enriched)) aniListResolved.add(anime.id);
           }
         } catch (error) {
           providerErrors.push("AniList title search (" + (anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? anime.id) + "): " +
@@ -1253,9 +1279,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       let matched = 0;
       let missing = 0;
       let idsAdded = 0;
-      const updatedRecords: Array<{ id: string; anime: AnimeIdentity }> = [];
 
       for (let index = 0; index < candidates.length; index += 1) {
+        if (metadataCancelRequestedRef.current) break;
         const original = candidates[index]!;
         let working = metadataByAnimeId.get(original.id) ?? original;
         try {
@@ -1317,8 +1343,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           if (!original.externalIds[service]?.trim() && working.externalIds[service]?.trim()) idsAdded += 1;
         }
         if (JSON.stringify(working) !== JSON.stringify(original)) {
-          updatedRecords.push({ id: original.id, anime: working });
-          matched += 1;
+          if (await persistMetadata(original, working)) matched += 1;
+          else missing += 1;
         } else {
           missing += 1;
         }
@@ -1328,10 +1354,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         });
       }
 
-      // Only AnimeIdentity metadata is persisted. Watch entries, progress,
-      // ratings, favorites, provider account state and sync baselines are untouched.
-      for (const record of updatedRecords) await db.updateAnimeMetadata(record.id, record.anime);
+      // Every completed record is persisted immediately. An interrupted run
+      // therefore keeps its completed work without touching watch state.
       await refreshLibrary();
+      if (metadataCancelRequestedRef.current) {
+        setMetadataEnrichmentError("Обновление остановлено. Все уже обработанные карточки сохранены; можно продолжить позже.");
+        return;
+      }
 
       if (providerErrors.length > 0) {
         const summary = [
@@ -3817,6 +3846,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 disabled={metadataEnriching}
               >
                 {metadataEnriching ? "Обновляем данные..." : "↻ Обновить данные каталога"}
+              </button>
+            )}
+            {metadataEnriching && (
+              <button
+                className="small-action"
+                onClick={() => { metadataCancelRequestedRef.current = true; }}
+              >
+                Остановить после текущего запроса
               </button>
             )}
 
