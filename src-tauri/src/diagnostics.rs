@@ -77,7 +77,7 @@ fn read_file_tail(path: &PathBuf) -> Result<String, String> {
     let mut content = String::new();
     file.take(MAX_READ_BYTES).read_to_string(&mut content).map_err(|error| error.to_string())?;
     if offset > 0 {
-        if let Some(newline) = content.find('\\n') { content.drain(..=newline); }
+        if let Some(newline) = content.find('\n') { content.drain(..=newline); }
     }
     Ok(content)
 }
