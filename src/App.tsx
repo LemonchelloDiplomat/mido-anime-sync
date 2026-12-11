@@ -3303,7 +3303,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 onRetryFailedWrites={async () => {
                   if (!animeGoQueueRunnerRef.current) throw new Error("Сначала восстанови подключение AnimeGO.");
                   const count = await animeGoProviderWriteQueue.retryFailed();
-                  await animeGoQueueRunnerRef.current.wake();
+                  if ((await listAnimeGoConflicts()).length === 0) {
+                    await animeGoQueueRunnerRef.current.start();
+                    await animeGoQueueRunnerRef.current.wake();
+                  }
                   return count;
                 }}
                 runtime={activeStreamingRuntime}
