@@ -49,6 +49,34 @@ describe("durable provider write queue", () => {
     expect(await queue.list()).toEqual([expect.objectContaining({ id: deletion.id, kind: "delete" })]);
   });
 
+  it("persists YummyAnime status-list and favorite writes in a provider-isolated queue", async () => {
+    const yummy = new DurableProviderWriteQueue("yummyanime");
+    const animego = new DurableProviderWriteQueue("animego");
+    const listJob = await yummy.enqueue({
+      provider: "yummyanime", kind: "list", externalId: "77",
+      payload: { listId: 2 },
+    });
+    const favoriteJob = await yummy.enqueue({
+      provider: "yummyanime", kind: "favorite", externalId: "77",
+      payload: { favorite: false },
+    });
+    expect((await yummy.list()).map(job => job.id)).toEqual([listJob.id, favoriteJob.id]);
+    expect(await animego.list()).toEqual([]);
+  });
+
+  it("validates YummyAnime list IDs and boolean favorite payloads", async () => {
+    const yummy = new DurableProviderWriteQueue("yummyanime");
+    await expect(yummy.enqueue({
+      provider: "yummyanime", kind: "list", externalId: "77", payload: { listId: -1 },
+    })).rejects.toThrow("non-negative integer");
+    await expect(yummy.enqueue({
+      provider: "yummyanime", kind: "favorite", externalId: "77", payload: {},
+    })).rejects.toThrow("must be boolean");
+    await expect(yummy.enqueue({
+      provider: "yummyanime", kind: "progress", externalId: "77", payload: { progress: 5 },
+    })).rejects.toThrow("Unsupported YummyAnime write kind");
+  });
+
   it("removes a job after successful execution", async () => {
     const queue = new DurableProviderWriteQueue();
     await queue.enqueue(sample);
