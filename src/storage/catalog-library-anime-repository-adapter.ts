@@ -14,14 +14,17 @@ import type {
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 import { findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts } from "../core/identity-reconciliation.js";
 import type { AnimeMergePreview } from "./browser-repository.js";
-import type {
-  CatalogAnimeId,
-  CatalogAnimeRecord,
-  ProviderEntryId,
-  LibraryOwnerId,
-  ProviderLibraryEntry,
-  UserLibraryEntry,
-  UserLibraryEntryId,
+import {
+  createLegacyMetadataProvenance,
+  createProviderMetadataProvenance,
+  type CatalogAnimeId,
+  type CatalogAnimeRecord,
+  type CatalogMetadataField,
+  type ProviderEntryId,
+  type LibraryOwnerId,
+  type ProviderLibraryEntry,
+  type UserLibraryEntry,
+  type UserLibraryEntryId,
 } from "../core/catalog-library-model.js";
 import { detectMaxProgressStatusConflicts } from "../core/conflicts.js";
 import { CatalogLibraryRepository } from "./catalog-library-repository.js";
@@ -248,15 +251,28 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
   }
 
   private async makeCatalogRecord(anime: AnimeIdentity): Promise<CatalogAnimeRecord> {
-    const { id, ...identity } = structuredClone(anime);
+    const { id, ...incomingIdentity } = structuredClone(anime);
     const existing = await this.repository.getCatalogAnime(id);
+    if (existing) {
+      // saveAnime/saveAnimeWithEntry are identity-preserving compatibility
+      // operations, not catalogue metadata update APIs. Never let an import
+      // or personal-list write silently bypass field-level provenance.
+      for (const [provider, incomingId] of Object.entries(incomingIdentity.externalIds)) {
+        const currentId = existing.identity.externalIds[provider as ServiceId];
+        if (currentId && incomingId && currentId.trim() !== incomingId.trim()) {
+          throw new Error(`Catalog identity conflict for ${provider}: ${currentId} vs ${incomingId}`);
+        }
+      }
+      return structuredClone(existing);
+    }
     return {
       id: id as CatalogAnimeId,
-      identity,
-      createdAt: existing?.createdAt ?? new Date().toISOString(),
+      identity: incomingIdentity,
+      createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      metadataSources: existing?.metadataSources ?? [],
-      relationIds: existing?.relationIds ?? [],
+      metadataSources: [],
+      metadataProvenance: createLegacyMetadataProvenance(incomingIdentity),
+      relationIds: [],
     };
   }
 
@@ -337,12 +353,45 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     });
   }
 
-  async updateAnimeMetadata(animeId: string, metadata: AnimeIdentity): Promise<void> {
-    const existing = await this.repository.getCatalogAnime(animeId);
-    if (!existing) throw new Error(`Unknown animeId: ${animeId}`);
-    const { id: _id, ...incoming } = structuredClone(metadata);
-    const merged = { ...existing.identity, ...incoming, externalIds: { ...existing.identity.externalIds, ...incoming.externalIds } };
-    await this.repository.saveCatalogAnime({ ...existing, identity: merged, updatedAt: new Date().toISOString() });
+  /**
+   * Provider metadata must enter through this method with the original,
+   * unmerged provider payload. It is attributed field-by-field and persisted
+   * through the repository's atomic provenance-aware enrichment transaction.
+   */
+  async enrichAnimeMetadata(
+    animeId: string,
+    providerIdentity: AnimeIdentity,
+    provider: ServiceId,
+    externalId: string,
+    fetchedAt: string,
+    options: { confidence?: "verified" | "inferred"; replaceVerifiedFields?: readonly CatalogMetadataField[] } = {},
+  ): Promise<void> {
+    if (!externalId.trim() || !Number.isFinite(Date.parse(fetchedAt))) {
+      throw new Error("Metadata enrichment requires an exact provider ID and a valid fetch timestamp.");
+    }
+    const providerExternalId = providerIdentity.externalIds[provider]?.trim();
+    if (providerExternalId && providerExternalId !== externalId.trim()) {
+      throw new Error(`Metadata provider ID mismatch for ${provider}: ${providerExternalId} vs ${externalId}`);
+    }
+    const { id: _sourceId, ...incoming } = structuredClone(providerIdentity);
+    const provenance = createProviderMetadataProvenance(
+      incoming,
+      provider,
+      externalId.trim(),
+      fetchedAt,
+      options.confidence ?? "verified",
+    );
+    await this.repository.enrichCatalogAnime(animeId, incoming, provenance, {
+      now: fetchedAt,
+      ...(options.replaceVerifiedFields ? { replaceVerifiedFields: options.replaceVerifiedFields } : {}),
+    });
+  }
+
+  /** Direct catalogue writes are disabled; use enrichAnimeMetadata with source evidence. */
+  async updateAnimeMetadata(_animeId: string, _metadata: AnimeIdentity): Promise<void> {
+    throw new Error(
+      "Direct catalogue metadata updates are disabled. Use enrichAnimeMetadata with the original provider payload and provenance.",
+    );
   }
 
   async saveEntry(entry: AnimeListEntry): Promise<void> {
