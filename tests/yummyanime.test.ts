@@ -142,6 +142,24 @@ describe("YummyAnime adapter", () => {
     expect(snapshot.entries[0]?.sourceMetadata?.videoIds).toEqual(["50002", "50005"]);
   });
 
+  it("parses the provider's nested watch-history shape with ep_title and anime metadata", () => {
+    const snapshot = parseYummyWatchHistory({
+      response: [
+        { anime: { id: 10002, title: "Nested Chronicle", poster: { huge: "https://img.example/nested.jpg" } },
+          video: { id: 51001, number: 1 }, ep_title: "1", watched_at: "2026-12-10T12:00:00.000Z" },
+        { anime_id: 10002, anime_title: "Nested Chronicle", ep_title: "2", video_id: 51002 },
+      ],
+    });
+    expect(snapshot.anime).toHaveLength(1);
+    expect(snapshot.anime[0]).toMatchObject({
+      id: "yummyanime:10002",
+      titles: { romaji: "Nested Chronicle" },
+      posterUrl: "https://img.example/nested.jpg",
+    });
+    expect(snapshot.entries[0]).toMatchObject({ animeId: "yummyanime:10002", progress: 2 });
+    expect(snapshot.entries[0]?.sourceMetadata?.videoIds).toEqual(["51001", "51002"]);
+  });
+
   it("rejects malformed and duplicate account records instead of silently dropping them", () => {
     expect(() => parseYummyAccountSnapshot({ response: [{ title: "Missing ID" }] }))
       .toThrow("без корректного ID");
