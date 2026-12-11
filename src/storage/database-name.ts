@@ -15,7 +15,8 @@ export function isIsolatedTestDatabaseName(name: string): boolean {
 
 /**
  * Allows opting into an isolated IndexedDB database only on the Vite dev server.
- * Production builds always use the original database name, regardless of URL.
+ * Production builds use the separate catalog database; the legacy database is
+ * retained under LEGACY_DATABASE_NAME and is never selected implicitly.
  */
 export function resolveLibraryDatabaseName(
   search: string,
