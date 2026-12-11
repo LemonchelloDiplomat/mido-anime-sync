@@ -1206,6 +1206,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         return true;
       };
       const aniListResolved = new Set<string>();
+      let aniListUnavailable = false;
+      const unavailableLookupProviders = new Set<ServiceId>();
 
       // Resolve existing AniList IDs individually; a stale or mismatched ID
       // becomes a per-record diagnostic, never a reason to abort the whole run.
@@ -1213,6 +1215,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         if (metadataCancelRequestedRef.current) break;
         const anime = candidates[index]!;
         const anilistId = anime.externalIds.anilist?.trim();
+        if (aniListUnavailable) break;
         if (!anilistId || !/^\d+$/.test(anilistId) || !Number.isSafeInteger(Number(anilistId)) || Number(anilistId) <= 0) continue;
         try {
           const details = await fetchAniListAnimeDetails(Number(anilistId));
@@ -1223,14 +1226,18 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           const enriched = mergeAnimeMetadata(anime, details.anime, { preferIncoming: false });
           if (await persistMetadata(anime, enriched)) aniListResolved.add(anime.id);
         } catch (error) {
-          providerErrors.push("AniList ID " + anilistId + ": " + (error instanceof Error ? error.message : "ошибка запроса"));
+          const message = error instanceof Error ? error.message : "ошибка запроса";
+          providerErrors.push("AniList ID " + anilistId + ": " + message);
+          if (/HTTP (?:400|429|500|502|503|504)|temporarily unavailable|Failed to fetch/i.test(message)) {
+            aniListUnavailable = true;
+          }
         }
       }
 
       // Batch-resolve MAL IDs. Each returned AniList record must also pass
       // local identity validation before it is allowed to enrich the library.
       try {
-        await aniListMetadataProvider.enrich(candidates.filter((anime) =>
+        if (!aniListUnavailable) await aniListMetadataProvider.enrich(candidates.filter((anime) =>
           !aniListResolved.has(anime.id) && !anime.externalIds.anilist?.trim()), {
           onBatch: async (batch) => {
             for (const item of batch.matches) {
@@ -1248,11 +1255,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         });
       } catch (error) {
         providerErrors.push("AniList MAL batch: " + (error instanceof Error ? error.message : "ошибка пакетного запроса"));
+        aniListUnavailable = true;
       }
 
       // Title search is the fallback for every record not resolved by a verified ID.
       for (const anime of candidates) {
-        if (metadataCancelRequestedRef.current) break;
+        if (metadataCancelRequestedRef.current || aniListUnavailable) break;
         if (aniListResolved.has(anime.id)) continue;
         try {
           const current = metadataByAnimeId.get(anime.id) ?? anime;
@@ -1264,6 +1272,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         } catch (error) {
           providerErrors.push("AniList title search (" + (anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? anime.id) + "): " +
             (error instanceof Error ? error.message : "ошибка каталога"));
+          aniListUnavailable = true;
         }
       }
 
@@ -1285,12 +1294,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         const original = candidates[index]!;
         let working = metadataByAnimeId.get(original.id) ?? original;
         try {
+          const activeLookupProviders = lookupProviders.filter((provider) => !unavailableLookupProviders.has(provider.service));
           const report = await discoverExternalIdEnrichment(
-            working, lookupProviders, "",
-            { onlyMissingIds: true, maxQueries: 4, stopAfterStrongMatch: true },
+            working, activeLookupProviders, "",
+            { onlyMissingIds: true, maxQueries: 2, stopAfterStrongMatch: true },
           );
           for (const issue of report.errors) {
             providerErrors.push(issue.provider + " / " + (original.titles.english ?? original.titles.romaji ?? original.id) + ": " + issue.message);
+            unavailableLookupProviders.add(issue.provider);
           }
 
           for (const candidate of report.candidates.filter((item) => item.status === "suggested")) {
