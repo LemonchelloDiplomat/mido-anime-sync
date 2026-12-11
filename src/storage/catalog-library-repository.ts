@@ -569,9 +569,10 @@ export class CatalogLibraryRepository {
     }
   }
 
-  /** Removes only the user's list row. The catalog and provider rows remain. */
+  /** Removes only the user's list row and queues linked provider deletions. */
   async deleteLibraryEntry(id: string): Promise<void> {
-    await this.db.delete("libraryEntries", id);
+    const entry = await this.getLibraryEntry(id);
+    if (entry) await this.removeUserLibraryEntry(entry.userId, entry.catalogAnimeId);
   }
 
   async getProviderEntry(id: string): Promise<ProviderLibraryEntry | undefined> {
@@ -927,14 +928,16 @@ export class CatalogLibraryRepository {
     }
     if (catalog.length + library.length + providers.length === 0) return;
 
-    const transaction = this.db.transaction(["catalog", "libraryEntries", "providerEntries"], "readwrite");
+    const transaction = this.db.transaction(["catalog", "libraryEntries", "providerEntries", "migrationSidecar"], "readwrite");
     const done = transaction.done;
     try {
       const catalogStore = transaction.objectStore("catalog");
       const libraryStore = transaction.objectStore("libraryEntries");
       const providerStore = transaction.objectStore("providerEntries");
-      const [existingCatalog, existingLibrary, existingProviders] = await Promise.all([
+      const sidecarStore = transaction.objectStore("migrationSidecar");
+      const [existingCatalog, existingLibrary, existingProviders, deletionCollection] = await Promise.all([
         catalogStore.getAll(), libraryStore.getAll(), providerStore.getAll(),
+        library.length ? sidecarStore.get("providerDeletionIntents") : Promise.resolve(undefined),
       ]);
       const allCatalog = [...existingCatalog.filter(row => !catalog.some(next => next.id === row.id)), ...catalog];
       const catalogIds = new Set(allCatalog.map(row => row.id));
@@ -978,6 +981,19 @@ export class CatalogLibraryRepository {
         ...library.map(entry => libraryStore.put(entry)),
         ...providers.map(entry => providerStore.put(entry)),
       ]);
+      if (deletionCollection && library.length) {
+        const readded = new Set(library.map((entry) =>
+          JSON.stringify([entry.userId, entry.catalogAnimeId])
+        ));
+        await sidecarStore.put({
+          key: "providerDeletionIntents",
+          records: deletionCollection.records.filter((record) => {
+            if (!record || typeof record !== "object") return true;
+            const intent = record as Partial<ProviderLibraryDeletionIntent>;
+            return !readded.has(JSON.stringify([intent.userId, intent.catalogAnimeId]));
+          }),
+        });
+      }
       await done;
     } catch (error) {
       try { transaction.abort(); } catch { /* transaction may already be inactive */ }
@@ -986,15 +1002,51 @@ export class CatalogLibraryRepository {
     }
   }
 
-  /** Clears only personal entries belonging to one owner. Catalog/provider data survives. */
+  /** Clears one user's personal rows and queues deletion for their remote list entries. */
   async clearLibrary(userId: string): Promise<void> {
     assertRecordId(userId, "Library owner");
-    const transaction = this.db.transaction("libraryEntries", "readwrite");
+    const transaction = this.db.transaction(
+      ["libraryEntries", "providerEntries", "migrationSidecar"],
+      "readwrite",
+    );
     const done = transaction.done;
     try {
-      const store = transaction.objectStore("libraryEntries");
-      const entries = await store.getAll();
-      await Promise.all(entries.filter(entry => entry.userId === userId).map(entry => store.delete(entry.id)));
+      const libraryStore = transaction.objectStore("libraryEntries");
+      const providerStore = transaction.objectStore("providerEntries");
+      const sidecarStore = transaction.objectStore("migrationSidecar");
+      const [entries, providers, collection] = await Promise.all([
+        libraryStore.getAll(), providerStore.getAll(), sidecarStore.get("providerDeletionIntents"),
+      ]);
+      const ownedEntries = entries.filter((entry) => entry.userId === userId);
+      const ownedCatalogIds = new Set(ownedEntries.map((entry) => entry.catalogAnimeId));
+      const intents = collection ? [...collection.records] : [];
+      const intentKeys = new Set(intents.flatMap((record) => {
+        if (!record || typeof record !== "object") return [];
+        const intent = record as Partial<ProviderLibraryDeletionIntent>;
+        return intent.userId === userId ? [`${intent.provider}:${intent.externalId}`] : [];
+      }));
+      for (const provider of providers) {
+        if (provider.userId !== userId || !ownedCatalogIds.has(provider.catalogAnimeId)) continue;
+        const key = `${provider.provider}:${provider.externalId}`;
+        if (intentKeys.has(key)) continue;
+        intents.push({
+          id: `provider-delete:${globalThis.crypto.randomUUID()}`,
+          userId: provider.userId,
+          catalogAnimeId: provider.catalogAnimeId,
+          provider: provider.provider,
+          externalId: provider.externalId,
+          providerEntryRecordId: provider.id,
+          ...(provider.providerEntryId !== undefined ? { providerEntryId: provider.providerEntryId } : {}),
+          requestedAt: new Date().toISOString(),
+        } satisfies ProviderLibraryDeletionIntent);
+        intentKeys.add(key);
+      }
+      await Promise.all([
+        ...ownedEntries.map((entry) => libraryStore.delete(entry.id)),
+        ...(ownedEntries.length || intents.length ? [sidecarStore.put({
+          key: "providerDeletionIntents", records: intents,
+        })] : []),
+      ]);
       await done;
     } catch (error) {
       try { transaction.abort(); } catch { /* transaction may already be inactive */ }
