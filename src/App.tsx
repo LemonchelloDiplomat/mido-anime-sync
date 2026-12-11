@@ -1218,7 +1218,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         const anime = candidates[index]!;
         const anilistId = anime.externalIds.anilist?.trim();
         if (aniListUnavailable) break;
-        if (!anilistId || !/^\d+$/.test(anilistId) || !Number.isSafeInteger(Number(anilistId)) || Number(anilistId) <= 0) continue;
+        // Existing AniList IDs need no detail request when core metadata is
+        // already complete. Missing IDs are handled by the batched lookup below.
+        if (!needsMetadata(anime) || !anilistId || !/^\d+$/.test(anilistId) || !Number.isSafeInteger(Number(anilistId)) || Number(anilistId) <= 0) continue;
         try {
           const details = await fetchAniListAnimeDetails(Number(anilistId));
           if (details.anime.externalIds.anilist !== anilistId) throw new Error("AniList вернул другой ID вместо запрошенного.");
@@ -1263,7 +1265,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       // Title search is the fallback for every record not resolved by a verified ID.
       for (const anime of candidates) {
         if (metadataCancelRequestedRef.current || aniListUnavailable) break;
-        if (aniListResolved.has(anime.id)) continue;
+        if (aniListResolved.has(anime.id) || !needsMetadata(anime) || anime.externalIds.anilist?.trim()) continue;
         try {
           const current = metadataByAnimeId.get(anime.id) ?? anime;
           const result = await findAniListMetadataMatch(current);
