@@ -5,7 +5,7 @@ import { ProviderWriteQueueRunner, yummyAnimeProviderWriteQueue, type ProviderWr
 import { createStreamingTrackerSyncPlan } from "../services/streaming-tracker-sync.js";
 import { buildProviderExportPayload } from "../services/provider-export-pipeline.js";
 import { fetchAllYummyAnimeHistory } from "../services/yummyanime-api.js";
-import { mergeYummyAccountEntries } from "../services/yummyanime.js";
+import { markYummyProgressUnknown, mergeYummyAccountEntries } from "../services/yummyanime.js";
 import { withAccountSyncLock } from "../services/account-sync-lock.js";
 
 type LibraryRow = { anime: AnimeIdentity; entry: AnimeListEntry | undefined };
@@ -130,7 +130,7 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
       const historySnapshot=historyResult.ok?historyResult.snapshot:null;
       const mergedRemoteEntries=historySnapshot
         ? mergeYummyAccountEntries(listRows.map(row=>row.entry),historySnapshot)
-        : listRows.map(row=>row.entry);
+        : markYummyProgressUnknown(listRows.map(row=>row.entry));
       const remoteAnimeById=new Map<string,AnimeIdentity>([
         ...listRows.map(row=>[row.anime.id,row.anime] as const),
         ...(historySnapshot?.anime.map(anime=>[anime.id,anime] as const)??[]),
