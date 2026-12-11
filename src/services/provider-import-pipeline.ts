@@ -38,6 +38,16 @@ function hasExternalId(anime: AnimeIdentity, provider: ServiceId): string | null
   return value || null;
 }
 
+function isRootOnlyPoster(url: string | null | undefined): boolean {
+  if (!url) return true;
+  try {
+    const parsed = new URL(url);
+    return parsed.pathname === "/" && !parsed.search && !parsed.hash;
+  } catch {
+    return false;
+  }
+}
+
 function fieldKnown(provider: ServiceId, entry: AnimeListEntry, field: ProviderImportField): boolean {
   if (!providerFieldSupports(provider, field, "read")) return false;
   const key = field + "Known";
@@ -139,6 +149,9 @@ export function buildProviderImportBatch(
       ? {
           ...mergeAnimeMetadata(previous, row.anime, { preferIncoming: false }),
           id: targetId,
+          posterUrl: isRootOnlyPoster(previous.posterUrl) && !isRootOnlyPoster(row.anime.posterUrl)
+            ? row.anime.posterUrl
+            : previous.posterUrl,
           externalIds: attachResolvedExternalIds(previous, row.anime).externalIds,
         }
       : { ...structuredClone(row.anime), id: targetId };
