@@ -1084,9 +1084,10 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         syncSessions: backup.syncSessions,
       },
     };
-    await this.applySnapshot(libraryWithOperations, true, catalogRecordOverrides);
-    await this.sidecar.replaceImportHistory(backup.importHistory);
-    await this.sidecar.replaceProviderDeletionIntents(backup.providerDeletionIntents ?? []);
+    await this.applySnapshot(libraryWithOperations, true, catalogRecordOverrides, [
+      { key: "otherStore:importHistory", records: backup.importHistory },
+      { key: "providerDeletionIntents", records: backup.providerDeletionIntents ?? [] },
+    ]);
   }
 
   async mergeSnapshot(value: unknown): Promise<void> {
@@ -1353,6 +1354,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     value: unknown,
     cancelPendingOperations: boolean,
     catalogRecordOverrides: Map<string, CatalogAnimeRecord> = new Map(),
+    additionalSidecarCollections: Array<{ key: string; records: unknown[] }> = [],
   ): Promise<void> {
     const snapshot = validateSnapshot(value);
     const preservedInput = readPreservedSnapshot(value);
@@ -1575,6 +1577,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         { key: "localSourceEntries", records: localSourceEntries },
         { key: "unresolvedProviderEntries", records: preservedUnresolvedRows },
         { key: "providerDeletionIntents", records: providerLibraryDeletionIntents },
+        ...additionalSidecarCollections,
       ],
     });
   }
