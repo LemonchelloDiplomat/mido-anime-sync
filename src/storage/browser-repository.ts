@@ -2328,6 +2328,7 @@ export class BrowserAnimeRepository {
         "conflictResolutions",
         "animeRelations",
         "deletionIntents",
+        "libraryMembership",
       ],
       "readwrite",
     );
@@ -2341,6 +2342,7 @@ export class BrowserAnimeRepository {
     const resolutionStore = transaction.objectStore("conflictResolutions");
     const relationStore = transaction.objectStore("animeRelations");
     const deletionStore = transaction.objectStore("deletionIntents");
+    const membershipStore = transaction.objectStore("libraryMembership");
 
     try {
       const [
@@ -2350,6 +2352,7 @@ export class BrowserAnimeRepository {
         currentResolutions,
         currentRelations,
         currentDeletionIntents,
+        currentMemberships,
       ] = await Promise.all([
         animeStore.getAll(),
         entriesStore.getAll(),
@@ -2357,6 +2360,7 @@ export class BrowserAnimeRepository {
         resolutionStore.getAll(),
         relationStore.getAll(),
         deletionStore.getAll(),
+        membershipStore.getAll(),
       ]);
 
       const currentAnimeMap = new Map(
@@ -2522,6 +2526,13 @@ export class BrowserAnimeRepository {
         ...mergedRelations.map((relation) =>
           relationStore.put(structuredClone(relation)),
         ),
+        ...incoming.entries.map((entry) => membershipStore.put({
+          animeId: mappings[entry.animeId] ?? entry.animeId,
+          inLibrary: true,
+          updatedAt: entry.updatedAt,
+          origin: "snapshot-import",
+        })),
+        ...currentMemberships.map((membership) => membershipStore.put(structuredClone(membership))),
       ]);
 
       await transactionDone;
