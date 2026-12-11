@@ -2186,9 +2186,6 @@ export class BrowserAnimeRepository {
       sourceEntries,
       storedResolutions,
     );
-    const memberIds = new Set(
-      memberships.filter((membership) => membership.inLibrary !== false).map((membership) => membership.animeId),
-    );
 
     return {
       schemaVersion: 4,
@@ -2254,9 +2251,6 @@ export class BrowserAnimeRepository {
     await transaction.done;
 
     const exportedAt = new Date().toISOString();
-    const memberIds = new Set(
-      memberships.filter((membership) => membership.inLibrary !== false).map((membership) => membership.animeId),
-    );
     const library: AnimeSnapshotV4 = {
       schemaVersion: 4,
       exportedAt,
