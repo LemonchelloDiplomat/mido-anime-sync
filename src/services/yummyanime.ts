@@ -376,7 +376,7 @@ export function parseYummyWatchHistory(
     favorite: false,
     updatedAt: item.updatedAt,
     source: "yummyanime",
-    sourceMetadata: { videoIds: item.videoIds, lastPositionSeconds: item.time, lastDurationSeconds: item.duration },
+    sourceMetadata: { statusKnown: false, progressKnown: true, scoreKnown: false, favoriteKnown: false, videoIds: item.videoIds, lastPositionSeconds: item.time, lastDurationSeconds: item.duration },
   }));
   return {
     schemaVersion: 4,
