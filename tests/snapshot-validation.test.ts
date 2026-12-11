@@ -198,6 +198,36 @@ describe("snapshot validation fallback", () => {
     });
   });
 
+  it("validates explicit personal membership independently from provider aggregate entries", () => {
+    const snapshot = validateSnapshot({
+      schemaVersion: 4,
+      exportedAt: "2026-11-15T12:00:00.000Z",
+      anime,
+      entries: [makeEntry()],
+      sourceEntries: [makeEntry()],
+      conflictResolutions: [],
+      animeRelations: [],
+      libraryMembership: [],
+    });
+
+    expect(snapshot.entries).toHaveLength(1);
+    expect(snapshot.libraryMembership).toEqual([]);
+  });
+
+  it("rejects duplicate or unknown personal membership IDs", () => {
+    const base = {
+      schemaVersion: 4,
+      exportedAt: "2026-11-15T12:00:00.000Z",
+      anime,
+      entries: [makeEntry()],
+      sourceEntries: [makeEntry()],
+      conflictResolutions: [],
+      animeRelations: [],
+    };
+    expect(() => validateSnapshot({ ...base, libraryMembership: ["legacy-anime", "legacy-anime"] })).toThrow(/membership/i);
+    expect(() => validateSnapshot({ ...base, libraryMembership: ["missing-anime"] })).toThrow(/membership/i);
+  });
+
   it("preserves aggregate entries for anime without source entries in mixed snapshots", () => {
     const secondEntry: AnimeListEntry = {
       ...makeEntry(),
