@@ -34,6 +34,7 @@ import { CatalogLibraryRepository } from "./catalog-library-repository.js";
 import type { AnimeRepositoryPort } from "./anime-repository-port.js";
 import { CatalogLibraryOperationalSidecar } from "./catalog-library-operational-sidecar.js";
 import { validateEntry, validateSnapshot } from "./snapshot-validation.js";
+import { validateAnimeFullBackup, type AnimeFullBackupV1, type AnimeMetadataProvenanceBackupRecord } from "./full-backup.js";
 import type { LegacyMigrationPlan } from "./legacy-migration-mapper.js";
 
 
@@ -208,8 +209,9 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
   }
 
   async clearLibrary(): Promise<void> {
-    await this.repository.clearAllLibraryData();
-    this.ownerId = null;
+    // Clearing the user's list must not erase shared catalogue metadata or
+    // provider snapshots. The repository queues remote removals atomically.
+    await this.repository.clearLibrary(await this.getOwnerId());
   }
 
   private async getOwnerId(): Promise<LibraryOwnerId> {
@@ -273,18 +275,26 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
   }
 
   async getAll(): Promise<Array<{ anime: AnimeIdentity; entry: AnimeListEntry | undefined }>> {
-    const [catalog, library] = await Promise.all([
+    const ownerId = await this.getOwnerId();
+    const [catalog, library, providers, pendingDeletions] = await Promise.all([
       this.repository.listCatalogAnime(),
-      this.repository.listLibraryEntries(await this.getOwnerId()),
+      this.repository.listLibraryEntries(ownerId),
+      this.repository.listProviderEntries({ userId: ownerId }),
+      this.repository.listProviderDeletionIntents(ownerId),
     ]);
     const entriesByCatalogId = new Map(library.map((entry) => [entry.catalogAnimeId, entry]));
-    return Promise.all(catalog.map(async (record) => {
-      const entry = entriesByCatalogId.get(record.id);
-      return {
-        anime: await this.toIdentity(record),
-        entry: entry ? await this.toLibraryEntry(entry) : undefined,
-      };
-    }));
+    const providerCatalogIds = new Set(providers.map((entry) => entry.catalogAnimeId));
+    const deletingCatalogIds = new Set(pendingDeletions.map((intent) => intent.catalogAnimeId));
+    return Promise.all(catalog
+      .filter((record) => !deletingCatalogIds.has(record.id) &&
+        (entriesByCatalogId.has(record.id) || providerCatalogIds.has(record.id)))
+      .map(async (record) => {
+        const entry = entriesByCatalogId.get(record.id);
+        return {
+          anime: await this.toIdentity(record),
+          entry: entry ? await this.toLibraryEntry(entry) : undefined,
+        };
+      }));
   }
 
   async getSourceEntries(animeId: string): Promise<AnimeSourceEntry[]> {
@@ -458,7 +468,39 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       await this.saveSourceEntry(entry);
       return;
     }
-    await this.repository.saveBatch({ libraryEntries: [await this.makeLibraryRecord(entry)] });
+    const ownerId = await this.getOwnerId();
+    await this.repository.updateUserLibraryEntry(ownerId, entry.animeId, {
+      status: entry.status,
+      progress: entry.progress,
+      score: entry.score,
+      favorite: entry.favorite,
+      ...(entry.sharedMetadata ? { sharedMetadata: structuredClone(entry.sharedMetadata) } : {}),
+    }, entry.updatedAt || new Date().toISOString());
+    // Re-adding a title cancels both the new provider deletion intents and
+    // legacy MAL/AniList deletion intents for the same catalogue record.
+    const staleIntents = (await this.getDeletionIntents()).filter((intent) => intent.animeId === entry.animeId);
+    for (const intent of staleIntents) await this.deleteDeletionIntent(intent.id);
+  }
+
+  private async seedPersonalLibraryFromProvider(entry: AnimeSourceEntry): Promise<void> {
+    if (entry.source === "local") return;
+    const ownerId = await this.getOwnerId();
+    const [existing, pendingDeletions] = await Promise.all([
+      this.repository.getLibraryEntryByCatalogAnimeId(entry.animeId, ownerId),
+      this.repository.listProviderDeletionIntents(ownerId),
+    ]);
+    if (existing || pendingDeletions.some((intent) => intent.catalogAnimeId === entry.animeId)) return;
+
+    const metadata = entry.sourceMetadata ?? {};
+    const known = (field: "status" | "progress" | "score" | "favorite") => metadata[`${field}Known`] !== false;
+    const updatedAt = Number.isFinite(Date.parse(entry.updatedAt)) ? entry.updatedAt : new Date().toISOString();
+    await this.repository.updateUserLibraryEntry(ownerId, entry.animeId, {
+      status: known("status") ? entry.status : "PLANNING",
+      progress: known("progress") ? entry.progress : 0,
+      score: known("score") ? entry.score : null,
+      favorite: known("favorite") ? entry.favorite : false,
+      ...(entry.sharedMetadata ? { sharedMetadata: structuredClone(entry.sharedMetadata) } : {}),
+    }, updatedAt);
   }
 
   async saveSourceEntry(entry: AnimeSourceEntry): Promise<void> {
@@ -467,29 +509,45 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       return;
     }
     await this.repository.saveBatch({ providerEntries: [await this.makeProviderRecord(entry)] });
+    await this.seedPersonalLibraryFromProvider(entry);
   }
 
   async saveSourceEntries(entries: AnimeSourceEntry[]): Promise<void> {
-    const libraryEntries: UserLibraryEntry[] = [];
     const providerEntries: ProviderLibraryEntry[] = [];
+    const localEntries: AnimeSourceEntry[] = [];
+    const newestProviderByAnime = new Map<string, AnimeSourceEntry>();
     for (const entry of entries) {
       if (entry.source === "local") {
-        libraryEntries.push(await this.makeLibraryRecord({ ...entry, source: "local" }));
+        localEntries.push(entry);
       } else {
         providerEntries.push(await this.makeProviderRecord(entry));
+        const current = newestProviderByAnime.get(entry.animeId);
+        const timestamp = (value: string) => Number.isFinite(Date.parse(value)) ? Date.parse(value) : 0;
+        if (!current || timestamp(entry.updatedAt) >= timestamp(current.updatedAt)) {
+          newestProviderByAnime.set(entry.animeId, entry);
+        }
       }
     }
-    await this.repository.saveBatch({ libraryEntries, providerEntries });
+    await this.repository.saveBatch({ providerEntries });
+    for (const entry of localEntries) await this.saveEntry({ ...entry, source: "local" });
+    for (const entry of newestProviderByAnime.values()) await this.seedPersonalLibraryFromProvider(entry);
   }
 
   async saveAnimeWithEntry(anime: AnimeIdentity, entry: AnimeSourceEntry): Promise<void> {
     const catalog = await this.makeCatalogRecord(anime);
     if (entry.animeId !== anime.id) throw new Error("Anime and entry IDs must match.");
     if (entry.source === "local") {
-      await this.repository.saveBatch({
-        catalog: [catalog],
-        libraryEntries: [await this.makeLibraryRecord({ ...entry, source: "local" })],
-      });
+      await this.repository.saveBatch({ catalog: [catalog] });
+      const ownerId = await this.getOwnerId();
+      await this.repository.updateUserLibraryEntry(ownerId, entry.animeId, {
+        status: entry.status,
+        progress: entry.progress,
+        score: entry.score,
+        favorite: entry.favorite,
+        ...(entry.sharedMetadata ? { sharedMetadata: structuredClone(entry.sharedMetadata) } : {}),
+      }, entry.updatedAt || new Date().toISOString());
+      const staleIntents = (await this.getDeletionIntents()).filter((intent) => intent.animeId === entry.animeId);
+      for (const intent of staleIntents) await this.deleteDeletionIntent(intent.id);
     } else {
       // The provider row may refer to the catalog record being created in this same transaction.
       const ownerId = await this.getOwnerId();
@@ -514,6 +572,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         providerMetadata: metadata,
       };
       await this.repository.saveBatch({ catalog: [catalog], providerEntries: [provider] });
+      await this.seedPersonalLibraryFromProvider(entry);
     }
   }
 
@@ -902,13 +961,11 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
 
   async snapshot() {
     const ownerId = await this.getOwnerId();
-    const [items, catalog, library, providers, relations, resolutions, operations, sessions, deletions,
+    const [catalog, library, relations, resolutions, operations, sessions, deletions,
       preservedLocalRows, unresolvedProviderRows, providerLibraryDeletionIntents] =
       await Promise.all([
-        this.getAll(),
         this.repository.listCatalogAnime(),
         this.repository.listLibraryEntries(ownerId),
-        this.repository.listProviderEntries({ userId: ownerId }),
         this.repository.listRelations(),
         this.repository.listConflictResolutions(),
         this.getSyncOperations(),
@@ -918,6 +975,15 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         this.sidecar.getUnresolvedProviderEntries(),
         this.repository.listProviderDeletionIntents(ownerId),
       ]);
+    // A portable backup includes the complete catalogue, even entries hidden
+    // from the active personal list while remote deletion is pending.
+    const items = await Promise.all(catalog.map(async (record) => {
+      const personal = library.find((entry) => entry.catalogAnimeId === record.id);
+      return {
+        anime: await this.toIdentity(record),
+        entry: personal ? await this.toLibraryEntry(personal) : undefined,
+      };
+    }));
     const sourceEntries: AnimeSourceEntry[] = [];
     for (const item of items) sourceEntries.push(...await this.getSourceEntries(item.anime.id));
     const animeRelations = relations.map(({ sourceCatalogAnimeId, targetCatalogAnimeId, ...relation }) => ({
@@ -939,6 +1005,94 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       },
       operational: { syncOperations: operations, syncSessions: sessions },
     };
+  }
+
+  /**
+   * Exports the catalog, personal/provider list state, provenance and
+   * operational journals as the same portable full-backup format as v2.
+   */
+  async fullBackupSnapshot(): Promise<AnimeFullBackupV1> {
+    const library = await this.snapshot();
+    const [catalog, importHistory] = await Promise.all([
+      this.repository.listCatalogAnime(),
+      this.sidecar.getImportHistory(),
+    ]);
+    const metadataProvenance: AnimeMetadataProvenanceBackupRecord[] = catalog.flatMap((record) =>
+      record.metadataProvenance
+        ? [{
+            animeId: record.id,
+            provenance: structuredClone(record.metadataProvenance),
+            sources: structuredClone(record.metadataSources),
+          }]
+        : [],
+    );
+    return validateAnimeFullBackup({
+      format: "mido-anime-sync-full-backup",
+      version: 2,
+      exportedAt: library.exportedAt,
+      library,
+      syncOperations: library.operational.syncOperations,
+      syncSessions: library.operational.syncSessions,
+      importHistory,
+      metadataProvenance,
+      providerDeletionIntents: library.preserved.providerLibraryDeletionIntents,
+    });
+  }
+
+  /**
+   * Validates the entire backup before writes, restores its catalog provenance
+   * alongside the snapshot, and replaces import history without retaining
+   * records that are absent from the backup.
+   */
+  async restoreFullBackup(value: unknown): Promise<void> {
+    const backup = validateAnimeFullBackup(value);
+    const ownerId = await this.getOwnerId();
+    const providerDeletionIntents = (backup.providerDeletionIntents ?? []).map((intent) => ({
+      ...intent,
+      userId: ownerId,
+    }));
+    const provenanceByAnimeId = new Map(
+      (backup.metadataProvenance ?? []).map((item) => [item.animeId, item]),
+    );
+    const relationIdsByAnime = new Map<string, string[]>();
+    for (const relation of backup.library.animeRelations) {
+      for (const animeId of [relation.sourceAnimeId, relation.targetAnimeId]) {
+        const ids = relationIdsByAnime.get(animeId) ?? [];
+        ids.push(relation.id);
+        relationIdsByAnime.set(animeId, ids);
+      }
+    }
+    const catalogRecordOverrides = new Map<string, CatalogAnimeRecord>();
+    for (const anime of backup.library.anime) {
+      const provenance = provenanceByAnimeId.get(anime.id);
+      const { id, ...identity } = structuredClone(anime);
+      catalogRecordOverrides.set(id, {
+        id: id as CatalogAnimeId,
+        identity,
+        createdAt: backup.exportedAt,
+        updatedAt: backup.exportedAt,
+        // A v1 backup has no provenance. Treat its metadata as legacy/unknown
+        // rather than accidentally retaining provenance from the replaced DB.
+        metadataSources: provenance
+          ? structuredClone(provenance.sources)
+          : [],
+        metadataProvenance: provenance
+          ? structuredClone(provenance.provenance)
+          : createLegacyMetadataProvenance(identity),
+        relationIds: relationIdsByAnime.get(id) ?? [],
+      });
+    }
+    const libraryWithOperations = {
+      ...backup.library,
+      operational: {
+        syncOperations: backup.syncOperations,
+        syncSessions: backup.syncSessions,
+      },
+    };
+    await this.applySnapshot(libraryWithOperations, true, catalogRecordOverrides, [
+      { key: "otherStore:importHistory", records: backup.importHistory },
+      { key: "providerDeletionIntents", records: providerDeletionIntents },
+    ]);
   }
 
   async mergeSnapshot(value: unknown): Promise<void> {
@@ -1205,6 +1359,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     value: unknown,
     cancelPendingOperations: boolean,
     catalogRecordOverrides: Map<string, CatalogAnimeRecord> = new Map(),
+    additionalSidecarCollections: Array<{ key: string; records: unknown[] }> = [],
   ): Promise<void> {
     const snapshot = validateSnapshot(value);
     const preservedInput = readPreservedSnapshot(value);
@@ -1414,20 +1569,26 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       ].map((intent) => [intent.id, intent])).values(),
     ];
 
+    const sidecarCollections = new Map<string, { key: string; records: unknown[] }>();
+    for (const collection of [
+      { key: "otherStore:syncOperations", records: updatedOperations },
+      { key: "otherStore:syncSessions", records: updatedSessions },
+      { key: "deletionIntents", records: snapshot.deletionIntents ?? [] },
+      { key: "localSourceEntries", records: localSourceEntries },
+      { key: "unresolvedProviderEntries", records: preservedUnresolvedRows },
+      { key: "providerDeletionIntents", records: providerLibraryDeletionIntents },
+      ...additionalSidecarCollections,
+    ]) {
+      // Additional full-backup sidecars override their normal snapshot values.
+      sidecarCollections.set(collection.key, collection);
+    }
     await this.repository.replaceSnapshotData({
       catalog,
       libraryEntries,
       providerEntries,
       relations,
       conflictResolutions,
-      sidecarCollections: [
-        { key: "otherStore:syncOperations", records: updatedOperations },
-        { key: "otherStore:syncSessions", records: updatedSessions },
-        { key: "deletionIntents", records: snapshot.deletionIntents ?? [] },
-        { key: "localSourceEntries", records: localSourceEntries },
-        { key: "unresolvedProviderEntries", records: preservedUnresolvedRows },
-        { key: "providerDeletionIntents", records: providerLibraryDeletionIntents },
-      ],
+      sidecarCollections: [...sidecarCollections.values()],
     });
   }
 
@@ -1449,7 +1610,20 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         deletionIntents,
       });
     }
-    await this.repository.deleteCatalogAnime(id, deletionIntents);
+    const ownerId = await this.getOwnerId();
+    // Removing a title from the user's list never deletes its shared catalogue
+    // record or provider snapshots. Remote removals are tracked separately.
+    await this.repository.removeUserLibraryEntry(ownerId, id);
+    if (deletionIntents.length) await this.saveDeletionIntents(deletionIntents);
+  }
+
+  async getProviderDeletionIntents(provider?: ServiceId): Promise<ProviderLibraryDeletionIntent[]> {
+    const intents = await this.repository.listProviderDeletionIntents(await this.getOwnerId());
+    return provider ? intents.filter((intent) => intent.provider === provider) : intents;
+  }
+
+  async acknowledgeProviderDeletionIntent(id: string): Promise<boolean> {
+    return this.repository.acknowledgeProviderDeletionIntent(id);
   }
 
   async deleteSourceEntry(animeId: string, source: ServiceId): Promise<void> {

@@ -5,7 +5,7 @@ import {
 } from "../src/storage/database-name.js";
 
 describe("resolveLibraryDatabaseName", () => {
-  it("uses the original library database by default", () => {
+  it("uses the new catalog database by default", () => {
     expect(resolveLibraryDatabaseName("", true)).toBe(DEFAULT_DATABASE_NAME);
     expect(resolveLibraryDatabaseName("?other=value", true)).toBe(DEFAULT_DATABASE_NAME);
   });
@@ -63,7 +63,7 @@ describe("resolveLibraryDatabaseName", () => {
     ).toBe(DEFAULT_DATABASE_NAME);
   });
 
-  it("always uses the original database in production, including restore-test URLs", () => {
+  it("always uses the new catalog database in production, including restore-test URLs", () => {
     expect(
       resolveLibraryDatabaseName(
         "?database=midahoshi-anime-sync-restore-test-b758dc26-4530-4a36-a67e-5a2fb56f3d21",

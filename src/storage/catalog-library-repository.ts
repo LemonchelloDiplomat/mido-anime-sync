@@ -5,6 +5,7 @@ import {
   validateCatalogMetadataProvenance,
 } from "../core/catalog-library-model.js";
 import type {
+  CatalogAnimeId,
   CatalogAnimeRecord,
   CatalogMetadataField,
   CatalogMetadataProvenanceMap,
@@ -77,6 +78,69 @@ function assertNotStaleUpdate(incoming: string, current: string): void {
  */
 export class CatalogLibraryRepository {
   private constructor(private readonly db: IDBPDatabase<CatalogLibraryDatabase>) {}
+
+  /**
+   * Opens the new production catalog database without touching the legacy
+   * database. A missing database is initialized once; an existing database
+   * must already have the exact v1 schema and a valid local owner record.
+   */
+  static async openProduction(databaseName: string): Promise<CatalogLibraryRepository> {
+    if (databaseName !== "midahoshi-anime-sync-catalog") {
+      throw new Error("The production catalog database name is not allowed.");
+    }
+    if (typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function") {
+      throw new Error("Safe IndexedDB database enumeration is unavailable.");
+    }
+
+    const existing = await indexedDB.databases();
+    const wasCreated = !existing.some((database) => database.name === databaseName);
+    let db: IDBPDatabase<CatalogLibraryDatabase> | undefined;
+    try {
+      db = await openDB<CatalogLibraryDatabase>(databaseName, 1, {
+        upgrade(database, oldVersion, _newVersion, transaction) {
+          if (oldVersion !== 0) {
+            transaction.abort();
+            return;
+          }
+          database.createObjectStore("catalog", { keyPath: "id" });
+          database.createObjectStore("libraryEntries", { keyPath: "id" });
+          database.createObjectStore("providerEntries", { keyPath: "id" });
+          database.createObjectStore("relations", { keyPath: "id" });
+          database.createObjectStore("conflictResolutions", { keyPath: "catalogAnimeId" });
+          database.createObjectStore("migrationSidecar", { keyPath: "key" });
+          database.createObjectStore("migrationMetadata", { keyPath: "key" });
+        },
+      });
+
+      const actualStores = Array.from(db.objectStoreNames).sort();
+      const expectedStores = [...STORE_NAMES].sort();
+      if (db.version !== 1 || JSON.stringify(actualStores) !== JSON.stringify(expectedStores)) {
+        throw new Error("Production catalog database schema is unsupported. No upgrade was attempted.");
+      }
+
+      const metadata = await db.get("migrationMetadata", "migration");
+      if (!metadata) {
+        if (!wasCreated) {
+          throw new Error("Production catalog database is missing valid local owner metadata. It was not modified.");
+        }
+        const ownerId = `local-user:${crypto.randomUUID()}`;
+        await db.put("migrationMetadata", {
+          key: "migration",
+          value: { schemaVersion: 1, ownerId, initializedAt: new Date().toISOString(), mode: "fresh_catalog" },
+        });
+      } else if (!metadata.value || typeof metadata.value !== "object" ||
+          (metadata.value as { schemaVersion?: unknown }).schemaVersion !== 1 ||
+          typeof (metadata.value as { ownerId?: unknown }).ownerId !== "string" ||
+          !(metadata.value as { ownerId: string }).ownerId.trim()) {
+        throw new Error("Production catalog database contains invalid local owner metadata. It was not modified.");
+      }
+
+      return new CatalogLibraryRepository(db);
+    } catch (error) {
+      db?.close();
+      throw error;
+    }
+  }
 
   static async openExistingMigrationSandbox(databaseName: string): Promise<CatalogLibraryRepository> {
     if (!TEST_DATABASE_PATTERN.test(databaseName)) {
@@ -466,10 +530,8 @@ export class CatalogLibraryRepository {
       const libraryStore = transaction.objectStore("libraryEntries");
       const providerStore = transaction.objectStore("providerEntries");
       const sidecarStore = transaction.objectStore("migrationSidecar");
-      const [entries, providerEntries, deletionCollection] = await Promise.all([
-        libraryStore.getAll(),
-        providerStore.getAll(),
-        sidecarStore.get("providerDeletionIntents"),
+      const [entries, providerEntries, sidecars] = await Promise.all([
+        libraryStore.getAll(), providerStore.getAll(), sidecarStore.getAll(),
       ]);
       const matches = entries.filter((entry) =>
         entry.userId === userId && entry.catalogAnimeId === catalogAnimeId
@@ -483,6 +545,8 @@ export class CatalogLibraryRepository {
         return false;
       }
 
+      const collections = new Map(sidecars.map((collection) => [collection.key, collection]));
+      const deletionCollection = collections.get("providerDeletionIntents");
       const intents = deletionCollection ? [...deletionCollection.records] : [];
       const existingIntentKeys = new Set(intents.flatMap((record) => {
         if (!record || typeof record !== "object") return [];
@@ -510,10 +574,52 @@ export class CatalogLibraryRepository {
         intents.push(clone(intent));
         existingIntentKeys.add(key);
       }
-      await libraryStore.delete(existing.id);
+
+      const operationsCollection = collections.get("otherStore:syncOperations");
+      const sessionsCollection = collections.get("otherStore:syncSessions");
+      const allOperations = (operationsCollection?.records ?? []) as Array<Record<string, unknown>>;
+      const allSessions = (sessionsCollection?.records ?? []) as Array<Record<string, unknown>>;
+      const interruptedSessionIds = new Set(allOperations
+        .filter((operation) => operation.animeId === catalogAnimeId &&
+          (operation.status === "pending" || operation.status === "in_progress"))
+        .map((operation) => String(operation.sessionId)));
+      const cancelledAt = new Date().toISOString();
+      const updatedOperations = allOperations.map((operation) => {
+        if (!interruptedSessionIds.has(String(operation.sessionId)) ||
+            (operation.status !== "pending" && operation.status !== "in_progress")) return operation;
+        return {
+          ...operation,
+          status: "cancelled",
+          error: "Операция прервана удалением записи из личной библиотеки.",
+          updatedAt: cancelledAt,
+        };
+      });
+      const updatedSessions = allSessions.map((session) => {
+        if (!interruptedSessionIds.has(String(session.sessionId))) return session;
+        const related = updatedOperations.filter((operation) => operation.sessionId === session.sessionId);
+        return {
+          ...session,
+          status: "cancelled",
+          finishedAt: cancelledAt,
+          operationCount: related.length,
+          succeededCount: related.filter((operation) => operation.status === "succeeded").length,
+          failedCount: related.filter((operation) => operation.status === "failed").length,
+          pendingCount: 0,
+          error: "Сессия прервана удалением записи из личной библиотеки.",
+        };
+      });
+
+      const updates: Promise<unknown>[] = [libraryStore.delete(existing.id)];
       if (intents.length > 0 || deletionCollection) {
-        await sidecarStore.put({ key: "providerDeletionIntents", records: intents });
+        updates.push(sidecarStore.put({ key: "providerDeletionIntents", records: intents }));
       }
+      if (operationsCollection) {
+        updates.push(sidecarStore.put({ key: operationsCollection.key, records: updatedOperations }));
+      }
+      if (sessionsCollection) {
+        updates.push(sidecarStore.put({ key: sessionsCollection.key, records: updatedSessions }));
+      }
+      await Promise.all(updates);
       await done;
       return true;
     } catch (error) {
@@ -1044,20 +1150,22 @@ export class CatalogLibraryRepository {
       const libraryStore = transaction.objectStore("libraryEntries");
       const providerStore = transaction.objectStore("providerEntries");
       const sidecarStore = transaction.objectStore("migrationSidecar");
-      const [entries, providers, collection] = await Promise.all([
-        libraryStore.getAll(), providerStore.getAll(), sidecarStore.get("providerDeletionIntents"),
+      const [entries, providers, sidecars] = await Promise.all([
+        libraryStore.getAll(), providerStore.getAll(), sidecarStore.getAll(),
       ]);
       const ownedEntries = entries.filter((entry) => entry.userId === userId);
       const ownedCatalogIds = new Set(ownedEntries.map((entry) => entry.catalogAnimeId));
-      const intents = collection ? [...collection.records] : [];
+      const collections = new Map(sidecars.map((collection) => [collection.key, collection]));
+      const deletionCollection = collections.get("providerDeletionIntents");
+      const intents = deletionCollection ? [...deletionCollection.records] : [];
       const intentKeys = new Set(intents.flatMap((record) => {
         if (!record || typeof record !== "object") return [];
         const intent = record as Partial<ProviderLibraryDeletionIntent>;
-        return intent.userId === userId ? [`${intent.provider}:${intent.externalId}`] : [];
+        return intent.userId === userId ? [`${intent.catalogAnimeId}:${intent.provider}:${intent.externalId}`] : [];
       }));
       for (const provider of providers) {
         if (provider.userId !== userId || !ownedCatalogIds.has(provider.catalogAnimeId)) continue;
-        const key = `${provider.provider}:${provider.externalId}`;
+        const key = `${provider.catalogAnimeId}:${provider.provider}:${provider.externalId}`;
         if (intentKeys.has(key)) continue;
         intents.push({
           id: `provider-delete:${globalThis.crypto.randomUUID()}`,
@@ -1071,12 +1179,53 @@ export class CatalogLibraryRepository {
         } satisfies ProviderLibraryDeletionIntent);
         intentKeys.add(key);
       }
-      await Promise.all([
-        ...ownedEntries.map((entry) => libraryStore.delete(entry.id)),
-        ...(ownedEntries.length || intents.length ? [sidecarStore.put({
-          key: "providerDeletionIntents", records: intents,
-        })] : []),
-      ]);
+
+      const operationsCollection = collections.get("otherStore:syncOperations");
+      const sessionsCollection = collections.get("otherStore:syncSessions");
+      const allOperations = (operationsCollection?.records ?? []) as Array<Record<string, unknown>>;
+      const allSessions = (sessionsCollection?.records ?? []) as Array<Record<string, unknown>>;
+      const interruptedSessionIds = new Set(allOperations
+        .filter((operation) => typeof operation.animeId === "string" &&
+          ownedCatalogIds.has(operation.animeId as CatalogAnimeId) &&
+          (operation.status === "pending" || operation.status === "in_progress"))
+        .map((operation) => String(operation.sessionId)));
+      const cancelledAt = new Date().toISOString();
+      const updatedOperations = allOperations.map((operation) => {
+        if (!interruptedSessionIds.has(String(operation.sessionId)) ||
+            (operation.status !== "pending" && operation.status !== "in_progress")) return operation;
+        return {
+          ...operation,
+          status: "cancelled",
+          error: "Операция прервана удалением записи из личной библиотеки.",
+          updatedAt: cancelledAt,
+        };
+      });
+      const updatedSessions = allSessions.map((session) => {
+        if (!interruptedSessionIds.has(String(session.sessionId))) return session;
+        const related = updatedOperations.filter((operation) => operation.sessionId === session.sessionId);
+        return {
+          ...session,
+          status: "cancelled",
+          finishedAt: cancelledAt,
+          operationCount: related.length,
+          succeededCount: related.filter((operation) => operation.status === "succeeded").length,
+          failedCount: related.filter((operation) => operation.status === "failed").length,
+          pendingCount: 0,
+          error: "Сессия прервана очисткой личной библиотеки.",
+        };
+      });
+
+      const updates: Promise<unknown>[] = ownedEntries.map((entry) => libraryStore.delete(entry.id));
+      if (ownedEntries.length || intents.length) {
+        updates.push(sidecarStore.put({ key: "providerDeletionIntents", records: intents }));
+      }
+      if (operationsCollection) {
+        updates.push(sidecarStore.put({ key: operationsCollection.key, records: updatedOperations }));
+      }
+      if (sessionsCollection) {
+        updates.push(sidecarStore.put({ key: sessionsCollection.key, records: updatedSessions }));
+      }
+      await Promise.all(updates);
       await done;
     } catch (error) {
       try { transaction.abort(); } catch { /* transaction may already be inactive */ }

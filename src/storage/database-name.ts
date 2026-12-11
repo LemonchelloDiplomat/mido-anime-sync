@@ -1,4 +1,5 @@
-const DEFAULT_DATABASE_NAME = "midahoshi-anime-sync";
+const LEGACY_DATABASE_NAME = "midahoshi-anime-sync";
+const DEFAULT_DATABASE_NAME = "midahoshi-anime-sync-catalog";
 const TEST_DATABASE_PREFIXES = [
   "midahoshi-anime-sync-test-",
   "midahoshi-anime-sync-restore-test-",
@@ -14,7 +15,8 @@ export function isIsolatedTestDatabaseName(name: string): boolean {
 
 /**
  * Allows opting into an isolated IndexedDB database only on the Vite dev server.
- * Production builds always use the original database name, regardless of URL.
+ * Production builds use the separate catalog database; the legacy database is
+ * retained under LEGACY_DATABASE_NAME and is never selected implicitly.
  */
 export function resolveLibraryDatabaseName(
   search: string,
@@ -32,4 +34,4 @@ export function resolveLibraryDatabaseName(
     : DEFAULT_DATABASE_NAME;
 }
 
-export { DEFAULT_DATABASE_NAME };
+export { DEFAULT_DATABASE_NAME, LEGACY_DATABASE_NAME };

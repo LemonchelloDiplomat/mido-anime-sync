@@ -423,9 +423,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           import.meta.env.DEV,
         );
 
-        // The factory opens the legacy v10 repository for the normal app and
-        // the v1 catalog/library adapter only for an existing isolated test DB.
-        // It never creates or upgrades an isolated database.
+        // The production runtime uses a separate catalog database. The legacy
+        // database remains untouched; importing provider lists or adding titles
+        // from catalogue search populates the new model.
         const db = await openAnimeRepository(databaseName);
 
         if (cancelled) {
@@ -1675,7 +1675,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
     const count = library.length;
     const confirmed = window.confirm(
-      `Удалить всю локальную библиотеку? Будет удалено аниме и все локальные записи (${count} тайтлов), исходные записи сервисов, связи, решения конфликтов и ожидающие удаления. Данные на MyAnimeList и AniList НЕ изменятся. История синхронизации и подключения аккаунтов сохранятся. Перед очисткой приложение скачает резервную копию.`,
+      `Очистить личную библиотеку? Будут удалены личные статусы, прогресс, оценки и избранное для ${count} тайтлов. Общий каталог, метаданные, внешние ID и снимки данных подключённых сервисов останутся на месте. Для связанных записей сервисов будут сохранены запросы на удаление. Перед очисткой приложение скачает резервную копию.`,
     );
     if (!confirmed) return;
 
@@ -1711,7 +1711,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       setRestoreBackup(null);
       setRestorePreview(null);
       setRestoreFormat("");
-      window.alert("Локальная библиотека очищена. Резервная копия скачана. Данные на MAL и AniList не затронуты.");
+      window.alert("Личная библиотека очищена. Каталог и снимки сервисов сохранены. Запросы на удаление поставлены в очередь: MAL, AniList, Shikimori и AnimeGO обрабатываются при следующей синхронизации. Для YummyAnime и Anixart автоматическое удаление пока не реализовано.");
     };
 
     try {
@@ -2304,6 +2304,61 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       remoteDeleted += deletionResult.deleted;
       failures.push(...deletionResult.failures);
 
+      // The catalog model has its own durable deletion queue. Reconcile it
+      // against the provider snapshot so clears/removals also work when no
+      // legacy SyncDeletionIntent was created by the UI.
+      if (activeRepository.getProviderDeletionIntents &&
+          activeRepository.acknowledgeProviderDeletionIntent) {
+        const providerDeletionIntents = await activeRepository.getProviderDeletionIntents(providerSource);
+        const legacyCandidateByExternalId = new Map(
+          remoteDeletionCandidates.map((candidate) => [candidate.intent.externalId, candidate]),
+        );
+        const succeededLegacyIntentIds = new Set(deletionResult.succeededIntentIds);
+        for (const intent of providerDeletionIntents) {
+          const legacyCandidate = legacyCandidateByExternalId.get(intent.externalId);
+          if (legacyCandidate) {
+            if (succeededLegacyIntentIds.has(legacyCandidate.intent.id)) {
+              await activeRepository.acknowledgeProviderDeletionIntent(intent.id);
+            }
+            // A failed legacy deletion already has a retryable journal entry.
+            continue;
+          }
+
+          const remoteAnime = remoteSnapshot.anime.find(
+            (anime) => anime.externalIds[providerSource] === intent.externalId,
+          );
+          const remoteEntry = remoteAnime
+            ? remoteSnapshot.entries.find((entry) => entry.animeId === remoteAnime.id)
+            : undefined;
+          if (!remoteAnime || !remoteEntry) {
+            await activeRepository.acknowledgeProviderDeletionIntent(intent.id);
+            continue;
+          }
+
+          const entryId = provider === "anilist"
+            ? Number(remoteEntry.sourceMetadata?.anilistEntryId)
+            : provider === "shikimori"
+              ? Number(remoteEntry.sourceMetadata?.shikimoriRateId)
+              : undefined;
+          if (provider !== "mal" && (!Number.isSafeInteger(entryId) || entryId! <= 0)) {
+            failures.push(intent.catalogAnimeId + " (не удалось определить ID удалённой записи провайдера)");
+            continue;
+          }
+          try {
+            await deleteAccountEntry(provider, {
+              externalId: intent.externalId,
+              ...(entryId !== undefined ? { entryId } : {}),
+            });
+            await activeRepository.acknowledgeProviderDeletionIntent(intent.id);
+            remoteSucceeded += 1;
+            remoteDeleted += 1;
+          } catch (error) {
+            failures.push(intent.catalogAnimeId + " (удаление на сервисе: " +
+              (error instanceof Error ? error.message : "ошибка") + ")");
+          }
+        }
+      }
+
       for (let index = 0; index < localChangesToApply.length; index += 1) {
         const change = localChangesToApply[index]!;
         const operation = localJournalOperations[index]!;
@@ -2707,6 +2762,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         await animeGoQueueRunnerRef.current?.wake();
       }
       const createdAt = new Date().toISOString();
+      const hasRemoteEntries = sourceEntries.some((entry) => entry.source !== "local");
       const deletionIntents: SyncDeletionIntent[] = sourceEntries.flatMap((entry) => {
         if (entry.source !== "myanimelist" && entry.source !== "anilist") return [];
         const provider = entry.source === "myanimelist" ? "mal" : "anilist";
@@ -2722,13 +2778,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           createdAt,
         }];
       });
-      if (deletionIntents.length > 0) {
+      if (hasRemoteEntries) {
         downloadSnapshot(await repository.snapshot());
       }
       await repository.deleteAnime(id, deletionIntents);
       await refreshLibrary();
-      if (deletionIntents.length > 0) {
-        window.alert("Аниме удалено локально. На следующей синхронизации приложение предложит удалить связанные записи на MAL/AniList.");
+      if (hasRemoteEntries) {
+        window.alert("Тайтл удалён из личной библиотеки. Карточка каталога и снимки сервисов сохранены. Удаление из MAL, AniList, Shikimori и AnimeGO будет обработано при следующей синхронизации; YummyAnime и Anixart пока требуют отдельной поддержки удаления.");
       }
     } catch (err) {
       setError(
@@ -3182,6 +3238,29 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 onSyncAnimeGo={async () => {
                   const accounts = activeStreamingRuntime?.accounts;
                   if (!accounts?.fetchList) throw new Error("Нативное подключение AnimeGO недоступно.");
+                  let providerDeletionSucceeded = 0;
+                  let providerDeletionPending = 0;
+                  if (repository?.getProviderDeletionIntents && repository.acknowledgeProviderDeletionIntent &&
+                      accounts.deleteFromList) {
+                    const pending = await repository.getProviderDeletionIntents("animego");
+                    for (const intent of pending) {
+                      try {
+                        const anime = await repository.getAnime(intent.catalogAnimeId);
+                        const metadata = anime?.providerMetadata?.animego as Record<string, unknown> | undefined;
+                        const titleUrl = typeof metadata?.titleUrl === "string" ? metadata.titleUrl : "";
+                        if (!titleUrl) {
+                          providerDeletionPending += 1;
+                          continue;
+                        }
+                        const result = await accounts.deleteFromList("animego", titleUrl);
+                        if (!result.verified) throw new Error("AnimeGO has not confirmed the list deletion yet.");
+                        await repository.acknowledgeProviderDeletionIntent(intent.id);
+                        providerDeletionSucceeded += 1;
+                      } catch {
+                        providerDeletionPending += 1;
+                      }
+                    }
+                  }
                   const payload = await accounts.fetchList("animego") as AnimeGoAccountListResponse;
                   const currentItems = repository ? await repository.getAll() : [];
                   const remoteIds = new Set(payload.items.map((item) => item.animeId).filter((id): id is string => Boolean(id)));
@@ -3214,7 +3293,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   await animeGoQueueRunnerRef.current?.wake();
                   const queued = (await animeGoProviderWriteQueue.list()).filter((job) => job.state === "pending" || job.state === "processing").length;
                   const conflicts = (await listAnimeGoConflicts()).length;
-                  return { imported: summary.imported, queued, deleted: missingAnimeGoEntries.length, conflicts };
+                  return {
+                    imported: summary.imported,
+                    queued,
+                    deleted: missingAnimeGoEntries.length,
+                    providerDeletionSucceeded,
+                    providerDeletionPending,
+                    conflicts,
+                  };
                 }}
               />
               <StreamingTrackerPanel

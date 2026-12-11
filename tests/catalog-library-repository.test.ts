@@ -764,7 +764,7 @@ describe("CatalogLibraryRepository", () => {
   });
 
 
-  it("clears catalog and list data atomically while retaining completed sync history", async () => {
+  it("clears personal list membership while retaining catalogue and provider snapshots", async () => {
     const name = await createSandbox();
     const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
     const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
@@ -780,9 +780,12 @@ describe("CatalogLibraryRepository", () => {
       await storage.replaceSidecarCollection("deletionIntents", [{ id: "delete-1" }]);
       await adapter.clearLibrary();
       expect(await storage.getCounts()).toMatchObject({
-        catalog: 0, libraryEntries: 0, providerEntries: 0, relations: 0, conflictResolutions: 0,
+        catalog: 1, libraryEntries: 0, providerEntries: 1, relations: 0, conflictResolutions: 0,
       });
-      expect(await storage.getSidecarCollection("deletionIntents")).toEqual([]);
+      expect(await storage.getSidecarCollection("deletionIntents")).toEqual([{ id: "delete-1" }]);
+      expect(await storage.getSidecarCollection("providerDeletionIntents")).toMatchObject([
+        { catalogAnimeId: catalogId, provider: "myanimelist", externalId: "100" },
+      ]);
       expect(await storage.getSidecarCollection("otherStore:syncOperations")).toEqual([
         expect.objectContaining({ id: "pending-1", status: "cancelled" }),
         expect.objectContaining({ id: "done-1", status: "succeeded" }),
@@ -940,8 +943,9 @@ describe("CatalogLibraryRepository", () => {
       expect(await adapter.getEntry(catalogId)).toBeDefined();
 
       await adapter.deleteAnime(catalogId);
-      expect(await adapter.getAnime(catalogId)).toBeUndefined();
+      expect(await adapter.getAnime(catalogId)).toBeDefined();
       expect(await adapter.getEntry(catalogId)).toBeUndefined();
+      expect((await adapter.getAll()).some((item) => item.anime.id === catalogId)).toBe(false);
       expect(await adapter.getSyncOperations()).toMatchObject([
         { id: "delete-op-1", status: "cancelled" },
         { id: "delete-op-2", status: "cancelled" },
@@ -1373,6 +1377,122 @@ describe("CatalogLibraryRepository", () => {
       });
       expect(await adapter.getAnime(newAnimeId)).toBeDefined();
       expect(await storage.listProviderEntries({ catalogAnimeId: newAnimeId })).toHaveLength(1);
+    } finally {
+      adapter.close();
+    }
+  });
+
+
+  it("round-trips all six provider snapshots through the production adapter contract", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    const providers = [
+      "myanimelist", "anilist", "shikimori", "animego", "yummyanime", "anixart",
+    ] as const;
+    const animeId = "mido:six-provider-runtime" as CatalogAnimeId;
+    const externalIds = Object.fromEntries(
+      providers.map((provider) => [provider, `${provider}-external-1`]),
+    );
+
+    try {
+      await adapter.saveAnimeWithEntry({
+        id: animeId,
+        titles: { english: "Six provider runtime test", synonyms: [] },
+        externalIds,
+        episodes: 12,
+      }, {
+        animeId,
+        source: "local",
+        status: "WATCHING",
+        progress: 4,
+        score: 85,
+        favorite: true,
+        updatedAt: "2026-12-12T10:00:00.000Z",
+      });
+
+      await adapter.saveSourceEntries(providers.map((provider, index) => ({
+        animeId,
+        source: provider,
+        status: "WATCHING" as const,
+        progress: index + 1,
+        score: index + 5,
+        favorite: index === 0,
+        updatedAt: `2026-12-12T10:0${index + 1}:00.000Z`,
+        sourceMetadata: {
+          externalId: externalIds[provider],
+          statusKnown: true,
+          progressKnown: true,
+          scoreKnown: true,
+          favoriteKnown: true,
+        },
+      })));
+
+      const visible = await adapter.getAll();
+      expect(visible.filter((item) => item.anime.id === animeId)).toHaveLength(1);
+      expect(visible.find((item) => item.anime.id === animeId)).toMatchObject({
+        anime: { externalIds },
+        entry: {
+          source: "local",
+          status: "WATCHING",
+          progress: 4,
+          score: 85,
+          favorite: true,
+        },
+      });
+
+      const sourceEntries = await adapter.getSourceEntries(animeId);
+      expect(sourceEntries.map((entry) => entry.source).sort()).toEqual(
+        ["local", ...providers].sort(),
+      );
+      for (const provider of providers) {
+        expect(sourceEntries.find((entry) => entry.source === provider)).toMatchObject({
+          animeId,
+          source: provider,
+          sourceMetadata: {
+            externalId: externalIds[provider],
+            statusKnown: true,
+            progressKnown: true,
+            scoreKnown: true,
+            favoriteKnown: true,
+          },
+        });
+      }
+
+      // Provider snapshots must not overwrite user-owned watch state.
+      expect(await adapter.getEntry(animeId)).toMatchObject({
+        status: "WATCHING",
+        progress: 4,
+        score: 85,
+        favorite: true,
+      });
+      expect(await storage.listProviderEntries({ catalogAnimeId: animeId, userId: ownerId }))
+        .toHaveLength(6);
+
+      const importedAnimeId = "mido:provider-first-import" as CatalogAnimeId;
+      await adapter.saveAnimeWithEntry({
+        id: importedAnimeId,
+        titles: { english: "Provider-first imported title", synonyms: [] },
+        externalIds: { anixart: "anixart-import-42" },
+        episodes: 12,
+      }, {
+        animeId: importedAnimeId,
+        source: "anixart",
+        status: "COMPLETED",
+        progress: 12,
+        score: null,
+        favorite: false,
+        updatedAt: "2026-12-12T11:00:00.000Z",
+        sourceMetadata: { externalId: "anixart-import-42" },
+      });
+      expect(await adapter.getEntry(importedAnimeId)).toMatchObject({
+        status: "COMPLETED",
+        progress: 12,
+        score: null,
+        favorite: false,
+      });
+      expect((await adapter.getAll()).filter((item) => item.anime.id === importedAnimeId))
+        .toHaveLength(1);
     } finally {
       adapter.close();
     }

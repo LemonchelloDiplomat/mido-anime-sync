@@ -1,5 +1,6 @@
 import type { BrowserAnimeRepository } from "./browser-repository.js";
 import type { AnimeIdentity, ServiceId } from "../core/types.js";
+import type { ProviderLibraryDeletionIntent } from "../core/catalog-library-model.js";
 
 /**
  * Application-facing repository contract. Both the legacy IndexedDB
@@ -47,6 +48,8 @@ export type AnimeRepositoryPort = Pick<
   | "deleteSourceEntry"
 > & Partial<Pick<BrowserAnimeRepository, "fullBackupSnapshot" | "restoreFullBackup">> & {
   /** Available only on the provenance-aware catalog adapter during migration validation. */
+  getProviderDeletionIntents?: (provider?: ServiceId) => Promise<ProviderLibraryDeletionIntent[]>;
+  acknowledgeProviderDeletionIntent?: (id: string) => Promise<boolean>;
   enrichAnimeMetadata?: (
     animeId: string,
     providerIdentity: AnimeIdentity,

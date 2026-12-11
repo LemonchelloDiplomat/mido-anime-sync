@@ -4,7 +4,13 @@ import type {
   SyncOperation,
   SyncSession,
 } from "../core/types.js";
-import { CATALOG_METADATA_FIELDS, type CatalogMetadataField, type CatalogMetadataProvenanceMap, type CatalogMetadataSource } from "../core/catalog-library-model.js";
+import {
+  CATALOG_METADATA_FIELDS,
+  type CatalogMetadataField,
+  type CatalogMetadataProvenanceMap,
+  type CatalogMetadataSource,
+  type ProviderLibraryDeletionIntent,
+} from "../core/catalog-library-model.js";
 import { validateEntry, validateSnapshot } from "./snapshot-validation.js";
 
 export interface AccountImportHistoryRecord {
@@ -32,6 +38,8 @@ export interface AnimeFullBackupV1 {
   importHistory: AccountImportHistoryRecord[];
   /** Present in v2. Per-title provenance is kept outside editable anime metadata. */
   metadataProvenance?: AnimeMetadataProvenanceBackupRecord[];
+  /** Present in v2. Durable remote removals for all six connected providers. */
+  providerDeletionIntents?: ProviderLibraryDeletionIntent[];
 }
 
 export interface AnimeMetadataProvenanceBackupRecord {
@@ -162,6 +170,31 @@ function validateImportHistory(value: unknown): AccountImportHistoryRecord[] {
   });
 }
 
+function validateProviderDeletionIntents(value: unknown): ProviderLibraryDeletionIntent[] {
+  if (!Array.isArray(value) || value.length > 500_000) {
+    throw new Error("Некорректная очередь удаления провайдеров в резервной копии.");
+  }
+  const providers = ["myanimelist", "anilist", "shikimori", "animego", "yummyanime", "anixart"];
+  const ids = new Set<string>();
+  return value.map((raw) => {
+    if (!isRecord(raw) ||
+      !isNonEmptyString(raw.id) ||
+      !isNonEmptyString(raw.userId) ||
+      !isNonEmptyString(raw.catalogAnimeId) ||
+      !providers.includes(String(raw.provider)) ||
+      !isNonEmptyString(raw.externalId) ||
+      !isNonEmptyString(raw.providerEntryRecordId) ||
+      !isTimestamp(raw.requestedAt) ||
+      (raw.providerEntryId !== undefined &&
+        typeof raw.providerEntryId !== "string" && typeof raw.providerEntryId !== "number")) {
+      throw new Error("В резервной копии обнаружена некорректная очередь удаления провайдера.");
+    }
+    if (ids.has(raw.id)) throw new Error("В очереди удаления провайдера повторяется ID.");
+    ids.add(raw.id);
+    return structuredClone(raw) as unknown as ProviderLibraryDeletionIntent;
+  });
+}
+
 function validateMetadataProvenance(value: unknown, animeIds: Set<string>): AnimeMetadataProvenanceBackupRecord[] {
   if (!Array.isArray(value) || value.length > 500_000) {
     throw new Error("Некорректное происхождение метаданных в резервной копии.");
@@ -222,6 +255,9 @@ export function validateAnimeFullBackup(value: unknown): AnimeFullBackupV1 {
   const metadataProvenance = value.version === 2
     ? validateMetadataProvenance(value.metadataProvenance, new Set(library.anime.map((anime) => anime.id)))
     : undefined;
+  const providerDeletionIntents = value.version === 2 && value.providerDeletionIntents !== undefined
+    ? validateProviderDeletionIntents(value.providerDeletionIntents)
+    : undefined;
 
   return {
     format: "mido-anime-sync-full-backup",
@@ -232,5 +268,6 @@ export function validateAnimeFullBackup(value: unknown): AnimeFullBackupV1 {
     syncSessions: validateSyncSessions(value.syncSessions),
     importHistory: validateImportHistory(value.importHistory),
     ...(metadataProvenance ? { metadataProvenance } : {}),
+    ...(providerDeletionIntents ? { providerDeletionIntents } : {}),
   };
 }
