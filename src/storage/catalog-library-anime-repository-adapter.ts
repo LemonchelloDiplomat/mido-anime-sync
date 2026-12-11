@@ -1564,21 +1564,26 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
       ].map((intent) => [intent.id, intent])).values(),
     ];
 
+    const sidecarCollections = new Map<string, { key: string; records: unknown[] }>();
+    for (const collection of [
+      { key: "otherStore:syncOperations", records: updatedOperations },
+      { key: "otherStore:syncSessions", records: updatedSessions },
+      { key: "deletionIntents", records: snapshot.deletionIntents ?? [] },
+      { key: "localSourceEntries", records: localSourceEntries },
+      { key: "unresolvedProviderEntries", records: preservedUnresolvedRows },
+      { key: "providerDeletionIntents", records: providerLibraryDeletionIntents },
+      ...additionalSidecarCollections,
+    ]) {
+      // Additional full-backup sidecars override their normal snapshot values.
+      sidecarCollections.set(collection.key, collection);
+    }
     await this.repository.replaceSnapshotData({
       catalog,
       libraryEntries,
       providerEntries,
       relations,
       conflictResolutions,
-      sidecarCollections: [
-        { key: "otherStore:syncOperations", records: updatedOperations },
-        { key: "otherStore:syncSessions", records: updatedSessions },
-        { key: "deletionIntents", records: snapshot.deletionIntents ?? [] },
-        { key: "localSourceEntries", records: localSourceEntries },
-        { key: "unresolvedProviderEntries", records: preservedUnresolvedRows },
-        { key: "providerDeletionIntents", records: providerLibraryDeletionIntents },
-        ...additionalSidecarCollections,
-      ],
+      sidecarCollections: [...sidecarCollections.values()],
     });
   }
 
