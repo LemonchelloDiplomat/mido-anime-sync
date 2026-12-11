@@ -12,6 +12,7 @@ const sample = {
 
 describe("durable provider write queue", () => {
   afterEach(async () => {
+    vi.unstubAllGlobals();
     const queue = new DurableProviderWriteQueue();
     for (const job of await queue.list()) await queue.remove(job.id);
   });
@@ -101,6 +102,7 @@ describe("durable provider write queue", () => {
   });
 
   it("notifies the owner UI when queue jobs change", async () => {
+    vi.stubGlobal("navigator", { onLine: false });
     const queue = new DurableProviderWriteQueue();
     await queue.enqueue(sample);
     const observed: string[][] = [];
@@ -110,7 +112,8 @@ describe("durable provider write queue", () => {
       jobs => observed.push(jobs.map(job => job.state)),
     );
     await runner.start();
-    expect(observed.at(-1)).toEqual([]);
+    expect(observed[0]).toEqual(["pending"]);
+    expect((await queue.list())[0]?.state).toBe("pending");
     runner.stop();
   });
 

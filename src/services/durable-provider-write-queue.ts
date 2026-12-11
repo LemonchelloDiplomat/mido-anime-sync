@@ -269,6 +269,8 @@ export class ProviderWriteQueueRunner {
     this.running = true;
     if (typeof window !== "undefined") window.addEventListener("online", this.onOnline);
     if (typeof document !== "undefined") document.addEventListener("visibilitychange", this.onVisible);
+    // Surface persisted failures and pending work even while the device is offline.
+    this.onQueueChanged?.(await this.queue.list());
     await this.wake();
   }
 
