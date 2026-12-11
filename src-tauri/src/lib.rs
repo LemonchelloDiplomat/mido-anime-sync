@@ -36,10 +36,16 @@ pub fn run() {
 
             let builder = tauri::WebviewWindowBuilder::from_config(app, window_config)?;
             #[cfg(target_os = "windows")]
-            let builder = builder.proxy_url(
-                animego_webview_proxy::initialize_before_webview()
-                    .map_err(std::io::Error::other)?,
-            );
+            let builder = match animego_webview_proxy::initialize_before_webview() {
+                Ok(proxy_url) => builder.proxy_url(proxy_url),
+                Err(error) => {
+                    log::error!(
+                        target: "mido::animego::webview_proxy",
+                        "Secure WebView proxy is unavailable; opening the app with system networking: {error}"
+                    );
+                    builder
+                }
+            };
 
             builder.build()?;
             Ok(())
