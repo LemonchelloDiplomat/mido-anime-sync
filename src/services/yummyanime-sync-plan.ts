@@ -1,4 +1,5 @@
 import type { AnimeIdentity, AnimeListEntry, AnimeStatus } from "../core/types.js";
+import { buildProviderExportPayload } from "./provider-export-pipeline.js";
 
 export interface YummySyncLibraryItem {
   anime: AnimeIdentity;
@@ -57,19 +58,22 @@ export function buildYummySyncWritePlan(
     }
     const title = item.anime.titles.english || item.anime.titles.romaji || item.anime.titles.native || item.anime.id;
     const remote = remoteByExternalId.get(externalId);
-    const listId = mapping[item.entry.status];
-    if (listId === undefined) unmapped.add(item.entry.status);
-    else {
+    const exportable = buildProviderExportPayload("yummyanime", externalId, item.entry);
+    const exportStatus = exportable.fields.status as AnimeStatus | undefined;
+    const listId = exportStatus ? mapping[exportStatus] : undefined;
+    if (exportStatus && listId === undefined) unmapped.add(exportStatus);
+    else if (exportStatus && listId !== undefined) {
       const currentListId = remote?.entry.sourceMetadata?.yummyanimeListId;
       if (String(currentListId ?? "") !== String(listId)) {
         operations.push({ externalId, kind: "list", listId, animeId: item.anime.id, title });
       }
     }
 
+    const exportFavorite = exportable.fields.favorite;
     const favoriteKnown = remote?.entry.sourceMetadata?.favoriteKnown === true;
-    if (remote && favoriteKnown && remote.entry.favorite !== item.entry.favorite) {
-      operations.push({ externalId, kind: "favorite", favorite: item.entry.favorite, animeId: item.anime.id, title });
-    } else if (!remote && item.entry.favorite) {
+    if (typeof exportFavorite === "boolean" && remote && favoriteKnown && remote.entry.favorite !== exportFavorite) {
+      operations.push({ externalId, kind: "favorite", favorite: exportFavorite, animeId: item.anime.id, title });
+    } else if (typeof exportFavorite === "boolean" && !remote && exportFavorite) {
       operations.push({ externalId, kind: "favorite", favorite: true, animeId: item.anime.id, title });
     }
   }
