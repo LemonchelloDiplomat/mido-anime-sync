@@ -2758,6 +2758,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         }
       }
 
+      await repository.removeFromLibrary(id, deletionIntents);
       if (shouldDeleteFromAnimeGo && animeGoExternalId && typeof animeGoTitleUrl === "string") {
         await animeGoProviderWriteQueue.enqueue({
           provider: "animego",
@@ -2767,8 +2768,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           payload: {},
         });
       }
-
-      await repository.removeFromLibrary(id, deletionIntents);
       await refreshLibrary();
       if (shouldDeleteFromAnimeGo || deletionIntents.length > 0) {
         await animeGoQueueRunnerRef.current?.wake();
