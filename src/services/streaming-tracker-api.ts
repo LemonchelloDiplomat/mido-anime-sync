@@ -121,7 +121,6 @@ export function normalizeYummyLists(payload:YummyRawLists):Array<{anime:AnimeIde
    nestedUser.progress,nestedUser.episodes_watched,nested.progress,
   );
   const progress=Math.max(0,rawProgress??0);
-  const nestedUser=objectValue(nested.user);
   const rawScore=numberValue(row.score,user.rating,user.rate,nestedUser.rating);
   const scoreKnown=Object.prototype.hasOwnProperty.call(row,"score")||
    Object.prototype.hasOwnProperty.call(user,"rating")||
