@@ -1255,7 +1255,6 @@ async fn animego_account_list_fetch_inner(app: tauri::AppHandle) -> Result<Anime
             }
 
             page_count = page_count.saturating_add(1);
-            emit_animego_list_progress(&app, "page", Some(list_type), Some(page_count), all_items.len().saturating_add(parsed.items.len()), &format!("Категория {list_type}/6, страница {page_count}: получено {} записей.", parsed.items.len()));
             log::debug!(target: "mido::animego", "AnimeGO category {list_type}, page {page_count}: parsed {} entries", parsed.items.len());
             item_count += parsed.items.len();
             for item in parsed.items {
@@ -1263,6 +1262,7 @@ async fn animego_account_list_fetch_inner(app: tauri::AppHandle) -> Result<Anime
                     all_items.push(item);
                 }
             }
+            emit_animego_list_progress(&app, "page", Some(list_type), Some(page_count), all_items.len(), &format!("Категория {list_type}/6, страница {page_count}: всего получено {} уникальных записей.", all_items.len()));
 
             let Some(next_url) = parsed.next_page_url else { break; };
             if !visited_next_urls.insert(next_url.clone()) {
