@@ -354,12 +354,19 @@ export async function handleYummyAnimeRequest(request, response, url, deps) {
       const authApi = await authorizedApi();
       const body = await readJson(request);
       const videoId = requireId(body.videoId, "эпизода");
-      const time = Number(body.time);
-      const duration = Number(body.duration);
-      if (!Number.isFinite(time) || time < 0 || !Number.isFinite(duration) || duration <= 0 || time > duration) {
-        return sendJson(response, 400, { error: "Некорректное время просмотра." });
+      const hasPosition = body.time !== undefined || body.duration !== undefined;
+      let result;
+      if (!hasPosition) {
+        // Marking a concrete episode as watched is separate from playback position.
+        result = unwrap(await authApi("/video/" + videoId, { method: "PUT" }));
+      } else {
+        const time = Number(body.time);
+        const duration = Number(body.duration);
+        if (!Number.isFinite(time) || time < 0 || !Number.isFinite(duration) || duration <= 0 || time > duration) {
+          return sendJson(response, 400, { error: "Некорректное время просмотра." });
+        }
+        result = unwrap(await authApi("/video/" + videoId, { method: "PUT", body: { time, duration, times: [] } }));
       }
-      const result = unwrap(await authApi("/video/" + videoId, { method: "PUT", body: { time, duration, times: [] } }));
       return sendJson(response, 200, { ok: true, result });
     } catch (error) { return sendJson(response, error.status || 502, { error: error.message }); }
   }
