@@ -72,6 +72,23 @@ describe("durable provider write queue", () => {
     expect(await queue.pendingCount()).toBe(0);
   });
 
+  it("keeps the queue paused while a caller archives and clears it", async () => {
+    const queue = new DurableProviderWriteQueue();
+    const job = await queue.enqueue(sample);
+    let operationFinished = false;
+
+    const result = await queue.withPausedQueue(async (jobs, clearQueue) => {
+      expect(jobs).toEqual([job]);
+      const cleared = await clearQueue();
+      operationFinished = true;
+      return cleared;
+    });
+
+    expect(result).toBe(1);
+    expect(operationFinished).toBe(true);
+    expect(await queue.list()).toHaveLength(0);
+  });
+
   it("rejects unsafe title URLs and invalid progress", async () => {
     const queue = new DurableProviderWriteQueue();
     await expect(queue.enqueue({ ...sample, titleUrl: "https://example.com/anime/12345" })).rejects.toThrow();
