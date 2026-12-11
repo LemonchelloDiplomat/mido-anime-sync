@@ -320,6 +320,7 @@ export function createCatalogAnimeRecord(
   } = {},
 ): CatalogAnimeRecord {
   const now = options.now ?? new Date().toISOString();
+  if (options.metadataProvenance) validateCatalogMetadataProvenance(options.metadataProvenance);
   return {
     id: options.id ?? createCatalogAnimeId(),
     identity: structuredClone(identity),
