@@ -67,7 +67,7 @@ export class AnimeGoWindowsWebViewAdapter implements StreamingAccountAdapter {
   constructor(private readonly invoke: NativeInvoke) {}
 
   private invokeDiagnostic<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-    return withDiagnosticSpan("AnimeGO", command, () => this.invokeDiagnostic<T>(command, args), {
+    return withDiagnosticSpan("AnimeGO", command, () => this.invoke<T>(command, args), {
       platform: "windows-native",
       ...(args && "titleUrl" in args ? { titleUrl: String(args.titleUrl) } : {}),
     });
@@ -78,11 +78,11 @@ export class AnimeGoWindowsWebViewAdapter implements StreamingAccountAdapter {
   }
 
   async beginConnect(): Promise<void> {
-    await this.invoke<void>("animego_auth_open");
+    await this.invokeDiagnostic<void>("animego_auth_open");
   }
 
   async completeConnect(): Promise<StreamingAccountConnectResult> {
-    const status = await this.invoke<NativeAnimeGoAuthStatus>("animego_auth_complete");
+    const status = await this.invokeDiagnostic<NativeAnimeGoAuthStatus>("animego_auth_complete");
     this.lastStatus = status;
     if (!status.connected) throw new Error("AnimeGO не подтвердил авторизацию.");
     return {
@@ -93,55 +93,55 @@ export class AnimeGoWindowsWebViewAdapter implements StreamingAccountAdapter {
 
   async validateSession(sessionPayload: string): Promise<boolean> {
     if (sessionPayload !== AnimeGoWindowsWebViewAdapter.SESSION_MARKER) return false;
-    const status = await this.invoke<NativeAnimeGoAuthStatus>("animego_auth_status");
+    const status = await this.invokeDiagnostic<NativeAnimeGoAuthStatus>("animego_auth_status");
     this.lastStatus = status;
     return status.connected;
   }
 
   async getSessionInfo(): Promise<{ accountLabel?: string | null }> {
-    const status = this.lastStatus ?? await this.invoke<NativeAnimeGoAuthStatus>("animego_auth_status");
+    const status = this.lastStatus ?? await this.invokeDiagnostic<NativeAnimeGoAuthStatus>("animego_auth_status");
     this.lastStatus = status;
     return { accountLabel: status.accountLabel };
   }
 
   async openSessionWindow(): Promise<void> {
-    await this.invoke<void>("animego_auth_open");
+    await this.invokeDiagnostic<void>("animego_auth_open");
   }
 
   async inspectNetwork(): Promise<AnimeGoNetworkInspection> {
-    return this.invoke<AnimeGoNetworkInspection>("animego_network_inspect");
+    return this.invokeDiagnostic<AnimeGoNetworkInspection>("animego_network_inspect");
   }
 
   async inspectWriteCapabilities(titleUrl: string): Promise<AnimeGoWriteInspection> {
-    return this.invoke<AnimeGoWriteInspection>("animego_account_write_inspect", { titleUrl });
+    return this.invokeDiagnostic<AnimeGoWriteInspection>("animego_account_write_inspect", { titleUrl });
   }
 
   async fetchProgress(titleUrl: string): Promise<AnimeGoProgressSnapshot> {
-    return this.invoke<AnimeGoProgressSnapshot>("animego_account_progress_fetch", { titleUrl });
+    return this.invokeDiagnostic<AnimeGoProgressSnapshot>("animego_account_progress_fetch", { titleUrl });
   }
 
   async setProgress(titleUrl: string, progress: number): Promise<AnimeGoProgressWriteResult> {
-    return this.invoke<AnimeGoProgressWriteResult>("animego_account_progress_write", { titleUrl, progress });
+    return this.invokeDiagnostic<AnimeGoProgressWriteResult>("animego_account_progress_write", { titleUrl, progress });
   }
 
   async setRating(titleUrl: string, rating: number): Promise<AnimeGoRatingWriteResult> {
-    return this.invoke<AnimeGoRatingWriteResult>("animego_account_rating_write", { titleUrl, rating });
+    return this.invokeDiagnostic<AnimeGoRatingWriteResult>("animego_account_rating_write", { titleUrl, rating });
   }
 
   async setStatus(titleUrl: string, status: AnimeGoStatusWriteResult["status"]): Promise<AnimeGoStatusWriteResult> {
-    return this.invoke<AnimeGoStatusWriteResult>("animego_account_status_write", { titleUrl, status });
+    return this.invokeDiagnostic<AnimeGoStatusWriteResult>("animego_account_status_write", { titleUrl, status });
   }
 
   async deleteFromList(titleUrl: string): Promise<AnimeGoDeleteWriteResult> {
-    return this.invoke<AnimeGoDeleteWriteResult>("animego_account_delete", { titleUrl });
+    return this.invokeDiagnostic<AnimeGoDeleteWriteResult>("animego_account_delete", { titleUrl });
   }
 
   async fetchList(): Promise<AnimeGoAccountListResponse> {
-    return this.invoke<AnimeGoAccountListResponse>("animego_account_list_fetch");
+    return this.invokeDiagnostic<AnimeGoAccountListResponse>("animego_account_list_fetch");
   }
 
   async disconnect(): Promise<void> {
-    await this.invoke<void>("animego_auth_disconnect");
+    await this.invokeDiagnostic<void>("animego_auth_disconnect");
     this.lastStatus = { connected: false, accountLabel: null, state: "disconnected" };
   }
 }
