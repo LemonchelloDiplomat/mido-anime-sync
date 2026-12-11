@@ -75,6 +75,102 @@ export type CatalogMetadataProvenanceMap = Partial<
   Record<CatalogMetadataField, CatalogMetadataProvenance>
 >;
 
+const VALID_METADATA_PROVIDERS: readonly ServiceId[] = [
+  "myanimelist", "anilist", "shikimori", "animego", "yummyanime", "anixart",
+];
+
+function hasCatalogueValue(value: unknown): boolean {
+  if (value === null || value === undefined) return false;
+  if (typeof value === "string") return value.trim().length > 0;
+  if (Array.isArray(value)) return value.length > 0;
+  if (typeof value === "object") {
+    return Object.values(value as Record<string, unknown>).some((item) =>
+      typeof item === "string" ? item.trim().length > 0 :
+        Array.isArray(item) ? item.length > 0 :
+          item !== null && item !== undefined
+    );
+  }
+  return true;
+}
+
+/**
+ * Attribute only fields that are actually present in the provider payload.
+ * Call this with the normalized provider record, never with a merged catalog
+ * identity, otherwise inherited values could be falsely attributed.
+ */
+export function createProviderMetadataProvenance(
+  providerIdentity: Omit<AnimeIdentity, "id">,
+  provider: ServiceId,
+  externalId: string,
+  fetchedAt: string,
+  confidence: "verified" | "inferred" = "verified",
+): CatalogMetadataProvenanceMap {
+  if (!VALID_METADATA_PROVIDERS.includes(provider)) {
+    throw new Error("Unknown metadata provider.");
+  }
+  if (!externalId.trim()) throw new Error("Provider external ID is required.");
+  if (!Number.isFinite(Date.parse(fetchedAt))) {
+    throw new Error("Metadata fetch timestamp must be a valid date.");
+  }
+
+  const result: CatalogMetadataProvenanceMap = {};
+  for (const field of CATALOG_METADATA_FIELDS) {
+    const value = providerIdentity[field];
+    if (!hasCatalogueValue(value)) continue;
+    if (field === "titles") {
+      const titles = providerIdentity.titles;
+      if (!titles.english?.trim() && !titles.romaji?.trim() &&
+          !titles.native?.trim() && titles.synonyms.length === 0) continue;
+    }
+    result[field] = {
+      origin: "provider",
+      provider,
+      externalId: externalId.trim(),
+      fetchedAt,
+      confidence,
+    };
+  }
+  return result;
+}
+
+/**
+ * Merge field provenance conservatively. Unknown legacy attribution can be
+ * upgraded by a real provider fetch; inferred data can be upgraded by verified
+ * data. Verified attribution is immutable by default, preventing a weaker or
+ * merely newer provider response from silently taking ownership of a field.
+ * A deliberate review flow may name fields in replaceVerifiedFields.
+ */
+export function mergeCatalogMetadataProvenance(
+  existing: CatalogMetadataProvenanceMap | undefined,
+  incoming: CatalogMetadataProvenanceMap,
+  options: { replaceVerifiedFields?: readonly CatalogMetadataField[] } = {},
+): CatalogMetadataProvenanceMap {
+  validateCatalogMetadataProvenance(existing ?? {});
+  validateCatalogMetadataProvenance(incoming);
+  const result: CatalogMetadataProvenanceMap = structuredClone(existing ?? {});
+  const explicitReplacements = new Set(options.replaceVerifiedFields ?? []);
+
+  for (const field of CATALOG_METADATA_FIELDS) {
+    const next = incoming[field];
+    if (!next) continue;
+    const current = result[field];
+    if (!current || current.origin === "legacy_unknown") {
+      result[field] = structuredClone(next);
+      continue;
+    }
+    if (next.origin === "legacy_unknown") continue;
+    if (current.confidence === "inferred" && next.confidence === "verified") {
+      result[field] = structuredClone(next);
+      continue;
+    }
+    if (current.confidence === "verified" && next.confidence === "verified" &&
+        explicitReplacements.has(field)) {
+      result[field] = structuredClone(next);
+    }
+  }
+  return result;
+}
+
 const VALID_SERVICE_IDS: readonly ServiceId[] = [
   "myanimelist", "anilist", "shikimori", "animego", "yummyanime", "anixart",
 ];
@@ -219,6 +315,7 @@ export function createCatalogAnimeRecord(
     id?: CatalogAnimeId;
     now?: string;
     metadataSources?: CatalogMetadataSource[];
+    metadataProvenance?: CatalogMetadataProvenanceMap;
     relationIds?: string[];
   } = {},
 ): CatalogAnimeRecord {
@@ -229,6 +326,7 @@ export function createCatalogAnimeRecord(
     createdAt: now,
     updatedAt: now,
     metadataSources: structuredClone(options.metadataSources ?? []),
+    ...(options.metadataProvenance ? { metadataProvenance: structuredClone(options.metadataProvenance) } : {}),
     relationIds: [...new Set(options.relationIds ?? [])],
   };
 }
