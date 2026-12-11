@@ -108,6 +108,18 @@ describe("shared provider import pipeline", () => {
     expect(batch.fieldCoverage.favorite).toEqual({ known: 0, unknown: 1 });
   });
 
+  it("does not map two different remote IDs onto one local catalog item", () => {
+    const existing = anime("catalog:1", "myanimelist", "55");
+    const first = anime("remote:1", "anixart", "101");
+    const second = anime("remote:2", "anixart", "102");
+    const batch = buildProviderImportBatch("anixart", [
+      { anime: first, entry: entry(first.id, "anixart") },
+      { anime: second, entry: entry(second.id, "anixart") },
+    ], [existing]);
+    expect(batch.snapshot.sourceEntries.map((item) => item.animeId)).toEqual(["catalog:1", "remote:2"]);
+    expect(batch.warnings.some((warning) => warning.message.includes("претендуют на одну локальную карточку"))).toBe(true);
+  });
+
   it("rejects duplicate provider IDs instead of choosing an arbitrary row", () => {
     const first = anime("remote:1", "animego", "77");
     const second = anime("remote:2", "animego", "77");
