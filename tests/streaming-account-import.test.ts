@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AnimeIdentity, AnimeListEntry, AnimeSnapshotV4 } from "../src/core/types.js";
+import type { AnimeIdentity, AnimeListEntry, AnimeSnapshotV4, ServiceId } from "../src/core/types.js";
 import { reconcileStreamingAccountSnapshot } from "../src/services/streaming-account-import.js";
 
 function identity(id: string, externalIds: AnimeIdentity["externalIds"] = {}): AnimeIdentity {
@@ -16,6 +16,11 @@ function identity(id: string, externalIds: AnimeIdentity["externalIds"] = {}): A
 }
 
 function snapshot(anime: AnimeIdentity): AnimeSnapshotV4 {
+  const knownProviders: ServiceId[] = ["myanimelist", "anilist", "shikimori", "animego", "anixart", "yummyanime"];
+  const idPrefix = anime.id.split(":")[0] as ServiceId;
+  const source = knownProviders.includes(idPrefix)
+    ? idPrefix
+    : knownProviders.find((provider) => Boolean(anime.externalIds[provider])) ?? "yummyanime";
   const entry: AnimeListEntry = {
     animeId: anime.id,
     status: "WATCHING",
@@ -23,7 +28,7 @@ function snapshot(anime: AnimeIdentity): AnimeSnapshotV4 {
     score: null,
     favorite: false,
     updatedAt: "2026-11-20T00:00:00.000Z",
-    source: "yummyanime",
+    source,
   };
   return {
     schemaVersion: 4,
