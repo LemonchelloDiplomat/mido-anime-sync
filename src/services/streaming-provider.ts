@@ -14,6 +14,8 @@ export interface StreamingProviderCapabilities {
   accountConnection: boolean;
   listImport: boolean;
   listWrite: boolean;
+  ratingWrite: boolean;
+  /** Per-video playback position/history, not episode count in the user's list. */
   watchProgressRead: boolean;
   watchProgressWrite: boolean;
   /** Explains unsupported or intentionally unavailable operations to the UI. */
@@ -42,8 +44,9 @@ function toStreamingProviderCapabilities(provider: StreamingProviderId): Streami
       definition.account.listCreate ||
       definition.account.listDelete ||
       fields.some((capability) => capability.write),
-    watchProgressRead: definition.fields.progress.read,
-    watchProgressWrite: definition.fields.progress.write,
+    ratingWrite: definition.fields.score.write,
+    watchProgressRead: definition.playbackProgress.read,
+    watchProgressWrite: definition.playbackProgress.write,
     limitations: [...definition.limitations],
   };
 }
