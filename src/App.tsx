@@ -885,7 +885,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         .filter((item) => item.anime.externalIds.animego)
         .map((item) => [item.anime.externalIds.animego!, item]),
     );
-    const outboundChanges: Array<{ externalId: string; titleUrl: string; field: "status" | "progress" | "score"; value: unknown }> = [];
+    const outboundChanges: Array<{ externalId: string; titleUrl: string; field: "status" | "progress" | "score"; value: unknown; entry: AnimeListEntry }> = [];
     const baselineUpdates: Awaited<ReturnType<typeof reconcileAnimeGoEntry>>["baseline"][] = [];
     let detectedConflicts = 0;
     for (const row of uniqueRows) {
@@ -929,6 +929,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             titleUrl,
             field,
             value: localValues?.[field],
+            entry: localEntry!,
           });
         }
       }
@@ -1029,12 +1030,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     await importStreamingAccountSnapshot(snapshot, "animego");
     for (const baseline of baselineUpdates) await saveAnimeGoBaseline(baseline);
     for (const change of outboundChanges) {
-      if (change.field === "status") {
-        await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "status", externalId: change.externalId, titleUrl: change.titleUrl, payload: { status: change.value as AnimeStatus } });
-      } else if (change.field === "progress" && typeof change.value === "number") {
-        await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "progress", externalId: change.externalId, titleUrl: change.titleUrl, payload: { progress: change.value } });
-      } else if (change.field === "score" && typeof change.value === "number" && change.value > 0) {
-        await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "rating", externalId: change.externalId, titleUrl: change.titleUrl, payload: { rating: Math.max(1, Math.min(10, Math.round(change.value / 10))) } });
+      const exportable = buildProviderExportPayload("animego", change.externalId, change.entry);
+      if (change.field === "status" && exportable.fields.status) {
+        await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "status", externalId: change.externalId, titleUrl: change.titleUrl, payload: { status: exportable.fields.status } });
+      } else if (change.field === "progress" && typeof exportable.fields.progress === "number") {
+        await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "progress", externalId: change.externalId, titleUrl: change.titleUrl, payload: { progress: exportable.fields.progress } });
+      } else if (change.field === "score" && typeof exportable.fields.score === "number" && exportable.fields.score > 0) {
+        await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "rating", externalId: change.externalId, titleUrl: change.titleUrl, payload: { rating: Math.max(1, Math.min(10, Math.round(exportable.fields.score / 10))) } });
       }
     }
     if (outboundChanges.length) await animeGoQueueRunnerRef.current?.wake();
