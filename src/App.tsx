@@ -24,6 +24,7 @@ import { validateSnapshot } from "./storage/snapshot-validation.js";
 import { validateAnimeFullBackup, type AnimeFullBackupV1 } from "./storage/full-backup.js";
 import { DEFAULT_LIBRARY_FILTERS, filterLibrary, type LibraryFilters } from "./core/library-filter.js";
 import { getAnimeSeasonEvidence } from "./core/matching.js";
+import { shareAnimeIdentity } from "./core/anime-identity.js";
 import { aniListMetadataProvider, fetchAniListAnimeDetails, getAniListMetadataCandidates, searchAniListAnime, type AniListAnimeDetails } from "./services/anilist.js";
 import { parseMyAnimeListXml, readMyAnimeListExport } from "./services/myanimelist-import.js";
 import { connectIntegration, disconnectIntegration, getIntegrationStatus, fetchAccountList, updateAccountEntry, deleteAccountEntry, type IntegrationStatus } from "./services/integrations-api.js";
@@ -616,19 +617,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     try {
       const currentItems = await repository.getAll();
       const existing = currentItems.find(({ anime: current }) =>
-        current.id === anime.id ||
-        (anime.externalIds.myanimelist != null &&
-          current.externalIds.myanimelist === anime.externalIds.myanimelist) ||
-        (anime.externalIds.anilist != null &&
-          current.externalIds.anilist === anime.externalIds.anilist) ||
-        (anime.externalIds.shikimori != null &&
-          current.externalIds.shikimori === anime.externalIds.shikimori) ||
-        (anime.externalIds.yummyanime != null &&
-          current.externalIds.yummyanime === anime.externalIds.yummyanime) ||
-        (anime.externalIds.animego != null &&
-          current.externalIds.animego === anime.externalIds.animego) ||
-        (anime.externalIds.anixart != null &&
-          current.externalIds.anixart === anime.externalIds.anixart)
+        shareAnimeIdentity(current, anime)
       );
 
       const targetId = existing?.anime.id ?? anime.id;
@@ -4098,13 +4087,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <div className="search-results-list">
                 {searchResults.map(({ anime, entry }) => <article className="search-result-card" key={anime.id}>
                   <div className="search-result-poster">{anime.posterUrl ? <img src={anime.posterUrl} alt="" loading="lazy" /> : <span>✦</span>}{anime.averageScore != null && <b className={`poster-score ${anime.averageScore >= 8 ? "excellent" : anime.averageScore >= 7 ? "good" : anime.averageScore >= 5 ? "average" : "poor"}`}>{anime.averageScore.toFixed(1)}</b>}</div>
-                  <div className="search-result-details"><button className="detail-title-button" disabled={!anime.externalIds.anilist} title={!anime.externalIds.anilist ? "Подробная страница пока недоступна для этого источника" : "Открыть подробную страницу"} onClick={() => openAnimeDetails(anime)}>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? "Без названия"}</button><p>{anime.titles.romaji ?? anime.titles.native ?? ""}</p><div>{anime.format ?? "Формат не указан"}{anime.year ? ` · ${anime.year}` : ""}</div><small>{(anime.genres ?? []).join(" · ") || "Жанры пока не добавлены"}</small>{entry && <span className="status-label">{statusLabels[entry.status]}</span>}</div>
+                  <div className="search-result-details"><button className="detail-title-button" title="Открыть страницу аниме" onClick={() => openAnimeDetails(anime)}>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? "Без названия"}</button><p>{anime.titles.romaji ?? anime.titles.native ?? ""}</p><div>{anime.format ?? "Формат не указан"}{anime.year ? ` · ${anime.year}` : ""}</div><small>{(anime.genres ?? []).join(" · ") || "Жанры пока не добавлены"}</small>{entry && <span className="status-label">{statusLabels[entry.status]}</span>}</div>
                 </article>)}
               </div>
             )}
 
             <div className="catalog-heading-row">
-              <div className="search-results-heading"><h2>В каталоге AniList</h2><span>{catalogResults.filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local }) => local.id === anime.id || (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) || (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist))).length}</span></div>
+              <div className="search-results-heading"><h2>В каталоге AniList</h2><span>{catalogResults.filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local }) => shareAnimeIdentity(local, anime))).length}</span></div>
               <label className="catalog-hide-toggle"><input type="checkbox" checked={hideAnimeInMyLists} onChange={(event) => setHideAnimeInMyLists(event.target.checked)} /> Скрыть аниме из моих списков</label>
             </div>
             {catalogLoading && <p className="catalog-hint">Ищем аниме в AniList...</p>}
@@ -4115,15 +4104,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <div className="search-results-list">
                 {catalogResults
                   .filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local }) =>
-                    local.id === anime.id ||
-                    (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) ||
-                    (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist)
+                    shareAnimeIdentity(local, anime)
                   ))
                   .map((anime) => {
                     const existing = library.find(({ anime: local }) =>
-                      local.id === anime.id ||
-                      (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) ||
-                      (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist)
+                      shareAnimeIdentity(local, anime)
                     );
                     return <article className="search-result-card" key={anime.id}>
                       <div className="search-result-poster">{anime.posterUrl ? <img src={anime.posterUrl} alt="" loading="lazy" /> : <span>✦</span>}{anime.averageScore != null && <b className={`poster-score ${anime.averageScore >= 8 ? "excellent" : anime.averageScore >= 7 ? "good" : anime.averageScore >= 5 ? "average" : "poor"}`}>{anime.averageScore.toFixed(1)}</b>}</div>
