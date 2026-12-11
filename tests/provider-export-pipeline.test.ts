@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AnimeIdentity, AnimeListEntry, ServiceId } from "../src/core/types.js";
+import type { AnimeListEntry, ServiceId } from "../src/core/types.js";
 import { buildProviderExportPayload } from "../src/services/provider-export-pipeline.js";
 
 function entry(provider: ServiceId): AnimeListEntry {
