@@ -314,6 +314,30 @@ describe("BrowserAnimeRepository merge", () => {
     expect(snapshot.libraryMembership).toEqual([]);
   });
 
+  it("merges provider aggregate rows without creating personal membership when explicitly excluded", async () => {
+    const repo = await createRepository();
+    const anime = makeAnime("merged-catalog-only");
+    const providerEntry = {
+      ...makeEntry(anime.id, 4, "2026-11-18T11:00:00.000Z"),
+      source: "anilist" as const,
+    };
+    await repo.mergeSnapshot({
+      schemaVersion: 4,
+      exportedAt: "2026-11-18T12:00:00.000Z",
+      anime: [anime],
+      entries: [providerEntry],
+      sourceEntries: [providerEntry],
+      conflictResolutions: [],
+      animeRelations: [],
+      libraryMembership: [],
+    });
+
+    expect(await repo.getAll()).toEqual([]);
+    expect(await repo.getAllCatalogAnime()).toEqual([anime]);
+    expect(await repo.getSourceEntries(anime.id)).toEqual([providerEntry]);
+    expect((await repo.snapshot()).libraryMembership).toEqual([]);
+  });
+
   it("restores provider snapshots without re-adding explicitly removed library membership", async () => {
     const repo = await createRepository();
     const anime = makeAnime("restored-catalog-only");
