@@ -108,7 +108,7 @@
 
 ## Этап 4. Унифицировать импорт, экспорт и синхронизацию
 
-**Progress update (2026-12-12):** shared six-provider import boundary is implemented on `feature/six-provider-sync-completion`. Streaming account imports and MAL/AniList/Shikimori sync snapshots now pass through the same provider identity resolver. YummyAnime status/favorite writes now have a fresh-snapshot diff, explicit preview/confirmation and read-back verification. Remaining work in this stage includes durable queue/retry integration across providers, unified conflict/diff UI, baseline advancement gates, and provider export mapping.
+**Progress update (2026-12-12):** shared six-provider import boundary is implemented on `feature/six-provider-sync-completion`. Streaming account imports and MAL/AniList/Shikimori sync snapshots now pass through the same provider identity resolver. YummyAnime status/favorite writes now have a fresh-snapshot diff, explicit preview/confirmation and read-back verification. Additional progress (2026-12-12): the shared three-way tracker planner now uses the six-provider capability registry, separates read-only local changes from exportable fields, and allows independent fields to reconcile around conflicts. YummyAnime status/favorite writes use a provider-isolated durable queue with retry/backoff and per-operation read-back. Remaining work includes persisted partial-import resume, unified export adapter contract and shared preview UI, and end-to-end runtime verification.
 
 ### 4.1 Единый import pipeline
 `Fetch → Parse → Validate → Resolve identity → Preview → Apply`
