@@ -61,6 +61,17 @@ function database(): Promise<IDBPDatabase<QueueSchema>> {
   return databasePromise;
 }
 
+async function withProviderWriteQueueLock<T>(operation: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== "undefined" && "locks" in navigator) {
+    return navigator.locks.request(
+      "midahoshi-anime-sync:animego-provider-write-queue",
+      { mode: "exclusive" },
+      operation,
+    );
+  }
+  return operation();
+}
+
 type NewProviderWriteJob = Pick<ProviderWriteJob, "provider" | "kind" | "externalId" | "titleUrl" | "payload">;
 
 function validate(input: NewProviderWriteJob): void {
@@ -120,12 +131,14 @@ export class DurableProviderWriteQueue {
 
   /** Atomically discard all queued writes before replacing or clearing local library state. */
   async clearAll(): Promise<number> {
-    const db = await database();
-    const transaction = db.transaction(STORE_NAME, "readwrite");
-    const jobs = await transaction.store.getAll();
-    await transaction.store.clear();
-    await transaction.done;
-    return jobs.length;
+    return withProviderWriteQueueLock(async () => {
+      const db = await database();
+      const transaction = db.transaction(STORE_NAME, "readwrite");
+      const jobs = await transaction.store.getAll();
+      await transaction.store.clear();
+      await transaction.done;
+      return jobs.length;
+    });
   }
 
   async pendingCount(): Promise<number> {
@@ -284,9 +297,11 @@ export class ProviderWriteQueueRunner {
   private async processAndSchedule(): Promise<void> {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    await this.queue.recoverInterrupted();
-    // Keep the processing lease bounded even when many writes are queued.
-    await this.queue.process(this.execute, { limit: 1 });
+    await withProviderWriteQueueLock(async () => {
+      await this.queue.recoverInterrupted();
+      // Keep the processing lease bounded even when many writes are queued.
+      await this.queue.process(this.execute, { limit: 1 });
+    });
     if (!this.running) return;
     const nextAttemptAt = await this.queue.nextPendingAt();
     if (nextAttemptAt !== null) {
