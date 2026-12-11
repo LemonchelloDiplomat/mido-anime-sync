@@ -814,13 +814,21 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     payload: AnimeGoAccountListResponse,
     options: { silent?: boolean; enrichMetadata?: boolean; reconcile?: boolean } = {},
   ) {
+    const pendingDeleteIds = new Set(
+      (await animeGoProviderWriteQueue.list())
+        .filter((job) => job.kind === "delete")
+        .map((job) => job.externalId),
+    );
+    const importableItems = payload.items.filter(
+      (item) => !item.animeId || !pendingDeleteIds.has(item.animeId),
+    );
     const rows: Array<{ anime: AnimeIdentity; entry: AnimeListEntry }> = [];
-    let skipped = 0;
+    let skipped = payload.items.length - importableItems.length;
     for (const list of payload.lists) {
       const normalized = normalizeAnimeGoAccountList({
         listType: list.listType,
         sourceUrl: "https://animego.me/profile/" + payload.account.userId + "?type=" + list.listType,
-        entries: payload.items
+        entries: importableItems
           .filter((item) => item.listType === list.listType)
           .map((item) => ({
             animeId: item.animeId ?? "",
