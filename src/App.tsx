@@ -2707,6 +2707,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         await animeGoQueueRunnerRef.current?.wake();
       }
       const createdAt = new Date().toISOString();
+      const hasRemoteEntries = sourceEntries.some((entry) => entry.source !== "local");
       const deletionIntents: SyncDeletionIntent[] = sourceEntries.flatMap((entry) => {
         if (entry.source !== "myanimelist" && entry.source !== "anilist") return [];
         const provider = entry.source === "myanimelist" ? "mal" : "anilist";
@@ -2722,12 +2723,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           createdAt,
         }];
       });
-      if (deletionIntents.length > 0) {
+      if (hasRemoteEntries) {
         downloadSnapshot(await repository.snapshot());
       }
       await repository.deleteAnime(id, deletionIntents);
       await refreshLibrary();
-      if (deletionIntents.length > 0) {
+      if (hasRemoteEntries) {
         window.alert("Тайтл удалён из личной библиотеки. Карточка каталога и снимки сервисов сохранены; запросы на удаление будут обработаны при следующей поддерживаемой синхронизации.");
       }
     } catch (err) {
