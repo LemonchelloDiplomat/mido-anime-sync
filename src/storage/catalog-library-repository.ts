@@ -119,17 +119,20 @@ export class CatalogLibraryRepository {
       }
 
       const metadata = await db.get("migrationMetadata", "migration");
-      if (wasCreated) {
-        if (metadata) throw new Error("New production catalog database unexpectedly contains owner metadata.");
+      if (!metadata) {
+        if (!wasCreated) {
+          throw new Error("Production catalog database is missing valid local owner metadata. It was not modified.");
+        }
         const ownerId = `local-user:${crypto.randomUUID()}`;
         await db.put("migrationMetadata", {
           key: "migration",
           value: { schemaVersion: 1, ownerId, initializedAt: new Date().toISOString(), mode: "fresh_catalog" },
         });
-      } else if (!metadata || !metadata.value || typeof metadata.value !== "object" ||
+      } else if (!metadata.value || typeof metadata.value !== "object" ||
+          (metadata.value as { schemaVersion?: unknown }).schemaVersion !== 1 ||
           typeof (metadata.value as { ownerId?: unknown }).ownerId !== "string" ||
           !(metadata.value as { ownerId: string }).ownerId.trim()) {
-        throw new Error("Production catalog database is missing valid local owner metadata. It was not modified.");
+        throw new Error("Production catalog database contains invalid local owner metadata. It was not modified.");
       }
 
       return new CatalogLibraryRepository(db);
