@@ -207,13 +207,21 @@ export function applyCatalogMetadataEnrichment(
   for (const field of CATALOG_METADATA_FIELDS) {
     const incomingSource = incomingProvenance[field];
     const selectedSource = mergedProvenance[field];
-    if (!incomingSource || !selectedSource ||
-        JSON.stringify(incomingSource) !== JSON.stringify(selectedSource)) continue;
+    if (!incomingSource || !selectedSource) continue;
 
     const nextValue = incoming[field];
     if (!hasCatalogueValue(nextValue)) continue;
 
-    if (field === "titles") {
+    const provenanceSelectedIncoming =
+      JSON.stringify(incomingSource) === JSON.stringify(selectedSource);
+    const additiveVerifiedArray =
+      Array.isArray(nextValue) &&
+      incomingSource.origin === "provider" &&
+      selectedSource.origin === "provider" &&
+      (selectedSource.confidence !== "verified" || incomingSource.confidence === "verified");
+    if (!provenanceSelectedIncoming && !additiveVerifiedArray) continue;
+
+    if (field === "titles" && provenanceSelectedIncoming) {
       const previous = identity.titles;
       const next = incoming.titles;
       const primary = { ...previous, ...next };
