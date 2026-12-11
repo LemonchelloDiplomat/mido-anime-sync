@@ -42,6 +42,7 @@ import type { AnimeGoAccountListResponse } from "./services/platform/web-streami
 import { initializeStreamingRuntimeFromHost } from "./services/platform/runtime-bootstrap.js";
 import { buildProviderImportBatch } from "./services/provider-import-pipeline.js";
 import { providerImportJournal } from "./services/provider-import-journal.js";
+import { buildProviderExportPayload } from "./services/provider-export-pipeline.js";
 import { mergeAnimeGoTitleMetadata, normalizeAnimeGoAccountList, normalizeAnimeGoFetchedAt, type AnimeGoAccountListPayload } from "./services/animego-account-import.js";
 import { AnimeGoCatalogProvider } from "./services/animego.js";
 import { animeGoProviderWriteQueue, ProviderWriteQueueRunner } from "./services/durable-provider-write-queue.js";
@@ -2351,12 +2352,18 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               (!Number.isSafeInteger(shikimoriRateId) || shikimoriRateId! <= 0)) {
             throw new Error("Не удалось определить Shikimori rate ID для обновления записи. Синхронизация не создаст дубликат.");
           }
+          const exportPayload = buildProviderExportPayload(providerSource, change.externalId, change.entry);
+          if (exportPayload.fields.status === undefined ||
+              exportPayload.fields.progress === undefined ||
+              exportPayload.fields.score === undefined) {
+            throw new Error("Провайдер не объявляет полный набор обязательных полей для обновления записи.");
+          }
           await updateAccountEntry(provider, {
-            externalId: change.externalId,
-            status: change.entry.status,
-            progress: change.entry.progress,
-            score: change.entry.score,
-            ...(provider === "anilist" ? { favorite: change.entry.favorite } : {}),
+            externalId: exportPayload.externalId,
+            status: exportPayload.fields.status,
+            progress: exportPayload.fields.progress,
+            score: exportPayload.fields.score,
+            ...(typeof exportPayload.fields.favorite === "boolean" ? { favorite: exportPayload.fields.favorite } : {}),
             sourceMetadata: mergeSharedMetadataIntoProviderMetadata(
               provider,
               change.entry.sharedMetadata,
