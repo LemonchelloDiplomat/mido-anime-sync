@@ -14,7 +14,8 @@ import { DEFAULT_DATABASE_NAME, isIsolatedTestDatabaseName } from "./database-na
  */
 export async function openAnimeRepository(databaseName: string): Promise<AnimeRepositoryPort> {
   if (databaseName === DEFAULT_DATABASE_NAME) {
-    return BrowserAnimeRepository.open(DEFAULT_DATABASE_NAME);
+    const storage = await CatalogLibraryRepository.openProduction(DEFAULT_DATABASE_NAME);
+    return new CatalogLibraryAnimeRepositoryAdapter(storage);
   }
 
   if (!isIsolatedTestDatabaseName(databaseName)) {
