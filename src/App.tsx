@@ -2771,8 +2771,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       await repository.saveEntry(entry);
 
       // Local state is durable before any remote provider write is attempted.
-      const animeGoTitleUrl = anime.providerMetadata?.animego?.titleUrl;
-      const animeGoExternalId = anime.externalIds.animego;
       const animeGoExport = animeGoExternalId
         ? buildProviderExportPayload("animego", animeGoExternalId, entry)
         : null;
@@ -2865,7 +2863,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     }
 
     const confirmed = window.confirm(
-      "Удалить аниме из локальной библиотеки?\n\nДля AnimeGO удаление будет поставлено в очередь и выполнено автоматически при доступности аккаунта. Для MAL/AniList приложение запомнит намерение удалить связанные записи при следующей синхронизации.",
+      "Удалить аниме из локальной библиотеки?\n\nДля AnimeGO, MAL, AniList и Shikimori приложение сохранит намерение удалить связанные записи и обработает его при следующей синхронизации.",
     );
     if (!confirmed) return;
 
