@@ -44,4 +44,4 @@ export type AnimeRepositoryPort = Pick<
   | "restoreSnapshot"
   | "deleteAnime"
   | "deleteSourceEntry"
->;
+> & Partial<Pick<BrowserAnimeRepository, "fullBackupSnapshot" | "restoreFullBackup">>;
