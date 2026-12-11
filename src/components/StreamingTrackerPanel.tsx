@@ -3,6 +3,7 @@ import type { AnimeIdentity, AnimeListEntry, AnimeStatus } from "../core/types.j
 import { normalizeYummyLists, yummyTrackerApi, type YummyAccountStatus } from "../services/streaming-tracker-api.js";
 import { ProviderWriteQueueRunner, yummyAnimeProviderWriteQueue, type ProviderWriteJob } from "../services/durable-provider-write-queue.js";
 import { createStreamingTrackerSyncPlan } from "../services/streaming-tracker-sync.js";
+import { buildProviderExportPayload } from "../services/provider-export-pipeline.js";
 
 type LibraryRow = { anime: AnimeIdentity; entry: AnimeListEntry | undefined };
 type NormalizedRow = { anime: AnimeIdentity; entry: AnimeListEntry };
@@ -136,17 +137,18 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
       for(const change of plan.remoteUpdates){
         const localAnime=localById.get(change.animeId)?.anime;
         if(!localAnime)continue;
+        const exportable=buildProviderExportPayload("yummyanime",change.externalId,change.entry);
         for(const field of change.fields){
-          if(field==="status"){
-            const listId=mapping[change.entry.status];
-            if(listId==="")unmappedStatuses.add(change.entry.status);
+          if(field==="status"&&exportable.fields.status){
+            const listId=mapping[exportable.fields.status];
+            if(listId==="")unmappedStatuses.add(exportable.fields.status);
             else if(listId!==undefined)operations.push({
               externalId:change.externalId,kind:"list",listId:Number(listId),
               animeId:change.animeId,title:titleFor(localAnime),
             });
-          }else if(field==="favorite"){
+          }else if(field==="favorite"&&typeof exportable.fields.favorite==="boolean"){
             operations.push({
-              externalId:change.externalId,kind:"favorite",favorite:change.entry.favorite,
+              externalId:change.externalId,kind:"favorite",favorite:exportable.fields.favorite,
               animeId:change.animeId,title:titleFor(localAnime),
             });
           }
@@ -160,12 +162,15 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
         if(!local?.entry)continue;
         const externalId=anime.externalIds.yummyanime;
         if(!externalId)continue;
-        const listId=mapping[local.entry.status];
-        if(listId==="")unmappedStatuses.add(local.entry.status);
-        else if(listId!==undefined)operations.push({
-          externalId,kind:"list",listId:Number(listId),animeId:anime.id,title:titleFor(anime),
-        });
-        if(local.entry.favorite)operations.push({
+        const exportable=buildProviderExportPayload("yummyanime",externalId,local.entry);
+        if(exportable.fields.status){
+          const listId=mapping[exportable.fields.status];
+          if(listId==="")unmappedStatuses.add(exportable.fields.status);
+          else if(listId!==undefined)operations.push({
+            externalId,kind:"list",listId:Number(listId),animeId:anime.id,title:titleFor(anime),
+          });
+        }
+        if(exportable.fields.favorite===true)operations.push({
           externalId,kind:"favorite",favorite:true,animeId:anime.id,title:titleFor(anime),
         });
       }
