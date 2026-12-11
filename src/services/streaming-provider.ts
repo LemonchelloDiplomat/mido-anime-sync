@@ -1,4 +1,5 @@
 import type { AnimeIdentity, AnimeListEntry, ServiceId } from "../core/types.js";
+import { ADAPTER_CAPABILITIES_V2 } from "../core/adapter-capabilities-v2.js";
 
 /** Provider identifiers used by native account integrations. */
 export type StreamingProviderId = "animego" | "yummyanime" | "anixart";
@@ -21,38 +22,36 @@ export interface StreamingProviderCapabilities {
 
 
 /**
- * Verified capabilities, kept separate from catalog parsing. A public website
- * search result is not evidence that its user account or list API is available.
+ * Compatibility projection for the streaming runtime.
+ *
+ * ADAPTER_CAPABILITIES_V2 is the single source of truth. This projection
+ * preserves the older runtime shape while preventing UI/runtime drift.
  */
+function toStreamingProviderCapabilities(provider: StreamingProviderId): StreamingProviderCapabilities {
+  const definition = ADAPTER_CAPABILITIES_V2[provider];
+  const fields = Object.values(definition.fields);
+
+  return {
+    catalogSearch: definition.catalog.search,
+    titleDetails: definition.catalog.details,
+    seasonsAndEpisodes: definition.catalog.episodes,
+    voiceTracks: definition.catalog.voiceTracks,
+    accountConnection: definition.account.connect,
+    listImport: definition.account.listRead,
+    listWrite:
+      definition.account.listCreate ||
+      definition.account.listDelete ||
+      fields.some((capability) => capability.write),
+    watchProgressRead: definition.fields.progress.read,
+    watchProgressWrite: definition.fields.progress.write,
+    limitations: [...definition.limitations],
+  };
+}
+
 export const STREAMING_PROVIDER_CAPABILITIES: Record<StreamingProviderId, StreamingProviderCapabilities> = {
-  yummyanime: {
-    catalogSearch: true, titleDetails: true, seasonsAndEpisodes: true, voiceTracks: true,
-    accountConnection: true, listImport: true, listWrite: true,
-    watchProgressRead: false, watchProgressWrite: false,
-    limitations: [
-      "API заявлен владельцем как personal use only; для коммерческого распространения нужно отдельное разрешение.",
-      "Списки и избранное синхронизируются отдельно; прогресс эпизодов и оценка аккаунта не подтверждены.",
-    ],
-  },
-  animego: {
-    catalogSearch: true, titleDetails: true, seasonsAndEpisodes: true, voiceTracks: true,
-    accountConnection: true, listImport: true, listWrite: false,
-    watchProgressRead: true, watchProgressWrite: false,
-    limitations: [
-      "Чтение личного списка выполняется из авторизованных страниц сайта через защищённую нативную сессию; это не официальный публичный API.",
-      "Обратная запись статусов, прогресса и оценок на AnimeGO пока не поддерживается.",
-    ],
-  },
-  anixart: {
-    catalogSearch: false, titleDetails: false, seasonsAndEpisodes: false, voiceTracks: false,
-    accountConnection: true, listImport: true, listWrite: false,
-    watchProgressRead: false, watchProgressWrite: false,
-    limitations: [
-      "Anixart доступен только как нативный мобильный аккаунт; веб-каталог и CVH-плеер удалены.",
-      "Импорт статусов и доступных личных оценок поддерживается. Обратная запись статусов, оценок, избранного и удаление пока не реализованы.",
-      "Прогресс просмотра пока не импортируется как подтверждённое значение.",
-    ],
-  },
+  animego: toStreamingProviderCapabilities("animego"),
+  yummyanime: toStreamingProviderCapabilities("yummyanime"),
+  anixart: toStreamingProviderCapabilities("anixart"),
 };
 
 export function getStreamingProviderCapabilities(provider: StreamingProviderId): StreamingProviderCapabilities {
