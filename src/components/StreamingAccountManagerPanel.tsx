@@ -228,19 +228,7 @@ export function StreamingAccountManagerPanel({
     if (!runtime?.accounts.fetchList) return;
     setListLoading(true);
     setError("");
-    let unlisten: (() => void) | null = null;
     try {
-      const eventBridge = (window as Window & { __TAURI__?: { event?: AnimeGoTauriEventBridge } }).__TAURI__?.event;
-      if (runtime.platform === "windows-native" && eventBridge?.listen) {
-        unlisten = await eventBridge.listen<AnimeGoNativeProgressEvent>("animego-account-list-progress", ({ payload }) => {
-          if (!payload || typeof payload.message !== "string") return;
-          setAnimeGoImportProgress({
-            stage: "fetching",
-            completed: Number.isFinite(payload.itemsFetched) ? payload.itemsFetched : 0,
-            message: payload.message,
-          });
-        });
-      }
       const result = await runtime.accounts.fetchList("animego") as AnimeGoAccountListResponse;
       setListPreview(result);
       setWriteInspection(null);
@@ -403,8 +391,20 @@ export function StreamingAccountManagerPanel({
     setError("");
     setListImportMessage("");
     setSyncMessage("");
-    setAnimeGoImportProgress({ stage: "fetching", message: "Запрашиваем личный список AnimeGO. Ожидаем ответ сайта..." });
+    setAnimeGoImportProgress({ stage: "fetching", message: "Запрашиваем личный список AnimeGO..." });
+    let unlisten: (() => void) | null = null;
     try {
+      const eventBridge = (window as Window & { __TAURI__?: { event?: AnimeGoTauriEventBridge } }).__TAURI__?.event;
+      if (runtime.platform === "windows-native" && eventBridge?.listen) {
+        unlisten = await eventBridge.listen<AnimeGoNativeProgressEvent>("animego-account-list-progress", ({ payload }) => {
+          if (!payload || typeof payload.message !== "string") return;
+          setAnimeGoImportProgress({
+            stage: "fetching",
+            completed: Number.isFinite(payload.itemsFetched) ? payload.itemsFetched : 0,
+            message: payload.message,
+          });
+        });
+      }
       const result = await runtime.accounts.fetchList("animego") as AnimeGoAccountListResponse;
       setListPreview(result);
       setAnimeGoImportProgress({
