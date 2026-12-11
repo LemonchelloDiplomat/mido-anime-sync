@@ -30,6 +30,13 @@ const PROVIDERS: ProviderCard[] = [
   },
 ];
 
+interface AnimeGoImportProgress {
+  stage: "fetching" | "normalizing" | "enriching" | "saving";
+  completed?: number;
+  total?: number;
+  message: string;
+}
+
 interface Props {
   onMigrateAnixartMetadata?: () => Promise<{ scanned: number; eligible: number; updated: number; skipped: number; updatedFields: Record<string, number>; errors: Array<{ animeId: string; message: string }> }>;
   runtime: StreamingRuntime | null;
@@ -37,7 +44,7 @@ interface Props {
   onRetryRuntime?: () => void | Promise<void>;
   runtimeRefreshing?: boolean;
   runtimeRefreshError?: string;
-  onImportAnimeGoList?: (result: AnimeGoAccountListResponse) => Promise<void>;
+  onImportAnimeGoList?: (result: AnimeGoAccountListResponse, reportProgress: (progress: Omit<AnimeGoImportProgress, "stage"> & { stage: Exclude<AnimeGoImportProgress["stage"], "fetching"> }) => void) => Promise<void>;
   onSyncAnimeGo?: () => Promise<{ imported: number; queued: number; deleted?: number; conflicts?: number }>;
   failedWriteCount?: number;
   onRetryFailedWrites?: () => Promise<number>;
@@ -76,6 +83,7 @@ export function StreamingAccountManagerPanel({
   const syncInFlightRef = useRef(false);
   const [listImporting, setListImporting] = useState(false);
   const [listImportMessage, setListImportMessage] = useState("");
+  const [animeGoImportProgress, setAnimeGoImportProgress] = useState<AnimeGoImportProgress | null>(null);
   const [authWindowOpened, setAuthWindowOpened] = useState(false);
   const [listPreview, setListPreview] = useState<AnimeGoAccountListResponse | null>(null);
   const [writeInspection, setWriteInspection] = useState<AnimeGoWriteInspection | null>(null);
@@ -380,15 +388,24 @@ export function StreamingAccountManagerPanel({
     setError("");
     setListImportMessage("");
     setSyncMessage("");
+    setAnimeGoImportProgress({ stage: "fetching", message: "Запрашиваем личный список AnimeGO. Ожидаем ответ сайта..." });
     try {
       const result = await runtime.accounts.fetchList("animego") as AnimeGoAccountListResponse;
       setListPreview(result);
-      await onImportAnimeGoList(result);
+      setAnimeGoImportProgress({
+        stage: "normalizing",
+        completed: 0,
+        total: result.items.length,
+        message: "Получено записей: " + result.items.length + ". Подготавливаем импорт...",
+      });
+      await onImportAnimeGoList(result, (progress) => setAnimeGoImportProgress(progress));
       setListImportMessage(
         "Импортировано из AnimeGO: " + result.items.length +
         " записей. Данные на сайте не изменялись.",
       );
+      setAnimeGoImportProgress(null);
     } catch (cause) {
+      setAnimeGoImportProgress(null);
       setError(cause instanceof Error ? cause.message : "Не удалось импортировать список AnimeGO.");
     } finally {
       setListLoading(false);
@@ -567,6 +584,18 @@ export function StreamingAccountManagerPanel({
                       </button>
                     )}
                     {anixartImportMessage && <p role="status">{anixartImportMessage}</p>}
+                  </div>
+                )}
+                {provider.id === "animego" && animeGoImportProgress && (
+                  <div className="native-account-list-preview" role="status" aria-live="polite">
+                    <strong>{animeGoImportProgress.message}</strong>
+                    {animeGoImportProgress.total !== undefined && animeGoImportProgress.total > 0 && (
+                      <>
+                        <progress value={animeGoImportProgress.completed ?? 0} max={animeGoImportProgress.total} />
+                        <small>{animeGoImportProgress.completed ?? 0} / {animeGoImportProgress.total}</small>
+                      </>
+                    )}
+                    {animeGoImportProgress.stage === "fetching" && <small>На этом этапе точное количество станет известно после ответа AnimeGO.</small>}
                   </div>
                 )}
                 {provider.id === "animego" && listImportMessage && <small role="status">{listImportMessage}</small>}
