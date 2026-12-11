@@ -384,6 +384,42 @@ export function parseYummyWatchHistory(
   };
 }
 
+
+/** Combines list status/score/favorite with the separate watched-episode history. */
+export function mergeYummyAccountEntries(
+  listEntries: readonly AnimeListEntry[],
+  historySnapshot: AnimeSnapshotV4,
+): AnimeListEntry[] {
+  const historyByAnimeId = new Map(historySnapshot.entries.map((entry) => [entry.animeId, entry]));
+  const merged = new Map<string, AnimeListEntry>();
+  for (const entry of listEntries) {
+    const history = historyByAnimeId.get(entry.animeId);
+    merged.set(entry.animeId, history ? {
+      ...entry,
+      progress: Math.max(entry.progress, history.progress),
+      updatedAt: Date.parse(history.updatedAt) > Date.parse(entry.updatedAt) ? history.updatedAt : entry.updatedAt,
+      sourceMetadata: {
+        ...entry.sourceMetadata,
+        progressKnown: true,
+        watchHistory: history.sourceMetadata,
+      },
+    } : entry);
+  }
+  for (const history of historySnapshot.entries) {
+    if (!merged.has(history.animeId)) {
+      merged.set(history.animeId, {
+        ...history,
+        sourceMetadata: {
+          ...history.sourceMetadata,
+          progressKnown: true,
+          watchHistory: history.sourceMetadata,
+        },
+      });
+    }
+  }
+  return [...merged.values()];
+}
+
 export class YummyAnimeCatalogProvider implements StreamingCatalogProvider {
   readonly id = "yummyanime" as const;
   readonly name = "YummyAnime";
