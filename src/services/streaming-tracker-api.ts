@@ -15,6 +15,8 @@ export const yummyTrackerApi={
  /** Requires an explicit target list ID. Status-to-list mapping is never guessed. */
  setList:(animeId:string,listId:number)=>requestJson<{ok:true}>("/api/yummyanime/list",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({animeId,listId})}),
  setFavorite:(animeId:string,favorite:boolean)=>requestJson<{ok:true}>("/api/yummyanime/favorite",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({animeId,favorite})}),
+ setRating:(animeId:string,rating:number|null)=>requestJson<{ok:true}>("/api/yummyanime/rating",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({animeId,rating})}),
+ syncProgress:(animeId:string,targetProgress:number)=>requestJson<{ok:true;animeId:string;previousProgress:number;progress:number;actions:Array<{action:"watched"|"unwatched";episode:number;season?:number;videoId:string}>}>("/api/yummyanime/progress/sync",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({animeId,targetProgress})}),
 };
 const STATUS_ALIASES:Array<[RegExp,AnimeStatus]>=[
  [/complete|заверш|просмотрен|completed/i,"COMPLETED"],
