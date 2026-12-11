@@ -288,9 +288,13 @@ export class CatalogLibraryRepository {
         transaction.objectStore("migrationSidecar").get("providerDeletionIntents"),
       ]);
       if (!catalogRecord) throw new Error(`Unknown catalogAnimeId: ${input.catalogAnimeId}`);
-      const existing = entries.find((entry) =>
+      const matchingEntries = entries.filter((entry) =>
         entry.userId === input.userId && entry.catalogAnimeId === input.catalogAnimeId
       );
+      if (matchingEntries.length > 1) {
+        throw new Error("Duplicate personal library rows must be resolved before updating.");
+      }
+      const existing = matchingEntries[0];
       const updated: UserLibraryEntry = existing
         ? {
             ...existing,
@@ -375,9 +379,13 @@ export class CatalogLibraryRepository {
         transaction.objectStore("migrationSidecar").get("providerDeletionIntents"),
       ]);
       if (!catalogRecord) throw new Error(`Unknown catalogAnimeId: ${catalogAnimeId}`);
-      const existing = entries.find((entry) =>
+      const matchingEntries = entries.filter((entry) =>
         entry.userId === userId && entry.catalogAnimeId === catalogAnimeId
       );
+      if (matchingEntries.length > 1) {
+        throw new Error("Duplicate personal library rows must be resolved before updating.");
+      }
+      const existing = matchingEntries[0];
       if (!existing && patch.status === undefined) {
         throw new Error("A status is required when adding a title to the personal library.");
       }
