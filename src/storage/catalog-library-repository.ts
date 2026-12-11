@@ -1,11 +1,16 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
-import { validateCatalogMetadataProvenance } from "../core/catalog-library-model.js";
+import {
+  applyCatalogMetadataEnrichment as applyCatalogMetadataEnrichmentToRecord,
+  validateCatalogMetadataProvenance,
+} from "../core/catalog-library-model.js";
 import type {
   CatalogAnimeRecord,
+  CatalogMetadataField,
+  CatalogMetadataProvenanceMap,
   ProviderLibraryEntry,
   UserLibraryEntry,
 } from "../core/catalog-library-model.js";
-import type { ServiceId, SyncDeletionIntent } from "../core/types.js";
+import type { AnimeIdentity, ServiceId, SyncDeletionIntent } from "../core/types.js";
 import type { LegacyMigrationPlan } from "./legacy-migration-mapper.js";
 
 type RelationRecord = LegacyMigrationPlan["relations"][number];
@@ -131,6 +136,56 @@ export class CatalogLibraryRepository {
       }
       await store.put(clone(record));
       await done;
+    } catch (error) {
+      try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /**
+   * Atomically applies provider metadata using field-level provenance rules.
+   * The user-owned library and provider list stores are never opened for write.
+   */
+  async enrichCatalogAnime(
+    id: string,
+    incoming: Omit<AnimeIdentity, "id">,
+    incomingProvenance: CatalogMetadataProvenanceMap,
+    options: { now?: string; replaceVerifiedFields?: readonly CatalogMetadataField[] } = {},
+  ): Promise<CatalogAnimeRecord> {
+    assertRecordId(id, "Catalog record");
+    validateCatalogMetadataProvenance(incomingProvenance);
+
+    const transaction = this.db.transaction("catalog", "readwrite");
+    const done = transaction.done;
+    try {
+      const store = transaction.objectStore("catalog");
+      const existing = await store.get(id);
+      if (!existing) throw new Error(`Unknown catalog record: ${id}`);
+      const updated = applyCatalogMetadataEnrichmentToRecord(
+        existing,
+        incoming,
+        incomingProvenance,
+        options.replaceVerifiedFields
+          ? { now: options.now, replaceVerifiedFields: options.replaceVerifiedFields }
+          : { now: options.now },
+      );
+
+      const allRecords = await store.getAll();
+      for (const [provider, rawExternalId] of Object.entries(updated.identity.externalIds)) {
+        const externalId = rawExternalId?.trim();
+        if (!externalId) continue;
+        const owner = allRecords.find(candidate =>
+          candidate.id !== id &&
+          candidate.identity.externalIds[provider as ServiceId]?.trim() === externalId,
+        );
+        if (owner) {
+          throw new Error(`External ID conflict for ${provider}: "${externalId}" is already assigned to catalog record "${owner.id}".`);
+        }
+      }
+      await store.put(clone(updated));
+      await done;
+      return clone(updated);
     } catch (error) {
       try { transaction.abort(); } catch { /* transaction may already be inactive */ }
       await done.catch(() => undefined);
