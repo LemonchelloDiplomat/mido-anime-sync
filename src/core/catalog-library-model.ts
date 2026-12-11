@@ -401,6 +401,18 @@ export interface ProviderLibraryEntry {
   providerMetadata: Record<string, unknown>;
 }
 
+/** Pending remote removal created when a user removes a title from their Mido library. */
+export interface ProviderLibraryDeletionIntent {
+  id: string;
+  userId: LibraryOwnerId;
+  catalogAnimeId: CatalogAnimeId;
+  provider: ServiceId;
+  externalId: string;
+  providerEntryRecordId: ProviderEntryId;
+  providerEntryId?: string | number;
+  requestedAt: string;
+}
+
 /** Last fully reconciled provider state used for three-way synchronization. */
 export interface ProviderSyncBaseline {
   userId: LibraryOwnerId;
