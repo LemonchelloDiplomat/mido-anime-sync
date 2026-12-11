@@ -1943,6 +1943,16 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       if (importBatch.summary.accepted !== remoteSnapshot.entries.length) {
         throw new Error("Не все записи сервиса прошли проверку импорта. Синхронизация остановлена без записи изменений.");
       }
+      if (importBatch.warnings.length > 0) {
+        const details = importBatch.warnings.slice(0, 5).map((warning) =>
+          warning.externalId + ": " + warning.message
+        ).join("\\n");
+        throw new Error(
+          "В удалённом списке найдены неоднозначные связи. Синхронизация остановлена до ручной проверки, чтобы не создать дубли и не перезаписать личные данные.\\n" +
+          details +
+          (importBatch.warnings.length > 5 ? "\\n…и ещё " + (importBatch.warnings.length - 5) : "")
+        );
+      }
       remoteSnapshot = {
         ...remoteSnapshot,
         anime: importBatch.snapshot.anime,
