@@ -97,7 +97,13 @@ export async function buildLegacyMigrationPlan(
 ): Promise<LegacyMigrationPlan> {
   const preflight = analyzeLegacyMigration(input);
   if (preflight.status !== "ready_for_mapping") {
-    throw new Error(`Migration mapping blocked by ${preflight.blockingIssueCount} blocking preflight issue(s).`);
+    const details = preflight.issues
+      .filter(issue => issue.severity === "blocking")
+      .map(issue => `${issue.code}: ${issue.message}`)
+      .join("; ");
+    throw new Error(
+      `Migration mapping blocked by ${preflight.blockingIssueCount} blocking preflight issue(s): ${details}`,
+    );
   }
   if (!Number.isFinite(Date.parse(input.migratedAt))) {
     throw new Error("A valid migration timestamp is required.");
