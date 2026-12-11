@@ -52,7 +52,7 @@ describe("streaming provider contracts", () => {
     });
     expect(STREAMING_PROVIDER_CAPABILITIES.yummyanime).toMatchObject({
       listWrite: true,
-      ratingWrite: false,
+      ratingWrite: true,
       watchProgressRead: true,
       watchProgressWrite: true,
     });
