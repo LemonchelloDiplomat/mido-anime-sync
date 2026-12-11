@@ -1,5 +1,6 @@
 mod commands;
 mod network_dns;
+mod animego_webview_proxy;
 mod animego_bridge;
 mod animego_event_bridge;
 mod animego_script_inspector;
