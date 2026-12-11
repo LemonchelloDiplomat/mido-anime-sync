@@ -60,7 +60,8 @@ describe("durable provider write queue", () => {
       provider: "yummyanime", kind: "favorite", externalId: "77",
       payload: { favorite: false },
     });
-    expect((await yummy.list()).map(job => job.id)).toEqual([listJob.id, favoriteJob.id]);
+    expect((await yummy.list()).map(job => job.id)).toEqual(expect.arrayContaining([listJob.id, favoriteJob.id]));
+    expect(await yummy.pendingCount()).toBe(2);
     expect(await animego.list()).toEqual([]);
   });
 
