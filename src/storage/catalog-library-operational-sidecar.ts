@@ -164,6 +164,11 @@ export class CatalogLibraryOperationalSidecar {
     await this.repository.deleteSidecarRecord(SIDEcar_KEYS.appMetadata, key, "key");
   }
 
+  async replaceImportHistory(records: PreservedImportHistoryRecord[]): Promise<void> {
+    if (!Array.isArray(records)) throw new Error("Import history must be an array.");
+    await this.repository.replaceSidecarCollection(SIDEcar_KEYS.importHistory, records);
+  }
+
   async getImportHistory(): Promise<PreservedImportHistoryRecord[]> {
     return (await this.repository.getSidecarCollection(SIDEcar_KEYS.importHistory))
       .map((record) => structuredClone(record as PreservedImportHistoryRecord))
