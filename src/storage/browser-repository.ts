@@ -1131,6 +1131,11 @@ export class BrowserAnimeRepository {
   }
 
   async getEntry(animeId: string): Promise<AnimeListEntry | undefined> {
+    const value = await this.db.get("entries", animeId);
+    return value ? structuredClone(value) : undefined;
+  }
+
+  async getLibraryEntry(animeId: string): Promise<AnimeListEntry | undefined> {
     const membership = await this.db.get("libraryMembership", animeId);
     if (!membership || membership.inLibrary === false) return undefined;
     const value = await this.db.get("entries", animeId);
