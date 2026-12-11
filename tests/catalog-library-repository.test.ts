@@ -1468,6 +1468,31 @@ describe("CatalogLibraryRepository", () => {
       });
       expect(await storage.listProviderEntries({ catalogAnimeId: animeId, userId: ownerId }))
         .toHaveLength(6);
+
+      const importedAnimeId = "mido:provider-first-import" as CatalogAnimeId;
+      await adapter.saveAnimeWithEntry({
+        id: importedAnimeId,
+        titles: { english: "Provider-first imported title", synonyms: [] },
+        externalIds: { anixart: "anixart-import-42" },
+        episodes: 12,
+      }, {
+        animeId: importedAnimeId,
+        source: "anixart",
+        status: "COMPLETED",
+        progress: 12,
+        score: null,
+        favorite: false,
+        updatedAt: "2026-12-12T11:00:00.000Z",
+        sourceMetadata: { externalId: "anixart-import-42" },
+      });
+      expect(await adapter.getEntry(importedAnimeId)).toMatchObject({
+        status: "COMPLETED",
+        progress: 12,
+        score: null,
+        favorite: false,
+      });
+      expect((await adapter.getAll()).filter((item) => item.anime.id === importedAnimeId))
+        .toHaveLength(1);
     } finally {
       adapter.close();
     }
