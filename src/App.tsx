@@ -1711,7 +1711,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       setRestoreBackup(null);
       setRestorePreview(null);
       setRestoreFormat("");
-      window.alert("Локальная библиотека очищена. Резервная копия скачана. Данные на MAL и AniList не затронуты.");
+      window.alert("Личная библиотека очищена. Каталог и снимки сервисов сохранены. Запросы на удаление поставлены в очередь: MAL, AniList, Shikimori и AnimeGO обрабатываются при следующей синхронизации. Для YummyAnime и Anixart автоматическое удаление пока не реализовано.");
     };
 
     try {
@@ -2784,7 +2784,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       await repository.deleteAnime(id, deletionIntents);
       await refreshLibrary();
       if (hasRemoteEntries) {
-        window.alert("Тайтл удалён из личной библиотеки. Карточка каталога и снимки сервисов сохранены; запросы на удаление будут обработаны при следующей поддерживаемой синхронизации.");
+        window.alert("Тайтл удалён из личной библиотеки. Карточка каталога и снимки сервисов сохранены. Удаление из MAL, AniList, Shikimori и AnimeGO будет обработано при следующей синхронизации; YummyAnime и Anixart пока требуют отдельной поддержки удаления.");
       }
     } catch (err) {
       setError(
