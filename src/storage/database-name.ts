@@ -1,4 +1,5 @@
-const DEFAULT_DATABASE_NAME = "midahoshi-anime-sync";
+const LEGACY_DATABASE_NAME = "midahoshi-anime-sync";
+const DEFAULT_DATABASE_NAME = "midahoshi-anime-sync-catalog";
 const TEST_DATABASE_PREFIXES = [
   "midahoshi-anime-sync-test-",
   "midahoshi-anime-sync-restore-test-",
@@ -32,4 +33,4 @@ export function resolveLibraryDatabaseName(
     : DEFAULT_DATABASE_NAME;
 }
 
-export { DEFAULT_DATABASE_NAME };
+export { DEFAULT_DATABASE_NAME, LEGACY_DATABASE_NAME };
