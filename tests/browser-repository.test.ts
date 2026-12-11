@@ -3705,6 +3705,7 @@ describe("BrowserAnimeRepository full user-data backups", () => {
       importHistory: [],
     })).rejects.toThrow("В резервной копии обнаружена некорректная операция синхронизации.");
 
-    expect(await repo.snapshot()).toEqual(before);
+    const after = await repo.snapshot();
+    expect({ ...after, exportedAt: before.exportedAt }).toEqual(before);
   });
 });
