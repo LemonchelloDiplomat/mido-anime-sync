@@ -60,6 +60,7 @@ describe("streaming provider contracts", () => {
       catalogSearch: false,
       listImport: true,
       listWrite: false,
+      ratingWrite: false,
       watchProgressRead: false,
       watchProgressWrite: false,
     });
@@ -80,6 +81,7 @@ describe("streaming provider contracts", () => {
       accountConnection: false,
       listImport: false,
       listWrite: false,
+      ratingWrite: false,
       watchProgressRead: false,
       watchProgressWrite: false,
       limitations: ["Личный список недоступен через подтверждённый интерфейс."],
