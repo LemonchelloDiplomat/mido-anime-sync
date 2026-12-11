@@ -1,32 +1,17 @@
-impo
-
-/** Executes the common Fetch → Parse → Validate → Resolve pipeline. */
-export async function fetchProviderImportBatch<TPayload>(
-  adapter: ProviderImportAdapter<TPayload>,
-  existingAnime: readonly AnimeIdentity[],
-  options: { signal?: AbortSignal; now?: () => string } = {},
-): Promise<ProviderImportBatch> {
-  if (options.signal?.aborted) throw new DOMException("Import cancelled.", "AbortError");
-  const payload = await adapter.fetch(options.signal);
-  if (options.signal?.aborted) throw new DOMException("Import cancelled.", "AbortError");
-  const rows = await adapter.parse(payload, options.signal);
-  if (options.signal?.aborted) throw new DOMException("Import cancelled.", "AbortError");
-  return buildProviderImportBatch(adapter.provider, rows, existingAnime, (options.now ?? (() => new Date().toISOString()))());
-}
-rt type { AnimeIdentity, AnimeListEntry, AnimeSnapshotV4, ServiceId } from "../core/types.js";
+import type { AnimeIdentity, AnimeListEntry, AnimeSnapshotV4, ServiceId } from "../core/types.js";
 import { isSafeAutomaticExactTitleMatch } from "../core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 import { attachResolvedExternalIds, resolveExternalId } from "../core/external-id-resolver.js";
+
+export interface ProviderImportRow {
+  anime: AnimeIdentity;
+  entry: AnimeListEntry;
+}
 
 export interface ProviderImportAdapter<TPayload = unknown> {
   readonly provider: ServiceId;
   fetch(signal?: AbortSignal): Promise<TPayload>;
   parse(payload: TPayload, signal?: AbortSignal): Promise<readonly ProviderImportRow[]> | readonly ProviderImportRow[];
-}
-
-export interface ProviderImportRow {
-  anime: AnimeIdentity;
-  entry: AnimeListEntry;
 }
 
 export type ProviderImportField = "status" | "progress" | "score" | "favorite";
@@ -59,11 +44,9 @@ function fieldKnown(entry: AnimeListEntry, field: ProviderImportField): boolean 
 
 /**
  * Canonical import boundary shared by account and file adapters.
- *
  * It validates provider ownership, rejects duplicate provider IDs, links only
  * exact IDs or a unique safe exact-title/year/format match, and leaves
- * ambiguous identity candidates separate for manual review. Missing field
- * knowledge is retained as unknown and never normalized to zero/null/false.
+ * ambiguous identity candidates separate for manual review.
  */
 export function buildProviderImportBatch(
   provider: ServiceId,
@@ -193,4 +176,23 @@ export function buildProviderImportBatch(
       newRecords,
     },
   };
+}
+
+/** Executes the common Fetch → Parse → Validate → Resolve pipeline. */
+export async function fetchProviderImportBatch<TPayload>(
+  adapter: ProviderImportAdapter<TPayload>,
+  existingAnime: readonly AnimeIdentity[],
+  options: { signal?: AbortSignal; now?: () => string } = {},
+): Promise<ProviderImportBatch> {
+  if (options.signal?.aborted) throw new DOMException("Import cancelled.", "AbortError");
+  const payload = await adapter.fetch(options.signal);
+  if (options.signal?.aborted) throw new DOMException("Import cancelled.", "AbortError");
+  const rows = await adapter.parse(payload, options.signal);
+  if (options.signal?.aborted) throw new DOMException("Import cancelled.", "AbortError");
+  return buildProviderImportBatch(
+    adapter.provider,
+    rows,
+    existingAnime,
+    (options.now ?? (() => new Date().toISOString()))(),
+  );
 }
