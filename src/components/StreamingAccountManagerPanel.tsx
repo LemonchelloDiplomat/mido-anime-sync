@@ -374,16 +374,24 @@ export function StreamingAccountManagerPanel({
   }
 
   async function importAnimeGoList() {
-    if (!listPreview || !onImportAnimeGoList) return;
+    if (!runtime?.accounts.fetchList || !onImportAnimeGoList || listImporting) return;
     setListImporting(true);
+    setListLoading(true);
     setError("");
     setListImportMessage("");
+    setSyncMessage("");
     try {
-      await onImportAnimeGoList(listPreview);
-      setListImportMessage("Список AnimeGO добавлен в локальную библиотеку. Удаления и запись на сайт не выполнялись.");
+      const result = await runtime.accounts.fetchList("animego") as AnimeGoAccountListResponse;
+      setListPreview(result);
+      await onImportAnimeGoList(result);
+      setListImportMessage(
+        "Импортировано из AnimeGO: " + result.items.length +
+        " записей. Данные на сайте не изменялись.",
+      );
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Не удалось импортировать список AnimeGO.");
     } finally {
+      setListLoading(false);
       setListImporting(false);
     }
   }
@@ -512,6 +520,16 @@ export function StreamingAccountManagerPanel({
                   {provider.id === "anixart" && runtime.accounts.fetchList && (
                     <button className="secondary-button" type="button" onClick={() => void loadAnixartList()} disabled={listLoading || disconnecting !== null}>
                       {listLoading ? "Загружаем..." : "Получить списки"}
+                    </button>
+                  )}
+                  {provider.id === "animego" && onImportAnimeGoList && runtime.accounts.fetchList && (
+                    <button
+                      className="secondary-button"
+                      type="button"
+                      onClick={() => void importAnimeGoList()}
+                      disabled={listImporting || syncLoading || listLoading || disconnecting !== null}
+                    >
+                      {listImporting ? "Импортируем..." : "Импорт"}
                     </button>
                   )}
                   {provider.id === "animego" && onSyncAnimeGo && (
