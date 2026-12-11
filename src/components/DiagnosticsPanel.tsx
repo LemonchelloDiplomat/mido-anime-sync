@@ -116,7 +116,7 @@ export function DiagnosticsPanel() {
           })}
         </div>
       )}
-      <p className="diagnostics-footnote">Хранится локально в отдельной базе диагностики. Максимум 2 000 событий. Экспортируй отчёт перед отправкой на проверку.</p>
+      <p className="diagnostics-footnote">Хранится отдельно от библиотеки: до 2 000 событий в IndexedDB и ротация native JSONL-файла в Windows. Экспортируй отчёт перед отправкой на проверку.</p>
     </section>
   );
 }
