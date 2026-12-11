@@ -2917,7 +2917,7 @@ describe("BrowserAnimeRepository identity reconciliation", () => {
 
 
 describe("BrowserAnimeRepository migration regression", () => {
-  it("upgrades a version 7 database to version 10 without losing user data", async () => {
+  it("upgrades a version 7 database to version 11 without losing user data", async () => {
     const name = `anime-sync-v7-upgrade-${Date.now()}-${Math.random()}`;
     const request = indexedDB.open(name, 7);
     request.onupgradeneeded = () => {
@@ -3011,7 +3011,7 @@ describe("BrowserAnimeRepository migration regression", () => {
       getRequest.onsuccess = () => resolve(getRequest.result);
       getRequest.onerror = () => reject(getRequest.error);
     });
-    expect(schemaVersion).toMatchObject({ key: "schemaVersion", value: 10 });
+    expect(schemaVersion).toMatchObject({ key: "schemaVersion", value: 11 });
 
     migratedDatabase.close();
   });
