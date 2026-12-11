@@ -159,19 +159,6 @@ export async function getDiagnosticEvents(limit = DEFAULT_LIMIT): Promise<Diagno
     .slice(0, Math.max(1, Math.min(MAX_EVENTS, limit)));
 }
 
-async function unusedPreviousImplementation(limit: number): Promise<DiagnosticEvent[]> {
-  const db = await openDiagnosticsDatabase();
-  return new Promise((resolve, reject) => {
-    const request = db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).getAll();
-    request.onsuccess = () => {
-      const events = (request.result as DiagnosticEvent[])
-        .sort((a, b) => b.timestamp.localeCompare(a.timestamp) || (b.id ?? 0) - (a.id ?? 0));
-      resolve(events.slice(0, Math.max(1, Math.min(MAX_EVENTS, limit))));
-    };
-    request.onerror = () => reject(request.error);
-  });
-}
-
 export async function clearDiagnosticEvents(): Promise<void> {
   await invokeNativeDiagnostics("diagnostics_clear_logs").catch(() => undefined);
   const db = await openDiagnosticsDatabase();
@@ -235,7 +222,7 @@ async function readNativeEvents(): Promise<DiagnosticEvent[]> {
   try {
     const raw = await invokeNativeDiagnostics("diagnostics_read_logs");
     if (typeof raw !== "string" || !raw.trim()) return [];
-    return raw.split(/\\r?\\n/).filter(Boolean).flatMap((line) => {
+    return raw.split(/\r?\n/).filter(Boolean).flatMap((line) => {
       try {
         const event = JSON.parse(line) as DiagnosticEvent;
         if (event.timestamp.startsWith("unix-ms:")) {
