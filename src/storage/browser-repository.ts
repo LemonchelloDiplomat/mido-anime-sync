@@ -2230,6 +2230,7 @@ export class BrowserAnimeRepository {
         "conflictResolutions",
         "animeRelations",
         "deletionIntents",
+        "libraryMembership",
       ],
       "readwrite",
     );
@@ -2240,6 +2241,7 @@ export class BrowserAnimeRepository {
     const resolutionStore = transaction.objectStore("conflictResolutions");
     const relationStore = transaction.objectStore("animeRelations");
     const deletionStore = transaction.objectStore("deletionIntents");
+    const membershipStore = transaction.objectStore("libraryMembership");
     const pendingDeletions = await deletionStore.getAll();
     const intentsToCancel = pendingDeletions.filter((intent) => {
       const service = getProviderServiceId(intent.provider);
@@ -2257,6 +2259,12 @@ export class BrowserAnimeRepository {
         resolutionStore.put(structuredClone(item)),
       ),
       ...animeRelations.map((item) => relationStore.put(structuredClone(item))),
+      ...incoming.entries.map((entry) => membershipStore.put({
+        animeId: entry.animeId,
+        inLibrary: true,
+        updatedAt: entry.updatedAt,
+        origin: "snapshot-import",
+      })),
     ];
 
     await Promise.all(requests);
