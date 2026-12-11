@@ -605,12 +605,14 @@ export function StreamingAccountManagerPanel({
                 {provider.id === "animego" && animeGoImportProgress && (
                   <div className="native-account-list-preview" role="status" aria-live="polite">
                     <strong>{animeGoImportProgress.message}</strong>
-                    {animeGoImportProgress.total !== undefined && animeGoImportProgress.total > 0 && (
+                    {animeGoImportProgress.total !== undefined && animeGoImportProgress.total > 0 ? (
                       <>
                         <progress value={animeGoImportProgress.completed ?? 0} max={animeGoImportProgress.total} />
                         <small>{animeGoImportProgress.completed ?? 0} / {animeGoImportProgress.total}</small>
                       </>
-                    )}
+                    ) : animeGoImportProgress.stage === "fetching" && animeGoImportProgress.completed !== undefined ? (
+                      <small>Уникальных записей получено на данный момент: {animeGoImportProgress.completed}</small>
+                    ) : null}
                   </div>
                 )}
                 {provider.id === "animego" && listImportMessage && <small role="status">{listImportMessage}</small>}
