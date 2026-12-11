@@ -53,6 +53,21 @@ describe("AdapterCapabilities v2", () => {
     });
   });
 
+  it("keeps episode counts separate from per-video playback progress", () => {
+    expect(ADAPTER_CAPABILITIES_V2.animego.fields.progress).toMatchObject({
+      read: true, write: true, unit: "episodes",
+    });
+    expect(ADAPTER_CAPABILITIES_V2.animego.playbackProgress).toMatchObject({
+      read: true, write: false,
+    });
+    expect(ADAPTER_CAPABILITIES_V2.yummyanime.fields.progress).toMatchObject({
+      read: true, write: false, unit: "episodes",
+    });
+    expect(ADAPTER_CAPABILITIES_V2.yummyanime.playbackProgress).toMatchObject({
+      read: true, write: true,
+    });
+  });
+
   it("does not confuse provider-native score scales", () => {
     expect(ADAPTER_CAPABILITIES_V2.myanimelist.fields.score.scoreScale).toBe(10);
     expect(ADAPTER_CAPABILITIES_V2.shikimori.fields.score.scoreScale).toBe(10);
