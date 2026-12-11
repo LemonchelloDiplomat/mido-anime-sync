@@ -212,6 +212,10 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     return entry ? this.toLibraryEntry(entry) : undefined;
   }
 
+  async getLibraryEntry(animeId: string): Promise<AnimeListEntry | undefined> {
+    return this.getEntry(animeId);
+  }
+
   async getAll(): Promise<Array<{ anime: AnimeIdentity; entry: AnimeListEntry | undefined }>> {
     const [catalog, library] = await Promise.all([
       this.repository.listCatalogAnime(),
