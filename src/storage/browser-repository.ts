@@ -2567,11 +2567,16 @@ export class BrowserAnimeRepository {
    */
   async restoreSnapshot(value: unknown, operationalBackup?: AnimeFullBackupV1): Promise<void> {
     const snapshot = validateSnapshot(value);
+    const sourceAnimeIds = new Set(snapshot.sourceEntries.map((entry) => entry.animeId));
+    const fallbackLocalEntries = snapshot.entries
+      .filter((entry) => !sourceAnimeIds.has(entry.animeId))
+      .map((entry) => ({ ...structuredClone(entry), source: "local" as const }));
+    const restoredSourceEntries = mergeSourceEntries(snapshot.sourceEntries, fallbackLocalEntries);
     const conflictResolutions = mergeConflictResolutions(
-      snapshot.sourceEntries,
+      restoredSourceEntries,
       snapshot.conflictResolutions,
     );
-    const entries = buildMergedEntries(snapshot.sourceEntries, conflictResolutions);
+    const entries = buildMergedEntries(restoredSourceEntries, conflictResolutions);
 
     assertRelationsReferenceExistingAnime(
       snapshot.animeRelations,
@@ -2589,6 +2594,7 @@ export class BrowserAnimeRepository {
         "syncSessions",
         "deletionIntents",
         "importHistory",
+        "libraryMembership",
       ],
       "readwrite",
     );
@@ -2605,6 +2611,7 @@ export class BrowserAnimeRepository {
       const sessionsStore = transaction.objectStore("syncSessions");
       const deletionIntentsStore = transaction.objectStore("deletionIntents");
       const importHistoryStore = transaction.objectStore("importHistory");
+      const membershipStore = transaction.objectStore("libraryMembership");
 
       const [currentOperations, currentSessions, currentImportHistory] = await Promise.all([
         operationsStore.getAll(),
@@ -2674,15 +2681,22 @@ export class BrowserAnimeRepository {
         resolutionStore.clear(),
         relationStore.clear(),
         deletionIntentsStore.clear(),
+        membershipStore.clear(),
         ...(operationalBackup ? [operationsStore.clear(), sessionsStore.clear(), importHistoryStore.clear()] : []),
       ]);
 
       await Promise.all([
         ...snapshot.anime.map((item) => animeStore.put(structuredClone(item))),
         ...entries.map((item) => entriesStore.put(structuredClone(item))),
-        ...snapshot.sourceEntries.map((item) =>
+        ...restoredSourceEntries.map((item) =>
           sourceEntriesStore.put(structuredClone(item)),
         ),
+        ...snapshot.entries.map((entry) => membershipStore.put({
+          animeId: entry.animeId,
+          inLibrary: true,
+          updatedAt: entry.updatedAt,
+          origin: "snapshot-restore",
+        })),
         ...conflictResolutions.map((item) =>
           resolutionStore.put(structuredClone(item)),
         ),
