@@ -55,6 +55,7 @@ export function buildProviderImportBatch(
   const existingById = new Map(existingAnime.map((anime) => [anime.id, anime]));
   const seenExternalIds = new Set<string>();
   const seenIncomingAnimeIds = new Set<string>();
+  const claimedTargetIds = new Map<string, string>();
   const animeById = new Map<string, AnimeIdentity>();
   const sourceEntries: AnimeListEntry[] = [];
   const warnings: ProviderImportWarning[] = [];
@@ -114,7 +115,19 @@ export function buildProviderImportBatch(
       }
     }
 
+    if (target && claimedTargetIds.has(target.id)) {
+      warnings.push({
+        code: "identity-review",
+        externalId,
+        message: "Несколько записей провайдера претендуют на одну локальную карточку. Автоматическая связь отменена.",
+        candidateIds: [target.id],
+      });
+      target = null;
+      linkKind = null;
+    }
+
     const targetId = target?.id ?? row.anime.id;
+    if (target) claimedTargetIds.set(target.id, row.anime.id);
     const previous = target ?? animeById.get(targetId) ?? existingById.get(targetId);
     const identity = previous
       ? {
