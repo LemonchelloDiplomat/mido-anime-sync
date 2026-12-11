@@ -43,6 +43,14 @@ describe("Mido full backup validation", () => {
       .toThrow("Формат полной резервной копии Mido не распознан.");
   });
 
+  it("accepts v2 backups with provenance and keeps v1 backward compatible", () => {
+    expect(validateAnimeFullBackup({
+      ...validBackup(),
+      version: 2,
+      metadataProvenance: [],
+    })).toMatchObject({ version: 2, metadataProvenance: [] });
+  });
+
   it("rejects malformed operational history before any restore can start", () => {
     expect(() => validateAnimeFullBackup({
       ...validBackup(),

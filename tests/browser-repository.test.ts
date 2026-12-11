@@ -2171,8 +2171,15 @@ describe("BrowserAnimeRepository sync operation journal", () => {
   it("clears local library data while preserving and closing sync history", async () => {
     const repo = await createRepository();
     const now = "2026-11-18T12:00:00.000Z";
-    await repo.saveAnime(makeAnime("remove-one"));
+    const provenanceAnime = makeAnime("remove-one");
+    provenanceAnime.externalIds = { anilist: "9001" };
+    await repo.saveAnime(provenanceAnime);
     await repo.saveAnime(makeAnime("remove-two"));
+    await repo.enrichAnimeMetadata(provenanceAnime.id, {
+      ...provenanceAnime,
+      id: "anilist:9001",
+      synopsis: "Provider metadata to clear",
+    }, "anilist", "9001", now);
     await repo.saveEntry(makeEntry("remove-one", 4, now));
     await repo.saveSourceEntry({
       ...makeEntry("remove-one", 4, now),
@@ -2223,6 +2230,10 @@ describe("BrowserAnimeRepository sync operation journal", () => {
     expect(snapshot.conflictResolutions).toEqual([]);
     expect(snapshot.animeRelations).toEqual([]);
     expect(snapshot.deletionIntents).toEqual([]);
+    const clearedMetadata = repo as unknown as { db: { getAll: (store: string) => Promise<Array<{ key: string }>> } };
+    expect((await clearedMetadata.db.getAll("appMetadata")).filter((row) =>
+      row.key.startsWith("catalogMetadataProvenance:") || row.key.startsWith("catalogMetadataSources:")
+    )).toEqual([]);
     expect(await repo.getUnfinishedSyncOperations()).toEqual([]);
     expect(await repo.getSyncOperations()).toMatchObject([
       {
@@ -3699,9 +3710,16 @@ describe("BrowserAnimeRepository full user-data backups", () => {
     const source = await createRepository();
     const restored = await createRepository();
     const anime = makeAnime("full-backup-anime");
+    anime.externalIds = { anilist: "8100" };
     const entry = makeEntry(anime.id, 4, "2026-12-11T10:00:00.000Z");
     await source.saveAnime(anime);
     await source.saveEntry(entry);
+    await source.enrichAnimeMetadata(anime.id, {
+      ...anime,
+      id: "anilist:8100",
+      synopsis: "Provenance survives backup",
+      episodes: 12,
+    }, "anilist", "8100", "2026-12-11T10:30:00.000Z");
 
     const session: SyncSession = {
       sessionId: "full-backup-session",
@@ -3748,14 +3766,32 @@ describe("BrowserAnimeRepository full user-data backups", () => {
 
     const backup = await source.fullBackupSnapshot();
     expect(backup.library.anime).toHaveLength(1);
+    expect(backup.version).toBe(2);
+    expect(backup.metadataProvenance).toHaveLength(1);
+    expect(backup.metadataProvenance?.[0]).toMatchObject({
+      animeId: anime.id,
+      provenance: {
+        synopsis: { origin: "provider", provider: "anilist", externalId: "8100" },
+        episodes: { origin: "provider", provider: "anilist", externalId: "8100" },
+      },
+    });
     expect(backup.syncOperations).toHaveLength(1);
     expect(backup.syncSessions).toHaveLength(1);
     expect(backup.importHistory).toHaveLength(1);
 
     await restored.restoreFullBackup(backup);
 
-    expect(await restored.getAnime(anime.id)).toMatchObject({ titles: { english: anime.titles.english } });
+    expect(await restored.getAnime(anime.id)).toMatchObject({ titles: { english: anime.titles.english }, synopsis: "Provenance survives backup" });
     expect(await restored.getEntry(anime.id)).toMatchObject({ progress: 4 });
+    const provenanceRestored = restored as unknown as { db: { get: (store: string, key: string) => Promise<{ value: string } | undefined> } };
+    const restoredProvenanceRow = await provenanceRestored.db.get("appMetadata", `catalogMetadataProvenance:${anime.id}`);
+    const restoredSourcesRow = await provenanceRestored.db.get("appMetadata", `catalogMetadataSources:${anime.id}`);
+    expect(JSON.parse(restoredProvenanceRow!.value)).toMatchObject({
+      synopsis: { origin: "provider", provider: "anilist", externalId: "8100" },
+    });
+    expect(JSON.parse(restoredSourcesRow!.value)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ provider: "anilist", externalId: "8100", suppliedFields: expect.arrayContaining(["synopsis", "episodes"]) }),
+    ]));
     expect(await restored.getSyncOperations()).toMatchObject([
       { id: operation.id, status: "cancelled" },
     ]);
