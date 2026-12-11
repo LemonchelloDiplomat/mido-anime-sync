@@ -1045,15 +1045,20 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     const catalogRecordOverrides = new Map<string, CatalogAnimeRecord>();
     for (const anime of backup.library.anime) {
       const provenance = provenanceByAnimeId.get(anime.id);
-      if (!provenance) continue;
       const { id, ...identity } = structuredClone(anime);
       catalogRecordOverrides.set(id, {
         id: id as CatalogAnimeId,
         identity,
         createdAt: backup.exportedAt,
         updatedAt: backup.exportedAt,
-        metadataSources: structuredClone(provenance.sources),
-        metadataProvenance: structuredClone(provenance.provenance),
+        // A v1 backup has no provenance. Treat its metadata as legacy/unknown
+        // rather than accidentally retaining provenance from the replaced DB.
+        metadataSources: provenance
+          ? structuredClone(provenance.sources)
+          : [],
+        metadataProvenance: provenance
+          ? structuredClone(provenance.provenance)
+          : createLegacyMetadataProvenance(identity),
         relationIds: relationIdsByAnime.get(id) ?? [],
       });
     }
