@@ -23,8 +23,8 @@ describe("capability-aware provider export pipeline", () => {
       expect(payload.externalId).toBe("123");
       expect(payload.fields).not.toHaveProperty("catalogMetadata");
       if (provider === "yummyanime") {
-        expect(payload.fields).toEqual({ status: "COMPLETED", favorite: true });
-        expect(payload.unsupportedFields).toEqual(["progress", "score"]);
+        expect(payload.fields).toEqual({ status: "COMPLETED", progress: 12, score: 80, favorite: true });
+        expect(payload.unsupportedFields).toEqual([]);
       }
       if (provider === "animego" || provider === "myanimelist" || provider === "shikimori") {
         expect(payload.fields).toEqual({ status: "COMPLETED", progress: 12, score: 80 });
