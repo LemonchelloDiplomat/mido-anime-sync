@@ -2752,9 +2752,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       // Local state is durable before any remote provider write is attempted.
       const animeGoTitleUrl = anime.providerMetadata?.animego?.titleUrl;
       const animeGoExternalId = anime.externalIds.animego;
+      const animeGoExport = animeGoExternalId
+        ? buildProviderExportPayload("animego", animeGoExternalId, entry)
+        : null;
       const previousScore = previous.entry.score ?? null;
-      if (animeGoExternalId && typeof animeGoTitleUrl === "string" && score !== previousScore && score !== null) {
-        const animeGoRating = Math.round(score / 10);
+      if (animeGoExternalId && typeof animeGoTitleUrl === "string" &&
+          score !== previousScore && typeof animeGoExport?.fields.score === "number") {
+        const animeGoRating = Math.round(animeGoExport.fields.score / 10);
         if (animeGoRating >= 1 && animeGoRating <= 10) {
           try {
             await animeGoProviderWriteQueue.enqueue({
@@ -2781,14 +2785,15 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         }
       }
 
-      if (animeGoExternalId && typeof animeGoTitleUrl === "string" && form.status !== previous.entry.status) {
+      if (animeGoExternalId && typeof animeGoTitleUrl === "string" &&
+          form.status !== previous.entry.status && animeGoExport?.fields.status) {
         try {
           await animeGoProviderWriteQueue.enqueue({
             provider: "animego",
             kind: "status",
             externalId: animeGoExternalId,
             titleUrl: animeGoTitleUrl,
-            payload: { status: form.status },
+            payload: { status: animeGoExport.fields.status },
           });
           await animeGoQueueRunnerRef.current?.wake();
         } catch {
@@ -2796,14 +2801,15 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         }
       }
 
-      if (animeGoExternalId && typeof animeGoTitleUrl === "string" && progress !== previous.entry.progress) {
+      if (animeGoExternalId && typeof animeGoTitleUrl === "string" &&
+          progress !== previous.entry.progress && typeof animeGoExport?.fields.progress === "number") {
         try {
           await animeGoProviderWriteQueue.enqueue({
             provider: "animego",
             kind: "progress",
             externalId: animeGoExternalId,
             titleUrl: animeGoTitleUrl,
-            payload: { progress },
+            payload: { progress: animeGoExport.fields.progress },
           });
           if (activeStreamingRuntime?.accounts?.setProgress && animeGoQueueRunnerRef.current) {
             await animeGoQueueRunnerRef.current.wake();
