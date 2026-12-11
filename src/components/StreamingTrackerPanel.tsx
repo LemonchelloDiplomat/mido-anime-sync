@@ -121,8 +121,14 @@ export function StreamingTrackerPanel({ items, onImport }: {
         setMessage("Повторяющиеся YummyAnime ID пропущены: "+plan.duplicateExternalIds.slice(0,10).join(", "));
       }
       if(!plan.operations.length){
+        const failedJobs=(await yummyAnimeProviderWriteQueue.list()).filter(job=>job.state==="failed");
+        if(failedJobs.length&&window.confirm("Есть "+failedJobs.length+" неудачных операций YummyAnime. Повторить их с проверкой результата?")){
+          await yummyAnimeProviderWriteQueue.retryFailed();
+          await yummyRunnerRef.current?.wake();
+        }
         await onImport(remoteRows);
-        setMessage("Нет подтверждённых изменений. Базовый снимок обновлён. Пропущено записей: "+plan.skipped+
+        setMessage("Нет новых изменений. Базовый снимок обновлён. Пропущено записей: "+plan.skipped+
+          (failedJobs.length?". Неудачные операции: "+failedJobs.length:"")+
           (plan.unmappedStatuses.length?". Не настроены статусы: "+plan.unmappedStatuses.map(value=>STATUS_LABELS[value]).join(", "):""));
         return;
       }
@@ -138,6 +144,7 @@ export function StreamingTrackerPanel({ items, onImport }: {
         "\\n\\nПрогресс и оценки остаются локальными: текущий capability contract не разрешает их запись. Продолжить?"
       );
       if(!confirmed){setMessage("Синхронизация отменена. Ничего не отправлено.");return;}
+      const retriedFailed=await yummyAnimeProviderWriteQueue.retryFailed();
       for(const operation of plan.operations){
         await yummyAnimeProviderWriteQueue.enqueue(operation.kind==="list"
           ? {provider:"yummyanime",kind:"list",externalId:operation.externalId,payload:{listId:operation.listId}}
@@ -148,6 +155,7 @@ export function StreamingTrackerPanel({ items, onImport }: {
       const pending=jobs.filter(job=>job.state==="pending"||job.state==="processing").length;
       setMessage(
         "Добавлено в надёжную очередь: "+plan.operations.length+
+        ". Повторно поставлено неудачных операций: "+retriedFailed+
         ". Ожидают выполнения/подтверждения: "+pending+
         ". Пропущено записей: "+plan.skipped+
         (plan.unmappedStatuses.length?". Не настроены статусы: "+plan.unmappedStatuses.map(value=>STATUS_LABELS[value]).join(", "):"")+
