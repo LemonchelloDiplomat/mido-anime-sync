@@ -293,6 +293,27 @@ describe("YummyAnime local API routes", () => {
     expect(fetcher.mock.calls[1]?.[1]?.method).toBe("DELETE");
   });
 
+  it("passes large history offsets through without truncating a complete account snapshot", async () => {
+    process.env.YUMMY_APPLICATION_TOKEN = "public-app-token";
+    const fetcher = vi.fn(async (url: string) => ({
+      ok: true,
+      status: 200,
+      async text() { return JSON.stringify({ response: [] }); },
+      requestedUrl: url,
+    }));
+    vi.stubGlobal("fetch", fetcher);
+    const res = responseCapture();
+    await handleYummyAnimeRequest(
+      { method: "GET" },
+      res,
+      new URL("http://127.0.0.1/api/yummyanime/history?limit=500&offset=10500"),
+      dependencies({ yummyanime: { accessToken: "private-user-token", userId: 42, refreshedAt: Date.now() } }),
+    );
+    expect(res.status).toBe(200);
+    expect(fetcher.mock.calls[0]?.[0]).toContain("offset=10500");
+    expect(res.json()).toMatchObject({ entries: [], limit: 500, offset: 10500 });
+  });
+
   it("does not pretend an account list is available when the user is disconnected", async () => {
     process.env.YUMMY_APPLICATION_TOKEN = "public-app-token";
     const res = responseCapture();
