@@ -236,10 +236,18 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
       }
 
       const conflictAnimeIds=new Set(plan.conflicts.map(conflict=>conflict.animeId));
+      const listExternalIds=new Set(listRows.map(row=>row.anime.externalIds.yummyanime).filter((id):id is string=>Boolean(id)));
       const safeRemoteRows=remoteRows.filter(row=>{
-        const local=localWithBaselines.find(item=>item.anime.externalIds.yummyanime===row.anime.externalIds.yummyanime);
+        const externalId=row.anime.externalIds.yummyanime;
+        const local=localWithBaselines.find(item=>item.anime.externalIds.yummyanime===externalId);
+        // Watch-history-only titles may update an existing local entry, but must
+        // never create personal-library membership by themselves.
+        if(!listExternalIds.has(externalId??"")&&!local)return false;
         return !local||!conflictAnimeIds.has(local.anime.id);
       });
+      const unmatchedRemoteListCount=listRows.filter(row=>
+        !localWithBaselines.some(item=>item.anime.externalIds.yummyanime===row.anime.externalIds.yummyanime)
+      ).length;
       const localUpdates=plan.localUpdates.map(change=>({...change.entry,source:"local" as const}));
       const conflictPreview=plan.conflicts.slice(0,10).map(conflict=>
         "• "+(localById.get(conflict.animeId)?.anime.titles.english??conflict.animeId)+
@@ -254,7 +262,7 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
           "оценка: "+(operation.rating??"удалить"))
       ).join("\\n");
 
-      if(!operations.length&&!localUpdates.length&&!plan.unmatchedRemote.length){
+      if(!operations.length&&!localUpdates.length&&!unmatchedRemoteListCount){
         if(plan.conflicts.length){
           await onImport(safeRemoteRows);
           setMessage("Обнаружены конфликты, они оставлены без изменений.\\n"+conflictPreview+
@@ -271,7 +279,7 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
         "План двусторонней синхронизации YummyAnime:\\n"+
         "Изменений локально из сервиса: "+localUpdates.length+
         "\\nИзменений для отправки: "+operations.length+
-        "\\nНовых удалённых записей для импорта: "+plan.unmatchedRemote.length+
+        "\\nНовых удалённых записей для импорта: "+unmatchedRemoteListCount+
         "\\nКонфликтных полей (будут пропущены): "+plan.conflicts.length+
         "\\nЛокальных полей без поддержки записи: "+unsupportedSummary+
         (unmappedStatuses.size?"\\nСтатусы без сопоставленного списка: "+[...unmappedStatuses].map(value=>STATUS_LABELS[value]).join(", "):"")+
