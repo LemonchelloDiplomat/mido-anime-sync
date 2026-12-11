@@ -366,7 +366,7 @@ export class CatalogLibraryRepository {
       throw new Error("Unsupported personal library status.");
     }
 
-    const transaction = this.db.transaction(["catalog", "libraryEntries"], "readwrite");
+    const transaction = this.db.transaction(["catalog", "libraryEntries", "migrationSidecar"], "readwrite");
     const done = transaction.done;
     try {
       const [catalogRecord, entries, deletionCollection] = await Promise.all([
