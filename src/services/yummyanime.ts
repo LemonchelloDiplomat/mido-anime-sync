@@ -436,6 +436,17 @@ export function mergeYummyAccountEntries(
   return [...merged.values()];
 }
 
+/** Marks progress as unknown when the authoritative watch-history request failed. */
+export function markYummyProgressUnknown(entries: readonly AnimeListEntry[]): AnimeListEntry[] {
+  return entries.map((entry) => ({
+    ...entry,
+    sourceMetadata: {
+      ...entry.sourceMetadata,
+      progressKnown: false,
+    },
+  }));
+}
+
 export class YummyAnimeCatalogProvider implements StreamingCatalogProvider {
   readonly id = "yummyanime" as const;
   readonly name = "YummyAnime";
