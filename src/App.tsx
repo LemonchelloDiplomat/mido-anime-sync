@@ -423,9 +423,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           import.meta.env.DEV,
         );
 
-        // The factory opens the legacy v10 repository for the normal app and
-        // the v1 catalog/library adapter only for an existing isolated test DB.
-        // It never creates or upgrades an isolated database.
+        // The production runtime uses a separate catalog database. The legacy
+        // database remains untouched; importing provider lists or adding titles
+        // from catalogue search populates the new model.
         const db = await openAnimeRepository(databaseName);
 
         if (cancelled) {
