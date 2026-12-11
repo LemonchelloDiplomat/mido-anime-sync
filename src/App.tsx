@@ -641,6 +641,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         },
       };
 
+      if (mergedAnime.externalIds.animego) {
+        await animeGoProviderWriteQueue.cancelPendingDelete("animego", mergedAnime.externalIds.animego);
+      }
       await repository.saveAnime(mergedAnime);
 
       if (!existing?.entry) {
