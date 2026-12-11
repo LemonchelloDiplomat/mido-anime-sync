@@ -157,7 +157,7 @@ export function normalizeYummyLists(payload:YummyRawLists):Array<{anime:AnimeIde
    ...(startDate?{startDate}:{}),
    ...(releaseStatus?{releaseStatus}:{}),
   };
-  const entry:AnimeListEntry={animeId:anime.id,status,progress,score,favorite:Boolean(favoriteValue),updatedAt:textValue(row.updated_at,row.updatedAt,row.date)||new Date(0).toISOString(),source:"yummyanime",sourceMetadata:{progressKnown:rawProgress!==null,scoreKnown,favoriteKnown,yummyanimeListId:listId}};
+  const entry:AnimeListEntry={animeId:anime.id,status,progress,score,favorite:Boolean(favoriteValue),updatedAt:textValue(row.updated_at,row.updatedAt,row.date)||new Date(0).toISOString(),source:"yummyanime",sourceMetadata:{statusKnown:true,progressKnown:rawProgress!==null,scoreKnown,favoriteKnown,yummyanimeListId:listId}};
   result.push({anime,entry});
  }
  return result;
