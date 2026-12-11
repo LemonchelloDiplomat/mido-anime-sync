@@ -54,6 +54,20 @@ function assertRecordId(value: unknown, label: string): asserts value is string 
   }
 }
 
+function assertValidTimestamp(value: string, label: string): void {
+  if (typeof value !== "string" || !Number.isFinite(Date.parse(value))) {
+    throw new Error(`${label} must be a valid timestamp.`);
+  }
+}
+
+function assertNotStaleUpdate(incoming: string, current: string): void {
+  assertValidTimestamp(incoming, "Personal library updatedAt");
+  assertValidTimestamp(current, "Stored personal library updatedAt");
+  if (Date.parse(incoming) < Date.parse(current)) {
+    throw new Error("Stale personal library update rejected; a newer local change already exists.");
+  }
+}
+
 /**
  * Repository for the new catalog/library split.
  *
@@ -239,6 +253,7 @@ export class CatalogLibraryRepository {
     if (entry.score !== null && (!Number.isFinite(entry.score) || entry.score < 0 || entry.score > 100)) {
       throw new Error("Library score must be between 0 and 100, or null.");
     }
+    assertValidTimestamp(entry.updatedAt, "Personal library updatedAt");
 
     const transaction = this.db.transaction(["catalog", "libraryEntries"], "readwrite");
     const done = transaction.done;
@@ -255,6 +270,10 @@ export class CatalogLibraryRepository {
       if (duplicate) {
         throw new Error(`A personal library entry already exists for user "${entry.userId}" and catalog anime "${entry.catalogAnimeId}".`);
       }
+      const current = existingEntries.find((candidate) =>
+        candidate.userId === entry.userId && candidate.catalogAnimeId === entry.catalogAnimeId
+      );
+      if (current) assertNotStaleUpdate(entry.updatedAt, current.updatedAt);
       await libraryStore.put(clone(entry));
       await done;
     } catch (error) {
@@ -277,6 +296,7 @@ export class CatalogLibraryRepository {
     ];
     if (!validStatuses.includes(input.status)) throw new Error("Unsupported personal library status.");
     const now = input.now ?? new Date().toISOString();
+    assertValidTimestamp(now, "Personal library updatedAt");
     const transaction = this.db.transaction(["catalog", "libraryEntries", "migrationSidecar"], "readwrite");
     const done = transaction.done;
     try {
@@ -295,6 +315,7 @@ export class CatalogLibraryRepository {
         throw new Error("Duplicate personal library rows must be resolved before updating.");
       }
       const existing = matchingEntries[0];
+      if (existing) assertNotStaleUpdate(now, existing.updatedAt);
       const updated: UserLibraryEntry = existing
         ? {
             ...existing,
@@ -356,6 +377,7 @@ export class CatalogLibraryRepository {
   ): Promise<UserLibraryEntry> {
     assertRecordId(userId, "Library owner");
     assertRecordId(catalogAnimeId, "Library catalog reference");
+    assertValidTimestamp(now, "Personal library updatedAt");
     if (patch.progress !== undefined && (!Number.isInteger(patch.progress) || patch.progress < 0)) {
       throw new Error("Library progress must be a non-negative whole number.");
     }
@@ -386,6 +408,7 @@ export class CatalogLibraryRepository {
         throw new Error("Duplicate personal library rows must be resolved before updating.");
       }
       const existing = matchingEntries[0];
+      if (existing) assertNotStaleUpdate(now, existing.updatedAt);
       if (!existing && patch.status === undefined) {
         throw new Error("A status is required when adding a title to the personal library.");
       }
@@ -915,6 +938,7 @@ export class CatalogLibraryRepository {
       if (entry.score !== null && (!Number.isFinite(entry.score) || entry.score < 0 || entry.score > 100)) {
         throw new Error("Library score must be between 0 and 100, or null.");
       }
+      assertValidTimestamp(entry.updatedAt, "Personal library updatedAt");
     }
     for (const entry of providers) {
       assertRecordId(entry.id, "Provider entry");
@@ -951,6 +975,12 @@ export class CatalogLibraryRepository {
           if (owner && owner !== record.id) throw new Error(`External ID conflict for ${provider}: "${externalId}" is assigned to multiple catalog records.`);
           externalOwners.set(key, record.id);
         }
+      }
+      for (const entry of library) {
+        const current = existingLibrary.find((row) =>
+          row.userId === entry.userId && row.catalogAnimeId === entry.catalogAnimeId
+        );
+        if (current) assertNotStaleUpdate(entry.updatedAt, current.updatedAt);
       }
       const allLibraryEntries = [
         ...existingLibrary.filter(row => !library.some(next => next.id === row.id)),
