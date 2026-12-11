@@ -3408,21 +3408,24 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     payload.lists.some((list) => list.listType === type)
                   );
                   const completeSnapshot = payload.total === payload.items.length && countsMatch && allListsPresent;
-                  const missingAnimeGoEntries: string[] = [];
+                  const missingAnimeGoEntries: Array<{ animeId: string; externalId: string }> = [];
                   if (completeSnapshot && repository) {
                     for (const item of currentItems) {
                       const externalId = item.anime.externalIds.animego;
                       if (!externalId || remoteIds.has(externalId)) continue;
                       const sourceEntries = await repository.getSourceEntries(item.anime.id);
                       if (sourceEntries.some((entry) => entry.source === "animego")) {
-                        missingAnimeGoEntries.push(item.anime.id);
+                        missingAnimeGoEntries.push({ animeId: item.anime.id, externalId });
                       }
                     }
                   }
                   const summary = await importAnimeGoAccountLists(payload, { silent: true, enrichMetadata: false, reconcile: true });
                   if (completeSnapshot && repository) {
-                    for (const animeId of missingAnimeGoEntries) {
-                      await repository.deleteSourceEntry(animeId, "animego");
+                    for (const missing of missingAnimeGoEntries) {
+                      for (const kind of ["status", "progress", "rating"] as const) {
+                        await animeGoProviderWriteQueue.removeUnsent("animego", missing.externalId, kind);
+                      }
+                      await repository.deleteSourceEntry(missing.animeId, "animego");
                     }
                     if (missingAnimeGoEntries.length) await refreshLibrary();
                   }
