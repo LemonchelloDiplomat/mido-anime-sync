@@ -106,6 +106,9 @@ export function reconcileStreamingAccountSnapshot(
     anime: [...animeById.values()],
     entries: snapshot.entries.map(remapEntry),
     sourceEntries: snapshot.sourceEntries.map(remapEntry),
+    ...(snapshot.libraryMembership
+      ? { libraryMembership: snapshot.libraryMembership.map((id) => remappedIds.get(id) ?? id) }
+      : {}),
   };
 }
 
