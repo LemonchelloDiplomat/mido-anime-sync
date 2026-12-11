@@ -108,7 +108,7 @@
 
 ## Этап 4. Унифицировать импорт, экспорт и синхронизацию
 
-**Progress update (2026-12-12):** shared six-provider import boundary is implemented on `feature/six-provider-sync-completion`. Streaming account imports and MAL/AniList/Shikimori sync snapshots now pass through the same provider identity resolver. YummyAnime status/favorite writes now have a fresh-snapshot diff, explicit preview/confirmation and read-back verification. Additional progress (2026-12-12): the shared three-way tracker planner now uses the six-provider capability registry, separates read-only local changes from exportable fields, and allows independent fields to reconcile around conflicts. YummyAnime status/favorite writes use a provider-isolated durable queue with retry/backoff and per-operation read-back. Remaining work includes persisted partial-import resume, unified export adapter contract and shared preview UI, and end-to-end runtime verification.
+**Progress update (2026-12-12):** shared six-provider import boundary is implemented on `feature/six-provider-sync-completion`. Streaming account imports and MAL/AniList/Shikimori sync snapshots now pass through the same provider identity resolver. YummyAnime status/favorite writes now have a fresh-snapshot diff, explicit preview/confirmation and read-back verification. Additional progress (2026-12-12): the shared three-way tracker planner now uses the six-provider capability registry, separates read-only local changes from exportable fields, and allows independent fields to reconcile around conflicts. YummyAnime status/favorite writes use a provider-isolated durable queue with retry/backoff and per-operation read-back. Remaining work includes the unified export adapter contract and shared preview UI, plus end-to-end runtime verification.
 
 ### 4.1 Единый import pipeline
 `Fetch → Parse → Validate → Resolve identity → Preview → Apply`
@@ -118,7 +118,8 @@
 - [x] Неизвестные значения сохраняются с known-флагами; отсутствие данных не превращается в ноль/null/false.
 - [x] Exact IDs auto-link; exact title + year + format применяется только при единственном безопасном совпадении; fuzzy остаётся только ручным.
 - [x] Защитить duplicate provider IDs и конкурирующие claims на одну каталожную карточку; неоднозначные связи отправляются на manual review.
-- [ ] Добавить partial import/resume и persisted duplicate collision report.
+- [x] Добавить chunked partial import/resume через persistent provider import journal; повтор чанка идемпотентен после сбоя между записью и checkpoint.
+- [x] Сохранять blocked identity-collision reports вместе с candidates/warnings; неоднозначный batch не применяется автоматически.
 - [x] Подключить общий identity reconciliation к импортам AnimeGO/YummyAnime/Anixart и к remote snapshots MAL/AniList/Shikimori.
 
 ### 4.2 Единый export pipeline
