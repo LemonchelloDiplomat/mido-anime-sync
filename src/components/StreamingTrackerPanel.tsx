@@ -345,7 +345,6 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
   }
   async function retryFailedWrites(){
     if(failedWriteCount===0||busy)return;
-    setBusy(true);setError("");setMessage("");
     await syncStatuses();
   }
   async function disconnect(){
