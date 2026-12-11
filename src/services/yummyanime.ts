@@ -291,7 +291,9 @@ export function parseYummyAccountSnapshot(
       : statusId === 3 ? "DROPPED"
       : statusId === 5 ? "ON_HOLD"
       : null;
-    if (!status) continue;
+    // Keep the provider snapshot even when a newly introduced list status is unknown.
+    // PLANNING is only a schema placeholder; statusKnown prevents it from being synced.
+    const statusKnown = status !== null;
     const timestamp = number(outer?.date ?? raw?.date);
     const updatedAt = timestamp ? new Date(timestamp * 1000).toISOString() : exportedAt;
     const rawProgress = number(userList.progress ?? userList.watched_episodes);
@@ -299,14 +301,14 @@ export function parseYummyAccountSnapshot(
     const favoriteKnown = typeof userList.is_fav === "boolean";
     const entry: AnimeListEntry = {
       animeId: identity.id,
-      status,
+      status: status ?? "PLANNING",
       progress: Math.max(0, rawProgress ?? 0),
       score: rawScore !== null && rawScore > 0 ? Math.round(rawScore * 10) : null,
       favorite: favoriteKnown ? userList.is_fav as boolean : false,
       updatedAt,
       source: "yummyanime",
       sourceMetadata: {
-        statusKnown: true,
+        statusKnown,
         progressKnown: rawProgress !== null,
         scoreKnown: rawScore !== null,
         favoriteKnown,
@@ -408,12 +410,14 @@ export function mergeYummyAccountEntries(
     const history = historyByAnimeId.get(entry.animeId);
     merged.set(entry.animeId, history ? {
       ...entry,
-      progress: Math.max(entry.progress, history.progress),
+      // The complete watch-history snapshot is authoritative for progress.
+      // Taking max() here makes remote progress decreases impossible to observe.
+      progress: history?.progress ?? 0,
       updatedAt: Date.parse(history.updatedAt) > Date.parse(entry.updatedAt) ? history.updatedAt : entry.updatedAt,
       sourceMetadata: {
         ...entry.sourceMetadata,
         progressKnown: true,
-        watchHistory: history.sourceMetadata,
+        watchHistory: history?.sourceMetadata ?? null,
       },
     } : entry);
   }
