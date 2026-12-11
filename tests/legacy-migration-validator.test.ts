@@ -77,6 +77,28 @@ describe("legacy migration plan validator", () => {
     ]));
   });
 
+  it("requires every mapped provider row to match its catalog external-ID alias", async () => {
+    const missingAliasPlan = await buildLegacyMigrationPlan({
+      anime: [anime],
+      entries: [aggregate],
+      sourceEntries: [provider],
+      migratedAt: "2026-12-08T00:00:00.000Z",
+    });
+    delete missingAliasPlan.catalog[0]!.identity.externalIds.animego;
+    const missingAliasReport = validateLegacyMigrationPlan(missingAliasPlan);
+    expect(missingAliasReport.issues.map(issue => issue.code)).toContain("missing_catalog_provider_alias");
+
+    const mismatchedAliasPlan = await buildLegacyMigrationPlan({
+      anime: [anime],
+      entries: [aggregate],
+      sourceEntries: [provider],
+      migratedAt: "2026-12-08T00:00:00.000Z",
+    });
+    mismatchedAliasPlan.catalog[0]!.identity.externalIds.animego = "88";
+    const mismatchReport = validateLegacyMigrationPlan(mismatchedAliasPlan);
+    expect(mismatchReport.issues.map(issue => issue.code)).toContain("catalog_provider_identity_mismatch");
+  });
+
   it("rejects duplicate relation IDs and multiple conflict resolutions for one title", async () => {
     const plan = await buildLegacyMigrationPlan({
       anime: [anime],
