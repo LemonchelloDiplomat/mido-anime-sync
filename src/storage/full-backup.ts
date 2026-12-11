@@ -5,6 +5,7 @@ import type {
   SyncSession,
 } from "../core/types.js";
 import { validateEntry, validateSnapshot } from "./snapshot-validation.js";
+import type { ProviderWriteJob } from "../services/durable-provider-write-queue.js";
 
 export interface AccountImportHistoryRecord {
   id: string;
@@ -28,6 +29,8 @@ export interface AnimeFullBackupV1 {
   syncOperations: SyncOperation[];
   syncSessions: SyncSession[];
   importHistory: AccountImportHistoryRecord[];
+  /** AnimeGO writes are archived for audit, but never replayed automatically on restore. */
+  providerWriteQueue?: ProviderWriteJob[];
 }
 
 const SYNC_PROVIDERS = ["mal", "anilist", "shikimori"] as const;
@@ -152,6 +155,77 @@ function validateImportHistory(value: unknown): AccountImportHistoryRecord[] {
   });
 }
 
+function validateProviderWriteQueue(value: unknown): ProviderWriteJob[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 100_000) {
+    throw new Error("Некорректная очередь отложенных изменений AnimeGO в резервной копии.");
+  }
+
+  const ids = new Set<string>();
+  const kinds = ["rating", "status", "progress", "delete"] as const;
+  const states = ["pending", "processing", "failed"] as const;
+  const statuses = ["PLANNING", "WATCHING", "COMPLETED", "ON_HOLD", "DROPPED", "REWATCHING"] as const;
+
+  return value.map((raw) => {
+    if (!isRecord(raw) ||
+      !isNonEmptyString(raw.id) ||
+      raw.provider !== "animego" ||
+      !kinds.includes(raw.kind as (typeof kinds)[number]) ||
+      !/^\d+$/.test(String(raw.externalId ?? "")) ||
+      !isNonEmptyString(raw.titleUrl) ||
+      !states.includes(raw.state as (typeof states)[number]) ||
+      !isCount(raw.attempts) ||
+      !isTimestamp(raw.createdAt) ||
+      !isTimestamp(raw.updatedAt) ||
+      !isCount(raw.nextAttemptAt) ||
+      (raw.lastError !== null && typeof raw.lastError !== "string") ||
+      !isRecord(raw.payload)
+    ) {
+      throw new Error("В резервной копии обнаружена некорректная запись очереди AnimeGO.");
+    }
+    if (ids.has(raw.id)) throw new Error("В очереди AnimeGO повторяется ID задания.");
+    ids.add(raw.id);
+
+    let url: URL;
+    try { url = new URL(raw.titleUrl); } catch {
+      throw new Error("В очереди AnimeGO обнаружена некорректная ссылка на тайтл.");
+    }
+    const urlId = url.pathname.match(/-(\d+)\/?$/)?.[1];
+    if (url.protocol !== "https:" || url.hostname !== "animego.me" ||
+      !/^\/anime\/[^/]+-\d+\/?$/.test(url.pathname) || urlId !== raw.externalId) {
+      throw new Error("В очереди AnimeGO обнаружена некорректная ссылка или несовпадающий ID.");
+    }
+
+    const payload = raw.payload;
+    switch (raw.kind) {
+      case "rating":
+        if (!Number.isInteger(payload.rating) || (payload.rating as number) < 1 || (payload.rating as number) > 10 ||
+          Object.keys(payload).some((key) => key !== "rating")) {
+          throw new Error("Некорректная оценка в очереди AnimeGO.");
+        }
+        break;
+      case "status":
+        if (!statuses.includes(payload.status as (typeof statuses)[number]) ||
+          Object.keys(payload).some((key) => key !== "status")) {
+          throw new Error("Некорректный статус в очереди AnimeGO.");
+        }
+        break;
+      case "progress":
+        if (!isCount(payload.progress) || Object.keys(payload).some((key) => key !== "progress")) {
+          throw new Error("Некорректный прогресс в очереди AnimeGO.");
+        }
+        break;
+      case "delete":
+        if (Object.keys(payload).length > 0) {
+          throw new Error("Задание удаления AnimeGO не должно содержать данные изменения.");
+        }
+        break;
+    }
+
+    return structuredClone(raw) as unknown as ProviderWriteJob;
+  });
+}
+
 /** Validate a complete user-data backup before any IndexedDB write is attempted. */
 export function validateAnimeFullBackup(value: unknown): AnimeFullBackupV1 {
   if (!isRecord(value) ||
@@ -175,5 +249,6 @@ export function validateAnimeFullBackup(value: unknown): AnimeFullBackupV1 {
     syncOperations: validateSyncOperations(value.syncOperations),
     syncSessions: validateSyncSessions(value.syncSessions),
     importHistory: validateImportHistory(value.importHistory),
+    providerWriteQueue: validateProviderWriteQueue(value.providerWriteQueue),
   };
 }

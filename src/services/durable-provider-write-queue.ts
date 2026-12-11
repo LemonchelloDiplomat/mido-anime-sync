@@ -61,6 +61,17 @@ function database(): Promise<IDBPDatabase<QueueSchema>> {
   return databasePromise;
 }
 
+async function withProviderWriteQueueLock<T>(operation: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== "undefined" && "locks" in navigator) {
+    return navigator.locks.request(
+      "midahoshi-anime-sync:animego-provider-write-queue",
+      { mode: "exclusive" },
+      operation,
+    );
+  }
+  return operation();
+}
+
 type NewProviderWriteJob = Pick<ProviderWriteJob, "provider" | "kind" | "externalId" | "titleUrl" | "payload">;
 
 function validate(input: NewProviderWriteJob): void {
@@ -93,29 +104,58 @@ function safeError(error: unknown): string {
 export class DurableProviderWriteQueue {
   async enqueue(input: NewProviderWriteJob): Promise<ProviderWriteJob> {
     validate(input);
-    const now = new Date().toISOString();
-    const job: ProviderWriteJob = {
-      ...structuredClone(input), id: crypto.randomUUID(), state: "pending", attempts: 0,
-      createdAt: now, updatedAt: now, nextAttemptAt: Date.now(), lastError: null,
-    };
-    const db = await database();
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    const pending = await tx.store.index("by-state").getAll("pending");
-    for (const previous of pending) {
-      if (previous.provider === job.provider && previous.externalId === job.externalId &&
-          (previous.kind === job.kind || job.kind === "delete")) {
-        // A confirmed local delete supersedes every pending write for the same
-        // remote title. Never replay progress/status/rating after deletion.
-        await tx.store.delete(previous.id);
+    return withProviderWriteQueueLock(async () => {
+      const now = new Date().toISOString();
+      const job: ProviderWriteJob = {
+        ...structuredClone(input), id: crypto.randomUUID(), state: "pending", attempts: 0,
+        createdAt: now, updatedAt: now, nextAttemptAt: Date.now(), lastError: null,
+      };
+      const db = await database();
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      const pending = await tx.store.index("by-state").getAll("pending");
+      for (const previous of pending) {
+        if (previous.provider === job.provider && previous.externalId === job.externalId &&
+            (previous.kind === job.kind || job.kind === "delete")) {
+          // A confirmed local delete supersedes every pending write for the same
+          // remote title. Never replay progress/status/rating after deletion.
+          await tx.store.delete(previous.id);
+        }
       }
-    }
-    await tx.store.put(job);
-    await tx.done;
-    return job;
+      await tx.store.put(job);
+      await tx.done;
+      return job;
+    });
   }
 
   async list(): Promise<ProviderWriteJob[]> {
     return (await database()).getAllFromIndex(STORE_NAME, "by-created");
+  }
+
+  /**
+   * Holds the cross-window queue lock while the caller snapshots the jobs,
+   * saves a safety backup, clears the queue and mutates the local library.
+   * New enqueues and remote writes wait until the operation completes.
+   */
+  async withPausedQueue<T>(
+    operation: (jobs: ProviderWriteJob[], clearQueue: () => Promise<number>) => Promise<T>,
+  ): Promise<T> {
+    return withProviderWriteQueueLock(async () => {
+      const db = await database();
+      const jobs = await db.getAllFromIndex(STORE_NAME, "by-created");
+      const clearQueue = async (): Promise<number> => {
+        const transaction = db.transaction(STORE_NAME, "readwrite");
+        const current = await transaction.store.getAll();
+        await transaction.store.clear();
+        await transaction.done;
+        return current.length;
+      };
+      return operation(jobs, clearQueue);
+    });
+  }
+
+  /** Atomically discard all queued writes. Prefer withPausedQueue around library mutations. */
+  async clearAll(): Promise<number> {
+    return this.withPausedQueue(async (_jobs, clearQueue) => clearQueue());
   }
 
   async pendingCount(): Promise<number> {
@@ -253,6 +293,12 @@ export class ProviderWriteQueueRunner {
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", this.onVisible);
   }
 
+  /** Stop scheduling new writes and wait for any already-running request to settle. */
+  async stopAndWait(): Promise<void> {
+    this.stop();
+    await this.wakePromise;
+  }
+
   async wake(): Promise<void> {
     if (!this.running || (typeof navigator !== "undefined" && !navigator.onLine)) return;
     if (this.wakePromise) return this.wakePromise;
@@ -268,9 +314,11 @@ export class ProviderWriteQueueRunner {
   private async processAndSchedule(): Promise<void> {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    await this.queue.recoverInterrupted();
-    // Keep the processing lease bounded even when many writes are queued.
-    await this.queue.process(this.execute, { limit: 1 });
+    await withProviderWriteQueueLock(async () => {
+      await this.queue.recoverInterrupted();
+      // Keep the processing lease bounded even when many writes are queued.
+      await this.queue.process(this.execute, { limit: 1 });
+    });
     if (!this.running) return;
     const nextAttemptAt = await this.queue.nextPendingAt();
     if (nextAttemptAt !== null) {

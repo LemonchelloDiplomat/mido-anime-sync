@@ -57,6 +57,38 @@ describe("durable provider write queue", () => {
     expect(await queue.list()).toHaveLength(0);
   });
 
+  it("atomically clears every queued AnimeGO write", async () => {
+    const queue = new DurableProviderWriteQueue();
+    await queue.enqueue(sample);
+    await queue.enqueue({ ...sample, kind: "rating", payload: { rating: 8 } });
+    const failed = await queue.enqueue({ ...sample, externalId: "12346", titleUrl: "https://animego.me/anime/example-12346" });
+    const db = await import("idb");
+    const handle = await db.openDB("mido-anime-sync-provider-write-queue", 1);
+    await handle.put("jobs", { ...failed, state: "failed" as const });
+    handle.close();
+
+    expect(await queue.clearAll()).toBe(3);
+    expect(await queue.list()).toHaveLength(0);
+    expect(await queue.pendingCount()).toBe(0);
+  });
+
+  it("keeps the queue paused while a caller archives and clears it", async () => {
+    const queue = new DurableProviderWriteQueue();
+    const job = await queue.enqueue(sample);
+    let operationFinished = false;
+
+    const result = await queue.withPausedQueue(async (jobs, clearQueue) => {
+      expect(jobs).toEqual([job]);
+      const cleared = await clearQueue();
+      operationFinished = true;
+      return cleared;
+    });
+
+    expect(result).toBe(1);
+    expect(operationFinished).toBe(true);
+    expect(await queue.list()).toHaveLength(0);
+  });
+
   it("rejects unsafe title URLs and invalid progress", async () => {
     const queue = new DurableProviderWriteQueue();
     await expect(queue.enqueue({ ...sample, titleUrl: "https://example.com/anime/12345" })).rejects.toThrow();
@@ -128,6 +160,33 @@ describe("durable provider write queue", () => {
 
     expect(await queue.recoverInterrupted()).toBe(0);
     expect((await queue.list())[0]?.state).toBe("processing");
+  });
+
+  it("stopAndWait drains an active provider request before returning", async () => {
+    vi.stubGlobal("navigator", { onLine: true });
+    const queue = new DurableProviderWriteQueue();
+    await queue.enqueue(sample);
+    let entered!: () => void;
+    let release!: () => void;
+    const enteredExecution = new Promise<void>(resolve => { entered = resolve; });
+    const executionGate = new Promise<void>(resolve => { release = resolve; });
+    const runner = new ProviderWriteQueueRunner(queue, async () => {
+      entered();
+      await executionGate;
+    });
+
+    const starting = runner.start();
+    await enteredExecution;
+    let stopped = false;
+    const stopping = runner.stopAndWait().then(() => { stopped = true; });
+    await Promise.resolve();
+    expect(stopped).toBe(false);
+    release();
+    await Promise.all([starting, stopping]);
+
+    expect(stopped).toBe(true);
+    expect(await queue.list()).toHaveLength(0);
+    vi.unstubAllGlobals();
   });
 
   it("serializes overlapping runner wakeups into one queue execution", async () => {
