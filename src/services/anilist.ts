@@ -39,9 +39,7 @@ const SEARCH_QUERY = `
         meanScore
         popularity
         favourites
-        tags { name rank isGeneralSpoiler isAdultSpoiler category }
         studios { nodes { id name isAnimationStudio } }
-        staff { edges { role node { id name { full } } } }
         genres
         coverImage {
           extraLarge
@@ -317,7 +315,7 @@ export async function searchAniListAnime(
 }
 
 
-const MAL_METADATA_BATCH_SIZE = 20;
+const MAL_METADATA_BATCH_SIZE = 8;
 const ANILIST_METADATA_MIN_INTERVAL_MS = 2_200;
 let lastAniListMetadataRequestAt = 0;
 
@@ -359,9 +357,7 @@ const MAL_METADATA_FRAGMENT = `
     meanScore
     popularity
     favourites
-    tags { name rank isGeneralSpoiler isAdultSpoiler category }
     studios { nodes { id name isAnimationStudio } }
-    staff { edges { role node { id name { full } } } }
     genres
     coverImage { extraLarge large }
   }
@@ -617,9 +613,7 @@ const DETAILS_QUERY = `
       popularity
       favourites
       countryOfOrigin
-      tags { name rank isGeneralSpoiler isAdultSpoiler category }
-      staff { edges { role node { id name { full } } } }
-      genres
+          genres
       description(asHtml: false)
       bannerImage
       season
