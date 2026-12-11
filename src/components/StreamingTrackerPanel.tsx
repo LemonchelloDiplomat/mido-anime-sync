@@ -4,6 +4,8 @@ import { normalizeYummyLists, yummyTrackerApi, type YummyAccountStatus } from ".
 import { ProviderWriteQueueRunner, yummyAnimeProviderWriteQueue, type ProviderWriteJob } from "../services/durable-provider-write-queue.js";
 import { createStreamingTrackerSyncPlan } from "../services/streaming-tracker-sync.js";
 import { buildProviderExportPayload } from "../services/provider-export-pipeline.js";
+import { fetchAllYummyAnimeHistory } from "../services/yummyanime-api.js";
+import { mergeYummyAccountEntries } from "../services/yummyanime.js";
 
 type LibraryRow = { anime: AnimeIdentity; entry: AnimeListEntry | undefined };
 type NormalizedRow = { anime: AnimeIdentity; entry: AnimeListEntry };
@@ -58,9 +60,15 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
   useEffect(()=>{
     const runner=new ProviderWriteQueueRunner(yummyAnimeProviderWriteQueue,async(job:ProviderWriteJob)=>{
       if(job.provider!=="yummyanime")throw new Error("Job belongs to another provider.");
+      let verifiedProgress:number|undefined;
       if(job.kind==="list")await yummyTrackerApi.setList(job.externalId,job.payload.listId!);
       else if(job.kind==="favorite")await yummyTrackerApi.setFavorite(job.externalId,job.payload.favorite!);
-      else throw new Error("Unsupported YummyAnime write operation: "+job.kind);
+      else if(job.kind==="rating")await yummyTrackerApi.setRating(job.externalId,job.payload.rating??null);
+      else if(job.kind==="progress"){
+        const result=await yummyTrackerApi.syncProgress(job.externalId,job.payload.progress!);
+        if(result.progress!==job.payload.progress)throw new Error("YummyAnime progress read-back did not match the requested episode count.");
+        verifiedProgress=result.progress;
+      }else throw new Error("Unsupported YummyAnime write operation: "+job.kind);
       const snapshot=await yummyTrackerApi.lists();
       const verified=normalizeYummyLists(snapshot).find(row=>row.anime.externalIds.yummyanime===job.externalId);
       if(!verified)throw new Error("YummyAnime read-back did not return the updated title.");
@@ -70,7 +78,22 @@ export function StreamingTrackerPanel({ items, onImport, onGetSourceEntries, onA
       if(job.kind==="favorite"&&(verified.entry.sourceMetadata?.favoriteKnown!==true||verified.entry.favorite!==job.payload.favorite)) {
         throw new Error("YummyAnime favorite change was not confirmed by read-back.");
       }
-      await onImportRef.current([verified]);
+      if(job.kind==="rating"){
+        const expected=job.payload.rating===null?null:job.payload.rating!*10;
+        if(expected===null ? verified.entry.score!==null&&verified.entry.sourceMetadata?.scoreKnown===true : verified.entry.score!==expected) {
+          throw new Error("YummyAnime rating change was not confirmed by read-back.");
+        }
+      }
+      const verifiedRow=verifiedProgress===undefined?verified:{
+        ...verified,
+        entry:{
+          ...verified.entry,
+          progress:verifiedProgress,
+          updatedAt:new Date().toISOString(),
+          sourceMetadata:{...verified.entry.sourceMetadata,progressKnown:true},
+        },
+      };
+      await onImportRef.current([verifiedRow]);
     });
     yummyRunnerRef.current=runner;
     void runner.start().catch(error=>setError(error instanceof Error?error.message:"Не удалось запустить очередь YummyAnime."));
