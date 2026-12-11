@@ -789,19 +789,28 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
   async function importAnimeGoAccountList(payload: AnimeGoAccountListPayload) {
     const normalized = normalizeAnimeGoAccountList(payload);
+    const pendingDeleteIds = new Set(
+      (await animeGoProviderWriteQueue.list())
+        .filter((job) => job.kind === "delete")
+        .map((job) => job.externalId),
+    );
+    const importableRows = normalized.rows.filter(
+      (row) => !row.anime.externalIds.animego || !pendingDeleteIds.has(row.anime.externalIds.animego),
+    );
+    const skipped = normalized.skipped + normalized.rows.length - importableRows.length;
     const snapshot: AnimeSnapshotV4 = {
       schemaVersion: 4,
       exportedAt: new Date().toISOString(),
-      anime: normalized.rows.map((row) => row.anime),
+      anime: importableRows.map((row) => row.anime),
       entries: [],
-      sourceEntries: normalized.rows.map((row) => row.entry),
+      sourceEntries: importableRows.map((row) => row.entry),
       conflictResolutions: [],
       animeRelations: [],
     };
     await importStreamingAccountSnapshot(snapshot, "animego");
     window.alert(
       "Импорт AnimeGO завершён. Добавлено или обновлено записей: " +
-      normalized.rows.length + ". Пропущено некорректных строк: " + normalized.skipped +
+      importableRows.length + ". Пропущено некорректных или ожидающих удаления строк: " + skipped +
       ". Прогресс и избранное не изменялись.",
     );
   }
