@@ -163,12 +163,135 @@ export function mergeCatalogMetadataProvenance(
       result[field] = structuredClone(next);
       continue;
     }
+    const sameProviderRecord = current.origin === "provider" && next.origin === "provider" &&
+      current.provider === next.provider && current.externalId === next.externalId;
+    const currentFetchedAt = current.fetchedAt ? Date.parse(current.fetchedAt) : Number.NEGATIVE_INFINITY;
+    const nextFetchedAt = next.fetchedAt ? Date.parse(next.fetchedAt) : Number.NEGATIVE_INFINITY;
+    if (sameProviderRecord && nextFetchedAt >= currentFetchedAt) {
+      result[field] = structuredClone(next);
+      continue;
+    }
     if (current.confidence === "verified" && next.confidence === "verified" &&
         explicitReplacements.has(field)) {
       result[field] = structuredClone(next);
     }
   }
   return result;
+}
+
+/**
+ * Apply a validated provider payload to the shared catalog using the same
+ * per-field provenance decision as the audit trail. Personal library state is
+ * not part of this record and cannot be changed through this function.
+ */
+export function applyCatalogMetadataEnrichment(
+  record: CatalogAnimeRecord,
+  incoming: Omit<AnimeIdentity, "id">,
+  incomingProvenance: CatalogMetadataProvenanceMap,
+  options: {
+    now?: string;
+    replaceVerifiedFields?: readonly CatalogMetadataField[];
+  } = {},
+): CatalogAnimeRecord {
+  validateCatalogMetadataProvenance(record.metadataProvenance ?? {});
+  validateCatalogMetadataProvenance(incomingProvenance);
+
+  const mergedProvenance = mergeCatalogMetadataProvenance(
+    record.metadataProvenance,
+    incomingProvenance,
+    { replaceVerifiedFields: options.replaceVerifiedFields },
+  );
+  const identity = structuredClone(record.identity) as Omit<AnimeIdentity, "id">;
+  const acceptedFields: CatalogMetadataField[] = [];
+
+  for (const field of CATALOG_METADATA_FIELDS) {
+    const incomingSource = incomingProvenance[field];
+    const selectedSource = mergedProvenance[field];
+    if (!incomingSource || !selectedSource ||
+        JSON.stringify(incomingSource) !== JSON.stringify(selectedSource)) continue;
+
+    const nextValue = incoming[field];
+    if (!hasCatalogueValue(nextValue)) continue;
+
+    if (field === "titles") {
+      const previous = identity.titles;
+      const next = incoming.titles;
+      const primary = { ...previous, ...next };
+      const aliases = [
+        previous.romaji, previous.english, previous.native,
+        ...previous.synonyms, next.romaji, next.english, next.native,
+        ...next.synonyms,
+      ].filter((value): value is string => Boolean(value?.trim()));
+      const primaryKeys = new Set(
+        [primary.romaji, primary.english, primary.native]
+          .filter((value): value is string => Boolean(value?.trim()))
+          .map(value => value.trim().toLocaleLowerCase()),
+      );
+      primary.synonyms = [...new Set(aliases.map(value => value.trim()))]
+        .filter(value => !primaryKeys.has(value.toLocaleLowerCase()));
+      identity.titles = primary;
+    } else if (Array.isArray(nextValue)) {
+      const previous = (identity[field] as unknown[] | undefined) ?? [];
+      const keyOf = (value: unknown) => {
+        if (value && typeof value === "object" && "name" in value) {
+          const item = value as { name: string; externalId?: string | null; role?: string | null };
+          return [item.name.trim().toLocaleLowerCase(), item.externalId ?? "", item.role ?? ""].join("|");
+        }
+        return typeof value === "string" ? value.trim().toLocaleLowerCase() : JSON.stringify(value);
+      };
+      const values = new Map<string, unknown>();
+      for (const value of [...previous, ...nextValue]) values.set(keyOf(value), value);
+      Object.assign(identity, { [field]: [...values.values()] });
+    } else {
+      Object.assign(identity, { [field]: structuredClone(nextValue) });
+    }
+    acceptedFields.push(field);
+  }
+
+  for (const [provider, externalId] of Object.entries(incoming.externalIds)) {
+    if (!externalId?.trim()) continue;
+    const current = identity.externalIds[provider as ServiceId]?.trim();
+    if (current && current !== externalId.trim()) {
+      throw new Error(`Conflicting ${provider} ID cannot be overwritten during metadata enrichment.`);
+    }
+    identity.externalIds[provider as ServiceId] = externalId.trim();
+  }
+
+  const sourceGroups = new Map<string, CatalogMetadataSource>();
+  for (const field of acceptedFields) {
+    const source = incomingProvenance[field]!;
+    if (source.origin !== "provider" || !source.provider || !source.externalId || !source.fetchedAt) continue;
+    const key = JSON.stringify([source.provider, source.externalId, source.fetchedAt]);
+    const group = sourceGroups.get(key) ?? {
+      provider: source.provider,
+      externalId: source.externalId,
+      fetchedAt: source.fetchedAt,
+      suppliedFields: [],
+    };
+    group.suppliedFields.push(field);
+    sourceGroups.set(key, group);
+  }
+  const metadataSources = [...record.metadataSources];
+  for (const source of sourceGroups.values()) {
+    const existing = metadataSources.find(item =>
+      item.provider === source.provider && item.externalId === source.externalId,
+    );
+    if (existing) {
+      existing.fetchedAt = source.fetchedAt;
+      existing.suppliedFields = [...new Set([...existing.suppliedFields, ...source.suppliedFields])];
+    } else {
+      metadataSources.push(source);
+    }
+  }
+
+  const now = options.now ?? new Date().toISOString();
+  return {
+    ...structuredClone(record),
+    identity,
+    metadataProvenance: mergedProvenance,
+    metadataSources,
+    updatedAt: now,
+  };
 }
 
 const VALID_SERVICE_IDS: readonly ServiceId[] = [
