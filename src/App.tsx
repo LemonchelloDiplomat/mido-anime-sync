@@ -1289,7 +1289,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           const current = metadataByAnimeId.get(anime.id) ?? anime;
           const result = await findAniListMetadataMatch(current);
           if (result) {
-            if (await persistProviderMetadata(anime, result.metadata, "anilist", result.metadata.externalIds.anilist ?? "")) aniListResolved.add(anime.id);
+            if (await persistProviderMetadata(anime, result.providerMetadata, "anilist", result.providerMetadata.externalIds.anilist ?? "")) aniListResolved.add(anime.id);
           }
         } catch (error) {
           providerErrors.push("AniList title search (" + (anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? anime.id) + "): " +
@@ -1361,7 +1361,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 providerErrors.push("AniList ID " + resolved.metadata.externalIds.anilist +
                   ": ID уже связан с другой локальной карточкой; пропущено.");
               } else {
-                if (await persistProviderMetadata(original, resolved.metadata, "anilist", resolved.metadata.externalIds.anilist ?? "")) {
+                if (await persistProviderMetadata(original, resolved.providerMetadata, "anilist", resolved.providerMetadata.externalIds.anilist ?? "")) {
                   working = mergeAnimeMetadata(working, resolved.metadata, { preferIncoming: false });
                 }
               }
