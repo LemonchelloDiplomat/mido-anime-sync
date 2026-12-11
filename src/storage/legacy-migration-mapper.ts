@@ -97,7 +97,13 @@ export async function buildLegacyMigrationPlan(
 ): Promise<LegacyMigrationPlan> {
   const preflight = analyzeLegacyMigration(input);
   if (preflight.status !== "ready_for_mapping") {
-    throw new Error(`Migration mapping blocked by ${preflight.blockingIssueCount} blocking preflight issue(s).`);
+    const details = preflight.issues
+      .filter(issue => issue.severity === "blocking")
+      .map(issue => `${issue.code}: ${issue.message}`)
+      .join("; ");
+    throw new Error(
+      `Migration mapping blocked by ${preflight.blockingIssueCount} blocking preflight issue(s): ${details}`,
+    );
   }
   if (!Number.isFinite(Date.parse(input.migratedAt))) {
     throw new Error("A valid migration timestamp is required.");
@@ -112,17 +118,46 @@ export async function buildLegacyMigrationPlan(
     );
   }
 
-  const catalog: CatalogAnimeRecord[] = input.anime.map((anime) => ({
-    id: catalogIdByLegacyId.get(anime.id)!,
-    identity: identityWithoutId(anime),
-    createdAt: input.migratedAt,
-    updatedAt: input.migratedAt,
-    metadataSources: [],
-    metadataProvenance: createLegacyMetadataProvenance(identityWithoutId(anime)),
-    relationIds: (input.animeRelations ?? [])
-      .filter((relation) => relation.sourceAnimeId === anime.id || relation.targetAnimeId === anime.id)
-      .map((relation) => relation.id),
-  }));
+  // The legacy aggregate may hold a provider ID only on its source row.
+  // Promote that exact identity alias into the catalog record so the new
+  // catalog can resolve the provider entry without relying on row-local data.
+  // Never overwrite a conflicting alias: that is an ambiguous migration.
+  const catalogIdentities = new Map<string, Omit<AnimeIdentity, "id">>();
+  for (const anime of input.anime) {
+    const identity = identityWithoutId(anime);
+    for (const entry of input.sourceEntries) {
+      if (entry.animeId !== anime.id || entry.source === "local") continue;
+      const provider = entry.source as ServiceId;
+      const rowExternalId = entry.sourceMetadata?.externalId;
+      if (typeof rowExternalId !== "string" || !rowExternalId.trim()) continue;
+      const normalizedRowId = rowExternalId.trim();
+      const existingId = identity.externalIds[provider]?.trim();
+      if (existingId && existingId !== normalizedRowId) {
+        throw new Error(
+          `Migration has conflicting ${provider} IDs for legacy anime "${anime.id}": "${existingId}" vs "${normalizedRowId}".`,
+        );
+      }
+      if (!existingId) identity.externalIds[provider] = normalizedRowId;
+    }
+    catalogIdentities.set(anime.id, identity);
+  }
+
+  const catalog: CatalogAnimeRecord[] = input.anime.map((anime) => {
+    const identity = catalogIdentities.get(anime.id)!;
+    return {
+      id: catalogIdByLegacyId.get(anime.id)!,
+      identity,
+      createdAt: input.migratedAt,
+      updatedAt: input.migratedAt,
+      metadataSources: [],
+      // IDs recovered from source rows are identity aliases, not evidence
+      // that those rows supplied catalogue metadata.
+      metadataProvenance: createLegacyMetadataProvenance(identity),
+      relationIds: (input.animeRelations ?? [])
+        .filter((relation) => relation.sourceAnimeId === anime.id || relation.targetAnimeId === anime.id)
+        .map((relation) => relation.id),
+    };
+  });
 
   // Legacy entries are the canonical aggregate, not a subset of sourceEntries.
   const libraryEntries: UserLibraryEntry[] = await Promise.all(input.entries.map(async (entry) => ({

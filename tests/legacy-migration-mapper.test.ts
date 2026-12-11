@@ -36,6 +36,7 @@ describe("legacy migration mapper", () => {
     });
 
     expect(plan.catalog).toHaveLength(1);
+    expect(plan.catalog[0]?.identity.externalIds.animego).toBe("77");
     expect(plan.libraryEntries).toHaveLength(1);
     expect(plan.libraryEntries[0]).toMatchObject({
       status: "WATCHING",
@@ -75,6 +76,41 @@ describe("legacy migration mapper", () => {
     expect(second.libraryEntries[0]?.id).toBe(first.libraryEntries[0]?.id);
     expect(second.providerEntries[0]?.id).toBe(first.providerEntries[0]?.id);
     expect(first.catalog[0]?.id).toMatch(/^mido:/);
+  });
+
+  it("backfills catalog provider IDs from provider-row metadata without inventing metadata provenance", async () => {
+    const withoutAlias: AnimeIdentity = { ...anime, id: "legacy:row-id", externalIds: {} };
+    const row: AnimeSourceEntry = {
+      ...provider,
+      animeId: withoutAlias.id,
+      sourceMetadata: { externalId: "animego-991", statusKnown: true },
+    };
+    const plan = await buildLegacyMigrationPlan({
+      anime: [withoutAlias],
+      entries: [],
+      sourceEntries: [row],
+      migratedAt: "2026-12-08T00:00:00.000Z",
+    });
+
+    expect(plan.catalog[0]?.identity.externalIds.animego).toBe("animego-991");
+    expect(plan.providerEntries[0]?.externalId).toBe("animego-991");
+    expect(plan.catalog[0]?.metadataProvenance).not.toHaveProperty("year");
+    expect(plan.catalog[0]?.metadataProvenance).toMatchObject({
+      titles: { origin: "legacy_unknown", confidence: "unknown" },
+    });
+  });
+
+  it("rejects conflicting provider IDs between aggregate identity and source row", async () => {
+    const conflictingRow: AnimeSourceEntry = {
+      ...provider,
+      sourceMetadata: { externalId: "animego-999" },
+    };
+    await expect(buildLegacyMigrationPlan({
+      anime: [anime],
+      entries: [],
+      sourceEntries: [conflictingRow],
+      migratedAt: "2026-12-08T00:00:00.000Z",
+    })).rejects.toThrow(/conflicting_provider_external_id/i);
   });
 
   it("preserves provider rows without external IDs instead of dropping them", async () => {

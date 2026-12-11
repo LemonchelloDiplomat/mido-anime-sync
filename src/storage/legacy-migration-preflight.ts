@@ -26,7 +26,8 @@ export type LegacyMigrationIssueCode =
   | "self_relation"
   | "orphan_deletion_intent"
   | "duplicate_provider_external_id"
-  | "missing_provider_external_id";
+  | "missing_provider_external_id"
+  | "conflicting_provider_external_id";
 
 export interface LegacyMigrationIssue {
   code: LegacyMigrationIssueCode;
@@ -109,7 +110,19 @@ export function analyzeLegacyMigration(input: LegacyMigrationInput): LegacyMigra
     }
 
     providerEntries += 1;
-    const externalId = animeById.get(entry.animeId)?.externalIds[entry.source] ?? entry.sourceMetadata?.externalId;
+    const aggregateExternalId = animeById.get(entry.animeId)?.externalIds[entry.source]?.trim();
+    const rowExternalId = typeof entry.sourceMetadata?.externalId === "string"
+      ? entry.sourceMetadata.externalId.trim()
+      : "";
+    if (aggregateExternalId && rowExternalId && aggregateExternalId !== rowExternalId) {
+      issues.push({
+        code: "conflicting_provider_external_id",
+        severity: "blocking",
+        message: `Provider ID "${rowExternalId}" in source row conflicts with aggregate ID "${aggregateExternalId}" for "${entry.animeId}" from "${entry.source}".`,
+        records: [entry.animeId, entry.source, aggregateExternalId, rowExternalId],
+      });
+    }
+    const externalId = aggregateExternalId || rowExternalId;
     if (typeof externalId !== "string" || !externalId.trim()) {
       issues.push({
         code: "missing_provider_external_id",
