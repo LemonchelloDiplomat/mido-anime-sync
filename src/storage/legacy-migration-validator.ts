@@ -43,6 +43,7 @@ export function validateLegacyMigrationPlan(plan: LegacyMigrationPlan): LegacyMi
   uniqueIds("relation", plan.relations);
 
   const catalogIds = new Set(plan.catalog.map(record => record.id));
+  const catalogById = new Map(plan.catalog.map(record => [record.id, record]));
   const relationIds = new Set(plan.relations.map(relation => relation.id));
   const resolutionCatalogIds = new Set<string>();
   const providerIdentities = new Set<string>();
@@ -70,6 +71,23 @@ export function validateLegacyMigrationPlan(plan: LegacyMigrationPlan): LegacyMi
     if (!catalogIds.has(entry.catalogAnimeId)) add("orphan_provider_catalog_ref", "Provider entry references a missing catalog record.", [entry.id, entry.catalogAnimeId]);
     if (entry.userId !== plan.ownerId) add("inconsistent_provider_owner", "Provider entry has a different owner ID.", [entry.id]);
     if (!entry.externalId?.trim()) add("missing_provider_external_id", "Mapped provider entry has no external ID.", [entry.id]);
+    const catalogRecord = catalogById.get(entry.catalogAnimeId);
+    if (catalogRecord && entry.externalId?.trim()) {
+      const catalogExternalId = catalogRecord.identity.externalIds[entry.provider]?.trim();
+      if (!catalogExternalId) {
+        add(
+          "missing_catalog_provider_alias",
+          "Mapped provider entry is not represented by an external ID on its catalog record.",
+          [entry.id, entry.catalogAnimeId, entry.provider, entry.externalId],
+        );
+      } else if (catalogExternalId !== entry.externalId.trim()) {
+        add(
+          "catalog_provider_identity_mismatch",
+          "Provider entry external ID differs from the catalog record's provider alias.",
+          [entry.id, entry.catalogAnimeId, entry.provider, entry.externalId, catalogExternalId],
+        );
+      }
+    }
     const identity = JSON.stringify([entry.provider, entry.externalId]);
     if (providerIdentities.has(identity)) add("duplicate_provider_identity", "Provider external identity appears more than once.", [entry.id, entry.provider, entry.externalId]);
     providerIdentities.add(identity);
