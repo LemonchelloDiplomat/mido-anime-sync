@@ -15,6 +15,7 @@ base64 = "0.22"
 
 [dependencies]
 tauri = { version = "2", features = [] }
+log = "0.4"
 rfd = "0.15"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
