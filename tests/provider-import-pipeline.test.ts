@@ -142,6 +142,14 @@ describe("shared provider import pipeline", () => {
     expect(batch.warnings.some((warning) => warning.message.includes("претендуют на одну локальную карточку"))).toBe(true);
   });
 
+  it("marks fields unsupported by a provider capability as unknown", () => {
+    const incoming = anime("remote:1", "myanimelist", "123");
+    const batch = buildProviderImportBatch("myanimelist", [
+      { anime: incoming, entry: entry(incoming.id, "myanimelist") },
+    ], []);
+    expect(batch.fieldCoverage.favorite).toEqual({ known: 0, unknown: 1 });
+  });
+
   it("rejects duplicate provider IDs instead of choosing an arbitrary row", () => {
     const first = anime("remote:1", "animego", "77");
     const second = anime("remote:2", "animego", "77");
