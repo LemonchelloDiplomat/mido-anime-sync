@@ -1,3 +1,6 @@
+@import "tailwindcss/theme.css";
+@import "tailwindcss/utilities.css";
+
 /*
  * Mido design tokens.
  * Dark-first semantic tokens are shared by the legacy UI and the upcoming
