@@ -132,7 +132,7 @@ describe("safe remote deletion workflow", () => {
       "mal",
       async (id) => { pending.delete(id); },
     );
-    const deleteAccountEntry = vi.fn().mockResolvedValue(undefined);
+    const deleteAccountEntry = vi.fn().mockResolvedValue({ ok: true });
     const journal = new Map([[retryOperation.id, retryOperation]]);
 
     const retryResult = await executeRemoteDeletions("mal", retryCandidates, [retryOperation], {
