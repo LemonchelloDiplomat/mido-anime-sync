@@ -256,10 +256,12 @@ export function parseShikimoriAccountList(
       ),
     };
     const personalScore = finiteNumber(raw.score);
+    const progressKnown = typeof raw.episodes === "number" && Number.isSafeInteger(raw.episodes) && raw.episodes >= 0;
+    const scoreKnown = personalScore !== null && personalScore >= 0 && personalScore <= 10;
     const entry: AnimeListEntry = {
       animeId: id,
       status: mapStatus(raw.status),
-      progress: Math.max(0, finiteNumber(raw.episodes) ?? 0),
+      progress: progressKnown ? raw.episodes! : 0,
       score: personalScore !== null && personalScore > 0 ? personalScore * 10 : null,
       favorite: false,
       updatedAt,
@@ -268,6 +270,11 @@ export function parseShikimoriAccountList(
         rewatchCount: Math.max(0, Number(raw.rewatches) || 0),
       },
       sourceMetadata: {
+        statusKnown: true,
+        progressKnown,
+        scoreKnown,
+        favoriteKnown: false,
+
         shikimoriRateId: raw.id,
         originalScore: raw.score ?? 0,
         scoreScale: 10,
