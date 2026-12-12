@@ -122,5 +122,20 @@
   "findInCatalog": "Find anime in catalog",
   "genresMissing": "Genres not available yet",
   "notRated": "Not rated",
-  "externalId": "External ID"
+  "externalId": "External ID",
+  "fullRestoreEyebrow": "FULL RESTORE",
+  "restorePreviewTitle": "Restore preview",
+  "restorePreviewDescription": "This replaces the entire library with backup data. It is not a regular add or merge operation.",
+  "cancel": "Cancel",
+  "totalChanges": "Total changes",
+  "willBeAdded": "Will be added",
+  "willUpdate": "Will be updated",
+  "willBeRemoved": "Will be removed",
+  "unchanged": "Unchanged",
+  "restoreIdChanges": "External ID changes: {{count}}",
+  "restoreIdWarning": "The backup contains different MAL/AniList identifiers. A full restore will use the identifiers from the backup.",
+  "restoreAttention": "Warning: your current library will be replaced entirely.",
+  "restoreDetailsWarning": "Entries missing from the backup will be removed. The app automatically downloads the current library as a separate JSON file before restoring. Unfinished sync operations will be marked as interrupted. Pending deletions from the backup will also be restored and require confirmation during the next sync.",
+  "restoreFileConfirmation": "File: {{file}}. After reviewing it, confirm by selecting Restore library.",
+  "cancelAction": "Cancel"
 }
