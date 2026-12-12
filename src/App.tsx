@@ -245,8 +245,9 @@ function PersonalRatingControl({
   );
 }
 
-function AnimeCover({ url, score, onClick, label }: {
+function AnimeCover({ url, score, onClick, label, locale }: {
   url?: string | null;
+  locale: AppLocale;
   score?: number | null;
   onClick?: () => void;
   label?: string;
@@ -276,7 +277,7 @@ function AnimeCover({ url, score, onClick, label }: {
   );
 
   return onClick ? (
-    <button type="button" className="anime-cover anime-cover-button purple" onClick={onClick} aria-label={label ?? "Открыть страницу аниме"}>
+    <button type="button" className="anime-cover anime-cover-button purple" onClick={onClick} aria-label={label ?? translate(locale, "common", "openAnimePage")}>
       {content}
     </button>
   ) : (
@@ -3919,6 +3920,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   return (
                     <article className="anime-card" key={anime.id}>
                       <AnimeCover
+                        locale={appLocale}
                         url={anime.posterUrl ?? null}
                         score={getAnimePosterScore(anime)}
                         onClick={() => openAnimeDetails(anime)}
