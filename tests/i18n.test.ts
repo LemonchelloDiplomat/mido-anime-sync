@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { i18n, i18nReady, normalizeCatalogQuery, translate } from "../src/i18n.js";
+import { i18n, i18nReady, normalizeCatalogQuery, translate, translateCount } from "../src/i18n.js";
 
 describe("application localization and multilingual catalog search", () => {
   it("normalizes spacing without stripping Japanese or other native scripts", () => {
@@ -15,6 +15,15 @@ describe("application localization and multilingual catalog search", () => {
     expect(translate("ja", "common", "home")).toBe("ホーム");
     expect(translate("ru", "settings", "language")).toBe("Язык приложения");
     expect(translate("en", "catalog", "streamingTitle")).toBe("Streaming catalogs");
+  });
+
+  it("uses locale plural rules for library title counts", async () => {
+    await i18nReady;
+    expect(translateCount("ru", "library", "localTitleCount", 1)).toBe("1 тайтл в локальной библиотеке");
+    expect(translateCount("ru", "library", "localTitleCount", 3)).toBe("3 тайтла в локальной библиотеке");
+    expect(translateCount("ru", "library", "localTitleCount", 5)).toBe("5 тайтлов в локальной библиотеке");
+    expect(translateCount("en", "library", "localTitleCount", 2)).toBe("2 titles in your local library");
+    expect(translateCount("ja", "library", "localTitleCount", 12)).toBe("ローカルライブラリに12作品");
   });
 
   it("uses native locale plural rules for episode counts", async () => {
