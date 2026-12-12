@@ -210,7 +210,6 @@ export function parseAniListAccountList(
       progress: progressKnown ? raw.progress : 0,
       score: normalizeScore(Number(raw.score), scoreFormat),
       favorite: favoriteKnown ? media.isFavourite! : false,
-        updatedAtKnown,
       updatedAt,
       source: "anilist",
       sharedMetadata: {
@@ -225,6 +224,7 @@ export function parseAniListAccountList(
         progressKnown,
         scoreKnown,
         favoriteKnown,
+        updatedAtKnown,
 
         anilistEntryId: raw.id,
         repeat: raw.repeat ?? 0,
