@@ -52,6 +52,7 @@ describe("AniList account list importer", () => {
         progressKnown: true,
         scoreKnown: true,
         favoriteKnown: true,
+        updatedAtKnown: true,
         anilistEntryId: 77,
         repeat: 1,
         notes: "Rewatch with director commentary",
