@@ -94,5 +94,19 @@
   "loadingHistory": "Loading history",
   "readingLocalJournal": "Reading the journal from the local database.",
   "operationSessionCount": "{{operations}} operations · {{sessions}} sessions",
-  "totalOperations": "Total operations"
+  "totalOperations": "Total operations",
+  "deletionConflictPrompt": "{{service}} removed “{{title}}” from the service, but the local entry changed after the last sync.\\n\\nEnter LOCAL to restore the entry on the service.\\nEnter REMOTE to accept the remote deletion and remove this service's local entry.\\nLeave the field empty to skip this conflict.",
+  "baselineUpdated": "\\nThe service baseline snapshot was updated.",
+  "baselineUpdateFailed": "\\nCould not update the baseline snapshot: {{error}}",
+  "baselineNotUpdated": "\\nThe baseline snapshot was not updated because some conflicts were skipped.",
+  "syncNoChangesSummary": "Synchronization completed without changes.\\nUnchanged: {{unchanged}}\\nRecovered from journal: {{recovered}}\\nField conflicts: {{fieldConflicts}}\\nDeletion conflicts: {{deletionConflicts}}\\nEntries skipped without an external ID: {{skipped}}{{baseline}}",
+  "deletionLocalRemovalItem": "• {{title}} (removed on the service; the local entry will be removed)",
+  "deletionRemoteCandidateItem": "• {{title}} (removed locally; the service entry will be removed)",
+  "deletionPreview": "\\n\\nDELETION LIST ({{count}}):\\n{{items}}{{more}}",
+  "deletionConflictPreview": "\\n\\nDELETION CONFLICTS (left unchanged):\\n{{items}}{{more}}",
+  "deletionConflictItem": "• {{title}} (the local entry changed after the baseline snapshot)",
+  "moreDeletionItems": "\\n…and {{count}} more",
+  "unfinishedOperationsPreview": "\\nUnfinished operations from previous runs: {{count}}\\nAlready confirmed by reconciliation: {{recovered}}",
+  "syncPlanConfirm": "Sync plan for {{service}}:\\nNew entries on service: {{remoteCreates}}\\nUpdates on service: {{remoteUpdates}}\\nNew local library entries: {{localCreates}}\\nLocal library updates: {{localUpdates}}\\nService deletions requested by you: {{remoteDeletes}}\\nLocal entries to remove after remote deletion: {{localRemovals}}\\nUnresolved title conflicts skipped: {{unresolvedConflicts}}\\nDeletion conflicts: {{deletionConflicts}}{{unfinished}}{{deletionPreview}}{{deletionConflictPreview}}\\n\\nA backup will be downloaded before changes. Continue?",
+  "bulkDeletionPrompt": "A large number of deletions was detected ({{count}}). For extra protection, type {{word}}. Otherwise, no deletions will be performed."
 }

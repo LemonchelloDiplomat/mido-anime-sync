@@ -94,5 +94,19 @@
   "loadingHistory": "Загружаем историю",
   "readingLocalJournal": "Читаем журнал из локальной базы данных.",
   "operationSessionCount": "{{operations}} операций · {{sessions}} сеансов",
-  "totalOperations": "Всего операций"
+  "totalOperations": "Всего операций",
+  "deletionConflictPrompt": "На сервисе {{service}} удалено аниме «{{title}}», но локальная запись изменилась после последней синхронизации.\\n\\nВведи LOCAL, чтобы восстановить запись на сервисе.\\nВведи REMOTE, чтобы принять удаление на сервисе и удалить локальную запись этого сервиса.\\nОставь поле пустым, чтобы пропустить конфликт.",
+  "baselineUpdated": "\\nБазовый снимок сервиса обновлён.",
+  "baselineUpdateFailed": "\\nНе удалось обновить базовый снимок: {{error}}",
+  "baselineNotUpdated": "\\nБазовый снимок не обновлён: остались пропущенные конфликты.",
+  "syncNoChangesSummary": "Синхронизация завершена без изменений.\\nБез изменений: {{unchanged}}\\nВосстановлено по журналу: {{recovered}}\\nКонфликтных полей: {{fieldConflicts}}\\nКонфликтов удаления: {{deletionConflicts}}\\nПропущено записей без внешнего ID: {{skipped}}{{baseline}}",
+  "deletionLocalRemovalItem": "• {{title}} (удалено на сервисе, будет удалена локальная запись)",
+  "deletionRemoteCandidateItem": "• {{title}} (удалено локально, будет удалена запись на сервисе)",
+  "deletionPreview": "\\n\\nСПИСОК УДАЛЕНИЙ ({{count}}):\\n{{items}}{{more}}",
+  "deletionConflictPreview": "\\n\\nКОНФЛИКТЫ УДАЛЕНИЯ (оставлены без изменений):\\n{{items}}{{more}}",
+  "deletionConflictItem": "• {{title}} (локальная запись изменена после базового снимка)",
+  "moreDeletionItems": "\\n…и ещё {{count}}",
+  "unfinishedOperationsPreview": "\\nНезавершённых операций из прошлых запусков: {{count}}\\nУже подтверждено сверкой: {{recovered}}",
+  "syncPlanConfirm": "План синхронизации с {{service}}:\\nНовые записи на сервисе: {{remoteCreates}}\\nОбновления на сервисе: {{remoteUpdates}}\\nНовые записи в локальной библиотеке: {{localCreates}}\\nОбновления локальной библиотеки: {{localUpdates}}\\nУдаления на сервисе по твоему запросу: {{remoteDeletes}}\\nУдаления локальных записей после удаления на сервисе: {{localRemovals}}\\nНеразрешённых конфликтных тайтлов пропущено: {{unresolvedConflicts}}\\nКонфликтов удаления: {{deletionConflicts}}{{unfinished}}{{deletionPreview}}{{deletionConflictPreview}}\\n\\nПеред изменениями будет скачана резервная копия. Продолжить?",
+  "bulkDeletionPrompt": "Обнаружено большое количество удалений ({{count}}). Для дополнительной защиты введи слово {{word}}. Иначе удаление не будет выполнено."
 }

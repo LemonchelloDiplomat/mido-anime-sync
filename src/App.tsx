@@ -312,6 +312,14 @@ function getLocalizedAnimeFormat(locale: "ru" | "en" | "ja", format: string | nu
   return key ? translate(locale, "library", key) : format;
 }
 
+function interpolateSyncMessage(locale: "ru" | "en" | "ja", key: string, values: Record<string, string | number>): string {
+  let message = translate(locale, "sync", key);
+  for (const [name, value] of Object.entries(values)) {
+    message = message.replaceAll(`{{${name}}}`, String(value));
+  }
+  return message;
+}
+
 function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }) {
   const [activeStreamingRuntime, setActiveStreamingRuntime] = useState(streamingRuntime);
   const [runtimeRefreshing, setRuntimeRefreshing] = useState(false);
@@ -1893,7 +1901,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       const unresolvedDeletionConflictItems: typeof deletionDetection.conflicts = [];
       for (const conflict of deletionDetection.conflicts) {
         const choice = window.prompt(
-          "На сервисе удалено аниме «" + conflict.title + "», но локальная запись изменилась после последней синхронизации.\n\nВведи LOCAL, чтобы восстановить запись на сервисе.\nВведи REMOTE, чтобы принять удаление на сервисе и удалить локальную запись этого сервиса.\nОставь поле пустым, чтобы пропустить конфликт.",
+          interpolateSyncMessage(appLocale, "deletionConflictPrompt", {
+            service: getProviderLabel(provider),
+            title: conflict.title,
+          }),
         )?.trim().toUpperCase();
         if (choice === "LOCAL") {
           remoteCreates.push({ externalId: conflict.externalId, entry: structuredClone(conflict.localEntry) });
@@ -1922,13 +1933,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           try {
             // No writes were needed, so the first remote snapshot is still current.
             await saveProviderBaseline(remoteSnapshot);
-            baselineMessage = "\nБазовый снимок сервиса обновлён.";
+            baselineMessage = translate(appLocale, "sync", "baselineUpdated");
           } catch (err) {
-            baselineMessage = "\nНе удалось обновить базовый снимок: " +
-              (err instanceof Error ? err.message : "ошибка");
+            baselineMessage = interpolateSyncMessage(appLocale, "baselineUpdateFailed", {
+              error: err instanceof Error ? err.message : translate(appLocale, "common", "unknownError"),
+            });
           }
         } else {
-          baselineMessage = "\nБазовый снимок не обновлён: остались пропущенные конфликты.";
+          baselineMessage = translate(appLocale, "sync", "baselineNotUpdated");
         }
         await activeRepository.updateSyncSession(sessionId, {
           status: "succeeded",
@@ -1937,51 +1949,64 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           conflictCount: plan.conflicts.length + unresolvedDeletionConflicts,
           recoveredCount: recoveredOperations,
         });
-        window.alert(
-          "Синхронизация завершена без изменений.\n" +
-          "Без изменений: " + plan.unchanged +
-          "\nВосстановлено по журналу: " + recoveredOperations +
-          "\nКонфликтных полей: " + plan.conflicts.length +
-          "\nКонфликтов удаления: " + unresolvedDeletionConflicts +
-          "\nПропущено записей без внешнего ID: " + plan.skippedWithoutExternalId +
-          baselineMessage,
-        );
+        window.alert(interpolateSyncMessage(appLocale, "syncNoChangesSummary", {
+          unchanged: plan.unchanged,
+          recovered: recoveredOperations,
+          fieldConflicts: plan.conflicts.length,
+          deletionConflicts: unresolvedDeletionConflicts,
+          skipped: plan.skippedWithoutExternalId,
+          baseline: baselineMessage,
+        }));
         return;
       }
 
       const serviceName = getProviderLabel(provider);
       const deletionNames = [
-        ...deletionDetection.localRemovals.map((item) => "• " + item.title + " (удалено на сервисе, будет удалена локальная запись)"),
-        ...remoteDeletionCandidates.map((item) => "• " + (item.intent.anime.titles.english || item.intent.anime.titles.romaji || item.intent.animeId) + " (удалено локально, будет удалена запись на сервисе)"),
+        ...deletionDetection.localRemovals.map((item) =>
+          interpolateSyncMessage(appLocale, "deletionLocalRemovalItem", { title: item.title })),
+        ...remoteDeletionCandidates.map((item) =>
+          interpolateSyncMessage(appLocale, "deletionRemoteCandidateItem", {
+            title: item.intent.anime.titles.english || item.intent.anime.titles.romaji || item.intent.animeId,
+          })),
       ];
       const deletionPreview = deletionNames.length
-        ? "\n\nСПИСОК УДАЛЕНИЙ (" + deletionNames.length + "):\n" +
-          deletionNames.slice(0, 20).join("\n") +
-          (deletionNames.length > 20 ? "\n…и ещё " + (deletionNames.length - 20) : "")
+        ? interpolateSyncMessage(appLocale, "deletionPreview", {
+            count: deletionNames.length,
+            items: deletionNames.slice(0, 20).join("\\n"),
+            more: deletionNames.length > 20
+              ? interpolateSyncMessage(appLocale, "moreDeletionItems", { count: deletionNames.length - 20 })
+              : "",
+          })
         : "";
       const deletionConflictPreview = deletionDetection.conflicts.length
-        ? "\n\nКОНФЛИКТЫ УДАЛЕНИЯ (оставлены без изменений):\n" +
-          deletionDetection.conflicts.slice(0, 10).map((item) => "• " + item.title + " (локальная запись изменена после базового снимка)").join("\n") +
-          (deletionDetection.conflicts.length > 10 ? "\n…и ещё " + (deletionDetection.conflicts.length - 10) : "")
+        ? interpolateSyncMessage(appLocale, "deletionConflictPreview", {
+            items: deletionDetection.conflicts.slice(0, 10).map((item) =>
+              interpolateSyncMessage(appLocale, "deletionConflictItem", { title: item.title })).join("\\n"),
+            more: deletionDetection.conflicts.length > 10
+              ? interpolateSyncMessage(appLocale, "moreDeletionItems", { count: deletionDetection.conflicts.length - 10 })
+              : "",
+          })
         : "";
-      const confirmed = window.confirm(
-        "План синхронизации с " + serviceName + ":" +
-        "\nНовые записи на сервисе: " + remoteCreates.length +
-        "\nОбновления на сервисе: " + remoteUpdates.length +
-        "\nНовые записи в локальной библиотеке: " + localCreates.length +
-        "\nОбновления локальной библиотеки: " + localUpdates.length +
-        "\nУдаления на сервисе по твоему запросу: " + remoteDeletionCandidates.length +
-        "\nУдаления локальных записей после удаления на сервисе: " + deletionDetection.localRemovals.length +
-        "\nНеразрешённых конфликтных тайтлов пропущено: " +
-          conflictAnimeIds.filter((id) => !resolvedConflictAnimeIds.has(id)).length +
-        "\nКонфликтов удаления: " + deletionDetection.conflicts.length +
-        (unfinishedOperations.length
-          ? "\nНезавершённых операций из прошлых запусков: " + unfinishedOperations.length +
-            "\nУже подтверждено сверкой: " + recoveredOperations
-          : "") +
-        deletionPreview + deletionConflictPreview +
-        "\n\nПеред изменениями будет скачана резервная копия. Продолжить?"
-      );
+      const unfinishedPreview = unfinishedOperations.length
+        ? interpolateSyncMessage(appLocale, "unfinishedOperationsPreview", {
+            count: unfinishedOperations.length,
+            recovered: recoveredOperations,
+          })
+        : "";
+      const confirmed = window.confirm(interpolateSyncMessage(appLocale, "syncPlanConfirm", {
+        service: serviceName,
+        remoteCreates: remoteCreates.length,
+        remoteUpdates: remoteUpdates.length,
+        localCreates: localCreates.length,
+        localUpdates: localUpdates.length,
+        remoteDeletes: remoteDeletionCandidates.length,
+        localRemovals: deletionDetection.localRemovals.length,
+        unresolvedConflicts: conflictAnimeIds.filter((id) => !resolvedConflictAnimeIds.has(id)).length,
+        deletionConflicts: deletionDetection.conflicts.length,
+        unfinished: unfinishedPreview,
+        deletionPreview,
+        deletionConflictPreview,
+      }));
       if (!confirmed) {
         await activeRepository.updateSyncSession(sessionId, {
           status: "cancelled",
@@ -1997,10 +2022,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       const requiresBulkConfirmation = deletionCount >= 10 ||
         (deletionDenominator > 0 && deletionCount / deletionDenominator >= 0.25);
       if (requiresBulkConfirmation) {
-        const phrase = window.prompt(
-          "Обнаружено большое количество удалений (" + deletionCount + "). Для дополнительной защиты введи слово УДАЛИТЬ. Иначе удаление не будет выполнено.",
-        );
-        if (phrase !== "УДАЛИТЬ") {
+        const confirmWord = translate(appLocale, "common", "deleteConfirmWord");
+        const phrase = window.prompt(interpolateSyncMessage(appLocale, "bulkDeletionPrompt", {
+          count: deletionCount,
+          word: confirmWord,
+        }));
+        if (phrase !== confirmWord) {
           await activeRepository.updateSyncSession(sessionId, {
             status: "cancelled",
             finishedAt: new Date().toISOString(),
