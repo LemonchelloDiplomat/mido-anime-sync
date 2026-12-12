@@ -4,5 +4,6 @@
   "status": "ステータス",
   "progress": "進捗",
   "personalScore": "自分の評価",
-  "favorite": "お気に入り"
+  "favorite": "お気に入り",
+  "episodeCount_other": "{{count}}話"
 }
