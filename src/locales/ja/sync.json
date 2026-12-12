@@ -40,5 +40,16 @@
   "configureSync": "同期を設定",
   "fetchLists": "接続画面でリストを取得",
   "readableUnavailable": "リストデータを利用できません",
-  "writeUnsupported": "書き込みに未対応"
+  "writeUnsupported": "書き込みに未対応",
+  "statusField": "ステータス",
+  "progressField": "進捗",
+  "scoreField": "評価",
+  "favoriteField": "お気に入り",
+  "queueRunning": "件の操作を実行中です。",
+  "queueIdle": "AnimeGOキューは現在アイドル状態です。",
+  "retryNeeded": "再確認が必要な操作があります。",
+  "noQueueErrors": "AnimeGOキューにエラーはありません。",
+  "successCount": "成功:",
+  "errorCount": "エラー:",
+  "waitingCount": "待機中:"
 }
