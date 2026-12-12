@@ -105,6 +105,22 @@ export function sameAnimeGoValue(field: AnimeGoSyncField, left: unknown, right: 
   return left === right;
 }
 
+/** Use the last confirmed provider value when an account snapshot omits a field. */
+export function resolveAnimeGoRemoteValues(input: {
+  remote: AnimeGoSyncValues;
+  known: Partial<Record<AnimeGoSyncField, boolean>>;
+  baseline?: AnimeGoSyncBaseline;
+  local?: AnimeGoSyncValues | null;
+}): AnimeGoSyncValues {
+  const resolved = { ...input.remote };
+  for (const field of ["progress", "score"] as const) {
+    if (input.known[field] !== false) continue;
+    const fallback = input.baseline?.[field] ?? input.local?.[field];
+    if (fallback !== undefined) resolved[field] = fallback;
+  }
+  return resolved;
+}
+
 export interface AnimeGoReconcileResult {
   values: AnimeGoSyncValues;
   outbound: AnimeGoSyncField[];
