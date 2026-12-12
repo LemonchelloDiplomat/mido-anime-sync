@@ -40,6 +40,17 @@ describe("AnimeGO account-list import", () => {
     expect(merged.releaseStatus).toBe("RELEASED");
   });
 
+  it("repairs a legacy zero average score when valid AnimeGO metadata arrives", () => {
+    const current = normalizeAnimeGoAccountList({
+      listType: 1,
+      sourceUrl: "https://animego.me/profile/test?type=1",
+      entries: [{ animeId: "3642", title: "91 день" }],
+    }).rows[0]!.anime;
+    current.averageScore = 0;
+    const incoming = { ...current, averageScore: 8.7 };
+    expect(mergeAnimeGoTitleMetadata(current, incoming).averageScore).toBe(8.7);
+  });
+
   it("maps all six profile list types to the corresponding local status", () => {
     const expected = ["WATCHING", "COMPLETED", "ON_HOLD", "DROPPED", "PLANNING", "REWATCHING"];
     expected.forEach((status, index) => {
