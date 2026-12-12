@@ -499,7 +499,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   }, []);
 
   useEffect(() => {
-    if (!historyOpen || !repository) return;
+    if ((!historyOpen && !syncCenterOpen) || !repository) return;
     let active = true;
     setHistoryLoading(true);
     setHistoryError("");
@@ -523,7 +523,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         if (active) setHistoryLoading(false);
       });
     return () => { active = false; };
-  }, [historyOpen, repository]);
+  }, [historyOpen, syncCenterOpen, repository]);
+
+  useEffect(() => {
+    if (!syncCenterOpen || !repository) return;
+    void refreshSyncCenter();
+  }, [syncCenterOpen, repository]);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -2783,7 +2788,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           <div className="breadcrumb">
             Рабочее пространство <span>/</span> {syncCenterOpen ? "Центр синхронизации" : searchPageOpen ? "Каталог" : historyOpen ? "История синхронизации" : settingsOpen ? "Подключения" : libraryOpen ? "Моя библиотека" : "Главная"}
           </div>
-          <button className="search-launch" onClick={() => setSearchPageOpen(true)} aria-label="Открыть поиск" title="Поиск">
+          <button className="search-launch" onClick={() => { setSyncCenterOpen(false); setSearchPageOpen(true); }} aria-label="Открыть поиск" title="Поиск">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="10.8" cy="10.8" r="6.8" />
               <path d="m16 16 5 5" />
