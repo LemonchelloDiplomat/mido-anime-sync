@@ -4148,7 +4148,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       <AnimeCover
                         locale={appLocale}
                         url={anime.posterUrl ?? null}
-                        source={anime.posterSource}
+                        source={anime.posterSource ?? null}
                         score={getAnimePosterScore(anime)}
                         priority={index === 0}
                         onPosterLoad={recordPosterLoad}
