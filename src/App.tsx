@@ -3787,14 +3787,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 <div className="filter-section">
                   <h3>{translate(appLocale, "library", "yearOfRelease")} <span title={translate(appLocale, "library", "yearRangeTooltip")}>ⓘ</span></h3>
                   <div className="year-range">
-                    <label>От <input type="number" min="1959" max={new Date().getFullYear() + 1} value={filters.yearFrom} onChange={(event) => setFilters((v) => ({ ...v, yearFrom: Math.max(1959, Number(event.target.value) || 1959) }))} /></label>
-                    <label>До <input type="number" min="1959" max={new Date().getFullYear() + 1} value={filters.yearTo} onChange={(event) => setFilters((v) => ({ ...v, yearTo: Math.min(new Date().getFullYear() + 1, Math.max(v.yearFrom, Number(event.target.value) || v.yearFrom)) }))} /></label>
+                    <label>{translate(appLocale, "library", "from")} <input type="number" min="1959" max={new Date().getFullYear() + 1} value={filters.yearFrom} onChange={(event) => setFilters((v) => ({ ...v, yearFrom: Math.max(1959, Number(event.target.value) || 1959) }))} /></label>
+                    <label>{translate(appLocale, "library", "to")} <input type="number" min="1959" max={new Date().getFullYear() + 1} value={filters.yearTo} onChange={(event) => setFilters((v) => ({ ...v, yearTo: Math.min(new Date().getFullYear() + 1, Math.max(v.yearFrom, Number(event.target.value) || v.yearFrom)) }))} /></label>
                   </div>
                 </div>
                 <div className="filter-section">
                   <h3>{translate(appLocale, "library", "statusInList")}</h3>
                   <div className="filter-options">
-                    <label><input type="radio" checked={filters.status === "ALL"} onChange={() => setFilters((v) => ({ ...v, status: "ALL" }))} /> Все</label>
+                    <label><input type="radio" checked={filters.status === "ALL"} onChange={() => setFilters((v) => ({ ...v, status: "ALL" }))} /> {translate(appLocale, "library", "allStatuses")}</label>
                     {Object.keys(statusLabelKeys).map((value) => <label key={value}><input type="radio" checked={filters.status === value} onChange={() => setFilters((v) => ({ ...v, status: value as LibraryFilters["status"] }))} /> {getStatusLabel(appLocale, value as AnimeStatus)}</label>)}
                   </div>
                 </div>
@@ -3804,17 +3804,17 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   <div className="genre-grid">
                     {genres.map((genre) => <button type="button" key={genre} className={`genre-chip ${filters.genres[genre] ?? ""}`} onClick={() => cycleGenre(genre)}>{filters.genres[genre] === "include" ? "＋ " : filters.genres[genre] === "exclude" ? "− " : ""}{genre}</button>)}
                   </div>
-                  <label className="filter-check"><input type="checkbox" checked={filters.strictGenres} onChange={(event) => setFilters((v) => ({ ...v, strictGenres: event.target.checked }))} /> Строгое совпадение <span title="Включено: должны совпасть все выбранные жанры. Выключено: достаточно любого выбранного жанра.">ⓘ</span></label>
+                  <label className="filter-check"><input type="checkbox" checked={filters.strictGenres} onChange={(event) => setFilters((v) => ({ ...v, strictGenres: event.target.checked }))} /> {translate(appLocale, "library", "strictGenreMatch")} <span title={translate(appLocale, "library", "strictGenreTooltip")}>ⓘ</span></label>
                 </div>
                 <div className="filter-section">
                   <h3>{translate(appLocale, "library", "formatType")}</h3><div className="filter-options">
-                    {([["TV","Сериал"],["TV_SHORT","Короткий сериал"],["TV_SPECIAL","ТВ-спецвыпуск"],["MOVIE","Фильм"],["SPECIAL","Спешл"],["OVA","OVA"],["ONA","ONA"],["CM","Реклама"],["PV","Промо"],["MUSIC","Музыкальное"]] as const).map(([value,label]) => <label key={value}><input type="checkbox" checked={filters.formats.includes(value)} onChange={() => toggleArrayFilter("formats", value)} /> {label}</label>)}
+                    {([["TV","formatTv"],["TV_SHORT","formatTvShort"],["TV_SPECIAL","formatTvSpecial"],["MOVIE","formatMovie"],["SPECIAL","formatSpecial"],["OVA","formatOva"],["ONA","formatOna"],["CM","formatCommercial"],["PV","formatPromo"],["MUSIC","formatMusic"]] as const).map(([value,label]) => <label key={value}><input type="checkbox" checked={filters.formats.includes(value)} onChange={() => toggleArrayFilter("formats", value)} /> {translate(appLocale, "library", label)}</label>)}
                   </div>
                 </div>
                 <div className="filter-section">
                   <h3>{translate(appLocale, "library", "releaseStatus")} <span title={translate(appLocale, "library", "releaseStatusTooltip")}>ⓘ</span></h3><div className="filter-options">
-                    {([["ONGOING","Онгоинг"],["ANNOUNCED","Анонс"],["RELEASED","Вышел"]] as const).map(([value,label]) => <label key={value}><input type="checkbox" checked={filters.releaseStatuses.includes(value)} onChange={() => toggleArrayFilter("releaseStatuses", value)} /> {label}</label>)}
-                    <label><input type="checkbox" checked={filters.recentOnly} onChange={(event) => setFilters((v) => ({ ...v, recentOnly: event.target.checked }))} /> Недавно <span title="Премьера за последние 6 месяцев">ⓘ</span></label>
+                    {([["ONGOING","releaseOngoing"],["ANNOUNCED","releaseAnnounced"],["RELEASED","releaseReleased"]] as const).map(([value,label]) => <label key={value}><input type="checkbox" checked={filters.releaseStatuses.includes(value)} onChange={() => toggleArrayFilter("releaseStatuses", value)} /> {translate(appLocale, "library", label)}</label>)}
+                    <label><input type="checkbox" checked={filters.recentOnly} onChange={(event) => setFilters((v) => ({ ...v, recentOnly: event.target.checked }))} /> {translate(appLocale, "library", "recently")} <span title={translate(appLocale, "library", "recentOnlyTooltip")}>ⓘ</span></label>
                   </div>
                 </div>
                 <div className="filter-section">
@@ -3823,7 +3823,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 </div>
                 <div className="filter-section">
                   <h3>{translate(appLocale, "library", "episodeCountFilter")} <span title={translate(appLocale, "library", "episodeCountTooltip")}>ⓘ</span></h3>
-                  <div className="filter-options">{([["SHORT","Короткие (до 13)"],["MEDIUM","Средние (14–26)"],["LONG","Длинные (27–100)"],["VERY_LONG","Очень длинные (более 100)"]] as const).map(([value,label]) => <label key={value}><input type="checkbox" checked={filters.episodeRanges.includes(value)} onChange={() => toggleArrayFilter("episodeRanges", value)} /> {label}</label>)}</div>
+                  <div className="filter-options">{([["SHORT","episodeRangeShort"],["MEDIUM","episodeRangeMedium"],["LONG","episodeRangeLong"],["VERY_LONG","episodeRangeVeryLong"]] as const).map(([value,label]) => <label key={value}><input type="checkbox" checked={filters.episodeRanges.includes(value)} onChange={() => toggleArrayFilter("episodeRanges", value)} /> {translate(appLocale, "library", label)}</label>)}</div>
                 </div>
                 <div className="filter-actions"><button className="cancel-button" onClick={() => setFilters(DEFAULT_LIBRARY_FILTERS)}>{translate(appLocale, "library", "resetFilters")}</button><button className="add-button" onClick={() => setFiltersOpen(false)}>{translate(appLocale, "library", "applyFilters")}</button></div>
               </div>
