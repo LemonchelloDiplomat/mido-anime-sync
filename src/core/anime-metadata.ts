@@ -152,7 +152,7 @@ export function mergeAnimeMetadata(
         preferredMetrics as Record<string, unknown> | undefined,
       );
       if (Object.keys(mergedMetrics).length > 0) {
-        merged.providerScores[provider] = mergedMetrics as NonNullable<AnimeIdentity["providerScores"]>[ServiceId];
+        merged.providerScores[provider] = mergedMetrics as NonNullable<NonNullable<AnimeIdentity["providerScores"]>[ServiceId]>;
       } else {
         delete merged.providerScores[provider];
       }
