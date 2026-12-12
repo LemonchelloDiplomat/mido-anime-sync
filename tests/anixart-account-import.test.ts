@@ -63,6 +63,18 @@ describe("Anixart account import", () => {
     expect(anime.startDate).toBeUndefined();
     expect(anime.ageRating).toBeUndefined();
   });
+  it("does not create an Anixart average score from an explicit zero grade", () => {
+    const data = payload();
+    data.lists[0]!.items[0] = {
+      ...(data.lists[0]!.items[0] as object),
+      grade: 0,
+      your_vote: 0,
+    };
+    const anime = normalizeAnixartAccountList(data).snapshot.anime[0]!;
+    expect(anime.averageScore).toBeUndefined();
+    expect(anime.providerScores?.anixart?.averageScore).toBeUndefined();
+  });
+
   it("imports list status but does not invent personal progress or score", () => {
     const entries = normalizeAnixartAccountList(payload()).snapshot.sourceEntries;
     expect(entries.map((entry) => entry.status)).toEqual(["WATCHING","PLANNING","COMPLETED"]);
