@@ -3164,6 +3164,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             />
           ) : syncCenterOpen ? (
             <SyncCenterPanel
+              locale={appLocale}
               libraryCount={library.length}
               integrationStatus={integrationStatus}
               integrationStatusError={integrationStatusError}
