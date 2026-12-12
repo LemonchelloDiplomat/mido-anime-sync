@@ -1,4 +1,5 @@
-import { motion, useReducedMotion } from "framer-motion";\nimport { translate, type AppLocale } from "../i18n.js";
+import { motion, useReducedMotion } from "framer-motion";
+import { translate, type AppLocale } from "../i18n.js";
 import {
   BookOpen,
   CalendarDays,
@@ -22,7 +23,8 @@ export type DashboardAnime = {
   episodes?: number | null;
 };
 
-type HomeDashboardProps = {\n  locale: AppLocale;
+type HomeDashboardProps = {
+  locale: AppLocale;
   total: number;
   watching: number;
   completed: number;
@@ -37,13 +39,14 @@ type HomeDashboardProps = {\n  locale: AppLocale;
 };
 
 const statCards = [
-  { key: "total", label: "Всего в библиотеке", icon: BookOpen, tone: "violet" },
-  { key: "watching", label: "Сейчас смотрю", icon: PlayCircle, tone: "blue" },
-  { key: "completed", label: "Просмотрено", icon: CheckCircle2, tone: "green" },
-  { key: "planned", label: "В планах", icon: Clock3, tone: "amber" },
+  { key: "total", labelKey: "total", icon: BookOpen, tone: "violet" },
+  { key: "watching", labelKey: "watching", icon: PlayCircle, tone: "blue" },
+  { key: "completed", labelKey: "completed", icon: CheckCircle2, tone: "green" },
+  { key: "planned", labelKey: "planned", icon: Clock3, tone: "amber" },
 ] as const;
 
 export function HomeDashboard({
+  locale,
   total,
   watching,
   completed,
@@ -57,7 +60,8 @@ export function HomeDashboard({
   onOpenHistory,
 }: HomeDashboardProps) {
   const reduceMotion = useReducedMotion();
-  const values = { total, watching, completed, planned };\n  const numberLocale = locale === "ru" ? "ru-RU" : locale === "ja" ? "ja-JP" : "en-US";
+  const values = { total, watching, completed, planned };
+  const numberLocale = locale === "ru" ? "ru-RU" : locale === "ja" ? "ja-JP" : "en-US";
 
   return (
     <div className="home-dashboard">
