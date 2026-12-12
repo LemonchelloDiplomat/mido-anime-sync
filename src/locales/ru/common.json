@@ -97,5 +97,6 @@
   "accountSecurity": "Безопасность:",
   "accountSecurityDescription": "Токены хранятся локально в зашифрованном виде. Не публикуй .env.local и папку .local-data.",
   "watchEventSaving": "Сохраняем прогресс…",
-  "confirmUpdateProgress": "Подтвердить и обновить прогресс"
+  "confirmUpdateProgress": "Подтвердить и обновить прогресс",
+  "user": "пользователь"
 }
