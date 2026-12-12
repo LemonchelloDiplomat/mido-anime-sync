@@ -64,6 +64,7 @@ describe("external ID metadata enrichment", () => {
     expect(createDefaultMetadataLookupProviders().map((provider) => provider.service)).toEqual([
       "anilist", "myanimelist", "shikimori", "animego", "yummyanime",
     ]);
+    expect(createDefaultMetadataLookupProviders().map((provider) => provider.service)).not.toContain("anixart");
   });
 
   it("discovers missing provider IDs using title, year and format evidence", async () => {
