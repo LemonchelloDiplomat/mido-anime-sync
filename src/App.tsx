@@ -3762,6 +3762,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
             <SameWorkReviewPanel
               library={library.map((item) => item.anime)}
+              locale={appLocale}
               relations={animeRelations}
               onApprove={async (relation) => {
                 if (!repository) throw new Error(translate(appLocale, "library", "libraryNotReady"));
