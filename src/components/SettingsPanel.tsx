@@ -1,4 +1,4 @@
-import type { AppLocale } from "../i18n.js";
+import { t, type AppLocale } from "../i18n.js";
 
 type Props = {
   locale: AppLocale;
@@ -15,13 +15,13 @@ export function SettingsPanel({ locale, onLocaleChange }: Props) {
       </header>
       <article className="preferences-card">
         <div>
-          <h2>Язык интерфейса</h2>
-          <p>Язык подписей, навигации и текстов приложения.</p>
+          <h2>{t(locale, "language")}</h2>
+          <p>{locale === "ru" ? "Язык подписей, навигации и текстов приложения." : locale === "ja" ? "アプリの表示言語を選択します。" : "Choose the language used by the application interface."}</p>
         </div>
-        <select aria-label="Язык интерфейса" value={locale} onChange={(event) => onLocaleChange(event.target.value as AppLocale)}>
-          <option value="ru">Русский</option>
-          <option value="en">English</option>
-          <option value="ja">日本語</option>
+        <select aria-label={t(locale, "language")} value={locale} onChange={(event) => onLocaleChange(event.target.value as AppLocale)}>
+          <option value="ru">{t(locale, "russian")}</option>
+          <option value="en">{t(locale, "english")}</option>
+          <option value="ja">{t(locale, "japanese")}</option>
         </select>
       </article>
       <div className="preferences-note">
