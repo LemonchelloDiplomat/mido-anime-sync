@@ -4482,6 +4482,19 @@ body {
   background: #3c3023;
   color: #ffd17c;
 }
+.delete-personal-entry {
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 1px solid #5a353e;
+  border-radius: 9px;
+  background: transparent;
+  color: #e69aa5;
+  font-size: 11px;
+}
+.delete-personal-entry:hover:not(:disabled) {
+  border-color: #9c4d5b;
+  background: #39232a;
+}
 .anime-detail-personal-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
