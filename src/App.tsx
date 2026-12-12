@@ -224,7 +224,7 @@ function PersonalRatingControl({
               key={score}
               className={active ? "is-active" : ""}
               aria-label={`${score} / 10`}
-              aria-pressed={currentScore === score}
+              aria-pressed={currentScore != null && Math.round(currentScore) === score}
               tabIndex={open ? 0 : -1}
               onMouseEnter={() => setPreview(score)}
               onFocus={() => setPreview(score)}
