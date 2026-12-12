@@ -83,6 +83,8 @@ import {
   type RestorePreview,
 } from "./core/restore-preview.js";
 
+const appModuleStartedAt = performance.now();
+
 type LibraryItem = {
   anime: AnimeIdentity;
   entry: AnimeListEntry | undefined;
@@ -655,6 +657,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     let openedRepository: AnimeRepositoryPort | null = null;
 
     async function initialize() {
+      const dbStartedAt = performance.now();
       try {
         const databaseName = resolveLibraryDatabaseName(
           window.location.search,
@@ -665,6 +668,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         // the v1 catalog/library adapter only for an existing isolated test DB.
         // It never creates or upgrades an isolated database.
         const db = await openAnimeRepository(databaseName);
+        const dbOpenedAt = performance.now();
 
         if (cancelled) {
           db.close();
@@ -675,6 +679,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         setRepository(db);
 
         const [items, relations] = await Promise.all([db.getAll(), db.getAnimeRelations()]);
+        const dbReadAt = performance.now();
+
+        if (import.meta.env.DEV) {
+          console.info(
+            `[Mido startup] IndexedDB open: ${(dbOpenedAt - dbStartedAt).toFixed(1)} ms; library + relations read: ${(dbReadAt - dbOpenedAt).toFixed(1)} ms; total: ${(dbReadAt - dbStartedAt).toFixed(1)} ms; titles: ${items.length}`,
+          );
+        }
 
         if (!cancelled) {
           setLibrary(items);
@@ -700,6 +711,30 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       openedRepository?.close();
     };
   }, []);
+
+  useEffect(() => {
+    if (loading) return;
+    const splash = document.getElementById("boot-splash");
+    if (!splash) return;
+
+    // Wait until React has committed the library view, then fade the static
+    // HTML splash. The local IndexedDB read is the readiness gate.
+    const frame = window.requestAnimationFrame(() => {
+      splash.classList.add("is-hidden");
+      const delay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 260;
+      window.setTimeout(() => splash.remove(), delay);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [loading]);
+
+  useEffect(() => {
+    if (loading || !import.meta.env.DEV) return;
+    window.requestAnimationFrame(() => {
+      console.info(
+        `[Mido startup] App and local library first frame: ${(performance.now() - appModuleStartedAt).toFixed(1)} ms; titles: ${library.length}`,
+      );
+    });
+  }, [loading, library.length]);
 
   useEffect(() => {
     if ((!historyOpen && !syncCenterOpen) || !repository) return;
