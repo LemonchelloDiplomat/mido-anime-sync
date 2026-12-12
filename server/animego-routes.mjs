@@ -357,7 +357,7 @@ function animeGoDetailField(html, label) {
       .replace(/^[\s:,-]+|[\s,;]+$/g, "").trim();
     if (value) return value;
   }
-  const nextLabel = /(?:>|\s)(?:Тип|Эпизоды|Статус|Жанр|Темы|Первоисточник|Сезон|Выпуск|Рейтинг MPAA|Возрастные ограничения|Возрастной рейтинг|Возрастное ограничение|Длительность|Студия)\s*:?\s*/ig;
+  const nextLabel = /(?:>|\s)(?:Тип|Эпизоды|Статус|Жанр|Темы|Первоисточник|Сезон|Выпуск|Рейтинг MPAA|Возрастные ограничения|Возрастной рейтинг|Возрастное ограничение|Длительность|Студия|Страна|Автор оригинала|Автор|Режиссёр|Режиссер|Сценарист|Композитор|Продюсер)\s*:?\s*/ig;
   nextLabel.lastIndex = valueStart;
   const next = nextLabel.exec(source);
   const valueEnd = next ? source.lastIndexOf("<", next.index) : source.length;
@@ -445,6 +445,19 @@ export function parseAnimeGoDetail(html, url) {
     "MPAA",
   ].map((label) => animeGoDetailField(html, label)).find(Boolean) || "";
   const releaseText = animeGoDetailField(html, "Выпуск");
+  const themeText = animeGoDetailField(html, "Темы");
+  const sourceMaterial = animeGoDetailField(html, "Первоисточник");
+  const studioText = animeGoDetailField(html, "Студия");
+  const countryOfOrigin = animeGoDetailField(html, "Страна");
+  const seasonText = animeGoDetailField(html, "Сезон").toLowerCase();
+  const durationText = animeGoDetailField(html, "Длительность");
+  const staff = [
+    ...["Автор оригинала", "Автор"].flatMap((label) => animeGoDetailField(html, label).split(/[,·]/).map((name) => name.trim()).filter(Boolean).map((name) => ({ name, role: "author" }))),
+    ...["Режиссёр", "Режиссер"].flatMap((label) => animeGoDetailField(html, label).split(/[,·]/).map((name) => name.trim()).filter(Boolean).map((name) => ({ name, role: "director" }))),
+    ...animeGoDetailField(html, "Сценарист").split(/[,·]/).map((name) => name.trim()).filter(Boolean).map((name) => ({ name, role: "screenplay" })),
+    ...animeGoDetailField(html, "Композитор").split(/[,·]/).map((name) => name.trim()).filter(Boolean).map((name) => ({ name, role: "music" })),
+  ];
+  const producers = animeGoDetailField(html, "Продюсер").split(/[,·]/).map((name) => name.trim()).filter(Boolean).map((name) => ({ name }));
   const yearFromJsonLd = Number(String(jsonLd.datePublished || "").slice(0, 4)) || null;
   const yearFromRelease = Number(releaseText.match(/\b(?:19|20)\d{2}\b/)?.[0]) || null;
   const year = yearFromJsonLd || yearFromRelease || null;
@@ -457,6 +470,11 @@ export function parseAnimeGoDetail(html, url) {
   const format = animeGoFormat(typeText);
   const ageRating = animeGoAgeRating(ageText);
   const releaseStatus = animeGoReleaseStatus(statusText);
+  const season = /зим|winter/.test(seasonText) ? "WINTER" : /весн|spring/.test(seasonText) ? "SPRING" : /лет|summer/.test(seasonText) ? "SUMMER" : /осен|fall|autumn/.test(seasonText) ? "FALL" : null;
+  const seasonYear = Number(seasonText.match(/\b(?:19|20)\d{2}\b/)?.[0]) || year || null;
+  const durationMinutes = Number(durationText.match(/\d+/)?.[0]) || null;
+  const themes = [...new Set(themeText.split(/[,·]/).map((value) => value.trim()).filter(Boolean))];
+  const studios = [...new Set(studioText.split(/[,·]/).map((value) => value.trim()).filter(Boolean))].map((name) => ({ name }));
   const startDate = animeGoDate(releaseText, jsonLd.datePublished);
   const episodeCount = Number(jsonLd.numberOfEpisodes) || Number(animeGoDetailField(html, "Эпизоды").match(/\d+/)?.[0]) || null;
   const alternateName = String(jsonLd.alternateName || "");
@@ -487,13 +505,22 @@ export function parseAnimeGoDetail(html, url) {
       synopsis: description,
       ...(startDateParts ? { startDateParts } : {}),
       genres,
+      ...(themes.length ? { themes } : {}),
+      ...(studios.length ? { studios } : {}),
+      ...(staff.length ? { staff } : {}),
+      ...(producers.length ? { producers } : {}),
+      ...(sourceMaterial ? { sourceMaterial } : {}),
+      ...(countryOfOrigin ? { countryOfOrigin } : {}),
+      ...(durationMinutes ? { durationMinutes } : {}),
+      ...(season ? { season } : {}),
+      ...(seasonYear ? { seasonYear } : {}),
       ageRating,
       posterUrl: poster,
       averageScore: rating,
       ...(typeof rating === "number" ? { providerScores: { animego: {
         averageScore: { value: rating, scale: 10, normalizedValue: Math.round(rating * 1000) / 100, kind: "average" },
       } } } : {}),
-      providerMetadata: { animego: { rawAgeRating: ageRating ?? null, releaseStatus: releaseStatus ?? null } },
+      providerMetadata: { animego: { rawAgeRating: ageRating ?? null, releaseStatus: releaseStatus ?? null, rawSeason: seasonText || null, rawStudio: studioText || null, rawSourceMaterial: sourceMaterial || null } },
       startDate,
       ...(releaseStatus ? { releaseStatus } : {}),
     },
