@@ -116,6 +116,8 @@ export interface AnimeIdentity {
   providerMetadata?: Partial<Record<ServiceId, Record<string, unknown>>>;
   ageRating?: AnimeAgeRating | null;
   posterUrl?: string | null;
+  /** Provider/catalogue that supplied the currently selected poster URL. */
+  posterSource?: string | null;
   averageScore?: number | null;
   startDate?: string | null;
   startDateParts?: AnimeFuzzyDate | null;
