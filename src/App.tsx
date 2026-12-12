@@ -3201,8 +3201,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <div className="history-heading">
                 <div>
                   <div className="eyebrow">SYNC ACTIVITY</div>
-                  <h1>История синхронизации</h1>
-                  <p>Все запуски синхронизации, включая сеансы без изменений, и подробности каждой операции</p>
+                  <h1>{translate(appLocale, "sync", "historyTitle")}</h1>
+                  <p>{translate(appLocale, "sync", "historyDescription")}</p>
                 </div>
                 <div className="history-heading-actions">
                   <button
@@ -3210,12 +3210,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     type="button"
                     onClick={() => downloadSyncHistory(historySessionRecords, historyOperations)}
                     disabled={historyOperations.length === 0 && historySessionRecords.length === 0}
-                    title="Экспортировать все сеансы и операции, включая скрытые текущими фильтрами"
+                    title={translate(appLocale, "sync", "exportAll")}
                   >
-                    ↓ Экспорт JSON
+                    ↓ {translate(appLocale, "sync", "exportJson")}
                   </button>
                   <button className="secondary-button" type="button" onClick={refreshHistory} disabled={historyLoading || !repository}>
-                    {historyLoading ? "Обновляем..." : "↻ Обновить"}
+                    {historyLoading ? translate(appLocale, "sync", "refreshing") : translate(appLocale, "sync", "refresh")}
                   </button>
                 </div>
               </div>
@@ -3259,8 +3259,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               ) : historySessions.length === 0 ? (
                 <div className="empty-state">
                   <div className="empty-icon">◷</div>
-                  <h3>{historyOperations.length === 0 ? "История пока пуста" : "Ничего не найдено"}</h3>
-                  <p>{historyOperations.length === 0 && historySessionRecords.length === 0 ? "Когда ты запустишь синхронизацию с MAL или AniList, каждый запуск появится здесь, даже если изменений не будет." : "Измени фильтры, чтобы увидеть другие сеансы и операции."}</p>
+                  <h3>{historyOperations.length === 0 ? translate(appLocale, "sync", "historyEmpty") : translate(appLocale, "sync", "noResults")}</h3>
+                  <p>{historyOperations.length === 0 && historySessionRecords.length === 0 ? translate(appLocale, "sync", "historyEmptyHint") : translate(appLocale, "sync", "historyFilterHint")}</p>
                 </div>
               ) : (
                 <div className="history-session-list">
@@ -3292,9 +3292,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                                 type="button"
                                 disabled={accountSyncing !== null}
                                 onClick={() => void handleSyncToAccount(session.provider)}
-                                title="Сначала заново сверить текущее состояние сервиса, затем построить новый план"
+                                title=translate(appLocale, "sync", "recheckDescription")
                               >
-                                {accountSyncing === session.provider ? "Сверяем..." : "Пересверить и продолжить"}
+                                {accountSyncing === session.provider ? translate(appLocale, "sync", "checking") : translate(appLocale, "sync", "recheckContinue")}
                               </button>
                             )}
                           </div>
@@ -3319,10 +3319,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                                 <div><span>{translate(appLocale, "library", "status")}</span><strong>{operation.entry?.status ? getStatusLabel(appLocale, operation.entry.status) ?? translate(appLocale, "library", "unknownStatus") : "Нет данных"}</strong></div>
                                 <div><span>Прогресс</span><strong>{operation.entry?.progress ?? "—"}{operation.entry?.progress != null ? " эп." : ""}</strong></div>
                                 <div><span>Оценка</span><strong>{operation.entry?.score == null || operation.entry.score === 0 ? "Не оценено" : operation.entry.score + " / 100"}</strong></div>
-                                {operation.provider === "anilist" && <div><span>Избранное</span><strong>{operation.entry?.favorite == null ? "Нет данных" : operation.entry.favorite ? "Да" : "Нет"}</strong></div>}
+                                {operation.provider === "anilist" && <div><span>{translate(appLocale, "library", "favorite")}</span><strong>{operation.entry?.favorite == null ? "Нет данных" : operation.entry.favorite ? translate(appLocale, "sync", "yes") : translate(appLocale, "sync", "no")}</strong></div>}
                                 {operation.externalId && <div><span>Внешний ID</span><strong>{operation.externalId}</strong></div>}
                                 <div><span>Попыток</span><strong>{operation.attempts ?? 0}</strong></div>
-                                {operation.error && <div className="history-operation-error"><span>Ошибка</span><strong>{operation.error}</strong></div>}
+                                {operation.error && <div className="history-operation-error"><span>{translate(appLocale, "sync", "failed")}</span><strong>{operation.error}</strong></div>}
                               </div>
                             </details>
                           ))}
