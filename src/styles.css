@@ -5039,3 +5039,42 @@ body {
   .anime-detail-progress-control { max-width: 166px; }
   .anime-detail-facts dl { grid-template-columns: 1fr; }
 }
+
+
+/* Catalogue rating badge: flush with the poster's top-left corner. */
+.anime-card .anime-cover .poster-score {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: auto;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 25px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 0 0 8px 0;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  box-shadow: none;
+  text-shadow: none;
+  backdrop-filter: none;
+}
+
+.anime-card .anime-cover .poster-score--low {
+  background: #dc2626;
+}
+
+.anime-card .anime-cover .poster-score--medium {
+  background: #b45309;
+  color: #fff;
+}
+
+.anime-card .anime-cover .poster-score--high {
+  background: #16a34a;
+}
