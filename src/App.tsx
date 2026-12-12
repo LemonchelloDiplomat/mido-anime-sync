@@ -28,6 +28,7 @@ import { openAnimeRepository } from "./storage/app-repository-factory.js";
 import { resolveLibraryDatabaseName } from "./storage/database-name.js";
 import { validateSnapshot } from "./storage/snapshot-validation.js";
 import { DEFAULT_LIBRARY_FILTERS, filterLibrary, type LibraryFilters } from "./core/library-filter.js";
+import { sharesAnimeIdentity } from "./core/catalog-identity.js";
 import { getAnimeSeasonEvidence } from "./core/matching.js";
 import { aniListMetadataProvider, fetchAniListAnimeDetails, getAniListMetadataCandidates, searchAniListAnime, type AniListAnimeDetails } from "./services/anilist.js";
 import { parseMyAnimeListXml, readMyAnimeListExport } from "./services/myanimelist-import.js";
@@ -637,12 +638,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     : animeDetails?.anime ?? selectedAnime;
 
   const selectedLibraryItem = selectedDisplayAnime
-    ? library.find(({ anime }) =>
-        anime.id === selectedDisplayAnime.id ||
-        Object.entries(selectedDisplayAnime.externalIds).some(([provider, externalId]) =>
-          Boolean(externalId) && anime.externalIds[provider as ServiceId] === externalId
-        )
-      )
+    ? library.find(({ anime }) => sharesAnimeIdentity(selectedDisplayAnime, anime))
     : undefined;
 
   async function addCatalogAnime(anime: AnimeIdentity) {
@@ -655,10 +651,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     try {
       const currentItems = await repository.getAll();
       const existing = currentItems.find(({ anime: current }) =>
-        current.id === anime.id ||
-        Object.entries(anime.externalIds).some(([provider, externalId]) =>
-          Boolean(externalId) && current.externalIds[provider as ServiceId] === externalId
-        )
+        sharesAnimeIdentity(anime, current)
       );
 
       const targetId = existing?.anime.id ?? anime.id;
