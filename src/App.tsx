@@ -3960,7 +3960,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 <div
                   className={`anime-detail-banner ${animeDetails?.bannerImage || selectedDisplayAnime.bannerUrl ? "" : "anime-detail-banner-fallback"}`}
                   style={{
-                    backgroundImage: `linear-gradient(90deg, #101016 0%, #10101655 52%, #10101699 100%), url("${animeDetails?.bannerImage ?? selectedDisplayAnime.bannerUrl ?? selectedDisplayAnime.posterUrl ?? ""}")`,
+                    backgroundImage: [
+                      "linear-gradient(90deg, #101016 0%, #10101655 52%, #10101699 100%)",
+                      (animeDetails?.bannerImage ?? selectedDisplayAnime.bannerUrl ?? selectedDisplayAnime.posterUrl)
+                        ? `url("${animeDetails?.bannerImage ?? selectedDisplayAnime.bannerUrl ?? selectedDisplayAnime.posterUrl}")`
+                        : "none",
+                    ].join(", "),
                   }}
                   aria-hidden="true"
                 />
