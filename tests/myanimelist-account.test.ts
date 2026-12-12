@@ -69,6 +69,15 @@ describe("MyAnimeList account list importer", () => {
     expect(snapshot.entries[0]?.status).toBe("REWATCHING");
   });
 
+  it("does not turn an unrated MAL mean of zero into a catalogue rating", () => {
+    const snapshot = parseMyAnimeListApiList([{
+      node: { id: 2, title: "Unrated title", mean: 0 },
+      list_status: { status: "watching", score: 0, num_episodes_watched: 0 },
+    }]);
+    expect(snapshot.anime[0]?.averageScore).toBeNull();
+    expect(snapshot.anime[0]?.providerScores?.myanimelist?.meanScore).toBeUndefined();
+  });
+
   it("rejects duplicate remote IDs", () => {
     const entry = { node: { id: 1, title: "One" }, list_status: { status: "completed", score: 10, num_episodes_watched: 1 } };
     expect(() => parseMyAnimeListApiList([entry, entry])).toThrow(/повторяющийся ID/);
