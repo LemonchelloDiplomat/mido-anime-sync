@@ -103,7 +103,7 @@ export function HomeDashboard({
           </button>
         </div>
         <div className="home-stat-grid">
-          {statCards.map(({ key, label, icon: Icon, tone }, index) => (
+          {statCards.map(({ key, labelKey, icon: Icon, tone }, index) => (
             <motion.article
               className={`home-stat-card tone-${tone}`}
               key={key}
@@ -113,7 +113,7 @@ export function HomeDashboard({
             >
               <div className="home-stat-icon"><Icon size={19} /></div>
               <strong>{loading ? "…" : values[key].toLocaleString(numberLocale)}</strong>
-              <span>{{translate(locale, "common", labelKey)}</span>
+              <span>{translate(locale, "common", labelKey)}</span>
             </motion.article>
           ))}
         </div>
@@ -126,7 +126,7 @@ export function HomeDashboard({
               <span className="home-eyebrow">{translate(locale, "common", "continueEyebrow")}</span>
               <h2>{translate(locale, "common", "continueTitle")}</h2>
             </div>
-            <button type="button" className="home-icon-action" onClick={onOpenLibrary} aria-label="{translate(locale, "common", "openLibrary")}">
+            <button type="button" className="home-icon-action" onClick={onOpenLibrary} aria-label={translate(locale, "common", "openLibraryAria")}>
               <Compass size={18} />
             </button>
           </div>
