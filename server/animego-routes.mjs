@@ -394,14 +394,21 @@ function animeGoAgeRating(value) {
 }
 
 function animeGoDate(value, jsonLdDate) {
+  const isValidDate = (candidate) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(candidate)) return false;
+    const parsed = new Date(candidate + "T00:00:00.000Z");
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === candidate;
+  };
   const iso = String(jsonLdDate || "").match(/\b(19|20)\d{2}-\d{2}-\d{2}\b/)?.[0];
-  if (iso) return iso;
+  if (iso && isValidDate(iso)) return iso;
   const text = String(value || "").toLowerCase();
   const match = text.match(/(?:с\s*)?(\d{1,2})\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\s+(\d{4})/i);
   if (!match) return null;
   const months = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
   const month = months.indexOf(match[2]) + 1;
-  return month > 0 ? match[3] + "-" + String(month).padStart(2,"0") + "-" + String(Number(match[1])).padStart(2,"0") : null;
+  if (month <= 0) return null;
+  const candidate = match[3] + "-" + String(month).padStart(2, "0") + "-" + String(Number(match[1])).padStart(2, "0");
+  return isValidDate(candidate) ? candidate : null;
 }
 
 function animeGoGenres(html, jsonLdGenres) {
@@ -453,6 +460,12 @@ export function parseAnimeGoDetail(html, url) {
   const startDate = animeGoDate(releaseText, jsonLd.datePublished);
   const episodeCount = Number(jsonLd.numberOfEpisodes) || Number(animeGoDetailField(html, "Эпизоды").match(/\d+/)?.[0]) || null;
   const alternateName = String(jsonLd.alternateName || "");
+  const description = stripTags(attr(descTag, "content")) || null;
+  const startDateParts = startDate ? {
+    year: Number(startDate.slice(0, 4)),
+    month: Number(startDate.slice(5, 7)),
+    day: Number(startDate.slice(8, 10)),
+  } : undefined;
   return {
     provider: "animego",
     externalId: id,
@@ -460,7 +473,7 @@ export function parseAnimeGoDetail(html, url) {
     title,
     alternativeTitles: [alternateName].filter(Boolean),
     posterUrl: poster,
-    description: stripTags(attr(descTag, "content")) || null,
+    description,
     year,
     episodeCount,
     rating,
@@ -471,6 +484,8 @@ export function parseAnimeGoDetail(html, url) {
       year,
       ...(format ? { format } : {}),
       episodes: episodeCount,
+      synopsis: description,
+      ...(startDateParts ? { startDateParts } : {}),
       genres,
       ageRating,
       posterUrl: poster,
