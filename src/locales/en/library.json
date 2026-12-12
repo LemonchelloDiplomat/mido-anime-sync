@@ -4,5 +4,7 @@
   "status": "Status",
   "progress": "Progress",
   "personalScore": "My rating",
-  "favorite": "Favorites"
+  "favorite": "Favorites",
+  "episodeCount_one": "{{count}} episode",
+  "episodeCount_other": "{{count}} episodes"
 }
