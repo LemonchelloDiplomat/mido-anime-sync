@@ -4061,11 +4061,11 @@ body {
 }
 
 @media (max-width: 1180px) {
-  .search-page { inset-left: 224px; }
+  .search-page { left: 224px; }
 }
 
 @media (max-width: 900px) {
-  .search-page { inset-left: 74px; }
+  .search-page { left: 74px; }
   .search-page-header { padding-inline: 22px; }
 }
 
