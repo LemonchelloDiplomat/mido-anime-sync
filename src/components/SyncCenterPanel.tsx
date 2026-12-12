@@ -14,6 +14,7 @@ type Props = {
   integrationStatusError: string;
   runtime: StreamingRuntime | null;
   accountSyncing: SyncProvider | null;
+  animeGoSyncing: boolean;
   sessions: SyncSession[];
   operations: SyncOperation[];
   queue: QueueSummary;
@@ -91,6 +92,7 @@ export function SyncCenterPanel({
   integrationStatusError,
   runtime,
   accountSyncing,
+  animeGoSyncing,
   sessions,
   operations,
   queue,
@@ -168,7 +170,7 @@ export function SyncCenterPanel({
             const statusLabel = providerConnectionLabel(provider.id, integrationStatus, streamingStatuses, yummyStatus);
             const connected = statusLabel === "Подключён";
             const busy = Boolean(provider.syncProvider && accountSyncing === provider.syncProvider) ||
-              (provider.id === "animego" && accountSyncing === "mal");
+              (provider.id === "animego" && animeGoSyncing);
             const syncSupported = Boolean(provider.syncProvider) || provider.id === "animego";
             const buttonLabel = provider.id === "anixart"
               ? "Получить списки в подключениях"
