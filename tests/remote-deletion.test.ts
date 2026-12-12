@@ -97,7 +97,7 @@ describe("safe remote deletion workflow", () => {
       },
     });
 
-    expect(result.deleted).toBe(0);
+    expect(result.submitted).toBe(0);
     expect(result.failures).toHaveLength(1);
     expect(pending.has("delete-mal-local:1")).toBe(true);
     expect(journal.get(operation().id)).toMatchObject({
@@ -120,7 +120,6 @@ describe("safe remote deletion workflow", () => {
 
     await executeRemoteDeletions("mal", firstCandidates, [firstOperation], {
       deleteAccountEntry: vi.fn().mockRejectedValue(new Error("temporary failure")),
-      deleteDeletionIntent: async (id) => { pending.delete(id); },
       updateSyncOperation: async () => undefined,
     });
 
