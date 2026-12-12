@@ -188,5 +188,9 @@
   "backupExportSaved": "バックアップを保存しました: {{path}}。",
   "clearLibraryConfirm": "ローカルライブラリ全体を削除しますか？アニメとすべてのローカル記録（{{count}}件）、サービス元の記録、リンク、競合の決定、削除待ち項目が削除されます。MyAnimeListとAniListのデータは変更されません。同期履歴と接続済みアカウントは保持されます。消去前にバックアップをダウンロードします。",
   "deleteConfirmWord": "削除",
-  "clearLibraryPrompt": "この操作は取り消せません。確認のため {{word}} と入力してください:"
+  "clearLibraryPrompt": "この操作は取り消せません。確認のため {{word}} と入力してください:",
+  "unknownDate": "日付不明",
+  "unknownStatus": "不明な状態",
+  "animeIdLabel": "アニメID: {{id}}",
+  "historyUpdateFailed": "履歴を更新できませんでした。"
 }

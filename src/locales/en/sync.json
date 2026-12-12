@@ -93,5 +93,6 @@
   "waiting": "Pending",
   "loadingHistory": "Loading history",
   "readingLocalJournal": "Reading the journal from the local database.",
-  "operationSessionCount": "{{operations}} operations · {{sessions}} sessions"
+  "operationSessionCount": "{{operations}} operations · {{sessions}} sessions",
+  "totalOperations": "Total operations"
 }

@@ -188,5 +188,9 @@
   "backupExportSaved": "Backup saved: {{path}}.",
   "clearLibraryConfirm": "Delete the entire local library? This removes anime and all local entries ({{count}} titles), source-service entries, links, conflict decisions, and pending deletions. Data on MyAnimeList and AniList will NOT change. Sync history and connected accounts will be preserved. The app downloads a backup before clearing.",
   "deleteConfirmWord": "DELETE",
-  "clearLibraryPrompt": "This action cannot be undone. Type {{word}} to confirm:"
+  "clearLibraryPrompt": "This action cannot be undone. Type {{word}} to confirm:",
+  "unknownDate": "Unknown date",
+  "unknownStatus": "Unknown status",
+  "animeIdLabel": "Anime ID: {{id}}",
+  "historyUpdateFailed": "Could not refresh the history."
 }

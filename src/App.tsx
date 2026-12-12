@@ -2757,26 +2757,26 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   }, [historyOperations, historySessionRecords, filteredHistoryOperations, historyProviderFilter, historyStatusFilter]);
 
   function formatHistoryDate(value: string | undefined) {
-    if (typeof value !== "string" || !value) return "Дата неизвестна";
+    if (typeof value !== "string" || !value) return translate(appLocale, "common", "unknownDate");
     const date = new Date(value);
     return Number.isNaN(date.getTime())
       ? value
-      : date.toLocaleString("ru-RU", { dateStyle: "medium", timeStyle: "short" });
+      : date.toLocaleString(appLocale === "ru" ? "ru-RU" : appLocale === "ja" ? "ja-JP" : "en-US", { dateStyle: "medium", timeStyle: "short" });
   }
 
   function historyStatusLabel(status: SyncOperation["status"]) {
     return ({
-      pending: "Ожидает",
-      in_progress: "Выполняется",
-      succeeded: "Успешно",
-      failed: "Ошибка",
-      cancelled: "Прервана",
-    })[status] ?? "Неизвестный статус";
+      pending: translate(appLocale, "sync", "pending"),
+      in_progress: translate(appLocale, "sync", "inProgress"),
+      succeeded: translate(appLocale, "sync", "success"),
+      failed: translate(appLocale, "sync", "failed"),
+      cancelled: translate(appLocale, "sync", "cancelled"),
+    })[status] ?? translate(appLocale, "common", "unknownStatus");
   }
 
   function historyAnimeTitle(operation: SyncOperation) {
     const anime = operation.anime ?? library.find((item) => item.anime.id === operation.animeId)?.anime;
-    return anime?.titles.english ?? anime?.titles.romaji ?? anime?.titles.native ?? `Аниме ID: ${operation.animeId}`;
+    return anime?.titles.english ?? anime?.titles.romaji ?? anime?.titles.native ?? translate(appLocale, "common", "animeIdLabel").replace("{{id}}", operation.animeId);
   }
 
   async function syncAnimeGoAccount() {
@@ -2884,7 +2884,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               Boolean(session && typeof session.sessionId === "string" && session.sessionId.length > 0))
           : []);
       })
-      .catch((err: unknown) => setHistoryError(err instanceof Error ? err.message : "Не удалось обновить историю."))
+      .catch((err: unknown) => setHistoryError(err instanceof Error ? err.message : translate(appLocale, "common", "historyUpdateFailed")))
       .finally(() => setHistoryLoading(false));
   }
 
@@ -3237,7 +3237,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 <article><span>{translate(appLocale, "sync", "noChanges")}</span><strong>{historySessionRecords.filter((session) => session.status === "succeeded" && session.operationCount === 0).length}</strong></article>
                 <article><span>{translate(appLocale, "sync", "successfulSessions")}</span><strong className="history-count-success">{historySessionRecords.filter((session) => session.status === "succeeded").length}</strong></article>
                 <article><span>{translate(appLocale, "sync", "failedSessions")}</span><strong className="history-count-failed">{historySessionRecords.filter((session) => session.status === "failed").length}</strong></article>
-                <article><span>Всего операций</span><strong>{historyOperations.length}</strong></article>
+                <article><span>{translate(appLocale, "sync", "totalOperations")}</span><strong>{historyOperations.length}</strong></article>
               </div>
 
               <div className="history-toolbar">
@@ -3406,7 +3406,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               {translate(appLocale, "library", "localLibrary")}
             </div>
             <button className="secondary-button" onClick={() => setSettingsOpen(true)}>
-              Подключить →
+              {translate(appLocale, "library", "connect")} →
             </button>
           </section>
 
@@ -3569,7 +3569,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                               {" · "}{suggestion.matchKind === "exact-title" ? translate(appLocale, "library", "exactTitle") : translate(appLocale, "library", "similarTitle")}
                               {" · "}{Math.round(suggestion.score * 100)}%
                               {suggestion.anime.year ? ` · ${suggestion.anime.year}` : ""}
-                              {suggestion.anime.episodes != null ? ` · ${suggestion.anime.episodes} сер.` : ""}
+                              {suggestion.anime.episodes != null ? ` · ${suggestion.anime.episodes} ${translate(appLocale, "library", "episodesShort")}` : ""}
                               {suggestion.warnings.length ? ` · ⚠ ${suggestion.warnings.join("; ")}` : ""}
                             </option>
                           ))}
@@ -3884,7 +3884,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                         <h3><button type="button" className="library-detail-title" onClick={() => openAnimeDetails(anime)}>{title}</button></h3>
                         <p className="anime-subtitle">{anime.titles.romaji ?? " "}</p>
                         <div className="anime-catalog-meta">
-                          {[getLocalizedAnimeFormat(appLocale, anime.format), anime.year, anime.season ? `${getSeasonLabel(appLocale, anime.season)} ${anime.seasonYear ?? ""}`.trim() : null, anime.ageRating, anime.startDate, anime.endDate, releaseStatusLabel, anime.episodes != null ? `${anime.episodes} эп.` : null, anime.episodesAired != null ? `${anime.episodesAired} вышло` : null, anime.durationMinutes != null ? `${anime.durationMinutes} мин.` : null, anime.countryOfOrigin, anime.sourceMaterial, ...(anime.genres ?? [])].filter(Boolean).join(" · ") || translate(appLocale, "library", "noMetadataYet")}
+                          {[getLocalizedAnimeFormat(appLocale, anime.format), anime.year, anime.season ? `${getSeasonLabel(appLocale, anime.season)} ${anime.seasonYear ?? ""}`.trim() : null, anime.ageRating, anime.startDate, anime.endDate, releaseStatusLabel, anime.episodes != null ? `${anime.episodes} ${translate(appLocale, "library", "episodesShort")}` : null, anime.episodesAired != null ? `${anime.episodesAired} ${translate(appLocale, "library", "aired")}` : null, anime.durationMinutes != null ? `${anime.durationMinutes} ${translate(appLocale, "library", "minutes")}` : null, anime.countryOfOrigin, anime.sourceMaterial, ...(anime.genres ?? [])].filter(Boolean).join(" · ") || translate(appLocale, "library", "noMetadataYet")}
                         </div>
                         {Object.entries(anime.providerScores ?? {}).some(([, metrics]) => metrics.averageScore || metrics.meanScore) && (
                           <div className="anime-catalog-meta">

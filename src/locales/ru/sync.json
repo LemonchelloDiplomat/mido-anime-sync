@@ -93,5 +93,6 @@
   "waiting": "Ожидает",
   "loadingHistory": "Загружаем историю",
   "readingLocalJournal": "Читаем журнал из локальной базы данных.",
-  "operationSessionCount": "{{operations}} операций · {{sessions}} сеансов"
+  "operationSessionCount": "{{operations}} операций · {{sessions}} сеансов",
+  "totalOperations": "Всего операций"
 }
