@@ -38,6 +38,31 @@ export function canAdvanceSyncBaseline(
   return failedWrites === 0 && unresolvedConflicts === 0;
 }
 
+/** Confirm that a provider persisted the personal fields requested by the sync plan. */
+export function verifyProviderEntry(
+  provider: SyncProvider,
+  expected: AnimeListEntry,
+  actual: AnimeListEntry,
+): string[] {
+  const mismatches: string[] = [];
+  if (expected.status !== actual.status) {
+    mismatches.push(`status: expected ${expected.status}, received ${actual.status}`);
+  }
+  if (expected.progress !== actual.progress) {
+    mismatches.push(`progress: expected ${expected.progress}, received ${actual.progress}`);
+  }
+  if (
+    comparableFieldValue(provider, "score", expected.score) !==
+    comparableFieldValue(provider, "score", actual.score)
+  ) {
+    mismatches.push(`score: expected ${String(expected.score)}, received ${String(actual.score)}`);
+  }
+  if (providerSupportsFavorite(provider) && expected.favorite !== actual.favorite) {
+    mismatches.push(`favorite: expected ${String(expected.favorite)}, received ${String(actual.favorite)}`);
+  }
+  return mismatches;
+}
+
 export interface SyncPlan {
   provider: SyncProvider;
   remoteCreates: Array<{ externalId: string; entry: AnimeListEntry }>;
