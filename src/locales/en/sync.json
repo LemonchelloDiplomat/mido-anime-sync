@@ -80,5 +80,18 @@
   "no": "No",
   "operations": "operations",
   "unchanged": "unchanged",
-  "attempts": "Attempts"
+  "attempts": "Attempts",
+  "totalSessions": "Total sessions",
+  "noChanges": "No changes",
+  "successfulSessions": "Successful sessions",
+  "failedSessions": "Sessions with errors",
+  "service": "Service",
+  "allServices": "All services",
+  "status": "Status",
+  "allStatuses": "All statuses",
+  "inProgress": "In progress",
+  "waiting": "Pending",
+  "loadingHistory": "Loading history",
+  "readingLocalJournal": "Reading the journal from the local database.",
+  "operationSessionCount": "{{operations}} operations · {{sessions}} sessions"
 }
