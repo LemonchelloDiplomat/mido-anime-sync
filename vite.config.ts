@@ -49,6 +49,11 @@ export default defineConfig({
     },
   ],
   server: {
+    // Cargo's target directory can contain thousands of generated files.
+    // Do not make Vite's watcher crawl it on HDD-based development machines.
+    watch: {
+      ignored: ["**/src-tauri/target/**", "**/target/**", "**/dist/**", "**/coverage/**"],
+    },
     proxy: {
       "/api": {
         target: "http://127.0.0.1:3001",
