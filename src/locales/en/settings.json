@@ -124,5 +124,10 @@
   "yummySyncSafetyNote": "Statuses for the selected mapping and adding favorites are sent for titles with an exact YummyAnime ID. Removing favorites, progress, and ratings are not synchronized yet.",
   "yummyLogin": "YummyAnime username",
   "captchaAnswerPlaceholder": "hCaptcha response, if requested",
-  "statusRewatching": "Rewatching"
+  "statusRewatching": "Rewatching",
+  "untitledList": "untitled",
+  "skipped": "skipped",
+  "fields": "fields",
+  "animeFields": "anime fields",
+  "userFields": "user fields"
 }
