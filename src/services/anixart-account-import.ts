@@ -109,7 +109,7 @@ function normalizeItem(raw: unknown, listStatus: AnixartListStatus, now: string)
     ...(format ? { format } : {}),
     ...(releaseDate ? { startDate: releaseDate, startDateParts: { year: Number(releaseDate.slice(0, 4)), month: Number(releaseDate.slice(5, 7)), day: Number(releaseDate.slice(8, 10)) } } : {}),
     ...(ageRating ? { ageRating } : {}),
-    titles: { ...(original ? { romaji: original } : {}), ...(russian ? { english: russian } : {}), synonyms },
+    titles: { ...(original ? { romaji: original } : {}), ...(russian ? { russian } : {}), synonyms },
     externalIds: { anixart: String(externalId) },
     episodes,
     episodesAired,
