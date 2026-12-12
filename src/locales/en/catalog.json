@@ -43,7 +43,7 @@
   "metadataAlreadyLinked": "Already linked",
   "notLinked": "none",
   "metadataSearching": "Searching candidates…",
-  "metadataFindIds": "Find MAL / AniList / Shikimori IDs",
+  "metadataFindIds": "Find IDs across five catalogs",
   "metadataNoMatches": "No matches found. Try another title, transliteration, or original spelling.",
   "metadataSearchFailed": "Could not search for candidates.",
   "metadataLinksSaved": "Links confirmed. Only selected external IDs were saved; personal data was not changed.",
