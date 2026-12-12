@@ -184,7 +184,7 @@
   "yummyStatusUnsupported": "YummyAnime has no separate list for the Rewatching status. The local change was saved, but the status was not sent.",
   "yummyWriteQueueFailed": "The local change was saved, but the YummyAnime update could not be queued.",
   "yummyWriteQueued": "The local change was saved. YummyAnime has not confirmed it yet, so it remains queued for automatic retry.",
-  "yummyWriteFailed": "The local change was saved, but YummyAnime did not confirm it after retries. Reconnect the account and import the list to retry."
+  "yummyWriteFailed": "The local change was saved, but YummyAnime did not confirm it after retries. Reconnect the account and import the list to retry.",
   "connectionsRefreshFailed": "Could not refresh the connection status.",
   "syncStatusRefreshFailed": "Could not refresh the synchronization status.",
   "backupExportCancelled": "Backup export was cancelled.",
