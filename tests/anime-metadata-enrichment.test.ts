@@ -660,6 +660,7 @@ describe("catalogue metadata normalization", () => {
       season: "SPRING",
       seasonYear: 2012,
     });
+    expect(mapped?.titles.russian).toBe("Санка Рэа");
     expect(mapped?.titles.synonyms).toContain("Санка Рэа");
     expect(mapped?.providerScores?.shikimori?.averageScore?.voteCount).toBe(2500);
   });
