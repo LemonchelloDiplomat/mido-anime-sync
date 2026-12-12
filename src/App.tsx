@@ -3223,39 +3223,39 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               {historyError && <div className="error-message" role="alert">{historyError}</div>}
 
               <div className="history-overview">
-                <article><span>Всего сеансов</span><strong>{historySessionRecords.length}</strong></article>
-                <article><span>Без изменений</span><strong>{historySessionRecords.filter((session) => session.status === "succeeded" && session.operationCount === 0).length}</strong></article>
-                <article><span>Успешные сеансы</span><strong className="history-count-success">{historySessionRecords.filter((session) => session.status === "succeeded").length}</strong></article>
-                <article><span>Сеансы с ошибками</span><strong className="history-count-failed">{historySessionRecords.filter((session) => session.status === "failed").length}</strong></article>
+                <article><span>{translate(appLocale, "sync", "totalSessions")}</span><strong>{historySessionRecords.length}</strong></article>
+                <article><span>{translate(appLocale, "sync", "noChanges")}</span><strong>{historySessionRecords.filter((session) => session.status === "succeeded" && session.operationCount === 0).length}</strong></article>
+                <article><span>{translate(appLocale, "sync", "successfulSessions")}</span><strong className="history-count-success">{historySessionRecords.filter((session) => session.status === "succeeded").length}</strong></article>
+                <article><span>{translate(appLocale, "sync", "failedSessions")}</span><strong className="history-count-failed">{historySessionRecords.filter((session) => session.status === "failed").length}</strong></article>
                 <article><span>Всего операций</span><strong>{historyOperations.length}</strong></article>
               </div>
 
               <div className="history-toolbar">
                 <label>
-                  Сервис
+                  {translate(appLocale, "sync", "service")}
                   <select className="filter-select" value={historyProviderFilter} onChange={(event) => setHistoryProviderFilter(event.target.value as typeof historyProviderFilter)}>
-                    <option value="all">Все сервисы</option>
+                    <option value="all">{translate(appLocale, "sync", "allServices")}</option>
                     <option value="mal">MyAnimeList</option>
                     <option value="anilist">AniList</option>
                     <option value="shikimori">Shikimori</option>
                   </select>
                 </label>
                 <label>
-                  Статус
+                  {translate(appLocale, "sync", "status")}
                   <select className="filter-select" value={historyStatusFilter} onChange={(event) => setHistoryStatusFilter(event.target.value as typeof historyStatusFilter)}>
-                    <option value="all">Все статусы</option>
-                    <option value="pending">Ожидает</option>
-                    <option value="in_progress">Выполняется</option>
-                    <option value="succeeded">Успешно</option>
-                    <option value="failed">Ошибка</option>
-                    <option value="cancelled">Прервана</option>
+                    <option value="all">{translate(appLocale, "sync", "allStatuses")}</option>
+                    <option value="pending">{translate(appLocale, "sync", "waiting")}</option>
+                    <option value="in_progress">{translate(appLocale, "sync", "inProgress")}</option>
+                    <option value="succeeded">{translate(appLocale, "sync", "success")}</option>
+                    <option value="failed">{translate(appLocale, "sync", "failed")}</option>
+                    <option value="cancelled">{translate(appLocale, "sync", "cancelled")}</option>
                   </select>
                 </label>
-                <span>{filteredHistoryOperations.length} операций · {historySessions.length} сеансов</span>
+                <span>{translate(appLocale, "sync", "operationSessionCount").replace("{{operations}}", String(filteredHistoryOperations.length)).replace("{{sessions}}", String(historySessions.length))}</span>
               </div>
 
               {historyLoading && historyOperations.length === 0 ? (
-                <div className="empty-state"><div className="empty-icon">◷</div><h3>Загружаем историю</h3><p>Читаем журнал из локальной базы данных.</p></div>
+                <div className="empty-state"><div className="empty-icon">◷</div><h3>{translate(appLocale, "sync", "loadingHistory")}</h3><p>{translate(appLocale, "sync", "readingLocalJournal")}</p></div>
               ) : historySessions.length === 0 ? (
                 <div className="empty-state">
                   <div className="empty-icon">◷</div>
