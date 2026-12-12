@@ -206,8 +206,26 @@ describe("YummyAnime adapter", () => {
       progress: 5,
       score: 90,
       favorite: true,
+      sourceMetadata: { progressKnown: true, scoreKnown: true, favoriteKnown: true },
     });
     expect(snapshot.sourceEntries).toEqual(snapshot.entries);
+  });
+
+  it("marks omitted YummyAnime personal fields as unknown instead of importing zero or false as real values", () => {
+    const snapshot = parseYummyAccountSnapshot({
+      response: [{
+        anime_id: 10002,
+        title: "Partially populated account row",
+        user: { list: { list: { id: 0, title: "Watching" } } },
+      }],
+    });
+    expect(snapshot.sourceEntries[0]).toMatchObject({
+      status: "WATCHING",
+      progress: 0,
+      score: null,
+      favorite: false,
+      sourceMetadata: { progressKnown: false, scoreKnown: false, favoriteKnown: false },
+    });
   });
 
   it("groups remote watch history by title and keeps the furthest episode", () => {
