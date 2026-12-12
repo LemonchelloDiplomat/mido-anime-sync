@@ -126,7 +126,7 @@ describe("YummyAnime adapter", () => {
         rating: null,
       },
     });
-    expect(details.rating).toBeNull();
+    expect(details.rating).toBeUndefined();
     expect(details.identity?.averageScore).toBeNull();
     expect(details.identity?.providerScores?.yummyanime?.averageScore).toBeUndefined();
   });
