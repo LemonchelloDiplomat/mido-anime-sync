@@ -63,7 +63,7 @@ export function StreamingTrackerPanel({ items, onImport, locale }: {
         await yummyTrackerApi.setList(job.externalId, listId);
         const refreshedRows = normalizeYummyLists(await yummyTrackerApi.lists());
         const remote = refreshedRows.find((row) => row.anime.externalIds.yummyanime === job.externalId);
-        if (!remote || remote.entry.status !== expectedStatus) {
+        if (!remote || remote.entry.status !== expectedStatus || String(remote.entry.sourceMetadata?.listId ?? "") !== String(listId)) {
           throw new Error(tr("yummyStatusVerificationFailed"));
         }
         return;
@@ -221,7 +221,7 @@ export function StreamingTrackerPanel({ items, onImport, locale }: {
           const listId = Number(rawListId);
           if (!Number.isSafeInteger(listId) || listId < 0) {
             skipped += 1;
-          } else if (!remote || remote.entry.status !== item.entry.status) {
+          } else if (!remote || remote.entry.status !== item.entry.status || String(remote.entry.sourceMetadata?.listId ?? "") !== String(listId)) {
             operations.push({ externalId, kind: "status", listId, status: item.entry.status });
             statusQueued = true;
           }
