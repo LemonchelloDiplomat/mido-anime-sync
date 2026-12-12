@@ -74,5 +74,20 @@
   "seasonSpring": "Весна",
   "seasonSummer": "Лето",
   "seasonFall": "Осень",
-  "relatedWorks": "Связанные произведения"
+  "relatedWorks": "Связанные произведения",
+  "collectionEyebrow": "ТВОЯ КОЛЛЕКЦИЯ",
+  "loadingCollection": "Загружаем твою коллекцию...",
+  "addFromCatalog": "Добавить из каталога",
+  "animeEntries": "Записей аниме",
+  "completedTitles": "Завершённых тайтлов",
+  "activeTitles": "Активных тайтлов",
+  "favoriteWorks": "Любимые произведения",
+  "librarySync": "Синхронизация библиотек",
+  "librarySyncDescription": "Подключи MyAnimeList и AniList, чтобы читать и синхронизировать личные списки.",
+  "localLibrary": "Локальная библиотека",
+  "connect": "Подключить",
+  "localTitleCount_one": "{{count}} тайтл в локальной библиотеке",
+  "localTitleCount_few": "{{count}} тайтла в локальной библиотеке",
+  "localTitleCount_many": "{{count}} тайтлов в локальной библиотеке",
+  "localTitleCount_other": "{{count}} тайтла в локальной библиотеке"
 }
