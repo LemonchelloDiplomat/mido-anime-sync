@@ -3277,22 +3277,22 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                             <h2>{getProviderLabel(session.provider)}</h2>
                             <small>{session.sessionId}</small>
                             <span className={"history-session-status " + session.status}>
-                              {session.status === "running" ? "Выполняется" : session.status === "succeeded" ? "Успешно" : session.status === "failed" ? "Ошибка" : "Отменено"}
+                              {session.status === "running" ? translate(appLocale, "sync", "running") : session.status === "succeeded" ? translate(appLocale, "sync", "success") : session.status === "failed" ? translate(appLocale, "sync", "failed") : translate(appLocale, "sync", "cancelled")}
                             </span>
                           </div>
                           <div className="history-session-summary">
                             <span className="history-count-success">✓ {succeeded}</span>
                             {pending > 0 && <span className="history-count-pending">◷ {pending}</span>}
                             {failed > 0 && <span className="history-count-failed">! {failed}</span>}
-                            <span>{session.operationCount} операций</span>
-                            {session.unchangedCount > 0 && <span>{session.unchangedCount} без изменений</span>}
+                            <span>{session.operationCount} {translate(appLocale, "sync", "operations")}</span>
+                            {session.unchangedCount > 0 && <span>{session.unchangedCount} {translate(appLocale, "sync", "unchanged")}</span>}
                             {hasUnfinished && (
                               <button
                                 className="secondary-button"
                                 type="button"
                                 disabled={accountSyncing !== null}
                                 onClick={() => void handleSyncToAccount(session.provider)}
-                                title=translate(appLocale, "sync", "recheckDescription")
+                                title={translate(appLocale, "sync", "recheckDescription")}
                               >
                                 {accountSyncing === session.provider ? translate(appLocale, "sync", "checking") : translate(appLocale, "sync", "recheckContinue")}
                               </button>
