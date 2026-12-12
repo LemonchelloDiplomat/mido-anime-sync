@@ -212,6 +212,7 @@ function mapMedia(media: AniListMedia): AnimeIdentity {
     episodes: media.episodes,
     genres: [...new Set((media.genres ?? []).map((genre) => GENRE_TRANSLATIONS[genre] ?? genre))],
     posterUrl: media.coverImage.extraLarge ?? media.coverImage.large,
+    posterSource: media.coverImage.extraLarge || media.coverImage.large ? "AniList" : null,
     averageScore: averageScore === null ? null : averageScore / 10,
     ...(endDate ? { endDate } : {}),
     ...(startDateParts ? { startDateParts } : {}),
