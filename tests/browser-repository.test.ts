@@ -566,7 +566,7 @@ describe("BrowserAnimeRepository merge", () => {
       progress: 8,
       status: "WATCHING",
       score: 90,
-      favorite: true,
+      favorite: false,
     });
 
     const sources = await repo.getSourceEntries("shared-anime");
@@ -574,7 +574,7 @@ describe("BrowserAnimeRepository merge", () => {
     expect(sources).toHaveLength(2);
   });
 
-  it("does not let Anixart's unknown zero progress overwrite known AnimeGO progress or status", async () => {
+  it("ignores unknown Anixart progress, score and favorite while accepting its newer known status", async () => {
     const repo = await createRepository();
     await repo.saveAnime(makeAnime("unknown-progress"));
 
@@ -613,12 +613,45 @@ describe("BrowserAnimeRepository merge", () => {
 
     expect(await repo.getEntry("unknown-progress")).toMatchObject({
       progress: 12,
-      status: "WATCHING",
+      status: "COMPLETED",
       score: 80,
       favorite: true,
     });
     expect(await repo.getSourceEntries("unknown-progress")).toHaveLength(2);
     expect(await repo.getConflicts("unknown-progress")).toHaveLength(0);
+  });
+
+  it("uses the newest local personal values even when progress, score or favorite decrease", async () => {
+    const repo = await createRepository();
+    const anime = makeAnime("last-write-wins");
+    await repo.saveAnime(anime);
+
+    await repo.saveSourceEntry({
+      animeId: anime.id,
+      source: "myanimelist",
+      status: "COMPLETED",
+      progress: 12,
+      score: 90,
+      favorite: true,
+      updatedAt: "2026-12-01T10:00:00.000Z",
+    });
+    await repo.saveEntry({
+      animeId: anime.id,
+      source: "local",
+      status: "WATCHING",
+      progress: 3,
+      score: null,
+      favorite: false,
+      updatedAt: "2026-12-02T10:00:00.000Z",
+    });
+
+    expect(await repo.getEntry(anime.id)).toMatchObject({
+      status: "WATCHING",
+      progress: 3,
+      score: null,
+      favorite: false,
+      source: "local",
+    });
   });
 
   it("detects status conflicts through the repository", async () => {
