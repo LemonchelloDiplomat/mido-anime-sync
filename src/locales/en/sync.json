@@ -1,0 +1,8 @@
+{
+  "title": "Sync center",
+  "refresh": "Refresh",
+  "syncNow": "Sync now",
+  "pending": "Pending",
+  "failed": "Failed",
+  "conflicts": "Conflicts"
+}
