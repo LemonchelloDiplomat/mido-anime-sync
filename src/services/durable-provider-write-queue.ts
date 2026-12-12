@@ -99,8 +99,8 @@ function validate(input: NewProviderWriteJob, expectedProvider: ProviderWritePro
   }
 
   if (input.kind === "status") {
-    if (!Number.isSafeInteger(input.payload.listId) || input.payload.listId! <= 0) {
-      throw new Error("YummyAnime list ID must be a positive integer.");
+    if (!Number.isSafeInteger(input.payload.listId) || input.payload.listId! < 0) {
+      throw new Error("YummyAnime list ID must be a non-negative integer.");
     }
     if (!["PLANNING", "WATCHING", "COMPLETED", "ON_HOLD", "DROPPED", "REWATCHING"].includes(input.payload.status ?? "")) {
       throw new Error("Status is invalid.");
