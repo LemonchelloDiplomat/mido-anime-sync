@@ -364,7 +364,7 @@ export function mapCatalogueMetadataLookupRow(service: "myanimelist" | "shikimor
     ...(readString(row.banner_image) ? { bannerUrl: readString(row.banner_image) } : {}),
     ...(readString(row.synopsis ?? row.description) ? { synopsis: readString(row.synopsis ?? row.description) } : {}),
     ...(readString(row.background) ? { background: readString(row.background) } : {}),
-    ...(readString(row.source) ? { sourceMaterial: readString(row.source) } : {}),
+    ...(readString(row.source) ? { sourceMaterial: readString(row.source)! } : {}),
     ...(readString(row.country) ? { countryOfOrigin: readString(row.country) } : {}),
     ...(score != null ? {
       averageScore: score,
