@@ -4399,7 +4399,27 @@ body {
 
 
 /* UI-8: library ratings and inline personal controls */
-.anime-card .anime-cover .poster-score { display: none; }
+.anime-card .anime-cover .poster-score {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 850;
+  line-height: 1;
+  text-shadow: 0 2px 9px #000, 0 0 3px #000;
+  backdrop-filter: none;
+}
+.anime-card .anime-cover .poster-score > span { font-size: 15px; }
 
 .catalog-score-label {
   display: inline-flex;
