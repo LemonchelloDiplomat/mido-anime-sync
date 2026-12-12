@@ -66,5 +66,10 @@
   "notLinked": "未連携",
   "idSaved": "ID保存済み",
   "localEntry": "ローカル記録",
-  "internalId": "内部ID"
+  "internalId": "内部ID",
+  "seasonWinter": "冬",
+  "seasonSpring": "春",
+  "seasonSummer": "夏",
+  "seasonFall": "秋",
+  "relatedWorks": "関連作品"
 }
