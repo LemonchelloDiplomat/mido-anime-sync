@@ -2561,6 +2561,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             });
           }
           await yummyAnimeQueueRunnerRef.current?.wake();
+          const remainingYummyWrites = (await yummyAnimeProviderWriteQueue.list())
+            .filter((job) => job.externalId === yummyAnimeId);
+          if (remainingYummyWrites.some((job) => job.state === "failed")) {
+            setError(translate(appLocale, "common", "yummyWriteFailed"));
+          } else if (remainingYummyWrites.length > 0) {
+            setError(translate(appLocale, "common", "yummyWriteQueued"));
+          }
         } catch {
           setError(translate(appLocale, "common", "yummyWriteQueueFailed"));
         }
