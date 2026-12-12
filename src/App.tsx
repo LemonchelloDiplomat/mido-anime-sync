@@ -3743,6 +3743,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
             <MetadataEnrichmentPanel
               library={library.map((item) => item.anime)}
+              locale={appLocale}
               onApply={async (target, externalIds) => {
                 if (!repository) throw new Error(translate(appLocale, "library", "libraryNotReady"));
                 await repository.updateAnimeExternalIds(target.id, externalIds);
