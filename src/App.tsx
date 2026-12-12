@@ -2989,22 +2989,22 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 disabled={!watchEventTargetId || watchEventSaving}
                 onClick={() => void applyPendingWatchEvent()}
               >
-                {watchEventSaving ? "Сохраняем прогресс…" : "Подтвердить и обновить прогресс"}
+                {watchEventSaving ? translate(appLocale, "common", "watchEventSaving") : translate(appLocale, "common", "confirmUpdateProgress")}
               </button>
             </section>
           )}
           {settingsOpen && (
             <section className="integration-settings">
               <div className="connections-page-heading">
-                <div className="eyebrow">ACCOUNTS & SESSIONS</div>
-                <h1>Подключения</h1>
-                <p>Авторизация, защищённые сессии и доступные операции каждого сервиса.</p>
+                <div className="eyebrow">{translate(appLocale, "common", "accountsSessions")}</div>
+                <h1>{translate(appLocale, "common", "connectionsTitle")}</h1>
+                <p>{translate(appLocale, "common", "connectionsDescription")}</p>
               </div>
               <div className="section-heading">
                 <div>
-                  <div className="eyebrow">ПОДКЛЮЧЕНИЕ АККАУНТОВ</div>
-                  <h2>{appLocale === "ru" ? "Подключение аккаунтов" : appLocale === "ja" ? "アカウント接続" : "Account connections"}</h2>
-                  <p>Способ авторизации зависит от сервиса. Пароли не сохраняются в локальной библиотеке.</p>
+                  <div className="eyebrow">{translate(appLocale, "common", "accountConnections")}</div>
+                  <h2>{translate(appLocale, "common", "accountConnections")}</h2>
+                  <p>{translate(appLocale, "common", "accountAuthDescription")}</p>
                 </div>
                 <button className="secondary-button" onClick={() => {
                   setIntegrationStatusLoading(true);
@@ -3013,7 +3013,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     .catch((err: unknown) => setIntegrationStatusError(err instanceof Error ? err.message : "Не удалось обновить состояние."))
                     .finally(() => setIntegrationStatusLoading(false));
                 }} disabled={integrationStatusLoading}>
-                  {integrationStatusLoading ? "Проверка..." : "Обновить"}
+                  {integrationStatusLoading ? translate(appLocale, "common", "checking") : translate(appLocale, "common", "refresh")}
                 </button>
               </div>
               {integrationStatusError && <div className="error-message">{integrationStatusError}</div>}
@@ -3038,33 +3038,33 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       <h3>{label}</h3>
                       <p>
                         {integrationStatusLoading && !status
-                          ? "Проверяем подключение..."
+                          ? translate(appLocale, "common", "checkingConnection")
                           : !integrationStatus
-                            ? "Локальный API-сервер не отвечает."
+                            ? translate(appLocale, "common", "localApiUnavailable")
                             : !status?.configured
-                              ? (routeProvider === "mal" ? "Нужно добавить MAL_CLIENT_ID в .env.local." : routeProvider === "anilist" ? "Нужно добавить ANILIST_CLIENT_ID и ANILIST_CLIENT_SECRET в .env.local." : "Нужно добавить SHIKIMORI_CLIENT_ID и SHIKIMORI_CLIENT_SECRET в .env.local.")
+                              ? (routeProvider === "mal" ? translate(appLocale, "common", "needMalClient") : routeProvider === "anilist" ? translate(appLocale, "common", "needAniListClient") : translate(appLocale, "common", "needShikimoriClient"))
                               : status.connected
-                                ? "Подключён аккаунт: " + (status.username || "пользователь")
-                                : "Приложение настроено, аккаунт ещё не подключён."}
+                                ? translate(appLocale, "common", "connectedAccount").replace("{{username}}", status.username || translate(appLocale, "common", "user"))
+                                : translate(appLocale, "common", "configuredNotConnected")}
                       </p>
                     </div>
                     <div className={"integration-state " + (status?.connected ? "connected" : "")}>
-                      {status?.connected ? "Подключён" : status?.configured ? "Не подключён" : "Не настроен"}
+                      {status?.connected ? translate(appLocale, "common", "connected") : status?.configured ? translate(appLocale, "common", "notConnected") : translate(appLocale, "common", "notConfigured")}
                     </div>
                     {status?.connected ? (
                       <>
                         <button className="add-button" disabled={importing} onClick={() => void handleImportFromAccount(routeProvider)}>
-                          {importing ? "Загружаем..." : "Импорт списка"}
+                          {importing ? translate(appLocale, "common", "loading") : translate(appLocale, "common", "importList")}
                         </button>
                         <button className="secondary-button" disabled={accountSyncing !== null} onClick={() => void handleSyncToAccount(routeProvider)}>
-                          {accountSyncing === routeProvider ? "Синхронизируем..." : "Синхронизировать"}
+                          {accountSyncing === routeProvider ? translate(appLocale, "common", "syncing") : translate(appLocale, "common", "synchronize")}
                         </button>
                         <button className="secondary-button" onClick={() => {
                           void disconnectIntegration(routeProvider)
                             .then(() => getIntegrationStatus())
                             .then(setIntegrationStatus)
                             .catch((err: unknown) => setIntegrationStatusError(err instanceof Error ? err.message : "Не удалось отключить аккаунт."));
-                        }}>Отключить</button>
+                        }}>{translate(appLocale, "common", "disconnect")}</button>
                       </>
                     ) : (
                       <button className="add-button" disabled={!status?.configured || integrationStatusLoading} onClick={() => connectIntegration(routeProvider)}>
@@ -3149,7 +3149,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 }}
               />
               <div className="integration-security-note">
-                <strong>Безопасность:</strong> токены сохраняются локально в зашифрованном виде. Не публикуй .env.local и папку .local-data.
+                <strong>{translate(appLocale, "common", "accountSecurity")}</strong> {translate(appLocale, "common", "accountSecurityDescription")}
               </div>
             </section>
           )}
