@@ -202,12 +202,15 @@ export function parseAniListAccountList(
       },
       ...(mapReleaseStatus(media.status) ? { releaseStatus: mapReleaseStatus(media.status)! } : {}),
     };
+    const progressKnown = Number.isSafeInteger(raw.progress) && raw.progress >= 0;
+    const scoreKnown = Number.isFinite(raw.score) && raw.score >= 0;
+    const favoriteKnown = typeof media.isFavourite === "boolean";
     const entry: AnimeListEntry = {
       animeId: id,
       status: mapStatus(raw.status),
-      progress: Math.max(0, Number(raw.progress) || 0),
+      progress: progressKnown ? raw.progress : 0,
       score: normalizeScore(Number(raw.score), scoreFormat),
-      favorite: Boolean(media.isFavourite),
+      favorite: favoriteKnown ? media.isFavourite! : false,
       updatedAt,
       source: "anilist",
       sharedMetadata: {
@@ -218,6 +221,11 @@ export function parseAniListAccountList(
         completedAt: formatDate(raw.completedAt),
       },
       sourceMetadata: {
+        statusKnown: true,
+        progressKnown,
+        scoreKnown,
+        favoriteKnown,
+
         anilistEntryId: raw.id,
         repeat: raw.repeat ?? 0,
         notes: raw.notes ?? "",
