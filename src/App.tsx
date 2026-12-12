@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getAnimePosterScore, getAnimeTitleForLocale } from "./core/anime-metadata.js";
-import { getAppLocale, saveAppLocale, translate, type AppLocale, t } from "./i18n.js";
+import { getAppLocale, saveAppLocale, translate, translateCount, type AppLocale, t } from "./i18n.js";
 import type { ChangeEvent, FormEvent } from "react";
 import { Search } from "lucide-react";
 import { AppSidebar } from "./components/AppSidebar.js";
@@ -3337,12 +3337,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             <>
           <section className="library-page-intro">
             <div>
-              <div className="eyebrow">ТВОЯ КОЛЛЕКЦИЯ</div>
-              <h1>Моя библиотека</h1>
-              <p>{loading ? "Загружаем твою коллекцию..." : `${library.length.toLocaleString("ru-RU")} тайтлов в локальной библиотеке`}</p>
+              <div className="eyebrow">{translate(appLocale, "library", "collectionEyebrow")}</div>
+              <h1>{translate(appLocale, "library", "title")}</h1>
+              <p>{loading ? translate(appLocale, "library", "loadingCollection") : translateCount(appLocale, "library", "localTitleCount", library.length)}</p>
             </div>
             <button className="add-button" type="button" onClick={() => setSearchPageOpen(true)}>
-              <Search size={16} /> Добавить из каталога
+              <Search size={16} /> {translate(appLocale, "library", "addFromCatalog")}
             </button>
           </section>
 
@@ -3356,44 +3356,44 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           <section className="stats">
             <div className="stat-card">
               <div className="stat-icon purple-bg">▤</div>
-              <div className="stat-name">Всего в библиотеке</div>
+              <div className="stat-name">{translate(appLocale, "common", "total")}</div>
               <div className="stat-number">
                 {loading ? "..." : library.length}
               </div>
-              <div className="stat-note">Записей аниме</div>
+              <div className="stat-note">{translate(appLocale, "library", "animeEntries")}</div>
             </div>
 
             <div className="stat-card">
               <div className="stat-icon green-bg">✓</div>
-              <div className="stat-name">Просмотрено</div>
+              <div className="stat-name">{translate(appLocale, "common", "completed")}</div>
               <div className="stat-number">{completed.length}</div>
-              <div className="stat-note">Завершённых тайтлов</div>
+              <div className="stat-note">{translate(appLocale, "library", "completedTitles")}</div>
             </div>
 
             <div className="stat-card">
               <div className="stat-icon blue-bg">◷</div>
-              <div className="stat-name">Смотрю сейчас</div>
+              <div className="stat-name">{translate(appLocale, "common", "watching")}</div>
               <div className="stat-number">{watching.length}</div>
-              <div className="stat-note">Активных тайтлов</div>
+              <div className="stat-note">{translate(appLocale, "library", "activeTitles")}</div>
             </div>
 
             <div className="stat-card">
               <div className="stat-icon orange-bg">★</div>
-              <div className="stat-name">Избранное</div>
+              <div className="stat-name">{translate(appLocale, "library", "favorite")}</div>
               <div className="stat-number">{favorites.length}</div>
-              <div className="stat-note">Любимые произведения</div>
+              <div className="stat-note">{translate(appLocale, "library", "favoriteWorks")}</div>
             </div>
           </section>
 
           <section className="sync-card">
             <div className="sync-symbol">⇄</div>
             <div className="sync-info">
-              <h3>Синхронизация библиотек</h3>
-              <p>Подключи MyAnimeList и AniList, чтобы читать и синхронизировать личные списки.</p>
+              <h3>{translate(appLocale, "library", "librarySync")}</h3>
+              <p>{translate(appLocale, "library", "librarySyncDescription")}</p>
             </div>
             <div className="sync-status">
               <span className="status-dot" />
-              Локальная библиотека
+              {translate(appLocale, "library", "localLibrary")}
             </div>
             <button className="secondary-button" onClick={() => setSettingsOpen(true)}>
               Подключить →
