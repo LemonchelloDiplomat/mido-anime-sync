@@ -89,5 +89,15 @@
   "localTitleCount_one": "{{count}} тайтл в локальной библиотеке",
   "localTitleCount_few": "{{count}} тайтла в локальной библиотеке",
   "localTitleCount_many": "{{count}} тайтлов в локальной библиотеке",
-  "localTitleCount_other": "{{count}} тайтла в локальной библиотеке"
+  "localTitleCount_other": "{{count}} тайтла в локальной библиотеке",
+  "anime": "Аниме",
+  "noResults": "Ничего не найдено",
+  "emptyLibraryHint": "Добавь первое аниме или позже импортируй свою коллекцию.",
+  "emptyFilterHint": "Попробуй изменить запрос или фильтр.",
+  "searchAniList": "Ищем аниме в AniList...",
+  "anilistResults": "Результаты каталога AniList",
+  "hideInMyLists": "Скрыть аниме из моих списков",
+  "anilistNoResults": "В каталоге AniList ничего не найдено.",
+  "detailUnavailable": "Подробная страница пока недоступна для этого источника",
+  "openDetail": "Открыть подробную страницу"
 }
