@@ -203,12 +203,12 @@ function identityFrom(rawValue: unknown): AnimeIdentity | null {
   const episodes = record(raw.episodes);
   const seasonRaw = raw.season ?? raw.season_name;
   const season = mapSeason(seasonRaw);
-  const seasonYear = number(raw.season_year) ?? Number(text(seasonRaw).match(/\\d{4}/)?.[0]) || null;
+  const seasonYear = number(raw.season_year) ?? (Number(text(seasonRaw).match(/\\d{4}/)?.[0]) || null);
   const startDate = dateValue(raw.start_date, raw.aired_on, raw.first_air_date);
   const endDate = dateValue(raw.end_date, raw.released_on, raw.last_air_date);
   const durationRaw = raw.duration_minutes ?? raw.duration;
   const durationText = text(durationRaw);
-  const durationMinutes = number(durationRaw) ?? Number(durationText.match(/\\d+/)?.[0]) || null;
+  const durationMinutes = number(durationRaw) ?? (Number(durationText.match(/\\d+/)?.[0]) || null);
   const english = text(raw.title_english ?? raw.english_title ?? raw.english) || undefined;
   const russian = text(raw.title_russian ?? raw.russian_title ?? raw.russian) || undefined;
   const native = text(raw.japanese ?? raw.native_title ?? raw.original_title) || undefined;
