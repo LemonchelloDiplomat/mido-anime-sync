@@ -31,6 +31,7 @@ function titleSet(anime: AnimeIdentity): Set<string> {
     anime.titles.english,
     anime.titles.romaji,
     anime.titles.native,
+    anime.titles.russian,
     ...anime.titles.synonyms,
   ].filter((value): value is string => Boolean(value?.trim()))
     .map(normalizeAnimeTitle).filter(Boolean));
@@ -290,7 +291,8 @@ export function mapCatalogueMetadataLookupRow(service: "myanimelist" | "shikimor
   const romaji = readString(row.title ?? row.name);
   const english = readString(row.english ?? row.title_english);
   const native = readString(row.title_japanese ?? row.japanese);
-  if (!romaji && !english && !native) return null;
+  const russian = service === "shikimori" ? readString(row.russian) : undefined;
+  if (!romaji && !english && !native && !russian) return null;
 
   const aired = readRecord(row.aired);
   const startDate = readString(aired.from ?? row.aired_on ?? row.start_date);
@@ -347,7 +349,7 @@ export function mapCatalogueMetadataLookupRow(service: "myanimelist" | "shikimor
 
   return {
     id: "metadata:" + service + ":" + id,
-    titles: { ...(romaji ? { romaji } : {}), ...(english ? { english } : {}), ...(native ? { native } : {}), synonyms },
+    titles: { ...(romaji ? { romaji } : {}), ...(english ? { english } : {}), ...(native ? { native } : {}), ...(russian ? { russian } : {}), synonyms },
     externalIds: { [service]: id, ...(service === "shikimori" && malId ? { myanimelist: malId } : {}) },
     year,
     format: lookupFormat(row.type ?? row.kind),
