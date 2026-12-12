@@ -332,9 +332,9 @@ export function mapCatalogueMetadataLookupRow(service: "myanimelist" | "shikimor
             : ratingText === "g" || ratingText.includes("g -") ? "G"
               : undefined;
   const statusText = (readString(row.status) ?? "").toLowerCase();
-  const releaseStatus = /airing|ongoing|currently airing/.test(statusText) ? "ONGOING"
+  const releaseStatus = /finished|released|complete/.test(statusText) ? "RELEASED"
     : /not yet aired|upcoming|announced/.test(statusText) ? "ANNOUNCED"
-      : /finished|released|complete/.test(statusText) ? "RELEASED"
+      : /airing|ongoing|currently airing/.test(statusText) ? "ONGOING"
         : undefined;
   const rawSeason = (readString(readRecord(row.season).name) ?? readString(row.season) ?? "").toLowerCase();
   const season = rawSeason.startsWith("winter") ? "WINTER"
@@ -375,7 +375,7 @@ export function mapCatalogueMetadataLookupRow(service: "myanimelist" | "shikimor
     ...(ageRating ? { ageRating } : {}),
     ...(releaseStatus ? { releaseStatus } : {}),
     ...(season ? { season } : {}),
-    ...((readNumber(readRecord(row.season).year) ?? Number(rawSeason.match(/(?:19|20)\\d{2}/)?.[0])) ? { seasonYear: readNumber(readRecord(row.season).year) ?? Number(rawSeason.match(/(?:19|20)\\d{2}/)?.[0]) } : {}),
+    ...((readNumber(readRecord(row.season).year) ?? Number(rawSeason.match(/(?:19|20)\d{2}/)?.[0])) ? { seasonYear: readNumber(readRecord(row.season).year) ?? Number(rawSeason.match(/(?:19|20)\d{2}/)?.[0]) } : {}),
   };
 }
 
