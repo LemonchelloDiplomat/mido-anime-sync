@@ -244,5 +244,11 @@
   "anixartImportSummary": "Anixartのインポートが完了しました。\n処理した記録: {{imported}}件。\n不正な記録をスキップ: {{skipped}}件。\n状態と取得可能な個人評価をインポートしました。進捗は変更していません。",
   "animeGoImportReasons": "。エラーの理由: {{reasons}}",
   "animeGoImportDetailedSummary": "AnimeGOのインポートが完了しました。追加・更新: {{imported}}件。不正または重複した行をスキップ: {{skipped}}件。エピソード進捗を取得: {{progressCount}}件。個人評価を取得: {{scoreCount}}件。カードのメタデータを取得: {{metadataMatched}}件。メタデータ取得エラー: {{metadataFailed}}{{reasons}}。AnimeGO上のデータは変更していません。",
-  "deleteAnimeConfirm": "このアニメをローカルライブラリから削除しますか？\n\nAnimeGOではアカウントが利用可能になった時点で削除キューを自動実行します。MAL/AniListでは関連記録の削除意図を保存し、次回の同期時に処理します。"
+  "deleteAnimeConfirm": "このアニメをローカルライブラリから削除しますか？\n\nAnimeGOではアカウントが利用可能になった時点で削除キューを自動実行します。MAL/AniListでは関連記録の削除意図を保存し、次回の同期時に処理します。",
+  "episodeCount_one": "{{count}}話",
+  "episodeCount_few": "{{count}}話",
+  "episodeCount_many": "{{count}}話",
+  "localTitleCount_one": "{{count}}件",
+  "localTitleCount_few": "{{count}}件",
+  "localTitleCount_many": "{{count}}件"
 }
