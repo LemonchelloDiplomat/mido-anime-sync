@@ -58,6 +58,7 @@ describe("Shikimori account list importer", () => {
         progressKnown: true,
         scoreKnown: true,
         favoriteKnown: false,
+        updatedAtKnown: true,
         shikimoriRateId: 219694778,
         rewatches: 0,
         text: "",
