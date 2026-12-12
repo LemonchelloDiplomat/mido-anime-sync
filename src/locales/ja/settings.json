@@ -129,5 +129,6 @@
   "skipped": "スキップ",
   "fields": "フィールド",
   "animeFields": "作品フィールド",
-  "userFields": "ユーザーフィールド"
+  "userFields": "ユーザーフィールド",
+  "statusUnknown": "不明な状態"
 }
