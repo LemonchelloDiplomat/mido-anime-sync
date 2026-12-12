@@ -101,7 +101,7 @@ export async function updateYummyAnimePersonalState(
   animeId: string,
   changes: { status?: AnimeStatus; favorite?: boolean },
 ): Promise<{ verified: true }> {
-  if (!/^\\d+$/.test(animeId)) throw new Error("YummyAnime ID must be numeric.");
+  if (!/^\d+$/.test(animeId)) throw new Error("YummyAnime ID must be numeric.");
   if (changes.status !== undefined) {
     const listId = YUMMY_STATUS_TO_LIST_ID[changes.status];
     if (listId === undefined) throw new Error("YummyAnime does not expose a matching list for this status.");
