@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAdvanceSyncBaseline, createBidirectionalSyncPlan } from "../src/core/bidirectional-sync.js";
+import { canAdvanceSyncBaseline, createBidirectionalSyncPlan, verifyProviderEntry } from "../src/core/bidirectional-sync.js";
 import type { AnimeIdentity, AnimeListEntry, AnimeSnapshotV4 } from "../src/core/types.js";
 
 function anime(id: string, mal = "10", al = "20"): AnimeIdentity {
@@ -461,3 +461,34 @@ describe("shared metadata bidirectional sync", () => {
     expect(plan.unchanged).toBe(1);
   });
 });
+
+
+describe("provider write read-back verification", () => {
+  it("compares MAL scores at the provider's ten-point precision", () => {
+    const expected = entry("anime-1", "local", "2026-11-15T10:00:00.000Z", { score: 85 });
+    const actual = entry("anime-1", "myanimelist", "2026-11-15T10:00:01.000Z", { score: 90 });
+    expect(verifyProviderEntry("mal", expected, actual)).toEqual([]);
+  });
+
+  it("reports mismatched status, progress and score after a successful HTTP response", () => {
+    const expected = entry("anime-1", "local", "2026-11-15T10:00:00.000Z", {
+      status: "COMPLETED", progress: 12, score: 90,
+    });
+    const actual = entry("anime-1", "myanimelist", "2026-11-15T10:00:01.000Z", {
+      status: "WATCHING", progress: 8, score: 70,
+    });
+    expect(verifyProviderEntry("mal", expected, actual)).toEqual([
+      "status: expected COMPLETED, received WATCHING",
+      "progress: expected 12, received 8",
+      "score: expected 90, received 70",
+    ]);
+  });
+
+  it("verifies AniList favorites but does not require unsupported MAL favorites", () => {
+    const expected = entry("anime-1", "local", "2026-11-15T10:00:00.000Z", { favorite: true });
+    const actual = entry("anime-1", "anilist", "2026-11-15T10:00:01.000Z", { favorite: false });
+    expect(verifyProviderEntry("anilist", expected, actual)).toContain("favorite: expected true, received false");
+    expect(verifyProviderEntry("mal", expected, actual)).toEqual([]);
+  });
+});
+
