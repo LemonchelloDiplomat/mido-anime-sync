@@ -93,7 +93,17 @@ export function createStreamingTrackerSyncPlan(
       const lv=item.entry[field]; const rv=other.entry[field]; if(Object.is(lv,rv)) continue; touched++;
       if(item.baseline) {
         const bv=item.baseline[field]; const lc=!Object.is(lv,bv); const rc=!Object.is(rv,bv);
-        if(lc&&rc) { plan.conflicts.push({animeId:item.anime.id,field,localValue:lv,remoteValue:rv,baselineValue:bv}); continue; }
+        if(lc&&rc) {
+          const localTime = Date.parse(item.entry.updatedAt);
+          const remoteTime = Date.parse(other.entry.updatedAt);
+          if (!Number.isFinite(localTime) || !Number.isFinite(remoteTime) || Math.abs(localTime - remoteTime) <= 1000) {
+            plan.conflicts.push({animeId:item.anime.id,field,localValue:lv,remoteValue:rv,baselineValue:bv});
+            continue;
+          }
+          if (remoteTime > localTime) { (desired as unknown as Record<string,unknown>)[field]=rv; toLocal.push(field); }
+          else toRemote.push(field);
+          continue;
+        }
         if(rc) { (desired as unknown as Record<string,unknown>)[field]=rv; toLocal.push(field); } else if(lc) toRemote.push(field);
       } else {
         const lt=Date.parse(item.entry.updatedAt); const rt=Date.parse(other.entry.updatedAt);
