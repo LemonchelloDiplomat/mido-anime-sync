@@ -1,0 +1,9 @@
+{
+  "language": "App language",
+  "languageDescription": "Choose the language used by the application interface.",
+  "russian": "Русский",
+  "english": "English",
+  "japanese": "日本語",
+  "otherSettings": "Other settings",
+  "otherSettingsDescription": "Additional appearance and behavior options will appear as they become available. Inactive controls are not shown."
+}
