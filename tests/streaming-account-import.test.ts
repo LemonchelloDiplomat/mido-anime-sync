@@ -133,10 +133,13 @@ describe("streaming account import reconciliation", () => {
   it("replaces a root-only placeholder poster with a real incoming poster URL", () => {
     const incoming = identity("animego:123", { animego: "123" });
     incoming.posterUrl = "https://img.cdngos.com/posters/123.jpg";
+    incoming.posterSource = "AnimeGO";
     const local = identity("local:1", { animego: "123" });
     local.posterUrl = "https://cdngos.com";
+    local.posterSource = "Legacy";
     const result = reconcileStreamingAccountSnapshot(snapshot(incoming), [local]);
     expect(result.anime[0]?.posterUrl).toBe("https://img.cdngos.com/posters/123.jpg");
+    expect(result.anime[0]?.posterSource).toBe("AnimeGO");
   });
 
   it("does not merge title-only matches when year and episode totals are unknown", () => {
