@@ -109,14 +109,17 @@ export function sameAnimeGoValue(field: AnimeGoSyncField, left: unknown, right: 
 export function resolveAnimeGoRemoteValues(input: {
   remote: AnimeGoSyncValues;
   known: Partial<Record<AnimeGoSyncField, boolean>>;
-  baseline?: AnimeGoSyncBaseline;
-  local?: AnimeGoSyncValues | null;
+  baseline?: AnimeGoSyncBaseline | undefined;
+  local?: AnimeGoSyncValues | null | undefined;
 }): AnimeGoSyncValues {
   const resolved = { ...input.remote };
-  for (const field of ["progress", "score"] as const) {
-    if (input.known[field] !== false) continue;
-    const fallback = input.baseline ? input.baseline[field] : input.local?.[field];
-    if (fallback !== undefined) resolved[field] = fallback;
+  if (input.known.progress === false) {
+    const fallback = input.baseline ? input.baseline.progress : input.local?.progress;
+    if (fallback !== undefined) resolved.progress = fallback;
+  }
+  if (input.known.score === false) {
+    const fallback = input.baseline ? input.baseline.score : input.local?.score;
+    if (fallback !== undefined) resolved.score = fallback;
   }
   return resolved;
 }
