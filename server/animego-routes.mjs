@@ -110,7 +110,7 @@ function safeUrl(value, base = SITE) {
 function posterWidthFromUrl(value) {
   try {
     const url = new URL(value, SITE);
-    const pathSize = url.pathname.match(/(?:^|[\\/_-])(\\d{2,4})x(\\d{2,4})(?=$|[\\/_.-])/i);
+    const pathSize = url.pathname.match(/(?:^|[\/_-])(\d{2,4})x(\d{2,4})(?=$|[\/_.-])/i);
     const queryWidth = Number(url.searchParams.get("w") || url.searchParams.get("width")) || 0;
     return queryWidth || Number(pathSize?.[1]) || 0;
   } catch {
@@ -126,7 +126,7 @@ function posterFromCard(card) {
     if (!value) return;
     candidates.push({ value, width: Math.max(width, posterWidthFromUrl(value)), priority, order: order++ });
   };
-  const tags = [...source.matchAll(/<[a-z][\\w:-]*\\b[^>]*>/gi)].map((match) => match[0]);
+  const tags = [...source.matchAll(/<[a-z][\w:-]*\b[^>]*>/gi)].map((match) => match[0]);
   const attributes = ["data-original", "data-original-src", "data-lazy-src", "data-src", "data-cfsrc", "data-image", "data-poster", "data-background", "data-bg", "src"];
   for (const tag of tags) {
     attributes.forEach((name, index) => addCandidate(attr(tag, name), 0, attributes.length - index));
@@ -134,19 +134,19 @@ function posterFromCard(card) {
       const value = attr(tag, name);
       if (!value) continue;
       const choices = value.split(",").map((entry) => {
-        const [url, descriptor] = entry.trim().split(/\\s+/);
+        const [url, descriptor] = entry.trim().split(/\s+/);
         const width = Number(descriptor?.replace(/w$/i, "")) || 0;
         return { url, width };
       }).filter((entry) => entry.url);
       for (const choice of choices) addCandidate(choice.url, choice.width, 20);
     }
     const style = attr(tag, "style");
-    const background = style.match(/(?:background(?:-image)?|--poster)\\s*:\\s*url\\((['"]?)(.*?)\\1\\)/i)?.[2];
+    const background = style.match(/(?:background(?:-image)?|--poster)\s*:\s*url\((['"]?)(.*?)\1\)/i)?.[2];
     addCandidate(background, 0, 1);
   }
-  for (const match of source.matchAll(/\\bstyle\\s*=\\s*(?:(['"])(.*?)\\1|([^\\s>]+))/gi)) {
+  for (const match of source.matchAll(/\bstyle\s*=\s*(?:(['"])(.*?)\1|([^\s>]+))/gi)) {
     const style = match[2] ?? match[3] ?? "";
-    const background = style.match(/(?:background(?:-image)?|--poster)\\s*:\\s*url\\((['"]?)(.*?)\\1\\)/i)?.[2];
+    const background = style.match(/(?:background(?:-image)?|--poster)\s*:\s*url\((['"]?)(.*?)\1\)/i)?.[2];
     addCandidate(background, 0, 1);
   }
 
