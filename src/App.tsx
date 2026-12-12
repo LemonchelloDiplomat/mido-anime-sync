@@ -986,6 +986,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
   async function importYummyAnimeSnapshot(snapshot: AnimeSnapshotV4) {
     await importStreamingAccountSnapshot(snapshot, "yummyanime");
+    // A fresh successful account import is the user's explicit signal that
+    // the YummyAnime session is available again; revive terminal queue jobs.
+    await yummyAnimeProviderWriteQueue.retryFailed();
+    await yummyAnimeQueueRunnerRef.current?.wake();
   }
 
   async function importAnimeGoAccountList(payload: AnimeGoAccountListPayload) {
