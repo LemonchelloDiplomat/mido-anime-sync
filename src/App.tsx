@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getAnimePosterScore, getAnimeTitleForLocale } from "./core/anime-metadata.js";
 import { getAppLocale, saveAppLocale, translate, translateCount, type AppLocale, t } from "./i18n.js";
-import type { ChangeEvent, FormEvent } from "react";
+import type { ChangeEvent, FormEvent, SyntheticEvent } from "react";
 import { Search, Star } from "lucide-react";
 import { WatchStatusSelect } from "./components/WatchStatusSelect.js";
 import { AppSidebar } from "./components/AppSidebar.js";
@@ -10,6 +10,8 @@ import { HomeDashboard } from "./components/HomeDashboard.js";
 import { SyncCenterPanel } from "./components/SyncCenterPanel.js";
 import { DataManagementPanel } from "./components/DataManagementPanel.js";
 import { SettingsPanel } from "./components/SettingsPanel.js";
+import { PosterAuditPanel } from "./components/PosterAuditPanel.js";
+import { usePosterAudit, type PosterLoadInfo } from "./hooks/usePosterAudit.js";
 
 import type {
   AnimeIdentity,
@@ -273,12 +275,15 @@ function AnimeFact({ label, value }: {
   );
 }
 
-function AnimeCover({ url, score, onClick, label, locale }: {
+function AnimeCover({ url, score, onClick, label, locale, source, priority, onPosterLoad }: {
   url?: string | null;
   locale: AppLocale;
   score?: number | null;
   onClick?: () => void;
   label?: string;
+  source?: string | null;
+  priority?: boolean;
+  onPosterLoad?: (info: PosterLoadInfo) => void;
 }) {
   const [failed, setFailed] = useState(false);
 
@@ -292,7 +297,22 @@ function AnimeCover({ url, score, onClick, label, locale }: {
   const content = (
     <>
       {url && !failed ? (
-        <img src={url} alt="" loading="lazy" onError={() => setFailed(true)} />
+        <img
+          src={url}
+          alt=""
+          width={300}
+          height={400}
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : "auto"}
+          decoding="async"
+          onLoad={(event: SyntheticEvent<HTMLImageElement>) => onPosterLoad?.({
+            source: source?.trim() || "Unknown",
+            url,
+            naturalWidth: event.currentTarget.naturalWidth,
+            naturalHeight: event.currentTarget.naturalHeight,
+          })}
+          onError={() => setFailed(true)}
+        />
       ) : (
         <>
           <span>✦</span>
@@ -361,6 +381,16 @@ function interpolateLibraryMessage(locale: "ru" | "en" | "ja", key: string, valu
 }
 
 function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }) {
+  const { rows: posterAuditRows, recordPosterLoad, clearAudit: clearPosterAudit } = usePosterAudit();
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    window.__MIDO_POSTER_AUDIT__ = posterAuditRows;
+    return () => {
+      delete window.__MIDO_POSTER_AUDIT__;
+    };
+  }, [posterAuditRows]);
+
   const [activeStreamingRuntime, setActiveStreamingRuntime] = useState(streamingRuntime);
   const [runtimeRefreshing, setRuntimeRefreshing] = useState(false);
   const [runtimeRefreshError, setRuntimeRefreshError] = useState("");
@@ -4094,7 +4124,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               </div>
             ) : (
               <div className="anime-list">
-                {filteredLibrary.map(({ anime, entry }) => {
+                {filteredLibrary.map(({ anime, entry }, index) => {
                   const title = getAnimeTitleForLocale(anime, appLocale);
 
                   const totalEpisodes = anime.episodes;
@@ -4118,7 +4148,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       <AnimeCover
                         locale={appLocale}
                         url={anime.posterUrl ?? null}
+                        source={anime.posterSource}
                         score={getAnimePosterScore(anime)}
+                        priority={index === 0}
+                        onPosterLoad={recordPosterLoad}
                         onClick={() => openAnimeDetails(anime)}
                         label={translate(appLocale, "library", "openAnimePage").replace("{{title}}", title)}
                       />
@@ -4196,6 +4229,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   );
                 })}
               </div>
+            )}
+            {import.meta.env.DEV && (
+              <PosterAuditPanel rows={posterAuditRows} onClear={clearPosterAudit} />
             )}
           </section>
 
