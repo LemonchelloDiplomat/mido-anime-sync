@@ -5,6 +5,7 @@ import type { ChangeEvent, FormEvent } from "react";
 import { Search } from "lucide-react";
 import { AppSidebar, type AppPage } from "./components/AppSidebar.js";
 import { HomeDashboard } from "./components/HomeDashboard.js";
+import { SyncCenterPanel } from "./components/SyncCenterPanel.js";
 
 import type {
   AnimeIdentity,
@@ -354,6 +355,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [metadataProgress, setMetadataProgress] = useState<MetadataEnrichmentProgress | null>(null);
   const [metadataEnrichmentError, setMetadataEnrichmentError] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [syncCenterOpen, setSyncCenterOpen] = useState(false);
+  const [animeGoSyncing, setAnimeGoSyncing] = useState(false);
+  const [syncCenterLoading, setSyncCenterLoading] = useState(false);
+  const [syncQueueSummary, setSyncQueueSummary] = useState({ pending: 0, processing: 0, failed: 0, conflicts: 0 });
   const [appLocale, setAppLocale] = useState<AppLocale>(() => getAppLocale());
   const [integrationStatus, setIntegrationStatus] = useState<IntegrationStatus | null>(null);
   const [integrationStatusLoading, setIntegrationStatusLoading] = useState(false);
@@ -494,7 +499,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   }, []);
 
   useEffect(() => {
-    if (!historyOpen || !repository) return;
+    if ((!historyOpen && !syncCenterOpen) || !repository) return;
     let active = true;
     setHistoryLoading(true);
     setHistoryError("");
@@ -518,7 +523,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         if (active) setHistoryLoading(false);
       });
     return () => { active = false; };
-  }, [historyOpen, repository]);
+  }, [historyOpen, syncCenterOpen, repository]);
+
+  useEffect(() => {
+    if (!syncCenterOpen || !repository) return;
+    void refreshSyncCenter();
+  }, [syncCenterOpen, repository]);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -2645,6 +2655,96 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     return anime?.titles.english ?? anime?.titles.romaji ?? anime?.titles.native ?? `Аниме ID: ${operation.animeId}`;
   }
 
+  async function syncAnimeGoAccount() {
+    const accounts = activeStreamingRuntime?.accounts;
+    if (!accounts?.fetchList) throw new Error("Нативное подключение AnimeGO недоступно.");
+    const payload = await accounts.fetchList("animego") as AnimeGoAccountListResponse;
+    const currentItems = repository ? await repository.getAll() : [];
+    const remoteIds = new Set(payload.items.map((item) => item.animeId).filter((id): id is string => Boolean(id)));
+    const countsMatch = payload.lists.every((list) =>
+      payload.items.filter((item) => item.listType === list.listType).length === list.itemCount
+    );
+    const allListsPresent = [1, 2, 3, 4, 5, 6].every((type) =>
+      payload.lists.some((list) => list.listType === type)
+    );
+    const completeSnapshot = payload.total === payload.items.length && countsMatch && allListsPresent;
+    const missingAnimeGoEntries: string[] = [];
+    if (completeSnapshot && repository) {
+      for (const item of currentItems) {
+        const externalId = item.anime.externalIds.animego;
+        if (!externalId || remoteIds.has(externalId)) continue;
+        const sourceEntries = await repository.getSourceEntries(item.anime.id);
+        if (sourceEntries.some((entry) => entry.source === "animego")) missingAnimeGoEntries.push(item.anime.id);
+      }
+    }
+    const summary = await importAnimeGoAccountLists(payload, { silent: true, enrichMetadata: false, reconcile: true });
+    if (completeSnapshot && repository) {
+      for (const animeId of missingAnimeGoEntries) await repository.deleteSourceEntry(animeId, "animego");
+      if (missingAnimeGoEntries.length) await refreshLibrary();
+    }
+    await animeGoQueueRunnerRef.current?.start();
+    await animeGoQueueRunnerRef.current?.wake();
+    const queued = (await animeGoProviderWriteQueue.list()).filter((job) => job.state === "pending" || job.state === "processing").length;
+    const conflicts = (await listAnimeGoConflicts()).length;
+    return { imported: summary.imported, queued, deleted: missingAnimeGoEntries.length, conflicts };
+  }
+
+  async function syncAnimeGoFromCenter() {
+    if (animeGoSyncing || accountSyncing) return;
+    setAnimeGoSyncing(true);
+    setIntegrationStatusError("");
+    try {
+      await syncAnimeGoAccount();
+    } catch (cause) {
+      setIntegrationStatusError(cause instanceof Error ? cause.message : "Не удалось синхронизировать AnimeGO.");
+    } finally {
+      setAnimeGoSyncing(false);
+      await refreshSyncCenter();
+    }
+  }
+
+  async function refreshSyncCenter() {
+    if (!repository) return;
+    setSyncCenterLoading(true);
+    try {
+      const [operations, sessions, jobs, conflicts] = await Promise.all([
+        repository.getSyncOperations(),
+        repository.getSyncSessions(),
+        animeGoProviderWriteQueue.list(),
+        listAnimeGoConflicts(),
+      ]);
+      setHistoryOperations(Array.isArray(operations)
+        ? operations.filter((operation): operation is SyncOperation =>
+            Boolean(operation && typeof operation.id === "string" && operation.id.length > 0))
+        : []);
+      setHistorySessionRecords(Array.isArray(sessions)
+        ? sessions.filter((session): session is SyncSession =>
+            Boolean(session && typeof session.sessionId === "string" && session.sessionId.length > 0))
+        : []);
+      setSyncQueueSummary({
+        pending: jobs.filter((job) => job.state === "pending").length,
+        processing: jobs.filter((job) => job.state === "processing").length,
+        failed: jobs.filter((job) => job.state === "failed").length,
+        conflicts: conflicts.length,
+      });
+      try {
+        setIntegrationStatus(await getIntegrationStatus());
+        setIntegrationStatusError("");
+      } catch (cause) {
+        setIntegrationStatusError(cause instanceof Error ? cause.message : "Не удалось обновить состояние подключений.");
+      }
+    } catch (cause) {
+      setIntegrationStatusError(cause instanceof Error ? cause.message : "Не удалось обновить состояние синхронизации.");
+    } finally {
+      setSyncCenterLoading(false);
+    }
+  }
+
+  async function syncProviderFromCenter(provider: SyncProvider) {
+    await handleSyncToAccount(provider);
+    await refreshSyncCenter();
+  }
+
   function refreshHistory() {
     if (!repository) return;
     setHistoryLoading(true);
@@ -2675,10 +2775,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         </div>
       )}
       <AppSidebar
-        activePage={searchPageOpen ? "catalog" : historyOpen ? "history" : settingsOpen ? "connections" : libraryOpen ? "library" : "home"}
+        activePage={syncCenterOpen ? "sync" : searchPageOpen ? "catalog" : historyOpen ? "history" : settingsOpen ? "connections" : libraryOpen ? "library" : "home"}
         settingsLabel={appLocale === "ru" ? "Настройки" : appLocale === "ja" ? "設定" : "Settings"}
         onNavigate={(page: AppPage) => {
           setSearchPageOpen(page === "catalog");
+          setSyncCenterOpen(page === "sync");
           setHistoryOpen(page === "history");
           setSettingsOpen(page === "connections");
           setLibraryOpen(page === "library");
@@ -2691,9 +2792,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       <main className="main">
         <header className="topbar">
           <div className="breadcrumb">
-            Рабочее пространство <span>/</span> {searchPageOpen ? "Каталог" : historyOpen ? "История синхронизации" : settingsOpen ? "Подключения" : libraryOpen ? "Моя библиотека" : "Главная"}
+            Рабочее пространство <span>/</span> {syncCenterOpen ? "Центр синхронизации" : searchPageOpen ? "Каталог" : historyOpen ? "История синхронизации" : settingsOpen ? "Подключения" : libraryOpen ? "Моя библиотека" : "Главная"}
           </div>
-          <button className="search-launch" onClick={() => setSearchPageOpen(true)} aria-label="Открыть поиск" title="Поиск">
+          <button className="search-launch" onClick={() => { setSyncCenterOpen(false); setSearchPageOpen(true); }} aria-label="Открыть поиск" title="Поиск">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="10.8" cy="10.8" r="6.8" />
               <path d="m16 16 5 5" />
@@ -2701,7 +2802,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           </button>
           <div className="profile">
             <div className="avatar">M</div>
-            <span>{searchPageOpen ? "Каталог" : libraryOpen ? "Моя библиотека" : settingsOpen ? "Подключения" : historyOpen ? "Синхронизация" : "Добро пожаловать"}</span>
+            <span>{syncCenterOpen ? "Центр синхронизации" : searchPageOpen ? "Каталог" : libraryOpen ? "Моя библиотека" : settingsOpen ? "Подключения" : historyOpen ? "Синхронизация" : "Добро пожаловать"}</span>
           </div>
         </header>
 
@@ -2776,6 +2877,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           )}
           {settingsOpen && (
             <section className="integration-settings">
+              <div className="connections-page-heading">
+                <div className="eyebrow">ACCOUNTS & SESSIONS</div>
+                <h1>Подключения</h1>
+                <p>Авторизация, защищённые сессии и доступные операции каждого сервиса.</p>
+              </div>
               <article className="integration-provider">
                 <div className="integration-provider-info">
                   <h3>{t(appLocale, "language")}</h3>
@@ -2921,43 +3027,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   await refreshLibrary();
                   return listAnimeGoConflicts();
                 }}
-                onSyncAnimeGo={async () => {
-                  const accounts = activeStreamingRuntime?.accounts;
-                  if (!accounts?.fetchList) throw new Error("Нативное подключение AnimeGO недоступно.");
-                  const payload = await accounts.fetchList("animego") as AnimeGoAccountListResponse;
-                  const currentItems = repository ? await repository.getAll() : [];
-                  const remoteIds = new Set(payload.items.map((item) => item.animeId).filter((id): id is string => Boolean(id)));
-                  const countsMatch = payload.lists.every((list) =>
-                    payload.items.filter((item) => item.listType === list.listType).length === list.itemCount
-                  );
-                  const allListsPresent = [1, 2, 3, 4, 5, 6].every((type) =>
-                    payload.lists.some((list) => list.listType === type)
-                  );
-                  const completeSnapshot = payload.total === payload.items.length && countsMatch && allListsPresent;
-                  const missingAnimeGoEntries: string[] = [];
-                  if (completeSnapshot && repository) {
-                    for (const item of currentItems) {
-                      const externalId = item.anime.externalIds.animego;
-                      if (!externalId || remoteIds.has(externalId)) continue;
-                      const sourceEntries = await repository.getSourceEntries(item.anime.id);
-                      if (sourceEntries.some((entry) => entry.source === "animego")) {
-                        missingAnimeGoEntries.push(item.anime.id);
-                      }
-                    }
-                  }
-                  const summary = await importAnimeGoAccountLists(payload, { silent: true, enrichMetadata: false, reconcile: true });
-                  if (completeSnapshot && repository) {
-                    for (const animeId of missingAnimeGoEntries) {
-                      await repository.deleteSourceEntry(animeId, "animego");
-                    }
-                    if (missingAnimeGoEntries.length) await refreshLibrary();
-                  }
-                  await animeGoQueueRunnerRef.current?.start();
-                  await animeGoQueueRunnerRef.current?.wake();
-                  const queued = (await animeGoProviderWriteQueue.list()).filter((job) => job.state === "pending" || job.state === "processing").length;
-                  const conflicts = (await listAnimeGoConflicts()).length;
-                  return { imported: summary.imported, queued, deleted: missingAnimeGoEntries.length, conflicts };
-                }}
+                onSyncAnimeGo={syncAnimeGoAccount}
               />
               <StreamingTrackerPanel
                 items={library}
@@ -2994,7 +3064,25 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               </div>
             </section>
           )}
-          {settingsOpen ? null : historyOpen ? (
+          {settingsOpen ? null : syncCenterOpen ? (
+            <SyncCenterPanel
+              libraryCount={library.length}
+              integrationStatus={integrationStatus}
+              integrationStatusError={integrationStatusError}
+              runtime={activeStreamingRuntime}
+              accountSyncing={accountSyncing}
+              animeGoSyncing={animeGoSyncing}
+              sessions={historySessionRecords}
+              operations={historyOperations}
+              queue={syncQueueSummary}
+              queueLoading={syncCenterLoading}
+              onSyncProvider={(provider) => void syncProviderFromCenter(provider)}
+              onSyncAnimeGo={() => void syncAnimeGoFromCenter()}
+              onRefresh={() => void refreshSyncCenter()}
+              onOpenConnections={() => { setSyncCenterOpen(false); setSettingsOpen(true); }}
+              onOpenHistory={() => { setSyncCenterOpen(false); setHistoryOpen(true); }}
+            />
+          ) : historyOpen ? (
             <section className="sync-history-page">
               <div className="history-heading">
                 <div>
