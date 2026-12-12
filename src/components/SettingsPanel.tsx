@@ -1,4 +1,4 @@
-import type { AppLocale } from "../services/app-locale.js";
+import type { AppLocale } from "../i18n.js";
 
 type Props = {
   locale: AppLocale;
