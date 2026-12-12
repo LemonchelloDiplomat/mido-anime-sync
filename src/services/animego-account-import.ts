@@ -72,6 +72,10 @@ export function mergeAnimeGoTitleMetadata(
   };
   const currentPoster = isUsablePoster(current.posterUrl) ? current.posterUrl : null;
   const incomingPoster = isUsablePoster(incoming.posterUrl) ? incoming.posterUrl : null;
+  const posterOwner = currentPoster ? current : incomingPoster ? incoming : null;
+  const posterSource = posterOwner?.posterSource?.trim() ||
+    (currentPoster && incomingPoster === currentPoster ? incoming.posterSource?.trim() : null) ||
+    null;
   return {
     ...mergeAnimeMetadata(current, incoming),
     titles: {
@@ -86,6 +90,7 @@ export function mergeAnimeGoTitleMetadata(
     genres: current.genres?.length ? current.genres : (incoming.genres ?? []),
     ageRating: current.ageRating ?? incoming.ageRating ?? null,
     posterUrl: currentPoster ?? incomingPoster,
+    posterSource,
     averageScore: typeof current.averageScore === "number" && Number.isFinite(current.averageScore) && current.averageScore > 0
       ? current.averageScore
       : typeof incoming.averageScore === "number" && Number.isFinite(incoming.averageScore) && incoming.averageScore > 0
@@ -144,6 +149,7 @@ export function normalizeAnimeGoAccountList(
       ...(titleUrl ? { providerMetadata: { animego: { titleUrl } } } : {}),
       ...(episodesTotal !== null ? { episodes: episodesTotal } : {}),
       posterUrl,
+      posterSource: posterUrl ? "AnimeGO" : null,
     };
     const entry: AnimeListEntry = {
       animeId: anime.id,
