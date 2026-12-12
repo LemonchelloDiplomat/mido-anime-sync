@@ -2895,7 +2895,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       <main className="main">
         <header className="topbar">
           <div className="breadcrumb">
-            Рабочее пространство <span>/</span> {preferencesOpen ? "Настройки приложения" : dataOpen ? "Импорт и обслуживание" : syncCenterOpen ? "Центр синхронизации" : searchPageOpen ? "Каталог" : historyOpen ? "История синхронизации" : settingsOpen ? "Подключения" : libraryOpen ? "Моя библиотека" : "Главная"}
+            {translate(appLocale, "common", "workspace")} <span>/</span> {preferencesOpen ? translate(appLocale, "common", "appSettings") : dataOpen ? translate(appLocale, "common", "data") : syncCenterOpen ? translate(appLocale, "common", "sync") : searchPageOpen ? "Каталог" : historyOpen ? "История синхронизации" : settingsOpen ? "Подключения" : libraryOpen ? "Моя библиотека" : "Главная"}
           </div>
           <button className="search-launch" onClick={() => { setSyncCenterOpen(false); setDataOpen(false); setPreferencesOpen(false); setSettingsOpen(false); setHistoryOpen(false); setLibraryOpen(false); setSearchPageOpen(true); }} aria-label="Открыть поиск" title="Поиск">
             <svg viewBox="0 0 24 24" aria-hidden="true">
