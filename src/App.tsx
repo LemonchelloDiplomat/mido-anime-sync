@@ -2801,6 +2801,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             setFilters((current) => ({ ...current, status: "ALL" }));
           }
         }}
+      />
 
       <main className="main">
         <header className="topbar">
