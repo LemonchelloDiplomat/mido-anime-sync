@@ -25,6 +25,7 @@ describe("AnimeGO account-list import", () => {
       genres: ["Экшен", "Драма"],
       ageRating: "R+" as const,
       posterUrl: "https://img.cdngos.com/posters/91-days.jpg",
+      posterSource: "AnimeGO",
       averageScore: 9,
       startDate: "2016-07-09",
       releaseStatus: "RELEASED" as const,
@@ -36,6 +37,7 @@ describe("AnimeGO account-list import", () => {
     expect(merged.episodes).toBe(12);
     expect(merged.genres).toEqual(["Экшен", "Драма"]);
     expect(merged.posterUrl).toBe("https://img.cdngos.com/posters/91-days.jpg");
+    expect(merged.posterSource).toBe("AnimeGO");
     expect(merged.startDate).toBe("2016-07-09");
     expect(merged.releaseStatus).toBe("RELEASED");
   });
@@ -71,7 +73,7 @@ describe("AnimeGO account-list import", () => {
       entries: [{ animeId: "987", title: "Title", originalTitle: "Original", score: "8", posterUrl: "https://cdn.example/poster.jpg" }],
     }, "2026-11-23T12:00:00.000Z");
     expect(result.rows[0]).toMatchObject({
-      anime: { id: "animego:987", externalIds: { animego: "987" }, titles: { romaji: "Title", synonyms: ["Original"] } },
+      anime: { id: "animego:987", externalIds: { animego: "987" }, titles: { romaji: "Title", synonyms: ["Original"] }, posterSource: "AnimeGO" },
       entry: { status: "WATCHING", score: 80, progress: 0, source: "animego", sourceMetadata: { progressKnown: false, scoreKnown: true, favoriteKnown: false } },
     });
   });
