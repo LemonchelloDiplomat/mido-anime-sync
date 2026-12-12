@@ -1,4 +1,4 @@
-import { mergeAnimeMetadata } from "../core/anime-metadata.js";
+import { createAnimeProviderScore, mergeAnimeMetadata } from "../core/anime-metadata.js";
 import { attachResolvedExternalIds } from "../core/external-id-resolver.js";
 import { getAnimeSeasonEvidence, normalizeAnimeTitle } from "../core/matching.js";
 import type { AnimeFormat, AnimeIdentity, ServiceId } from "../core/types.js";
@@ -235,37 +235,147 @@ function lookupFormat(value: unknown): AnimeFormat {
   return formats.includes(kind as AnimeFormat) ? kind as AnimeFormat : "UNKNOWN";
 }
 
+function readString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+function readNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function readRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+}
+
+function readNames(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (typeof item === "string" && item.trim()) return [item.trim()];
+    const name = readString(readRecord(item).name);
+    return name ? [name] : [];
+  });
+}
+
+function readCompanies(value: unknown): Array<{ name: string; externalId?: string | null }> {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const record = readRecord(item);
+    const name = readString(record.name);
+    if (!name) return [];
+    const rawId = record.mal_id ?? record.id;
+    const externalId = typeof rawId === "number" || typeof rawId === "string" ? String(rawId) : undefined;
+    return [{ name, ...(externalId ? { externalId } : {}) }];
+  });
+}
+
+function readDateParts(value: unknown): { year?: number | null; month?: number | null; day?: number | null } | undefined {
+  if (typeof value !== "string" || !value.trim()) return undefined;
+  const match = value.trim().match(/^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?/);
+  if (!match) return undefined;
+  return {
+    year: Number(match[1]),
+    ...(match[2] ? { month: Number(match[2]) } : {}),
+    ...(match[3] ? { day: Number(match[3]) } : {}),
+  };
+}
+
 function mapLookupRow(service: "myanimelist" | "shikimori", row: Record<string, unknown>): AnimeIdentity | null {
   const rawId = row[service === "myanimelist" ? "mal_id" : "id"];
   const rawIdValue = typeof rawId === "number" || typeof rawId === "string" ? String(rawId).trim() : "";
-  // Shikimori URLs may expose a legacy "z" prefix; the API identity is numeric.
   const id = service === "shikimori" ? rawIdValue.replace(/^z(?=\d+$)/i, "") : rawIdValue;
   if (!id || !/^\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0) return null;
-  const titleValue = row.title ?? row.name;
-  const romaji = typeof titleValue === "string" ? titleValue : undefined;
-  const englishValue = row.english ?? row.title_english;
-  const english = typeof englishValue === "string" ? englishValue : undefined;
-  const nativeValue = row.title_japanese ?? row.japanese;
-  const native = typeof nativeValue === "string" ? nativeValue : undefined;
+
+  const romaji = readString(row.title ?? row.name);
+  const english = readString(row.english ?? row.title_english);
+  const native = readString(row.title_japanese ?? row.japanese);
   if (!romaji && !english && !native) return null;
-  const aired = row.aired && typeof row.aired === "object" ? (row.aired as Record<string, unknown>).from : row.aired_on;
-  const airedText = typeof aired === "string" ? aired : "";
-  const year = typeof row.year === "number" ? row.year : airedText.length >= 4 ? Number(airedText.slice(0, 4)) || null : null;
-  const synonymValues = [...(Array.isArray(row.synonyms) ? row.synonyms : []), ...(Array.isArray(row.title_synonyms) ? row.title_synonyms : []), ...(typeof row.russian === "string" ? [row.russian] : [])];
-  const synonyms = synonymValues.filter((value): value is string => typeof value === "string");
+
+  const aired = readRecord(row.aired);
+  const startDate = readString(aired.from ?? row.aired_on ?? row.start_date);
+  const endDate = readString(aired.to ?? row.released_on ?? row.end_date);
+  const year = readNumber(row.year) ?? readDateParts(startDate)?.year ?? null;
+  const synonymValues = [
+    ...(Array.isArray(row.synonyms) ? row.synonyms : []),
+    ...(Array.isArray(row.title_synonyms) ? row.title_synonyms : []),
+    ...(typeof row.russian === "string" ? [row.russian] : []),
+  ];
+  const synonyms = [...new Set(synonymValues.filter((value): value is string => typeof value === "string" && value.trim()).map(value => value.trim()))];
+
   const rawMalId = row.mal_id ?? row.malId ?? row.myanimelist_id;
   const malIdValue = typeof rawMalId === "number" || typeof rawMalId === "string" ? String(rawMalId).trim() : "";
   const malId = /^\d+$/.test(malIdValue) && Number.isSafeInteger(Number(malIdValue)) && Number(malIdValue) > 0 ? malIdValue : undefined;
+
+  const images = readRecord(row.images);
+  const jpg = readRecord(images.jpg);
+  const poster = readRecord(row.poster);
+  const posterUrl = readString(jpg.large_image_url ?? jpg.image_url ?? poster.original ?? poster.main ?? row.image_url ?? row.poster_url);
+  const score = readNumber(row.score);
+  const voteCount = readNumber(row.scored_by ?? row.rates_count ?? row.votes);
+  const genres = readNames(row.genres);
+  const themes = readNames(row.themes);
+  const demographics = readNames(row.demographics);
+  const studios = readCompanies(row.studios);
+  const producers = readCompanies(row.producers);
+  const licensors = readCompanies(row.licensors);
+
+  const durationRaw = row.duration;
+  const durationText = typeof durationRaw === "string" ? durationRaw : "";
+  const durationMinutes = readNumber(durationRaw) ?? (durationText.match(/(\d+)\s*min/i) ? Number(durationText.match(/(\d+)\s*min/i)?.[1]) : undefined);
+  const ratingText = (readString(row.rating) ?? "").toLowerCase();
+  const ageRating = ratingText.includes("rx") ? "RX"
+    : ratingText.includes("r+") || ratingText.includes("r -") ? "R+"
+      : ratingText.includes("r - 17") || ratingText.includes("r17") ? "R17"
+        : ratingText.includes("pg-13") || ratingText.includes("pg13") ? "PG13"
+          : ratingText.includes("pg") ? "PG"
+            : ratingText === "g" || ratingText.includes("g -") ? "G"
+              : undefined;
+  const statusText = (readString(row.status) ?? "").toLowerCase();
+  const releaseStatus = /airing|ongoing|currently airing/.test(statusText) ? "ONGOING"
+    : /not yet aired|upcoming|announced/.test(statusText) ? "ANNOUNCED"
+      : /finished|released|complete/.test(statusText) ? "RELEASED"
+        : undefined;
+  const rawSeason = (readString(readRecord(row.season).name) ?? readString(row.season) ?? "").toLowerCase();
+  const season = rawSeason.startsWith("winter") ? "WINTER"
+    : rawSeason.startsWith("spring") ? "SPRING"
+      : rawSeason.startsWith("summer") ? "SUMMER"
+        : rawSeason.startsWith("fall") || rawSeason.startsWith("autumn") ? "FALL"
+          : undefined;
+
   return {
     id: "metadata:" + service + ":" + id,
     titles: { ...(romaji ? { romaji } : {}), ...(english ? { english } : {}), ...(native ? { native } : {}), synonyms },
-    // Shikimori's native ID and MAL ID are distinct fields. Only attach the
-    // MAL identity when the API explicitly supplies a valid mapping.
     externalIds: { [service]: id, ...(service === "shikimori" && malId ? { myanimelist: malId } : {}) },
     year,
     format: lookupFormat(row.type ?? row.kind),
-    episodes: typeof row.episodes === "number" ? row.episodes : null,
-    averageScore: typeof row.score === "number" ? row.score : null,
+    episodes: readNumber(row.episodes) ?? null,
+    ...(readNumber(row.episodes_aired) != null ? { episodesAired: readNumber(row.episodes_aired) } : {}),
+    ...(durationMinutes != null ? { durationMinutes } : {}),
+    ...(startDate ? { startDate } : {}),
+    ...(endDate ? { endDate } : {}),
+    ...(readDateParts(startDate) ? { startDateParts: readDateParts(startDate) } : {}),
+    ...(readDateParts(endDate) ? { endDateParts: readDateParts(endDate) } : {}),
+    ...(posterUrl ? { posterUrl } : {}),
+    ...(readString(row.banner_image) ? { bannerUrl: readString(row.banner_image) } : {}),
+    ...(readString(row.synopsis ?? row.description) ? { synopsis: readString(row.synopsis ?? row.description) } : {}),
+    ...(readString(row.background) ? { background: readString(row.background) } : {}),
+    ...(readString(row.source) ? { sourceMaterial: readString(row.source) } : {}),
+    ...(readString(row.country) ? { countryOfOrigin: readString(row.country) } : {}),
+    ...(score != null ? {
+      averageScore: score,
+      providerScores: { [service]: { averageScore: createAnimeProviderScore(score, 10, { kind: "average", voteCount: voteCount ?? null }) } },
+    } : {}),
+    ...(genres.length ? { genres } : {}),
+    ...(themes.length ? { themes } : {}),
+    ...(demographics.length ? { demographics } : {}),
+    ...(studios.length ? { studios } : {}),
+    ...(producers.length ? { producers } : {}),
+    ...(licensors.length ? { licensors } : {}),
+    ...(ageRating ? { ageRating } : {}),
+    ...(releaseStatus ? { releaseStatus } : {}),
+    ...(season ? { season } : {}),
+    ...(readNumber(readRecord(row.season).year) != null ? { seasonYear: readNumber(readRecord(row.season).year) } : {}),
   };
 }
 
