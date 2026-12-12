@@ -117,10 +117,17 @@ export function mergeAnimeMetadata(
   for (const key of new Set([...Object.keys(existing), ...Object.keys(incoming)])) {
     if (STRUCTURED_FIELDS.has(key)) continue;
     const value = preferredRecord[key];
-    if ((value === null || value === undefined) &&
-      fallbackRecord[key] !== null && fallbackRecord[key] !== undefined) {
-      mergedRecord[key] = fallbackRecord[key];
-    }
+    const isMissing = (candidate: unknown): boolean =>
+      candidate === null || candidate === undefined ||
+      (typeof candidate === "string" && candidate.trim().length === 0) ||
+      (key === "format" && candidate === "UNKNOWN") ||
+      ((key === "year" || key === "episodes" || key === "durationMinutes" || key === "seasonYear" || key === "averageScore") &&
+        typeof candidate === "number" && (!Number.isFinite(candidate) || candidate <= 0));
+    if (!isMissing(value)) continue;
+    const fallbackValue = fallbackRecord[key];
+    if (!isMissing(fallbackValue)) mergedRecord[key] = fallbackValue;
+    else if (key === "format") mergedRecord[key] = "UNKNOWN";
+    else if (key !== "id") mergedRecord[key] = null;
   }
 
   // Anime catalog averages are positive when rated. A zero value represents an
