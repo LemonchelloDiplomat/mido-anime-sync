@@ -63,11 +63,7 @@ function mergeProviderScoreMetrics(
   const result = mergeNonNullRecord(fallback, preferred);
   for (const key of ["averageScore", "meanScore"] as const) {
     const metric = result[key];
-    if (metric === null || metric === undefined) {
-      delete result[key];
-      continue;
-    }
-    if (isPositiveScoreMetric(metric)) continue;
+    if (metric === null || metric === undefined || isPositiveScoreMetric(metric)) continue;
     const fallbackMetric = fallback?.[key];
     if (isPositiveScoreMetric(fallbackMetric)) result[key] = fallbackMetric;
     else delete result[key];
