@@ -260,5 +260,11 @@
   "cardsWithProviderErrors": "Entries with catalog errors",
   "cataloguesFoundCandidates": "Catalogs found candidates",
   "allCataloguesNoCandidates": "All checked catalogs responded successfully and returned no suitable candidates.",
-  "incompleteSearchWarning": "This does not confirm that no match exists: the search is incomplete because of catalog errors."
+  "incompleteSearchWarning": "This does not confirm that no match exists: the search is incomplete because of catalog errors.",
+  "mergeConfirmPrompt": "Merge “{{source}}” into “{{target}}”? The source entry will be removed and its data transferred to the selected target entry.{{ids}}",
+  "mergeConfirmIds": " Confirmed external IDs will also be saved: {{ids}}.",
+  "savedLocalAndChecked": "Saved locally: {{date}} · Entries checked: {{total}}. The report survives app restarts and does not modify the library.",
+  "errorRecordCountExplanation": "This counter shows entries with errors, not the number of HTTP requests.",
+  "originalScanRetrySummary": "Original full scan: {{date}}. Retry checks: {{retries}}. Original results were preserved.",
+  "remainingErrors": "remaining errors"
 }
