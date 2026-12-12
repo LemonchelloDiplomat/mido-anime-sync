@@ -124,5 +124,10 @@
   "yummySyncSafetyNote": "Отправляются статусы по выбранной карте и добавление в избранное для тайтлов с точным YummyAnime ID. Снятие избранного, прогресс и оценка пока не синхронизируются.",
   "yummyLogin": "Логин YummyAnime",
   "captchaAnswerPlaceholder": "Ответ hCaptcha, если запрошен",
-  "statusRewatching": "Пересматриваю"
+  "statusRewatching": "Пересматриваю",
+  "untitledList": "без названия",
+  "skipped": "пропущено",
+  "fields": "поля",
+  "animeFields": "поля аниме",
+  "userFields": "поля пользователя"
 }
