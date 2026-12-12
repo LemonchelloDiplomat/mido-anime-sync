@@ -65,5 +65,10 @@
   "clearLocalLibrary": "ローカルライブラリを消去",
   "episodesShort": "話",
   "maintenanceScope": "これらのツールはMAL、AniList、Shikimori、AnimeGO、YummyAnime、Anixart上のデータを変更しません。",
-  "deleteLibraryWarning": "ローカル作品、個人記録、サービス元の記録、リンク、競合解決、削除待ち項目を削除します。同期履歴と接続済みアカウントは保持されます。削除前にバックアップを作成します。"
+  "deleteLibraryWarning": "ローカル作品、個人記録、サービス元の記録、リンク、競合解決、削除待ち項目を削除します。同期履歴と接続済みアカウントは保持されます。削除前にバックアップを作成します。",
+  "applicationPreferences": "アプリケーション設定",
+  "dataMaintenanceEyebrow": "データとメンテナンス",
+  "localMaintenanceEyebrow": "ローカルメンテナンス",
+  "syncControlCenter": "同期コントロールセンター",
+  "brandTagline": "アニメ同期"
 }
