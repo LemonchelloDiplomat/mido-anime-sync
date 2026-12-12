@@ -71,5 +71,17 @@
   "seasonSpring": "春",
   "seasonSummer": "夏",
   "seasonFall": "秋",
-  "relatedWorks": "関連作品"
+  "relatedWorks": "関連作品",
+  "collectionEyebrow": "あなたのコレクション",
+  "loadingCollection": "コレクションを読み込み中...",
+  "addFromCatalog": "カタログから追加",
+  "animeEntries": "アニメ作品",
+  "completedTitles": "視聴完了作品",
+  "activeTitles": "視聴中の作品",
+  "favoriteWorks": "お気に入り作品",
+  "librarySync": "ライブラリ同期",
+  "librarySyncDescription": "MyAnimeListとAniListを接続して個人リストを読み取り、同期します。",
+  "localLibrary": "ローカルライブラリ",
+  "connect": "接続",
+  "localTitleCount_other": "ローカルライブラリに{{count}}作品"
 }
