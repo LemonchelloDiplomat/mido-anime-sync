@@ -123,7 +123,7 @@ describe("YummyAnime adapter", () => {
       response: {
         anime_id: 10002,
         title: "Unrated title",
-        rating: { average: null },
+        rating: null,
       },
     });
     expect(details.rating).toBeNull();
