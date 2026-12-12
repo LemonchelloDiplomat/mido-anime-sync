@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchAniListAnimeDetails, fetchKitsuAnimeHeroImage } from "../src/services/anilist.js";
+import { fetchAniListAnimeDetails, fetchKitsuAnimeHeroImage, isDistinctHeroImage } from "../src/services/anilist.js";
 
 const frieren = {
   id: 154587,
@@ -154,5 +154,26 @@ describe("dedicated Kitsu hero artwork", () => {
       }), { status: 200 }),
     );
     await expect(fetchKitsuAnimeHeroImage(anime as never)).resolves.toBeNull();
+  });
+});
+
+
+describe("hero artwork deduplication", () => {
+  it("rejects the same image when CDN resizing parameters differ", () => {
+    expect(isDistinctHeroImage(
+      "https://cdn.example.com/anime/cover.jpg?width=1200",
+      "https://cdn.example.com/anime/cover.jpg?width=300",
+    )).toBe(false);
+  });
+
+  it("accepts a separate landscape image", () => {
+    expect(isDistinctHeroImage(
+      "https://cdn.example.com/anime/banner.jpg",
+      "https://cdn.example.com/anime/poster.jpg",
+    )).toBe(true);
+  });
+
+  it("rejects a missing hero image", () => {
+    expect(isDistinctHeroImage(null, "https://cdn.example.com/anime/poster.jpg")).toBe(false);
   });
 });
