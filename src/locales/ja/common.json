@@ -212,5 +212,6 @@
   "duplicateImportedTitle": "複数のインポート項目がライブラリ内の同じ作品を指しています: {{title}}。",
   "importCompleteSummary": "インポートが完了しました。新規追加: {{imported}}件。一致して統合: {{matched}}件 (手動紐付けを含む)。バックアップをダウンロードしました。",
   "libraryImportFailed": "ライブラリをインポートできませんでした。",
-  "deleteAnimeFailed": "アニメを削除できませんでした。"
+  "deleteAnimeFailed": "アニメを削除できませんでした。",
+  "openAnimePage": "アニメのページを開く"
 }
