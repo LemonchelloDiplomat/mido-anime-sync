@@ -3809,7 +3809,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                           }
                           disabled={!entry}
                         >
-                          Изменить
+                          Моя запись
                         </button>
 
                         <button
