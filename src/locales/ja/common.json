@@ -58,5 +58,9 @@
   "chooseImport": "インポートするファイルを選択",
   "importWarning": "最大ファイルサイズ: 25 MB。似たタイトルは自動で統合されません。",
   "syncJournal": "同期ログ",
-  "journalDescription": "セッションと操作の履歴はライブラリとは別に保存され、確認やエクスポートができます。"
+  "journalDescription": "セッションと操作の履歴はライブラリとは別に保存され、確認やエクスポートができます。",
+  "localMaintenance": "ローカルライブラリのメンテナンス",
+  "deleteLocalLibrary": "ローカルライブラリ全体を削除",
+  "clearing": "消去中...",
+  "clearLocalLibrary": "ローカルライブラリを消去"
 }
