@@ -160,5 +160,8 @@
   "duplicateManualMappingHelp": "複数のエクスポート記録に同じローカル作品が選択されています。別の対象を選ぶか、余分な記録を分けてください。",
   "readyToImport": "インポート準備完了。",
   "readyToImportHelp": "新しい作品はすべて追加されます。既存記録は内部IDまたは外部IDが一致する場合のみ統合されます。IDが異なる類似タイトルは別々に保持されます。ファイルにない既存記録も保持されます。インポート前にバックアップを自動ダウンロードします。",
-  "libraryEntries": "ライブラリエントリ"
+  "libraryEntries": "ライブラリエントリ",
+  "shikimoriApiMismatch": "警告: サーバーはMAL IDを{{reported}}件返しましたが、パーサーが認識したのは{{parsed}}件です。API応答形式を確認してください。",
+  "sampleShikimoriIds": "MAL IDがないShikimori IDの例: {{ids}}。",
+  "sampleUnmatchedMal": "ローカルライブラリにないMAL IDの例: {{ids}}。"
 }
