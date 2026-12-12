@@ -507,7 +507,7 @@ function mapAniListLookupRow(row: Record<string, unknown>): AnimeIdentity | null
   const romaji = typeof title.romaji === "string" ? title.romaji : undefined;
   const english = typeof title.english === "string" ? title.english : undefined;
   const native = typeof title.native === "string" ? title.native : undefined;
-  const synonyms = [...new Set(synonymValues.filter((value): value is string => typeof value === "string" && Boolean(value.trim())).map(value => value.trim()))];
+  const synonyms = Array.isArray(row.synonyms)
     ? row.synonyms.filter((value): value is string => typeof value === "string")
     : [];
   if (!romaji && !english && !native) return null;
