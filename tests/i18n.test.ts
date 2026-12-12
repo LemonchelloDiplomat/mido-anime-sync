@@ -17,6 +17,19 @@ describe("application localization and multilingual catalog search", () => {
     expect(translate("en", "catalog", "streamingTitle")).toBe("Streaming catalogs");
   });
 
+  it("keeps every translation namespace complete across ru, en, and ja", async () => {
+    await i18nReady;
+    const namespaces = ["common", "library", "catalog", "settings", "sync"] as const;
+    for (const namespace of namespaces) {
+      const normalizedKeys = (locale: "ru" | "en" | "ja") =>
+        Object.keys(i18n.getResourceBundle(locale, namespace) ?? {})
+          .map((key) => key.replace(/_(one|few|many|other)$/u, ""))
+          .sort();
+      expect(normalizedKeys("en"), namespace + " English resources").toEqual(normalizedKeys("ru"));
+      expect(normalizedKeys("ja"), namespace + " Japanese resources").toEqual(normalizedKeys("ru"));
+    }
+  });
+
   it("uses locale plural rules for library title counts", async () => {
     await i18nReady;
     expect(translateCount("ru", "library", "localTitleCount", 1)).toBe("1 тайтл в локальной библиотеке");
