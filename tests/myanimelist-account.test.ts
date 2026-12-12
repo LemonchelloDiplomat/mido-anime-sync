@@ -56,7 +56,15 @@ describe("MyAnimeList account list importer", () => {
       score: 90,
       source: "myanimelist",
       sharedMetadata: { rewatchCount: 1 },
-      sourceMetadata: { originalStatus: "watching", originalScore: 9, timesRewatched: 1 },
+      sourceMetadata: {
+        statusKnown: true,
+        progressKnown: true,
+        scoreKnown: true,
+        favoriteKnown: false,
+        originalStatus: "watching",
+        originalScore: 9,
+        timesRewatched: 1,
+      },
     });
     expect(snapshot.sourceEntries).toEqual(snapshot.entries);
   });
