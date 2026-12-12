@@ -171,5 +171,7 @@ export function getAnimeTitleForLocale(
     : locale === "ja"
       ? [titles.native, titles.romaji, titles.english, titles.russian]
       : [titles.english, titles.romaji, titles.russian, titles.native];
-  return preferred.find((value) => typeof value === "string" && value.trim())?.trim() ?? "Без названия";
+  const available = [...preferred, ...titles.synonyms];
+  return available.find((value) => typeof value === "string" && value.trim())?.trim() ??
+    (locale === "ja" ? "タイトルなし" : locale === "en" ? "Untitled" : "Без названия");
 }
