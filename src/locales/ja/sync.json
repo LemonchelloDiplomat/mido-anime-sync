@@ -260,5 +260,11 @@
   "cardsWithProviderErrors": "カタログエラーのある作品",
   "cataloguesFoundCandidates": "カタログで候補が見つかりました",
   "allCataloguesNoCandidates": "確認したすべてのカタログが正常に応答し、適切な候補を返しませんでした。",
-  "incompleteSearchWarning": "カタログエラーにより検索が不完全なため、一致が存在しないことを意味しません。"
+  "incompleteSearchWarning": "カタログエラーにより検索が不完全なため、一致が存在しないことを意味しません。",
+  "mergeConfirmPrompt": "「{{source}}」を「{{target}}」に統合しますか？元の記録は削除され、データは選択した記録に移されます。{{ids}}",
+  "mergeConfirmIds": " カタログで確認済みの外部IDも保存します: {{ids}}。",
+  "savedLocalAndChecked": "ローカルに保存: {{date}} · 確認した記録: {{total}}件。レポートはアプリ再起動後も保持され、ライブラリは変更しません。",
+  "errorRecordCountExplanation": "このカウンターはエラーのある記録数を示し、HTTPリクエスト数ではありません。",
+  "originalScanRetrySummary": "最初の全件スキャン: {{date}}。再試行: {{retries}}。最初の結果は保持されています。",
+  "remainingErrors": "残りのエラー"
 }
