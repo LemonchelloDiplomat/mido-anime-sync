@@ -212,6 +212,21 @@ describe("AnimeGO public catalog adapter", () => {
     ]);
   });
 
+  it("prefers a larger AnimeGO poster variant when the card exposes srcset", () => {
+    const html = `
+      <div class="ani-grid__item">
+        <a title="Higher resolution poster" href="/anime/higher-resolution-2004">
+          <img src="https://img.cdngos.com/v/250x350/anime/67/small">
+          <picture>
+            <source srcset="https://img.cdngos.com/v/250x350/anime/67/small 250w, https://img.cdngos.com/v/600x840/anime/67/large 600w">
+          </picture>
+        </a>
+      </div>`;
+    expect(parseAnimeGoSearch(html)[0]?.posterUrl).toBe(
+      "https://img.cdngos.com/v/600x840/anime/67/large",
+    );
+  });
+
   it("extracts poster URLs from unquoted lazy attributes and non-image background wrappers", () => {
     const html = `
       <div class="ani-grid__item">
