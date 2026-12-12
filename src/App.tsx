@@ -4064,16 +4064,39 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       <PersonalRatingControl catalogScore={getAnimePosterScore(selectedDisplayAnime)} personalScore={form.score} disabled={saving} onSave={(score) => saveInlinePersonal({ score })} />
                     </div>
                     <div className="anime-detail-genres">{(selectedDisplayAnime.genres ?? []).map((genre) => <span key={genre}>{genre}</span>)}</div>
-                  </div>
-                </div>
-                <div className="anime-detail-actions">
-                  {selectedLibraryItem?.entry ? (
-                    <section className="anime-detail-personal" aria-label="Моя запись">
-                      <div className="anime-detail-personal-heading">
-                        <div>
-                          <strong>Моя запись</strong>
-                          <span>Изменения сохраняются в личной библиотеке</span>
-                        </div>
+                    {selectedLibraryItem?.entry ? (
+                      <div className="anime-detail-inline-controls" aria-label="Управление моей библиотекой">
+                        <label className="anime-detail-inline-field">
+                          <span>Статус просмотра</span>
+                          <input
+                            type="text"
+                            list="anime-status-options"
+                            value={statusDraft}
+                            onChange={(event) => {
+                              const value = event.target.value;
+                              setStatusDraft(value);
+                              const match = Object.entries(statusLabels).find(([, label]) => label.toLocaleLowerCase() === value.trim().toLocaleLowerCase());
+                              if (match) saveInlinePersonal({ status: match[0] as AnimeStatus });
+                            }}
+                            aria-label="Статус просмотра"
+                            disabled={saving}
+                          />
+                          <datalist id="anime-status-options">
+                            {Object.entries(statusLabels).map(([value, label]) => <option value={label} key={value} />)}
+                          </datalist>
+                        </label>
+                        <label className="anime-detail-inline-field anime-detail-progress-field">
+                          <span>Прогресс просмотра</span>
+                          <input
+                            type="number"
+                            min="0"
+                            max={selectedDisplayAnime.episodes ?? undefined}
+                            value={form.progress}
+                            onChange={(event) => setForm((current) => ({ ...current, progress: event.target.value }))}
+                            onBlur={() => saveInlinePersonal({ progress: form.progress })}
+                            disabled={saving}
+                          />
+                        </label>
                         <button
                           type="button"
                           className={`favorite-toggle ${form.favorite ? "is-favorite" : ""}`}
@@ -4093,50 +4116,15 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                           Удалить из библиотеки
                         </button>
                       </div>
-                      <div className="anime-detail-personal-grid">
-                        <label>
-                          <span>Статус просмотра</span>
-                          <input
-                            type="text"
-                            list="anime-status-options"
-                            value={statusDraft}
-                            onChange={(event) => {
-                              const value = event.target.value;
-                              setStatusDraft(value);
-                              const match = Object.entries(statusLabels).find(([, label]) => label.toLocaleLowerCase() === value.trim().toLocaleLowerCase());
-                              if (match) saveInlinePersonal({ status: match[0] as AnimeStatus });
-                            }}
-                            aria-label="Статус просмотра"
-                            disabled={saving}
-                          />
-                          <datalist id="anime-status-options">
-                            {Object.entries(statusLabels).map(([value, label]) => <option value={label} key={value} />)}
-                          </datalist>
-                        </label>
-                        <label>
-                          <span>Прогресс просмотра</span>
-                          <input
-                            type="number"
-                            min="0"
-                            max={selectedDisplayAnime.episodes ?? undefined}
-                            value={form.progress}
-                            onChange={(event) => {
-                              const value = event.target.value;
-                              setForm((current) => ({ ...current, progress: value }));
-                            }}
-                            onBlur={() => saveInlinePersonal({ progress: form.progress })}
-                            disabled={saving}
-                          />
-                        </label>
+                    ) : (
+                      <div className="anime-detail-inline-controls">
+                        <button type="button" className="add-button" disabled={addingCatalogId !== null} onClick={() => void addCatalogAnime(selectedDisplayAnime)}>
+                          {addingCatalogId === selectedDisplayAnime.id ? "Добавляем..." : "＋ Добавить в мою библиотеку"}
+                        </button>
+                        {catalogActionMessage && <span className="catalog-action-inline" role="status">{catalogActionMessage}</span>}
                       </div>
-
-                    </section>
-                  ) : (
-                    <button type="button" className="add-button" disabled={addingCatalogId !== null} onClick={() => void addCatalogAnime(selectedDisplayAnime)}>
-                      {addingCatalogId === selectedDisplayAnime.id ? "Добавляем..." : "＋ Добавить в мою библиотеку"}
-                    </button>
-                  )}
-                  {catalogActionMessage && <span className="catalog-action-inline" role="status">{catalogActionMessage}</span>}
+                    )}
+                  </div>
                 </div>
                 <div className="anime-detail-body">
                   <section>
