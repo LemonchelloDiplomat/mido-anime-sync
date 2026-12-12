@@ -8,6 +8,7 @@ import {
   aniListTitleLookupProvider,
   myAnimeListTitleLookupProvider,
   mapCatalogueMetadataLookupRow,
+  createDefaultMetadataLookupProviders,
 } from "../src/services/anime-metadata-enrichment.js";
 
 afterEach(() => {
@@ -27,6 +28,12 @@ function anime(id: string, service: ServiceId, externalId: string, overrides: Pa
 }
 
 describe("external ID metadata enrichment", () => {
+  it("includes every supported catalogue source in the default enrichment registry", () => {
+    expect(createDefaultMetadataLookupProviders().map((provider) => provider.service)).toEqual([
+      "anilist", "myanimelist", "shikimori", "animego", "yummyanime",
+    ]);
+  });
+
   it("discovers missing provider IDs using title, year and format evidence", async () => {
     const source = anime("animego:214", "animego", "214", { externalIds: { animego: "214" } });
     const candidate = anime("anilist:999", "anilist", "999");
