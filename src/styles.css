@@ -4876,3 +4876,166 @@ body {
   .personal-rating-control.is-open .personal-rating-stars { width: 220px; max-width: 220px; padding-inline: 5px; }
   .personal-rating-stars button { flex-basis: 20px; width: 20px; }
 }
+
+
+/* UI polish: rating color tiers, a joined episode counter, and quieter metadata. */
+
+/* The saved/previewed score controls the accent of the entire expandable rating. */
+.personal-rating-control {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  transition: box-shadow .18s ease;
+}
+.personal-rating-control .personal-rating-trigger,
+.personal-rating-control .personal-rating-stars {
+  transition: background-color .2s ease, color .2s ease, border-color .2s ease,
+    width .24s ease, max-width .24s ease, padding .24s ease, opacity .16s ease;
+}
+.personal-rating-control.rating-tier-none .personal-rating-trigger,
+.personal-rating-control.rating-tier-low .personal-rating-trigger { background: #c62828; }
+.personal-rating-control.rating-tier-none .personal-rating-trigger:hover:not(:disabled),
+.personal-rating-control.rating-tier-low .personal-rating-trigger:hover:not(:disabled) { background: #d32f2f; }
+.personal-rating-control.rating-tier-medium .personal-rating-trigger { background: #b77916; }
+.personal-rating-control.rating-tier-medium .personal-rating-trigger:hover:not(:disabled) { background: #d19a25; }
+.personal-rating-control.rating-tier-high .personal-rating-trigger { background: #287b49; }
+.personal-rating-control.rating-tier-high .personal-rating-trigger:hover:not(:disabled) { background: #32965a; }
+
+.personal-rating-control.rating-tier-none .personal-rating-stars,
+.personal-rating-control.rating-tier-low .personal-rating-stars { background: #382126; }
+.personal-rating-control.rating-tier-medium .personal-rating-stars { background: #3b321e; }
+.personal-rating-control.rating-tier-high .personal-rating-stars { background: #1e3529; }
+.personal-rating-control.rating-tier-none .personal-rating-stars button.is-active,
+.personal-rating-control.rating-tier-low .personal-rating-stars button.is-active { color: #ff777e; }
+.personal-rating-control.rating-tier-medium .personal-rating-stars button.is-active { color: #ffd45f; }
+.personal-rating-control.rating-tier-high .personal-rating-stars button.is-active { color: #70dfa4; }
+.personal-rating-control .personal-rating-trigger:focus-visible,
+.personal-rating-control .personal-rating-stars button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+.personal-rating-control.is-open { box-shadow: 0 4px 18px rgb(0 0 0 / 28%); }
+
+/* One connected control: editable current episode + fixed total in the same capsule. */
+.anime-detail-progress-field { min-width: 148px; max-width: 166px; }
+.anime-detail-progress-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 11px;
+  border: 1px solid #393747;
+  border-radius: 9px;
+  background: #14141d;
+  color: #f3f2fa;
+  transition: border-color .16s ease, box-shadow .16s ease, background .16s ease;
+}
+.anime-detail-progress-control:focus-within {
+  border-color: #9270d2;
+  background: #191724;
+  box-shadow: 0 0 0 2px rgb(167 131 242 / 16%);
+}
+.anime-detail-progress-control input {
+  flex: 0 1 42px;
+  width: 42px;
+  min-width: 28px;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  appearance: textfield;
+}
+.anime-detail-progress-control input::-webkit-inner-spin-button,
+.anime-detail-progress-control input::-webkit-outer-spin-button { margin: 0; appearance: none; }
+.anime-detail-progress-control input:focus-visible { outline: 0; }
+.anime-detail-progress-divider {
+  padding: 0 8px;
+  color: #777687;
+  font-size: 12px;
+  user-select: none;
+}
+.anime-detail-progress-total {
+  min-width: 18px;
+  color: #aaa8b8;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Missing catalogue facts are omitted in JSX; let the remaining facts use the space. */
+.anime-detail-facts dl {
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  gap: 9px;
+}
+.anime-detail-facts dl > div {
+  padding: 10px 12px;
+  background: linear-gradient(145deg, #1b1b27, #171720);
+}
+.anime-detail-facts dd { overflow-wrap: anywhere; }
+
+/* Unlinked services are quiet, single-line rows instead of empty three-line cards. */
+.anime-identifier-card.unlinked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-style: solid;
+  border-color: #292936;
+  background: #171720;
+}
+.anime-identifier-card.unlinked .anime-identifier-service {
+  min-width: 0;
+  overflow: hidden;
+  color: #aaa9b9;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.anime-identifier-card.unlinked .anime-identifier-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  color: #858494;
+  font-size: 9px;
+  white-space: nowrap;
+}
+.anime-identifier-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #686775;
+  box-shadow: 0 0 0 3px rgb(104 103 117 / 12%);
+}
+.anime-identifier-card.linked {
+  gap: 5px;
+  padding: 10px;
+}
+.anime-identifier-card.linked .anime-identifier-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.anime-identifier-card.linked .anime-identifier-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #6fdaa7;
+}
+@media (max-width: 640px) {
+  .anime-detail-progress-field { min-width: 100%; max-width: 220px; }
+  .anime-detail-progress-control { max-width: 166px; }
+  .anime-detail-facts dl { grid-template-columns: 1fr; }
+}
