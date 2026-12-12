@@ -120,9 +120,8 @@ export function parseMyAnimeListApiList(
     const list = raw.list_status;
     const id = "mal:" + node.id;
     const startDate = safeDate(node.start_date);
-    const updatedAt = list.updated_at && !Number.isNaN(Date.parse(list.updated_at))
-      ? new Date(list.updated_at).toISOString()
-      : exportedAt;
+    const updatedAtKnown = Boolean(list.updated_at && !Number.isNaN(Date.parse(list.updated_at)));
+    const updatedAt = updatedAtKnown ? new Date(list.updated_at!).toISOString() : exportedAt;
     const averageScore = typeof node.mean === "number" && Number.isFinite(node.mean) && node.mean > 0 && node.mean <= 10 ? node.mean : null;
     const identity: AnimeIdentity = {
       id,
@@ -213,6 +212,7 @@ export function parseMyAnimeListApiList(
         progressKnown,
         scoreKnown,
         favoriteKnown: false,
+        updatedAtKnown,
 
         originalStatus: list.status,
         originalScore: list.score,
