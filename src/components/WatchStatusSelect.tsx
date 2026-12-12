@@ -36,7 +36,7 @@ export function WatchStatusSelect({
   disabled?: boolean;
   onChange: (status: AnimeStatus) => void;
 }) {
-  const selected = WATCH_STATUSES.find((status) => status.value === value) ?? WATCH_STATUSES[0];
+  const selected = WATCH_STATUSES.find((status) => status.value === value) ?? WATCH_STATUSES[0]!;
   const SelectedIcon = selected.Icon;
 
   return (
