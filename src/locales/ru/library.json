@@ -124,5 +124,7 @@
   "enrichLibrary": "Обогащаем библиотеку",
   "metadataUpdating": "Обновление каталожных данных",
   "findInCatalog": "Найти аниме в каталоге",
-  "genresMissing": "Жанры пока не добавлены"
+  "genresMissing": "Жанры пока не добавлены",
+  "notRated": "Не оценено",
+  "externalId": "Внешний ID"
 }
