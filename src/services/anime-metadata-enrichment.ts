@@ -281,7 +281,7 @@ function readDateParts(value: unknown): { year?: number | null; month?: number |
   };
 }
 
-function mapLookupRow(service: "myanimelist" | "shikimori", row: Record<string, unknown>): AnimeIdentity | null {
+export function mapCatalogueMetadataLookupRow(service: "myanimelist" | "shikimori", row: Record<string, unknown>): AnimeIdentity | null {
   const rawId = row[service === "myanimelist" ? "mal_id" : "id"];
   const rawIdValue = typeof rawId === "number" || typeof rawId === "string" ? String(rawId).trim() : "";
   const id = service === "shikimori" ? rawIdValue.replace(/^z(?=\d+$)/i, "") : rawIdValue;
@@ -325,8 +325,8 @@ function mapLookupRow(service: "myanimelist" | "shikimori", row: Record<string, 
   const durationMinutes = readNumber(durationRaw) ?? (durationText.match(/(\d+)\s*min/i) ? Number(durationText.match(/(\d+)\s*min/i)?.[1]) : undefined);
   const ratingText = (readString(row.rating) ?? "").toLowerCase();
   const ageRating = ratingText.includes("rx") ? "RX"
-    : ratingText.includes("r+") || ratingText.includes("r -") ? "R+"
-      : ratingText.includes("r - 17") || ratingText.includes("r17") ? "R17"
+    : ratingText.includes("r - 17") || ratingText.includes("r17") ? "R17"
+      : ratingText.includes("r+") || ratingText.includes("r -") ? "R+"
         : ratingText.includes("pg-13") || ratingText.includes("pg13") ? "PG13"
           : ratingText.includes("pg") ? "PG"
             : ratingText === "g" || ratingText.includes("g -") ? "G"
@@ -538,7 +538,7 @@ export const myAnimeListTitleLookupProvider: AnimeMetadataLookupProvider = {
     if (!payload || typeof payload !== "object" || !Array.isArray(payload.data)) {
       throw new Error("Catalogue parse error: MyAnimeList response data must be an array.");
     }
-    return payload.data.map((row) => mapLookupRow("myanimelist", row as Record<string, unknown>)).filter((row): row is AnimeIdentity => row !== null);
+    return payload.data.map((row) => mapCatalogueMetadataLookupRow("myanimelist", row as Record<string, unknown>)).filter((row): row is AnimeIdentity => row !== null);
   },
 };
 
@@ -564,7 +564,7 @@ export const shikimoriTitleLookupProvider: AnimeMetadataLookupProvider = {
     if (!Array.isArray(payload)) {
       throw new Error("Catalogue parse error: Shikimori response JSON must be an array.");
     }
-    return payload.map((row) => mapLookupRow("shikimori", row as Record<string, unknown>)).filter((row): row is AnimeIdentity => row !== null);
+    return payload.map((row) => mapCatalogueMetadataLookupRow("shikimori", row as Record<string, unknown>)).filter((row): row is AnimeIdentity => row !== null);
   },
 };
 
