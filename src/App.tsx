@@ -58,10 +58,10 @@ import { parseAnixartBookmarkExport } from "./services/anixart-export-import.js"
 import { normalizeAnixartAccountList } from "./services/anixart-account-import.js";
 import { migrateStoredAnixartMetadata } from "./services/anixart-metadata-migration.js";
 import type { AnixartAccountListSnapshot } from "./services/anixart-mobile-api.js";
-import { canAdvanceSyncBaseline, createBidirectionalSyncPlan } from "./core/bidirectional-sync.js";
+import { canAdvanceSyncBaseline, createBidirectionalSyncPlan, verifyProviderEntry } from "./core/bidirectional-sync.js";
 import { suggestTrackerMatches, type TrackerMatchSuggestion } from "./services/streaming-tracker-sync.js";
 import { detectRemoteDeletions } from "./core/safe-deletions.js";
-import { executeRemoteDeletions, resolvePendingRemoteDeletionIntents } from "./core/remote-deletion.js";
+import { confirmRemoteDeletions, executeRemoteDeletions, resolvePendingRemoteDeletionIntents } from "./core/remote-deletion.js";
 import { reconcileUnfinishedSyncOperations } from "./core/sync-recovery.js";
 import { mergeSharedMetadataIntoProviderMetadata } from "./core/shared-entry-metadata.js";
 import { reconcileInterruptedSyncSessions } from "./core/sync-session-recovery.js";
@@ -2251,13 +2251,95 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         remoteDeletionJournalOperations,
         {
           deleteAccountEntry,
-          deleteDeletionIntent: (id) => activeRepository.deleteDeletionIntent(id),
           updateSyncOperation: (id, update) => activeRepository.updateSyncOperation(id, update),
         },
       );
-      remoteSucceeded += deletionResult.succeeded;
-      remoteDeleted += deletionResult.deleted;
       failures.push(...deletionResult.failures);
+
+      // HTTP success is only a submission acknowledgement. Re-read the complete
+      // account list and confirm every write/delete before marking it succeeded.
+      if (remoteChangesToApply.length > 0 || remoteDeletionCandidates.length > 0) {
+        try {
+          const verificationPayload = await fetchAccountList(provider);
+          const verifiedSnapshot = provider === "mal"
+            ? parseMyAnimeListApiList(verificationPayload.data)
+            : provider === "anilist"
+              ? parseAniListAccountList(verificationPayload.data, verificationPayload.scoreFormat as AniListScoreFormat)
+              : parseShikimoriAccountList(verificationPayload.data);
+          if (verificationPayload.count !== verifiedSnapshot.entries.length) {
+            throw new Error(translate(appLocale, "common", "repeatRemoteCountMismatch"));
+          }
+          if (provider === "anilist" && verificationPayload.count >= 11000) {
+            throw new Error("AniList reached the 11,000-entry full-list limit during verification.");
+          }
+
+          const verifiedEntryByAnimeId = new Map(
+            verifiedSnapshot.entries.map((entry) => [entry.animeId, entry]),
+          );
+          const operationsAfterWrites = await activeRepository.getSyncOperations();
+
+          for (let index = 0; index < remoteChangesToApply.length; index += 1) {
+            const operation = remoteJournalOperations[index]!;
+            const storedOperation = operationsAfterWrites.find((item) => item.id === operation.id);
+            if (storedOperation?.status !== "succeeded") continue;
+
+            const change = remoteChangesToApply[index]!;
+            const remoteAnime = verifiedSnapshot.anime.find(
+              (anime) => anime.externalIds[providerSource] === change.externalId,
+            );
+            const actualEntry = remoteAnime
+              ? verifiedEntryByAnimeId.get(remoteAnime.id)
+              : undefined;
+            const mismatches = actualEntry
+              ? verifyProviderEntry(provider, change.entry, actualEntry)
+              : ["entry is missing from the refreshed provider list"];
+
+            if (mismatches.length > 0) {
+              const message = "Read-back verification failed: " + mismatches.join("; ");
+              await activeRepository.updateSyncOperation(operation.id, {
+                status: "failed",
+                error: message,
+              });
+              failures.push("ID " + change.externalId + " (" + message + ")");
+            }
+          }
+
+          const operationsAfterUpdates = await activeRepository.getSyncOperations();
+          const deletionVerification = await confirmRemoteDeletions(
+            remoteDeletionCandidates,
+            verifiedSnapshot,
+            remoteDeletionJournalOperations.map((operation) => ({
+              ...operation,
+              ...(operationsAfterUpdates.find((item) => item.id === operation.id) ?? {}),
+            })),
+            {
+              deleteDeletionIntent: (id) => activeRepository.deleteDeletionIntent(id),
+              updateSyncOperation: (id, update) => activeRepository.updateSyncOperation(id, update),
+            },
+          );
+          remoteDeleted += deletionVerification.deleted;
+          failures.push(...deletionVerification.failures);
+        } catch (error) {
+          const message = "Не удалось проверить результат записи на сервисе: " +
+            (error instanceof Error ? error.message : translate(appLocale, "common", "unknownError"));
+          const operationsAfterWrites = await activeRepository.getSyncOperations();
+          for (const operation of [...remoteJournalOperations, ...remoteDeletionJournalOperations]) {
+            const storedOperation = operationsAfterWrites.find((item) => item.id === operation.id);
+            if (storedOperation?.status !== "succeeded" && storedOperation?.status !== "in_progress") continue;
+            await activeRepository.updateSyncOperation(operation.id, {
+              status: "failed",
+              error: message,
+            });
+          }
+          failures.push(message);
+        }
+      }
+
+      const verifiedJournal = await activeRepository.getSyncOperations();
+      remoteSucceeded = verifiedJournal.filter(
+        (operation) => operation.sessionId === sessionId &&
+          operation.direction === "remote" && operation.status === "succeeded",
+      ).length;
 
       for (let index = 0; index < localChangesToApply.length; index += 1) {
         const change = localChangesToApply[index]!;
