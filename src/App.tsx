@@ -515,6 +515,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [watchEventTargetId, setWatchEventTargetId] = useState("");
   const [watchEventSaving, setWatchEventSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  const startupReadyLoggedRef = useRef(false);
   const [error, setError] = useState("");
   const [backupExporting, setBackupExporting] = useState(false);
   const [backupExportStatus, setBackupExportStatus] = useState("");
@@ -737,10 +738,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   }, [loading]);
 
   useEffect(() => {
-    if (loading || !import.meta.env.DEV) return;
+    if (loading || !import.meta.env.DEV || startupReadyLoggedRef.current) return;
+    startupReadyLoggedRef.current = true;
     window.requestAnimationFrame(() => {
+      const readyAt = performance.now();
       console.info(
-        `[Mido startup] App and local library first frame: ${(performance.now() - appModuleStartedAt).toFixed(1)} ms; titles: ${library.length}`,
+        `[Mido startup] page -> library first frame: ${readyAt.toFixed(1)} ms; App module -> ready: ${(readyAt - appModuleStartedAt).toFixed(1)} ms; titles: ${library.length}`,
       );
     });
   }, [loading, library.length]);
