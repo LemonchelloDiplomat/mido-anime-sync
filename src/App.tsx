@@ -3614,14 +3614,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   {importIdentityDiagnostics.apiReportedWithMyAnimeListId !== null &&
                     importIdentityDiagnostics.apiReportedWithMyAnimeListId !== importIdentityDiagnostics.withMyAnimeListId && (
                       <p>
-                        Внимание: сервер сообщил {importIdentityDiagnostics.apiReportedWithMyAnimeListId} MAL ID, но парсер распознал {importIdentityDiagnostics.withMyAnimeListId}. Проверь формат ответа API.
+                        {translate(appLocale, "library", "shikimoriApiMismatch").replace("{{reported}}", String(importIdentityDiagnostics.apiReportedWithMyAnimeListId)).replace("{{parsed}}", String(importIdentityDiagnostics.withMyAnimeListId))}
                       </p>
                     )}
                   {importIdentityDiagnostics.sampleMissingAnimeIds.length > 0 && (
-                    <p>Примеры Shikimori ID без MAL ID: {importIdentityDiagnostics.sampleMissingAnimeIds.join(", ")}.</p>
+                    <p>{translate(appLocale, "library", "sampleShikimoriIds").replace("{{ids}}", importIdentityDiagnostics.sampleMissingAnimeIds.join(", "))}</p>
                   )}
                   {importIdentityDiagnostics.sampleUnmatchedTitles.length > 0 && (
-                    <p>Примеры MAL ID, которых нет в локальной библиотеке: {importIdentityDiagnostics.sampleUnmatchedTitles.join("; ")}.</p>
+                    <p>{translate(appLocale, "library", "sampleUnmatchedMal").replace("{{ids}}", importIdentityDiagnostics.sampleUnmatchedTitles.join("; "))}</p>
                   )}
                   {importIdentityDiagnostics.matchedInLibrary === 0 && (
                     <p>{translate(appLocale, "library", "importBlocked")}</p>
@@ -3639,11 +3639,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <div className="import-safety-note">
                 <strong>{translate(appLocale, "library", "readyToImport")}</strong>
                 <p>
-                  Будут добавлены все новые тайтлы. Уже известные записи объединяются
-                  только при совпадении внутреннего или внешнего ID. Похожие названия
-                  с разными ID останутся отдельными тайтлами. Существующие записи,
-                  которых нет в файле, сохранятся. Перед импортом автоматически
-                  скачается резервная копия.
+                  {translate(appLocale, "library", "readyToImportHelp")}
                 </p>
               </div>
 
@@ -3657,7 +3653,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   }}
                   disabled={importing}
                 >
-                  Отмена
+                  {translate(appLocale, "library", "cancelAction")}
                 </button>
 
                 <button
