@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { AnimeIdentity, ServiceId } from "../core/types.js";
 import { translate, type AppLocale } from "../i18n.js";
 import { createDefaultMetadataLookupProviders, discoverExternalIdEnrichment, type MetadataEnrichmentCandidate, type MetadataEnrichmentReport } from "../services/anime-metadata-enrichment.js";
@@ -10,7 +10,7 @@ const titleOf=(a:AnimeIdentity)=>a.titles.english??a.titles.romaji??a.titles.nat
 const keyOf=(c:MetadataEnrichmentCandidate)=>c.provider+":"+c.externalId;
 const idOf=(a:AnimeIdentity,p:ServiceId)=>a.externalIds[p]?.trim()||"—";
 export function MetadataEnrichmentPanel({library,locale,onApply}:Props){
- const tr=(key:string)=>translate(locale,"catalog",key);
+ const tr=useCallback((key:string)=>translate(locale,"catalog",key),[locale]);
  const [open,setOpen]=useState(false),[targetId,setTargetId]=useState(""),[targetSearchText,setTargetSearchText]=useState(""),[searchText,setSearchText]=useState("");
  const [report,setReport]=useState<MetadataEnrichmentReport|null>(null),[chosen,setChosen]=useState<Partial<Record<CatalogueProvider,string>>>({});
  const [loading,setLoading]=useState(false),[applying,setApplying]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
@@ -18,7 +18,7 @@ export function MetadataEnrichmentPanel({library,locale,onApply}:Props){
  const target=library.find(a=>a.id===targetId)??null;
  const selected=providers.flatMap(p=>{const k=chosen[p],c=report?.candidates.find(x=>x.provider===p&&keyOf(x)===k);return c?[c]:[];});
  const ids=useMemo(()=>{const out:Partial<Record<ServiceId,string>>={};for(const c of selected)for(const p of providers){const v=c.anime.externalIds[p]?.trim();if(v&&!target?.externalIds[p]?.trim()&&out[p]===undefined)out[p]=v;}return out;},[selected,target]);
- const conflicts=useMemo(()=>{if(!target)return[];const out:string[]=[];for(const p of providers){const values=[...new Set(selected.map(c=>c.anime.externalIds[p]?.trim()).filter((v):v is string=>Boolean(v)))];if(values.length>1)out.push(tr("metadataIdConflictBetweenCatalogs").replace("{{provider}}", labels[p]).replace("{{ids}}", values.join(" / ")));for(const v of values){const old=target.externalIds[p]?.trim();if(old&&old!==v)out.push(tr("metadataIdConflictExisting").replace("{{provider}}", labels[p]).replace("{{existing}}", old).replace("{{candidate}}", v));const owner=library.find(a=>a.id!==target.id&&a.externalIds[p]?.trim()===v);if(owner)out.push(tr("metadataIdAlreadyOwned").replace("{{provider}}", labels[p]).replace("{{id}}", v).replace("{{title}}", titleOf(owner)).replace("{{animeId}}", owner.id));}}return[...new Set(out)];},[ids,library,selected,target]);
+ const conflicts=useMemo(()=>{if(!target)return[];const out:string[]=[];for(const p of providers){const values=[...new Set(selected.map(c=>c.anime.externalIds[p]?.trim()).filter((v):v is string=>Boolean(v)))];if(values.length>1)out.push(tr("metadataIdConflictBetweenCatalogs").replace("{{provider}}", labels[p]).replace("{{ids}}", values.join(" / ")));for(const v of values){const old=target.externalIds[p]?.trim();if(old&&old!==v)out.push(tr("metadataIdConflictExisting").replace("{{provider}}", labels[p]).replace("{{existing}}", old).replace("{{candidate}}", v));const owner=library.find(a=>a.id!==target.id&&a.externalIds[p]?.trim()===v);if(owner)out.push(tr("metadataIdAlreadyOwned").replace("{{provider}}", labels[p]).replace("{{id}}", v).replace("{{title}}", titleOf(owner)).replace("{{animeId}}", owner.id));}}return[...new Set(out)];},[ids,library,locale,selected,target,tr]);
  async function search(){if(!target)return;setLoading(true);setError("");setMessage("");setReport(null);setChosen({});try{const r=await discoverExternalIdEnrichment(target,createDefaultMetadataLookupProviders(),searchText.trim());setReport(r);if(!r.candidates.length&&!r.errors.length)setMessage(tr("metadataNoMatches"));}catch(e){setError(e instanceof Error?e.message:tr("metadataSearchFailed"));}finally{setLoading(false);}}
  function toggle(c:MetadataEnrichmentCandidate){const p=c.provider as CatalogueProvider,k=keyOf(c);setChosen(current=>{const n={...current};if(n[p]===k)delete n[p];else n[p]=k;return n;});setError("");}
  async function approve(){if(!target||!selected.length||applying||conflicts.length)return;setApplying(true);setError("");setMessage("");try{await onApply(target,ids);setMessage(tr("metadataLinksSaved"));setReport(null);setChosen({});}catch(e){setError(e instanceof Error?e.message:tr("metadataSaveFailed"));}finally{setApplying(false);}}
