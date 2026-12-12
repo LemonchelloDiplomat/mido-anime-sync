@@ -266,5 +266,8 @@
   "savedLocalAndChecked": "Saved locally: {{date}} · Entries checked: {{total}}. The report survives app restarts and does not modify the library.",
   "errorRecordCountExplanation": "This counter shows entries with errors, not the number of HTTP requests.",
   "originalScanRetrySummary": "Original full scan: {{date}}. Retry checks: {{retries}}. Original results were preserved.",
-  "remainingErrors": "remaining errors"
+  "remainingErrors": "remaining errors",
+  "originalFullScan": "Original full scan",
+  "retryChecks": "Retry checks",
+  "originalResultsSaved": "Original results were preserved"
 }
