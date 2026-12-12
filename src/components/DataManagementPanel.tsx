@@ -6,6 +6,7 @@ type Props = {
   repositoryReady: boolean;
   backupExporting: boolean;
   backupExportStatus: string;
+  error: string;
   importing: boolean;
   restoring: boolean;
   deletingLibrary: boolean;
@@ -23,6 +24,7 @@ export function DataManagementPanel({
   repositoryReady,
   backupExporting,
   backupExportStatus,
+  error,
   importing,
   restoring,
   deletingLibrary,
@@ -44,6 +46,8 @@ export function DataManagementPanel({
         </div>
         <div className="data-library-count"><strong>{libraryCount.toLocaleString("ru-RU")}</strong><span>тайтлов в библиотеке</span></div>
       </header>
+
+      {error && <div className="error-message data-management-error" role="alert">{error}</div>}
 
       <div className="data-management-grid">
         <article className="data-management-card">
