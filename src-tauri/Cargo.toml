@@ -26,3 +26,10 @@ uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
+
+
+# Keep development builds quick on HDD-based Windows machines while retaining line tables.
+[profile.dev]
+opt-level = 0
+debug = 1
+incremental = true
