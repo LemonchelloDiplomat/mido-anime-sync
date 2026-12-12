@@ -24,6 +24,7 @@ describe("application localization and multilingual catalog search", () => {
       const normalizedKeys = (locale: "ru" | "en" | "ja") =>
         Object.keys(i18n.getResourceBundle(locale, namespace) ?? {})
           .map((key) => key.replace(/_(one|few|many|other)$/u, ""))
+          .filter((key, index, keys) => keys.indexOf(key) === index)
           .sort();
       expect(normalizedKeys("en"), namespace + " English resources").toEqual(normalizedKeys("ru"));
       expect(normalizedKeys("ja"), namespace + " Japanese resources").toEqual(normalizedKeys("ru"));
