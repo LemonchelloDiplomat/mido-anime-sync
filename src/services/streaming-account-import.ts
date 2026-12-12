@@ -93,7 +93,7 @@ export function reconcileStreamingAccountSnapshot(
       posterUrl: existing.posterUrl && isUsablePosterUrl(existing.posterUrl) ? existing.posterUrl : (incoming.posterUrl ?? null),
       posterSource: existing.posterUrl && isUsablePosterUrl(existing.posterUrl)
         ? existing.posterSource ?? (existing.posterUrl === incoming.posterUrl ? incoming.posterSource ?? null : null)
-        : incoming.posterUrl ?? null ? incoming.posterSource ?? null : null,
+        : incoming.posterUrl ? incoming.posterSource ?? null : null,
       averageScore: existing.averageScore ?? incoming.averageScore ?? null,
       startDate: existing.startDate ?? incoming.startDate ?? null,
       ...(releaseStatus ? { releaseStatus } : {}),
