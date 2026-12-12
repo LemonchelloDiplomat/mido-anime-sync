@@ -4548,3 +4548,95 @@ body {
 .anime-card .anime-cover .poster-score.score-low { color: #ff777e; }
 .anime-card .anime-cover .poster-score.score-medium { color: #f2cf69; }
 .anime-card .anime-cover .poster-score.score-high { color: #70dfa4; }
+
+
+/* UI-8 refinement: no decorative cap above card artwork; score stays lightweight. */
+.anime-card .anime-cover-button {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  appearance: none;
+}
+.anime-card .anime-cover .poster-score {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  text-shadow: 0 2px 9px #000, 0 0 3px #000;
+}
+.catalog-rating-control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.catalog-rating-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 5px 8px;
+  border: 1px solid #484052;
+  border-radius: 8px;
+  background: #211e2b;
+  color: #e8e2f4;
+  font-size: 11px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.catalog-rating-trigger > span:first-child { color: #f2cf69; font-size: 14px; }
+.catalog-rating-trigger.score-low { color: #ff858b; }
+.catalog-rating-trigger.score-medium { color: #f2cf69; }
+.catalog-rating-trigger.score-high { color: #70dfa4; }
+.catalog-rating-trigger .catalog-personal-score {
+  padding-left: 7px;
+  border-left: 1px solid #514a5d;
+  color: #c8b5f2;
+  font-weight: 650;
+}
+.catalog-rating-popover {
+  position: absolute;
+  top: calc(100% + 9px);
+  left: 0;
+  z-index: 20;
+  width: min(270px, calc(100vw - 48px));
+  padding: 13px 14px;
+  border: 1px solid #514761;
+  border-radius: 11px;
+  background: #191721;
+  box-shadow: 0 14px 34px #0009;
+}
+.catalog-rating-popover-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #c5bfd1;
+  font-size: 11px;
+}
+.catalog-rating-popover-heading strong {
+  color: #f2cf69;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.catalog-rating-slider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  color: #a49caf;
+  font-size: 10px;
+}
+.catalog-rating-slider input {
+  flex: 1;
+  min-width: 0;
+  accent-color: #b49aff;
+  cursor: pointer;
+}
+.catalog-rating-trigger:focus-visible,
+.catalog-rating-slider input:focus-visible {
+  outline: 2px solid #b49aff;
+  outline-offset: 3px;
+}
