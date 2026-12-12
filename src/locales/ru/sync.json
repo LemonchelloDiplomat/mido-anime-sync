@@ -25,7 +25,7 @@
   "lastSession": "Последний сеанс",
   "running": "Выполняется",
   "success": "Успешно",
-  "cancelled": "Отменено",
+  "cancelled": "Прервана",
   "noSessions": "Сеансов пока нет. Запусти синхронизацию подключённого сервиса, чтобы здесь появилась сводка.",
   "connected": "Подключён",
   "notConnected": "Не подключён",
@@ -80,5 +80,18 @@
   "no": "Нет",
   "operations": "операций",
   "unchanged": "без изменений",
-  "attempts": "Попыток"
+  "attempts": "Попыток",
+  "totalSessions": "Всего сеансов",
+  "noChanges": "Без изменений",
+  "successfulSessions": "Успешные сеансы",
+  "failedSessions": "Сеансы с ошибками",
+  "service": "Сервис",
+  "allServices": "Все сервисы",
+  "status": "Статус",
+  "allStatuses": "Все статусы",
+  "inProgress": "Выполняется",
+  "waiting": "Ожидает",
+  "loadingHistory": "Загружаем историю",
+  "readingLocalJournal": "Читаем журнал из локальной базы данных.",
+  "operationSessionCount": "{{operations}} операций · {{sessions}} сеансов"
 }
