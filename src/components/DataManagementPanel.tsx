@@ -43,7 +43,7 @@ export function DataManagementPanel({
     <section className="data-management-page">
       <header className="data-management-heading">
         <div>
-          <div className="eyebrow">DATA & MAINTENANCE</div>
+          <div className="eyebrow">{translate(locale, "common", "dataMaintenanceEyebrow")}</div>
           <h1>{translate(locale, "common", "dataHeading")}</h1>
           <p>{translate(locale, "common", "dataDescription")}</p>
         </div>
@@ -95,7 +95,7 @@ export function DataManagementPanel({
 
       <section className="data-maintenance-section">
         <div>
-          <div className="eyebrow">LOCAL MAINTENANCE</div>
+          <div className="eyebrow">{translate(locale, "common", "localMaintenanceEyebrow")}</div>
           <h2>{translate(locale, "common", "localMaintenance")}</h2>
           <p>{translate(locale, "common", "maintenanceScope")}</p>
         </div>
