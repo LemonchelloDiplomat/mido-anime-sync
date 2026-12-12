@@ -192,5 +192,6 @@
   "unknownDate": "Unknown date",
   "unknownStatus": "Unknown status",
   "animeIdLabel": "Anime ID: {{id}}",
-  "historyUpdateFailed": "Could not refresh the history."
+  "historyUpdateFailed": "Could not refresh the history.",
+  "unknownError": "unknown error"
 }

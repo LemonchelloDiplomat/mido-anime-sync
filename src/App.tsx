@@ -1972,7 +1972,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       const deletionPreview = deletionNames.length
         ? interpolateSyncMessage(appLocale, "deletionPreview", {
             count: deletionNames.length,
-            items: deletionNames.slice(0, 20).join("\\n"),
+            items: deletionNames.slice(0, 20).join("\n"),
             more: deletionNames.length > 20
               ? interpolateSyncMessage(appLocale, "moreDeletionItems", { count: deletionNames.length - 20 })
               : "",
@@ -1981,7 +1981,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       const deletionConflictPreview = deletionDetection.conflicts.length
         ? interpolateSyncMessage(appLocale, "deletionConflictPreview", {
             items: deletionDetection.conflicts.slice(0, 10).map((item) =>
-              interpolateSyncMessage(appLocale, "deletionConflictItem", { title: item.title })).join("\\n"),
+              interpolateSyncMessage(appLocale, "deletionConflictItem", { title: item.title })).join("\n"),
             more: deletionDetection.conflicts.length > 10
               ? interpolateSyncMessage(appLocale, "moreDeletionItems", { count: deletionDetection.conflicts.length - 10 })
               : "",

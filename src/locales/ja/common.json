@@ -192,5 +192,6 @@
   "unknownDate": "日付不明",
   "unknownStatus": "不明な状態",
   "animeIdLabel": "アニメID: {{id}}",
-  "historyUpdateFailed": "履歴を更新できませんでした。"
+  "historyUpdateFailed": "履歴を更新できませんでした。",
+  "unknownError": "不明なエラー"
 }
