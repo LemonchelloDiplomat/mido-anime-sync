@@ -123,10 +123,11 @@ export async function executeRemoteDeletions(
     });
 
     try {
-      await dependencies.deleteAccountEntry(provider, {
+      const response = await dependencies.deleteAccountEntry(provider, {
         externalId: candidate.intent.externalId,
         ...(candidate.entryId !== undefined ? { entryId: candidate.entryId } : {}),
       });
+      if (!response.ok) throw new Error("Provider did not confirm the deletion request.");
       // Keep the deletion intent until a fresh complete account-list read confirms absence.
       // The operation remains in_progress during read-back verification.
       submitted += 1;
