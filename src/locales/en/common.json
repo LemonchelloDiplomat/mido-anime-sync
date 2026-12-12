@@ -212,5 +212,6 @@
   "duplicateImportedTitle": "Multiple imported entries point to the same title in the library: {{title}}.",
   "importCompleteSummary": "Import completed! New titles added: {{imported}}. Matches merged: {{matched}} (including manual mappings). Backup downloaded.",
   "libraryImportFailed": "Could not import the library.",
-  "deleteAnimeFailed": "Could not remove the anime."
+  "deleteAnimeFailed": "Could not remove the anime.",
+  "openAnimePage": "Open anime page"
 }
