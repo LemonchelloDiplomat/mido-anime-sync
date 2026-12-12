@@ -69,6 +69,7 @@ import { mergeAnimeMetadata } from "./core/anime-metadata.js";
 import { createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "./services/anime-metadata-enrichment.js";
 import { getProviderLabel, getProviderServiceId } from "./core/provider-capabilities.js";
 import { createWatchSourceEntry, findExactAnimeTitleMatches, validateWatchEvent, type WatchEvent } from "./core/watch-events.js";
+import { updateYummyAnimePersonalState } from "./services/yummyanime-api.js";
 
 import {
   createImportPreview,
@@ -2495,7 +2496,27 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       // remains owned by metadata providers and is never rewritten by this form.
       await repository.saveEntry(entry);
 
-      // Persist local changes first, then queue supported AnimeGO writes.
+      // Persist local changes first. YummyAnime supports verified status/favorite
+      // writes, but not episode-count or score writes through its account-list API.
+      const yummyAnimeId = previous.anime.externalIds.yummyanime;
+      if (yummyAnimeId) {
+        const sourceEntries = await repository.getSourceEntries(previous.anime.id);
+        const hasYummyAnimeAccountEntry = sourceEntries.some((sourceEntry) => sourceEntry.source === "yummyanime");
+        const yummyChanges: { status?: AnimeStatus; favorite?: boolean } = {};
+        if (hasYummyAnimeAccountEntry && nextForm.status !== previous.entry.status) yummyChanges.status = nextForm.status;
+        if (hasYummyAnimeAccountEntry && nextForm.favorite !== previous.entry.favorite) yummyChanges.favorite = nextForm.favorite;
+        if (Object.keys(yummyChanges).length > 0) {
+          try {
+            await updateYummyAnimePersonalState(yummyAnimeId, yummyChanges);
+          } catch (yummyError) {
+            setError(yummyError instanceof Error
+              ? "Локально сохранено, но YummyAnime не подтвердил изменение: " + yummyError.message
+              : "Локально сохранено, но YummyAnime не подтвердил изменение.");
+          }
+        }
+      }
+
+      // Queue supported AnimeGO writes after the local save.
       const animeGoTitleUrl = previous.anime.providerMetadata?.animego?.titleUrl;
       const animeGoExternalId = previous.anime.externalIds.animego;
       const previousScore = previous.entry.score ?? null;
