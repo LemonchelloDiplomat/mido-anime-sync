@@ -465,6 +465,18 @@ function filterMirroredLocalEntries(entries: AnimeSourceEntry[]): AnimeSourceEnt
     if (Object.keys(entry.sharedMetadata ?? {}).length > 0 ||
         Object.keys(entry.sourceMetadata ?? {}).length > 0) return true;
 
+    const hasMatchingAnixartPlaceholder = entries.some((providerEntry) =>
+      providerEntry.animeId === entry.animeId &&
+      providerEntry.source === "anixart" &&
+      providerEntry.sourceMetadata?.progressKnown === false &&
+      providerEntry.updatedAt === entry.updatedAt &&
+      providerEntry.status === entry.status &&
+      providerEntry.progress === entry.progress &&
+      providerEntry.score === entry.score &&
+      providerEntry.favorite === entry.favorite
+    );
+    if (hasMatchingAnixartPlaceholder) return false;
+
     const isNeutralPlaceholder =
       entry.status === "PLANNING" &&
       entry.progress === 0 &&
@@ -475,18 +487,7 @@ function filterMirroredLocalEntries(entries: AnimeSourceEntry[]): AnimeSourceEnt
     const hasMatchingProviderBaseline = entries.some((providerEntry) =>
       providerEntry.animeId === entry.animeId &&
       providerEntry.source !== "local" &&
-      providerEntry.updatedAt === entry.updatedAt &&
-      (
-        isNeutralPlaceholder ||
-        (
-          providerEntry.source === "anixart" &&
-          providerEntry.sourceMetadata?.progressKnown === false &&
-          providerEntry.status === entry.status &&
-          providerEntry.progress === entry.progress &&
-          providerEntry.score === entry.score &&
-          providerEntry.favorite === entry.favorite
-        )
-      )
+      providerEntry.updatedAt === entry.updatedAt
     );
     return !hasMatchingProviderBaseline;
   });
