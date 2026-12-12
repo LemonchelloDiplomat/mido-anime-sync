@@ -77,7 +77,11 @@ function capabilitySummary(id: ServiceId, locale: AppLocale) {
   return {
     readable: readable.length ? readable.join(" · ") : translate(locale, "sync", "readableUnavailable"),
     writable: writable.length ? writable.join(" · ") : translate(locale, "sync", "writeUnsupported"),
-    limitations: (capability.limitations ?? []).map((original, index) => {\n      const key = id + "Limitation" + (index + 1);\n      const translated = translate(locale, "sync", key);\n      return translated === key ? original : translated;\n    }),
+    limitations: (capability.limitations ?? []).map((original, index) => {
+      const key = id + "Limitation" + (index + 1);
+      const translated = translate(locale, "sync", key);
+      return translated === key ? original : translated;
+    }),
     listRead: capability.account.listRead,
   };
 }
