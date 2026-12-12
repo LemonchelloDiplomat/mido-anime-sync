@@ -50,11 +50,26 @@ describe("AnimeGO last-modified-wins reconciliation", () => {
       remote,
       localUpdatedAt: "2026-12-12T12:00:00.000Z",
       updatedAt: "2026-12-12T12:00:03.000Z",
+      remoteTimestampKnown: true,
     });
 
     expect(result.conflicts).toHaveLength(0);
     expect(result.outbound).not.toContain("progress");
     expect(result.values.progress).toBe(3);
+  });
+
+  it("does not treat a later fetch time as proof that the remote edit is newer", async () => {
+    const result = await reconcileAnimeGoEntry({
+      ...base,
+      local,
+      remote,
+      localUpdatedAt: "2026-12-12T12:00:00.000Z",
+      updatedAt: "2026-12-12T12:00:03.000Z",
+      remoteTimestampKnown: false,
+    });
+
+    expect(result.conflicts.map((item) => item.field)).toContain("progress");
+    expect(result.outbound).not.toContain("progress");
   });
 
   it("uses the newest timestamp when both sides changed after a baseline", async () => {
