@@ -1,4 +1,4 @@
-import { motion, useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";\nimport { translate, type AppLocale } from "../i18n.js";
 import {
   BookOpen,
   CalendarDays,
@@ -22,7 +22,7 @@ export type DashboardAnime = {
   episodes?: number | null;
 };
 
-type HomeDashboardProps = {
+type HomeDashboardProps = {\n  locale: AppLocale;
   total: number;
   watching: number;
   completed: number;
@@ -57,7 +57,7 @@ export function HomeDashboard({
   onOpenHistory,
 }: HomeDashboardProps) {
   const reduceMotion = useReducedMotion();
-  const values = { total, watching, completed, planned };
+  const values = { total, watching, completed, planned };\n  const numberLocale = locale === "ru" ? "ru-RU" : locale === "ja" ? "ja-JP" : "en-US";
 
   return (
     <div className="home-dashboard">
@@ -68,15 +68,15 @@ export function HomeDashboard({
         transition={{ duration: 0.28 }}
       >
         <div className="home-hero-copy">
-          <span className="home-eyebrow"><Sparkles size={14} /> ТВОЯ АНИМЕ-ВСЕЛЕННАЯ</span>
-          <h1>Твоя коллекция. Твой ритм.</h1>
-          <p>Следи за просмотром, собирай любимые истории и держи все списки в одном месте.</p>
+          <span className="home-eyebrow"><Sparkles size={14} /> {translate(locale, "common", "homeEyebrow")}</span>
+          <h1>{translate(locale, "common", "homeTitle")}</h1>
+          <p>{translate(locale, "common", "homeDescription")}</p>
           <div className="home-hero-actions">
             <button className="home-primary-action" type="button" onClick={onOpenLibrary}>
-              <BookOpen size={17} /> Открыть библиотеку
+              <BookOpen size={17} /> {translate(locale, "common", "openLibrary")}
             </button>
             <button className="home-secondary-action" type="button" onClick={onOpenCatalog}>
-              <Search size={17} /> Найти аниме
+              <Search size={17} /> {translate(locale, "common", "findAnime")}
             </button>
           </div>
         </div>
@@ -91,11 +91,11 @@ export function HomeDashboard({
       <section className="home-section">
         <div className="home-section-heading">
           <div>
-            <span className="home-eyebrow">ТВОЯ СТАТИСТИКА</span>
-            <h2>Библиотека в цифрах</h2>
+            <span className="home-eyebrow">{translate(locale, "common", "statsEyebrow")}</span>
+            <h2>{translate(locale, "common", "libraryNumbers")}</h2>
           </div>
           <button type="button" className="home-text-action" onClick={onOpenLibrary}>
-            Вся библиотека <span aria-hidden="true">↗</span>
+            {translate(locale, "common", "allLibrary")} <span aria-hidden="true">↗</span>
           </button>
         </div>
         <div className="home-stat-grid">
@@ -108,8 +108,8 @@ export function HomeDashboard({
               transition={{ duration: 0.22, delay: reduceMotion ? 0 : index * 0.045 }}
             >
               <div className="home-stat-icon"><Icon size={19} /></div>
-              <strong>{loading ? "…" : values[key].toLocaleString("ru-RU")}</strong>
-              <span>{label}</span>
+              <strong>{loading ? "…" : values[key].toLocaleString(numberLocale)}</strong>
+              <span>{{translate(locale, "common", labelKey)}</span>
             </motion.article>
           ))}
         </div>
@@ -119,10 +119,10 @@ export function HomeDashboard({
         <section className="home-panel home-continue-panel">
           <div className="home-section-heading">
             <div>
-              <span className="home-eyebrow">НЕ ТЕРЯЙ НИТЬ</span>
-              <h2>Продолжить просмотр</h2>
+              <span className="home-eyebrow">{translate(locale, "common", "continueEyebrow")}</span>
+              <h2>{translate(locale, "common", "continueTitle")}</h2>
             </div>
-            <button type="button" className="home-icon-action" onClick={onOpenLibrary} aria-label="Открыть библиотеку">
+            <button type="button" className="home-icon-action" onClick={onOpenLibrary} aria-label="{translate(locale, "common", "openLibrary")}">
               <Compass size={18} />
             </button>
           </div>
@@ -135,7 +135,7 @@ export function HomeDashboard({
                   </span>
                   <span className="home-watching-copy">
                     <strong>{anime.title}</strong>
-                    <small>{anime.subtitle || "Сейчас смотрю"}</small>
+                    <small>{anime.subtitle || translate(locale, "common", "watchingFallback")}</small>
                     <span className="home-progress-track">
                       <span style={{ width: anime.progress !== null && anime.episodes ? `${Math.min(100, Math.round(anime.progress / anime.episodes * 100))}%` : "0%" }} />
                     </span>
@@ -149,8 +149,8 @@ export function HomeDashboard({
           ) : (
             <div className="home-empty-watching">
               <PlayCircle size={24} />
-              <p>{loading ? "Загружаем библиотеку…" : "Здесь появятся тайтлы, которые ты сейчас смотришь."}</p>
-              <button type="button" onClick={onOpenLibrary}>Открыть библиотеку</button>
+              <p>{loading ? translate(locale, "common", "emptyLoading") : translate(locale, "common", "emptyWatching")}</p>
+              <button type="button" onClick={onOpenLibrary}>{translate(locale, "common", "openLibrary")}</button>
             </div>
           )}
         </section>
@@ -158,33 +158,33 @@ export function HomeDashboard({
         <section className="home-panel home-quick-panel">
           <div className="home-section-heading">
             <div>
-              <span className="home-eyebrow">БЫСТРЫЙ ДОСТУП</span>
-              <h2>Что дальше?</h2>
+              <span className="home-eyebrow">{translate(locale, "common", "quickAccess")}</span>
+              <h2>{translate(locale, "common", "whatNext")}</h2>
             </div>
             <Star size={18} className="home-quick-star" />
           </div>
           <button className="home-quick-link" type="button" onClick={onOpenCatalog}>
             <span className="home-quick-icon"><Search size={18} /></span>
-            <span><strong>Найти новое аниме</strong><small>Общий каталог и сервисы</small></span>
+            <span><strong>{translate(locale, "common", "findNewAnime")}</strong><small>{translate(locale, "common", "catalogServices")}</small></span>
             <span className="home-quick-arrow">↗</span>
           </button>
           <button className="home-quick-link" type="button" onClick={onOpenConnections}>
             <span className="home-quick-icon"><Plug size={18} /></span>
-            <span><strong>Подключить сервисы</strong><small>MAL, AniList, Shikimori и другие</small></span>
+            <span><strong>{translate(locale, "common", "connectServices")}</strong><small>{translate(locale, "common", "otherTrackers")}</small></span>
             <span className="home-quick-arrow">↗</span>
           </button>
           <button className="home-quick-link" type="button" onClick={onOpenHistory}>
             <span className="home-quick-icon"><History size={18} /></span>
-            <span><strong>История синхронизации</strong><small>Состояние обмена данными</small></span>
+            <span><strong>{translate(locale, "common", "syncHistory")}</strong><small>{translate(locale, "common", "syncState")}</small></span>
             <span className="home-quick-arrow">↗</span>
           </button>
           <div className="home-favorite-note">
             <Star size={15} />
-            <span><strong>{loading ? "…" : favorites}</strong> избранных тайтлов в твоей коллекции</span>
+            <span><strong>{loading ? "…" : favorites}</strong> {translate(locale, "common", "favoriteCount")}</span>
           </div>
         </section>
       </div>
-      <div className="home-footer-note"><CalendarDays size={14} /> Локальная библиотека остаётся главным источником твоей коллекции.</div>
+      <div className="home-footer-note"><CalendarDays size={14} /> {translate(locale, "common", "localLibraryNote")}</div>
     </div>
   );
 }
