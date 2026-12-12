@@ -1,0 +1,15 @@
+{
+  "workspace": "ワークスペース",
+  "settings": "設定",
+  "appSettings": "アプリ設定",
+  "home": "ホーム",
+  "library": "マイライブラリ",
+  "catalog": "カタログ",
+  "sync": "同期センター",
+  "data": "インポートとメンテナンス",
+  "connections": "接続",
+  "history": "同期履歴",
+  "settingsDescription": "Mido Anime Sync のユーザー設定",
+  "workspaceLabel": "ワークスペース",
+  "mainNavigation": "メインナビゲーション"
+}
