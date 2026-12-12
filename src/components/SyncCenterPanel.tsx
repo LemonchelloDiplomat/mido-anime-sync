@@ -187,7 +187,7 @@ export function SyncCenterPanel({
                 <h3>{provider.label}</h3>
                 <p className="sync-provider-capability"><span>{translate(locale, "sync", "receive")}</span> {capability.readable}</p>
                 <p className="sync-provider-capability"><span>{translate(locale, "sync", "send")}</span> {capability.writable}</p>
-                <p className="sync-provider-note">{capability.limitations[0] ?? (capability.listRead ? "Чтение личного списка доступно." : "Личный список недоступен.")}</p>
+                <p className="sync-provider-note">{capability.limitations[0] ?? (capability.listRead ? translate(locale, "sync", "listAvailable") : translate(locale, "sync", "listUnavailable"))}</p>
                 <div className="sync-provider-actions">
                   {provider.syncProvider && connected ? (
                     <button className="primary-button" type="button" disabled={busy || accountSyncing !== null} onClick={() => onSyncProvider(provider.syncProvider!)}>
@@ -213,14 +213,14 @@ export function SyncCenterPanel({
         <div className="sync-center-last-run">
           {latestSession ? (
             <>
-              <div><span>{translate(locale, "sync", "lastSession")}</span><strong>{latestSession.provider.toUpperCase()}</strong><small>{new Date(latestSession.startedAt).toLocaleString("ru-RU")}</small></div>
+              <div><span>{translate(locale, "sync", "lastSession")}</span><strong>{latestSession.provider.toUpperCase()}</strong><small>{new Date(latestSession.startedAt).toLocaleString(locale === "ru" ? "ru-RU" : locale === "ja" ? "ja-JP" : "en-US")}</small></div>
               <span className={"history-session-status " + latestSession.status}>{latestSession.status === "running" ? translate(locale, "sync", "running") : latestSession.status === "succeeded" ? translate(locale, "sync", "success") : "failed" === latestSession.status ? translate(locale, "sync", "failed") : translate(locale, "sync", "cancelled")}</span>
-              <div className="sync-center-last-counts"><span>Успешно: {latestSession.succeededCount}</span><span>Ошибки: {latestSession.failedCount}</span><span>Ожидают: {latestSession.pendingCount}</span></div>
+              <div className="sync-center-last-counts"><span>{translate(locale, "sync", "successCount")} {latestSession.succeededCount}</span><span>{translate(locale, "sync", "errorCount")} {latestSession.failedCount}</span><span>{translate(locale, "sync", "waitingCount")} {latestSession.pendingCount}</span></div>
             </>
           ) : <p>{translate(locale, "sync", "noSessions")}</p>}
         </div>
         <div className="sync-center-footnote">
-          {queue.processing > 0 ? queue.processing + " операций сейчас выполняются." : "Очередь AnimeGO не выполняет операции прямо сейчас."}
+          {queue.processing > 0 ? queue.processing + " " + translate(locale, "sync", "queueRunning") : translate(locale, "sync", "queueIdle")}
           {" "}{queue.failed > 0 ? "Есть операции, которые требуют повторной проверки." : "Ошибок в очереди AnimeGO нет."}
         </div>
       </section>
