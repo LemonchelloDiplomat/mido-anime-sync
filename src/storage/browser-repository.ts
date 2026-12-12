@@ -455,9 +455,9 @@ function mergeConflictResolutions(
 }
 
 /**
- * Older Anixart imports may persist a local aggregate that is an exact copy
- * of the provider's unknown-progress placeholder. It is derived data, not an
- * independent local edit. Keep known-provider local baselines untouched.
+ * Older imports may contain a neutral local placeholder generated alongside a
+ * provider record. It is not an independent user edit: keep the provider's
+ * known values instead of letting an equal-timestamp PLANNING/0 row mask them.
  */
 function filterMirroredLocalEntries(entries: AnimeSourceEntry[]): AnimeSourceEntry[] {
   return entries.filter((entry) => {
@@ -465,15 +465,17 @@ function filterMirroredLocalEntries(entries: AnimeSourceEntry[]): AnimeSourceEnt
     if (Object.keys(entry.sharedMetadata ?? {}).length > 0 ||
         Object.keys(entry.sourceMetadata ?? {}).length > 0) return true;
 
+    const isNeutralPlaceholder =
+      entry.status === "PLANNING" &&
+      entry.progress === 0 &&
+      entry.score === null &&
+      entry.favorite === false;
+    if (!isNeutralPlaceholder) return true;
+
     const hasMatchingProviderBaseline = entries.some((providerEntry) =>
       providerEntry.animeId === entry.animeId &&
-      providerEntry.source === "anixart" &&
-      providerEntry.sourceMetadata?.progressKnown === false &&
-      providerEntry.updatedAt === entry.updatedAt &&
-      providerEntry.status === entry.status &&
-      providerEntry.progress === entry.progress &&
-      providerEntry.score === entry.score &&
-      providerEntry.favorite === entry.favorite
+      providerEntry.source !== "local" &&
+      providerEntry.updatedAt === entry.updatedAt
     );
     return !hasMatchingProviderBaseline;
   });
@@ -509,23 +511,24 @@ function buildMergedEntries(
     field: K,
     knownFlag: "statusKnown" | "progressKnown" | "scoreKnown" | "favoriteKnown",
   ): AnimeSourceEntry[K] | undefined => {
-    const candidates = records.filter((entry) => entry.sourceMetadata?.[knownFlag] !== false);
+    const candidates = effectiveRecords.filter((entry) => entry.sourceMetadata?.[knownFlag] !== false);
     return [...candidates].sort(compareRecency)[0]?.[field];
   };
 
   const result: AnimeListEntry[] = [];
 
   for (const [animeId, records] of grouped) {
-    if (records.length === 0) continue;
+    const effectiveRecords = filterMirroredLocalEntries(records);
+    if (effectiveRecords.length === 0) continue;
 
-    const latestRecord = [...records].sort(compareRecency)[0];
+    const latestRecord = [...effectiveRecords].sort(compareRecency)[0];
     if (!latestRecord) continue;
 
     const resolution = resolutionsByAnimeId.get(animeId);
     const resolutionIsCurrent =
-      resolution?.fingerprint === createFingerprint(records);
+      resolution?.fingerprint === createFingerprint(effectiveRecords);
 
-    const status = newestKnownValue(records, "status", "statusKnown") ?? latestRecord.status;
+    const status = newestKnownValue(effectiveRecords, "status", "statusKnown") ?? latestRecord.status;
     const progress = newestKnownValue(records, "progress", "progressKnown") ?? 0;
     const score = newestKnownValue(records, "score", "scoreKnown") ?? null;
     const favorite = newestKnownValue(records, "favorite", "favoriteKnown") ?? false;
