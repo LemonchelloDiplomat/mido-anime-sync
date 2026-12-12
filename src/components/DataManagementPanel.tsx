@@ -1,6 +1,6 @@
-import type { ChangeEvent } from "react";
+import type { ChangeEvent } from "react";\nimport { translate, type AppLocale } from "../i18n.js";
 
-type Props = {
+type Props = {\n  locale: AppLocale;
   libraryCount: number;
   loading: boolean;
   repositoryReady: boolean;
@@ -41,10 +41,10 @@ export function DataManagementPanel({
       <header className="data-management-heading">
         <div>
           <div className="eyebrow">DATA & MAINTENANCE</div>
-          <h1>Импорт, экспорт и обслуживание</h1>
-          <p>Перенос библиотеки, резервные копии и инструменты обслуживания локальных данных.</p>
+          <h1>{translate(locale, "common", "dataHeading")}</h1>
+          <p>{translate(locale, "common", "dataDescription")}</p>
         </div>
-        <div className="data-library-count"><strong>{libraryCount.toLocaleString("ru-RU")}</strong><span>тайтлов в библиотеке</span></div>
+        <div className="data-library-count"><strong>{libraryCount.toLocaleString("ru-RU")}</strong><span>{translate(locale, "common", "titleCount")}</span></div>
       </header>
 
       {error && <div className="error-message data-management-error" role="alert">{error}</div>}
@@ -52,57 +52,57 @@ export function DataManagementPanel({
       <div className="data-management-grid">
         <article className="data-management-card">
           <div className="data-card-icon">↓</div>
-          <h2>Резервное копирование</h2>
-          <p>Сохрани полную локальную библиотеку, личные записи, связи, записи сервисов и данные синхронизации в JSON.</p>
+          <h2>{translate(locale, "common", "backup")}</h2>
+          <p>{translate(locale, "common", "backupDescription")}</p>
           <button className="primary-button" type="button" onClick={onExport} disabled={loading || !repositoryReady || backupExporting || busy}>
-            {backupExporting ? "Подготавливаем копию..." : "Создать резервную копию"}
+            {backupExporting ? translate(locale, "common", "prepareBackup") : translate(locale, "common", "createBackup")}
           </button>
           {backupExportStatus && <p className="data-action-status" role="status">{backupExportStatus}</p>}
         </article>
 
         <article className="data-management-card">
           <div className="data-card-icon">↻</div>
-          <h2>Восстановление</h2>
-          <p>Выбери JSON-файл резервной копии. Перед заменой приложение покажет изменения и повторно проверит актуальность библиотеки.</p>
+          <h2>{translate(locale, "common", "restore")}</h2>
+          <p>{translate(locale, "common", "restoreDescription")}</p>
           <label className={"secondary-button data-file-button" + (disabled ? " is-disabled" : "")}>
-            {restoring ? "Восстанавливаем..." : "Выбрать резервную копию"}
+            {restoring ? translate(locale, "common", "restoring") : translate(locale, "common", "chooseBackup")}
             <input type="file" accept=".json,application/json" onChange={onRestoreFile} disabled={disabled} />
           </label>
-          <small>Восстановление полностью заменяет локальную библиотеку. Без подтверждения оно не начнётся.</small>
+          <small>{translate(locale, "common", "restoreWarning")}</small>
         </article>
 
         <article className="data-management-card">
           <div className="data-card-icon">↑</div>
-          <h2>Импорт данных</h2>
-          <p>Импортируй собственный JSON-экспорт Mido или список MyAnimeList в XML. До применения можно проверить совпадения и ручные сопоставления.</p>
+          <h2>{translate(locale, "common", "importData")}</h2>
+          <p>{translate(locale, "common", "importDescription")}</p>
           <label className={"secondary-button data-file-button" + (disabled ? " is-disabled" : "")}>
-            {importing ? "Импортируем..." : "Выбрать файл для импорта"}
+            {importing ? translate(locale, "common", "importing") : translate(locale, "common", "chooseImport")}
             <input type="file" accept=".json,.xml,.xml.gz,.gz,application/json,text/xml,application/xml,application/gzip,application/x-gzip" onChange={onImportFile} disabled={disabled} />
           </label>
-          <small>Максимальный размер файла: 25 МБ. Похожие названия не объединяются автоматически.</small>
+          <small>{translate(locale, "common", "importWarning")}</small>
         </article>
 
         <article className="data-management-card">
           <div className="data-card-icon">≡</div>
-          <h2>Журнал синхронизации</h2>
-          <p>История сеансов и операций хранится отдельно от пользовательской библиотеки. Её можно просмотреть и экспортировать.</p>
-          <button className="secondary-button" type="button" onClick={onOpenHistory}>Открыть историю синхронизации</button>
+          <h2>{translate(locale, "common", "syncJournal")}</h2>
+          <p>{translate(locale, "common", "journalDescription")}</p>
+          <button className="secondary-button" type="button" onClick={onOpenHistory}>{translate(locale, "common", "syncHistory")}</button>
         </article>
       </div>
 
       <section className="data-maintenance-section">
         <div>
           <div className="eyebrow">LOCAL MAINTENANCE</div>
-          <h2>Обслуживание локальной библиотеки</h2>
+          <h2>{translate(locale, "common", "localMaintenance")}</h2>
           <p>Эти инструменты не меняют данные на MAL, AniList, Shikimori, AnimeGO, YummyAnime или Anixart.</p>
         </div>
         <article className="data-danger-card">
           <div>
-            <strong>Удалить всю локальную библиотеку</strong>
+            <strong>{translate(locale, "common", "deleteLocalLibrary")}</strong>
             <p>Удалит локальные тайтлы, личные записи, исходные записи сервисов, связи, решения конфликтов и ожидающие удаления. История синхронизации и подключения аккаунтов сохранятся. Перед очисткой будет создана резервная копия.</p>
           </div>
           <button className="danger-button" type="button" onClick={onClearLibrary} disabled={loading || libraryCount === 0 || busy || deletingLibrary}>
-            {deletingLibrary ? "Очищаем..." : "Очистить локальную библиотеку"}
+            {deletingLibrary ? translate(locale, "common", "clearing") : translate(locale, "common", "clearLocalLibrary")}
           </button>
         </article>
       </section>
