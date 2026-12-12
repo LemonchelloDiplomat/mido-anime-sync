@@ -149,6 +149,7 @@ function normalizeItem(raw: unknown, listStatus: AnixartListStatus, now: string)
     sourceMetadata: {
       progressKnown: false,
       statusKnown: true,
+      updatedAtKnown: false,
       scoreKnown,
       favoriteKnown,
       importedFrom: "anixart-account-api",
