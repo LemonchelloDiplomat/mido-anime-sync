@@ -61,6 +61,7 @@ describe("MyAnimeList account list importer", () => {
         progressKnown: true,
         scoreKnown: true,
         favoriteKnown: false,
+        updatedAtKnown: true,
         originalStatus: "watching",
         originalScore: 9,
         timesRewatched: 1,
