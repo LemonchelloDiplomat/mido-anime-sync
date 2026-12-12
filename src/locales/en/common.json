@@ -181,6 +181,8 @@
   "animeRemovedLocally": "The anime was removed locally. On the next sync, the app will offer to delete linked MAL/AniList entries.",
   "animeGoNativeUnavailable": "The native AnimeGO connection is unavailable.",
   "animeGoSyncFailed": "Could not synchronize AnimeGO.",
+  "yummyStatusUnsupported": "YummyAnime has no separate list for the Rewatching status. The local change was saved, but the status was not sent.",
+  "yummyWriteQueueFailed": "The local change was saved, but the YummyAnime update could not be queued."
   "connectionsRefreshFailed": "Could not refresh the connection status.",
   "syncStatusRefreshFailed": "Could not refresh the synchronization status.",
   "backupExportCancelled": "Backup export was cancelled.",
