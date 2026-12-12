@@ -113,5 +113,7 @@
   "addToLibrary": "Добавить в библиотеку",
   "embeddedPlayerFailed": "Встроенный плеер не загрузился. Попробуй открыть его отдельно.",
   "playerFallbackHelp": "Некоторые сайты запрещают встраивание плеера. В таком случае открой его отдельно.",
-  "openPlayerSeparately": "Открыть плеер отдельно"
+  "openPlayerSeparately": "Открыть плеер отдельно",
+  "metadataMatchScore": "совпадение",
+  "catalogIdLabel": "ID каталога"
 }
