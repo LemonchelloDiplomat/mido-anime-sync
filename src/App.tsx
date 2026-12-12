@@ -392,12 +392,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       const nextRuntime = await initializeStreamingRuntimeFromHost();
       setActiveStreamingRuntime(nextRuntime);
       if (!nextRuntime) {
-        setRuntimeRefreshError("API отвечает, но приложение не смогло создать веб-сеанс. Повтори проверку или перезапусти приложение.");
+        setRuntimeRefreshError(translate(appLocale, "common", "runtimeSessionCreateFailed"));
       }
     } catch (runtimeError) {
       setRuntimeRefreshError(runtimeError instanceof Error
         ? runtimeError.message
-        : "Не удалось повторно подключить локальный API.");
+        : translate(appLocale, "common", "localApiReconnectFailed"));
     } finally {
       setRuntimeRefreshing(false);
     }
@@ -598,7 +598,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           setError(
             err instanceof Error
               ? err.message
-              : "Не удалось открыть библиотеку.",
+              : translate(appLocale, "common", "libraryOpenFailed"),
           );
           setLoading(false);
         }
@@ -632,7 +632,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         }
       })
       .catch((err: unknown) => {
-        if (active) setHistoryError(err instanceof Error ? err.message : "Не удалось загрузить историю синхронизации.");
+        if (active) setHistoryError(err instanceof Error ? err.message : translate(appLocale, "common", "historyLoadFailed"));
       })
       .finally(() => {
         if (active) setHistoryLoading(false);
@@ -735,7 +735,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           if (isDistinctHeroImage(details.bannerImage, selectedAnime.posterUrl)) dedicatedBanner = details.bannerImage;
         } catch (err) {
           if (err instanceof Error && err.name === "AbortError") return;
-          setDetailsError(err instanceof Error ? err.message : "Не удалось загрузить информацию об аниме.");
+          setDetailsError(err instanceof Error ? err.message : translate(appLocale, "common", "detailsLoadFailed"));
         }
       }
 
@@ -748,7 +748,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     })()
       .catch((err: unknown) => {
         if (err instanceof Error && err.name === "AbortError") return;
-        setDetailsError((current) => current || (err instanceof Error ? err.message : "Не удалось найти широкую обложку."));
+        setDetailsError((current) => current || (err instanceof Error ? err.message : translate(appLocale, "common", "wideCoverFailed")));
       })
       .finally(() => {
         if (!controller.signal.aborted) setDetailsLoading(false);
@@ -1245,7 +1245,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         { limit: 5, candidateLimit: 5 },
       );
       if (matches.length === 0) {
-        setCatalogueMatchError("Общие связи в AniList, MAL или Shikimori не найдены. Запись не изменена.");
+        setCatalogueMatchError(translate(appLocale, "common", "catalogueLinksNotFound"));
         return;
       }
       setImportSuggestions((previous) => {
@@ -1260,7 +1260,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         return { ...previous, [imported.id]: [...merged.values()].sort((x, y) => y.score - x.score) };
       });
     } catch (error) {
-      setCatalogueMatchError(error instanceof Error ? error.message : "Не удалось проверить каталожные связи.");
+      setCatalogueMatchError(error instanceof Error ? error.message : translate(appLocale, "common", "catalogueLinksCheckFailed"));
     } finally {
       setCatalogueMatchingId(null);
     }
@@ -1283,7 +1283,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       );
       if (validMalIds.size === 0) {
         setMetadataProgress(null);
-        setMetadataEnrichmentError("В библиотеке нет записей с корректным MAL ID для поиска в AniList.");
+        setMetadataEnrichmentError(translate(appLocale, "common", "metadataNoMalIds"));
         return;
       }
 
@@ -1327,7 +1327,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       await refreshLibrary();
     } catch (err) {
       setMetadataEnrichmentError(
-        err instanceof Error ? err.message : "Не удалось обновить данные каталога.",
+        err instanceof Error ? err.message : translate(appLocale, "common", "catalogUpdateFailed"),
       );
       await refreshLibrary();
     } finally {
@@ -1467,7 +1467,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       setImportIdentityDiagnostics(null);
 
       setError(
-        err instanceof Error ? err.message : "Не удалось прочитать файл.",
+        err instanceof Error ? err.message : translate(appLocale, "common", "fileReadFailed"),
       );
     } finally {
       input.value = "";
@@ -1717,7 +1717,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       );
     } catch (err) {
       setIntegrationStatusError(
-        err instanceof Error ? err.message : "Не удалось получить блокировку синхронизации.",
+        err instanceof Error ? err.message : translate(appLocale, "common", "syncLockFailed"),
       );
     }
   }
@@ -2187,7 +2187,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             ...(shikimoriRateId !== undefined ? { entryId: shikimoriRateId } : {}),
           });
         } catch (err) {
-          const message = err instanceof Error ? err.message : "ошибка записи";
+          const message = err instanceof Error ? err.message : translate(appLocale, "common", "unknownWriteError");
           await activeRepository.updateSyncOperation(operation.id, {
             status: "failed",
             error: message,
@@ -2231,7 +2231,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             await activeRepository.deleteSourceEntry(change.animeId, providerSource);
           }
         } catch (err) {
-          const message = err instanceof Error ? err.message : "ошибка";
+          const message = err instanceof Error ? err.message : translate(appLocale, "common", "unknownError");
           await activeRepository.updateSyncOperation(operation.id, {
             status: "failed",
             error: message,
@@ -2299,8 +2299,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         recoveredCount: recoveredOperations,
         ...(failures.length > 0 ? { error: failures.slice(0, 8).join("; ") } : {}),
       });
-      const failureDetails = failures.length ? "\\n" + failures.slice(0, 8).join("\\n") : "";
-      const warningDetails = warnings.length ? "\\n" + warnings.join("\\n") : "";
+      const lineBreak = String.fromCharCode(10);
+      const failureDetails = failures.length ? lineBreak + failures.slice(0, 8).join(lineBreak) : "";
+      const warningDetails = warnings.length ? lineBreak + warnings.join(lineBreak) : "";
       window.alert(interpolateSyncMessage(appLocale, "syncCompletedSummary", {
         service: serviceName,
         remoteSucceeded,
@@ -2337,7 +2338,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           setHistorySessionRecords(sessions);
         })
         .catch((err: unknown) => {
-          setHistoryError(err instanceof Error ? err.message : "Не удалось обновить историю после синхронизации.");
+          setHistoryError(err instanceof Error ? err.message : translate(appLocale, "common", "historyUpdateAfterSyncFailed"));
         });
     }
   }
@@ -2387,7 +2388,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         }
         if (mappedTargets.has(match.id)) {
           throw new Error(
-            `Несколько импортируемых записей указывают на один и тот же тайтл в библиотеке: ${match.titles.english ?? match.titles.romaji ?? match.id}.`,
+            translate(appLocale, "common", "duplicateImportedTitle").replace("{{title}}", match.titles.english ?? match.titles.romaji ?? match.id),
           );
         }
 
@@ -2430,7 +2431,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       setImportManualMappings({});
 
       window.alert(
-        `Импорт завершён! Новых тайтлов добавлено: ${importedCount}. Совпадений объединено: ${matchedCount} (включая ручные сопоставления). Резервная копия скачана.`,
+        translate(appLocale, "common", "importCompleteSummary").replace("{{imported}}", String(importedCount)).replace("{{matched}}", String(matchedCount)),
       );
       if (freshAnalysis.items.some((item) => item.imported.externalIds.myanimelist)) {
         void runMetadataEnrichment();
@@ -2439,7 +2440,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       setError(
         err instanceof Error
           ? err.message
-          : "Не удалось импортировать библиотеку.",
+          : translate(appLocale, "common", "libraryImportFailed"),
       );
     } finally {
       setImporting(false);
@@ -2646,7 +2647,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Не удалось удалить аниме.",
+        err instanceof Error ? err.message : translate(appLocale, "common", "deleteAnimeFailed"),
       );
     }
   }
