@@ -67,5 +67,10 @@
   "notLinked": "Not linked",
   "idSaved": "ID saved",
   "localEntry": "local entry",
-  "internalId": "Internal ID"
+  "internalId": "Internal ID",
+  "seasonWinter": "Winter",
+  "seasonSpring": "Spring",
+  "seasonSummer": "Summer",
+  "seasonFall": "Fall",
+  "relatedWorks": "Related works"
 }
