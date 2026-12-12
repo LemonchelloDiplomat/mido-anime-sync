@@ -155,7 +155,9 @@ export function normalizeAnimeGoAccountList(
       source: "animego",
       sourceMetadata: {
         listType: payload.listType,
+        statusKnown: true,
         progressKnown,
+        updatedAtKnown: false,
         episodesTotal,
         scoreKnown,
         originalScore: raw.score ?? null,
