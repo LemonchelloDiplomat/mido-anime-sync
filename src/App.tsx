@@ -3754,6 +3754,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             {repository && (
               <DuplicateReviewPanel
                 library={library.map((item) => item.anime)}
+                locale={appLocale}
                 repository={repository}
                 onMerged={refreshLibrary}
               />
