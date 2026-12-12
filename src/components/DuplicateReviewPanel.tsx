@@ -1367,7 +1367,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
           <div className="duplicate-preview-actions">
             <button type="button" className="secondary-button" onClick={() => { setPreview(null); setLocalEntryFieldChoices({}); }} disabled={busy}>{translate(locale, "sync", "changeSelection")}</button>
             <button type="button" className="primary-button" onClick={() => void confirmMerge()} disabled={!preview.canMerge || busy}>
-              {busy ? translate(locale, "sync", "merging") : "{translate(locale, "sync", "confirmMergeAction")}"}
+              {busy ? translate(locale, "sync", "merging") : translate(locale, "sync", "confirmMergeAction")}
             </button>
           </div>
           <small className="duplicate-preview-note">{translate(locale, "sync", "previewStaleNote")}</small>
