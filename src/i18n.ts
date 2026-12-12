@@ -65,6 +65,10 @@ export function translate(locale: AppLocale, namespace: TranslationNamespace, ke
   return String(i18n.getFixedT(locale, namespace)(key));
 }
 
+export function translateCount(locale: AppLocale, namespace: TranslationNamespace, key: string, count: number): string {
+  return String(i18n.getFixedT(locale, namespace)(key, { count }));
+}
+
 /** Compatibility helper for streaming-catalog labels while components migrate to namespaces. */
 export function t(locale: AppLocale, key: string): string {
   return translate(locale, "catalog", key);
