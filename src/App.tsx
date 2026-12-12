@@ -346,6 +346,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     const accounts = activeStreamingRuntime?.accounts;
     if (!accounts?.setRating && !accounts?.setProgress && !accounts?.setStatus && !accounts?.deleteFromList) return;
     const runner = new ProviderWriteQueueRunner(animeGoProviderWriteQueue, async (job) => {
+      if (job.provider !== "animego" || !job.titleUrl) {
+        throw new Error("AnimeGO write job is missing its provider URL.");
+      }
       if (job.kind === "rating" && typeof job.payload.rating === "number" && accounts.setRating) {
         const result = await accounts.setRating("animego", job.titleUrl, job.payload.rating);
         if (!result.verified) throw new Error("AnimeGO has not confirmed the saved rating yet.");
