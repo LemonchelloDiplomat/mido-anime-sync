@@ -97,5 +97,6 @@
   "accountSecurity": "セキュリティ:",
   "accountSecurityDescription": "トークンは暗号化してローカルに保存されます。.env.local と .local-data フォルダーを公開しないでください。",
   "watchEventSaving": "進捗を保存中…",
-  "confirmUpdateProgress": "確認して進捗を更新"
+  "confirmUpdateProgress": "確認して進捗を更新",
+  "user": "ユーザー"
 }
