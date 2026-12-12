@@ -120,5 +120,7 @@
   "enrichLibrary": "Enrich library",
   "metadataUpdating": "Updating catalog metadata",
   "findInCatalog": "Find anime in catalog",
-  "genresMissing": "Genres not available yet"
+  "genresMissing": "Genres not available yet",
+  "notRated": "Not rated",
+  "externalId": "External ID"
 }
