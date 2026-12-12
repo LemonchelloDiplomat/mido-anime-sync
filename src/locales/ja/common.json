@@ -181,6 +181,8 @@
   "animeRemovedLocally": "アニメをローカルから削除しました。次回の同期時に、リンクされたMAL/AniListの項目を削除するか確認します。",
   "animeGoNativeUnavailable": "ネイティブAnimeGO接続を利用できません。",
   "animeGoSyncFailed": "AnimeGOを同期できませんでした。",
+  "yummyStatusUnsupported": "YummyAnimeには「再視聴中」に対応する個別リストがありません。ローカルの変更は保存されましたが、ステータスは送信されませんでした。",
+  "yummyWriteQueueFailed": "ローカルの変更は保存されましたが、YummyAnimeの更新をキューに追加できませんでした。"
   "connectionsRefreshFailed": "接続状態を更新できませんでした。",
   "syncStatusRefreshFailed": "同期状態を更新できませんでした。",
   "backupExportCancelled": "バックアップの保存をキャンセルしました。",
