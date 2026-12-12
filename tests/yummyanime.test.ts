@@ -40,6 +40,7 @@ describe("YummyAnime adapter", () => {
       year: 2024,
       episodeCount: 24,
       posterUrl: "https://img.example/poster.jpg",
+      posterSource: "YummyAnime",
       rating: 8.2,
     });
     expect(result.items[0]?.url).toContain("yummyani.me");
