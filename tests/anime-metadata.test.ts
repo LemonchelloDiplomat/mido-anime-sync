@@ -71,6 +71,28 @@ describe("provider-aware anime metadata", () => {
     expect(getAnimePosterScore(base)).toBeNull();
   });
 
+  it("does not let empty metadata or UNKNOWN format erase known values", () => {
+    const existing = {
+      ...base,
+      format: "UNKNOWN" as const,
+      episodes: 0,
+      synopsis: "",
+      posterUrl: "",
+    };
+    const incoming = {
+      ...base,
+      format: "TV" as const,
+      episodes: 12,
+      synopsis: "Known synopsis",
+      posterUrl: "https://example.com/poster.jpg",
+    };
+    const merged = mergeAnimeMetadata(existing, incoming, { preferIncoming: false });
+    expect(merged.format).toBe("TV");
+    expect(merged.episodes).toBe(12);
+    expect(merged.synopsis).toBe("Known synopsis");
+    expect(merged.posterUrl).toBe("https://example.com/poster.jpg");
+  });
+
   it("fills blank preferred titles and external IDs while preserving synonyms", () => {
     const existing = {
       ...base,
