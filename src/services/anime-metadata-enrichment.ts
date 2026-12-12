@@ -315,7 +315,8 @@ export function mapCatalogueMetadataLookupRow(service: "myanimelist" | "shikimor
   const jpg = readRecord(images.jpg);
   const poster = readRecord(row.poster);
   const posterUrl = readString(jpg.large_image_url ?? jpg.image_url ?? poster.original ?? poster.main ?? row.image_url ?? row.poster_url);
-  const score = readNumber(row.score);
+  const rawScore = readNumber(row.score);
+  const score = rawScore !== undefined && rawScore > 0 && rawScore <= 10 ? rawScore : undefined;
   const voteCount = readNumber(row.scored_by ?? row.rates_count ?? row.votes);
   const episodesAired = readNumber(row.episodes_aired);
   const genres = readNames(row.genres);
@@ -562,8 +563,10 @@ function mapAniListLookupRow(row: Record<string, unknown>): AnimeIdentity | null
   const malId = typeof rawMalId === "number" && Number.isSafeInteger(rawMalId) && rawMalId > 0
     ? String(rawMalId)
     : undefined;
-  const averageScore = readNumber(row.averageScore);
-  const meanScore = readNumber(row.meanScore);
+  const rawAverageScore = readNumber(row.averageScore);
+  const rawMeanScore = readNumber(row.meanScore);
+  const averageScore = rawAverageScore !== undefined && rawAverageScore > 0 && rawAverageScore <= 100 ? rawAverageScore : undefined;
+  const meanScore = rawMeanScore !== undefined && rawMeanScore > 0 && rawMeanScore <= 100 ? rawMeanScore : undefined;
   const studios = readCompanies(readRecord(row.studios).nodes);
   const staffEdges = Array.isArray(readRecord(row.staff).edges) ? readRecord(row.staff).edges as unknown[] : [];
   const staff = staffEdges.flatMap((edge) => {
