@@ -151,6 +151,7 @@ export function parseAniListAccountList(
       episodes: media.episodes ?? null,
       genres: media.genres || [],
       posterUrl: media.coverImage?.extraLarge || media.coverImage?.large || null,
+      posterSource: media.coverImage?.extraLarge || media.coverImage?.large ? "AniList" : null,
       averageScore: averageScore === null ? null : averageScore / 10,
       ...(endDate ? { endDate } : {}),
       ...(startDateParts ? { startDateParts } : {}),
