@@ -100,6 +100,7 @@ describe("AnimeGO title detail metadata", () => {
       startDate: "2016-07-09",
       releaseStatus: "RELEASED",
       posterUrl: "https://img.cdngos.com/posters/91-days.jpg",
+      posterSource: "AnimeGO",
       themes: ["Психология", "Триллер"],
       sourceMaterial: "Манга",
       season: "SPRING",
