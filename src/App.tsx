@@ -3003,7 +3003,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <div className="section-heading">
                 <div>
                   <div className="eyebrow">{translate(appLocale, "common", "accountConnections")}</div>
-                  <h2>{translate(appLocale, "common", "accountConnections")}</h2>
+                  <h2>{translate(appLocale, "common", "accountConnectionsTitle")}</h2>
                   <p>{translate(appLocale, "common", "accountAuthDescription")}</p>
                 </div>
                 <button className="secondary-button" onClick={() => {
