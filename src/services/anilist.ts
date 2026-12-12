@@ -654,6 +654,21 @@ interface AniListDetailsResponse {
   errors?: Array<{ message?: string }>;
 }
 
+/** Compare image resources without CDN resizing/query parameters. */
+export function isDistinctHeroImage(candidate: string | null | undefined, poster: string | null | undefined): candidate is string {
+  if (!candidate) return false;
+  if (!poster) return true;
+  const normalize = (value: string) => {
+    try {
+      const url = new URL(value);
+      return `${url.hostname.toLocaleLowerCase()}${url.pathname.replace(/\\/+$/u, "")}`;
+    } catch {
+      return value.split(/[?#]/u, 1)[0]?.replace(/\\/+$/u, "") ?? value;
+    }
+  };
+  return normalize(candidate) !== normalize(poster);
+}
+
 /** Find dedicated landscape artwork from Kitsu; never substitute a poster. */
 export async function fetchKitsuAnimeHeroImage(
   anime: AnimeIdentity,
@@ -707,7 +722,7 @@ export async function fetchKitsuAnimeHeroImage(
         if (!candidateTitles.some((value) => wanted.has(normalize(value)))) continue;
         const cover = attributes.coverImage?.original ?? attributes.coverImage?.large;
         const poster = attributes.posterImage?.original ?? attributes.posterImage?.large;
-        if (cover && cover !== poster && cover !== anime.posterUrl) return cover;
+        if (isDistinctHeroImage(cover, poster) && isDistinctHeroImage(cover, anime.posterUrl)) return cover;
       }
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") throw error;
