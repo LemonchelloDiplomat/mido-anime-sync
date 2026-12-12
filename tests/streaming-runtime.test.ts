@@ -162,6 +162,29 @@ describe("platform streaming runtime composition", () => {
     expect(http.request).not.toHaveBeenCalled();
   });
 
+  it("times out a stalled local API health request instead of hanging startup", async () => {
+    let requestSignal: AbortSignal | undefined;
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      requestSignal = init?.signal ?? undefined;
+      return await new Promise<Response>(() => undefined);
+    });
+
+    vi.useFakeTimers();
+    try {
+      const runtimePromise = createWebStreamingRuntime(fetcher, {
+        attempts: 1,
+        delayMs: 0,
+        requestTimeoutMs: 25,
+      });
+      await vi.advanceTimersByTimeAsync(25);
+
+      await expect(runtimePromise).resolves.toBeNull();
+      expect(requestSignal?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("retries local API health checks while the server is starting", async () => {
     let healthAttempts = 0;
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {

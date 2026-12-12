@@ -214,6 +214,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [activeStreamingRuntime, setActiveStreamingRuntime] = useState(streamingRuntime);
   const [runtimeRefreshing, setRuntimeRefreshing] = useState(false);
   const [runtimeRefreshError, setRuntimeRefreshError] = useState("");
+
+  // The UI mounts before native/local streaming services finish bootstrapping.
+  // Adopt the runtime when the entrypoint supplies it without resetting app state.
+  useEffect(() => {
+    if (streamingRuntime) setActiveStreamingRuntime(streamingRuntime);
+  }, [streamingRuntime]);
   const animeGoQueueRunnerRef = useRef<ProviderWriteQueueRunner | null>(null);
 
   useEffect(() => {
