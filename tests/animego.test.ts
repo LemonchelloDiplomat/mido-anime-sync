@@ -95,6 +95,15 @@ describe("AnimeGO title detail metadata", () => {
   });
 });
 
+  it("rejects invalid calendar dates from AnimeGO JSON-LD", () => {
+    const html = `
+      <link rel="canonical" href="https://animego.me/anime/invalid-date-9002">
+      <h1>Invalid date example</h1>
+      <script type="application/ld+json">{"datePublished":"2024-02-31"}</script>
+    `;
+    expect(parseAnimeGoDetail(html, "https://animego.me/anime/invalid-date-9002").identity.startDate).toBeNull();
+  });
+
 describe("AnimeGO public catalog adapter", () => {
   it("parses only actual search cards and ignores AnimeGO navigation links", () => {
     const items = parseAnimeGoSearch(searchHtml);
@@ -262,6 +271,9 @@ describe("AnimeGO public catalog adapter", () => {
     });
     expect(title.identity.externalIds.animego).toBe("1234");
     expect(title.identity.genres).toEqual(["Action", "Drama"]);
+    expect(title.identity.synopsis).toBe("A sample synopsis");
+    expect(title.identity.startDate).toBe("2024-01-01");
+    expect(title.identity.startDateParts).toEqual({ year: 2024, month: 1, day: 1 });
   });
 
   it("serves cached title metadata without requesting the player endpoint", async () => {
