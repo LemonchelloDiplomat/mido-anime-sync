@@ -312,9 +312,15 @@ export function mapCatalogueMetadataLookupRow(service: "myanimelist" | "shikimor
   const malId = /^\d+$/.test(malIdValue) && Number.isSafeInteger(Number(malIdValue)) && Number(malIdValue) > 0 ? malIdValue : undefined;
 
   const images = readRecord(row.images);
+  const webp = readRecord(images.webp);
   const jpg = readRecord(images.jpg);
   const poster = readRecord(row.poster);
-  const posterUrl = readString(jpg.large_image_url ?? jpg.image_url ?? poster.original ?? poster.main ?? row.image_url ?? row.poster_url);
+  const posterUrl = readString(
+    webp.large_image_url ?? jpg.large_image_url ??
+    webp.image_url ?? jpg.image_url ?? jpg.small_image_url ??
+    poster.original ?? poster.main ?? row.image_url ?? row.poster_url
+  );
+  const posterSource = posterUrl ? (service === "myanimelist" ? "MyAnimeList" : "Shikimori") : null;
   const rawScore = readNumber(row.score);
   const score = rawScore !== undefined && rawScore > 0 && rawScore <= 10 ? rawScore : undefined;
   const voteCount = readNumber(row.scored_by ?? row.rates_count ?? row.votes);
@@ -363,7 +369,7 @@ export function mapCatalogueMetadataLookupRow(service: "myanimelist" | "shikimor
     ...(endDate ? { endDate } : {}),
     ...(readDateParts(startDate) ? { startDateParts: readDateParts(startDate)! } : {}),
     ...(readDateParts(endDate) ? { endDateParts: readDateParts(endDate)! } : {}),
-    ...(posterUrl ? { posterUrl } : {}),
+    ...(posterUrl ? { posterUrl, posterSource } : {}),
     ...(readString(row.banner_image) ? { bannerUrl: readString(row.banner_image)! } : {}),
     ...(readString(row.synopsis ?? row.description) ? { synopsis: readString(row.synopsis ?? row.description)! } : {}),
     ...(readString(row.background) ? { background: readString(row.background)! } : {}),
@@ -632,7 +638,7 @@ function mapAniListLookupRow(row: Record<string, unknown>): AnimeIdentity | null
     ...(countryOfOrigin ? { countryOfOrigin } : {}),
     ...(sourceMaterial ? { sourceMaterial } : {}),
     ...(synopsis ? { synopsis } : {}),
-    ...(posterUrl ? { posterUrl } : {}),
+    ...(posterUrl ? { posterUrl, posterSource: "AniList" } : {}),
     ...(bannerUrl ? { bannerUrl } : {}),
     genres,
     ...(themes.length ? { themes } : {}),
