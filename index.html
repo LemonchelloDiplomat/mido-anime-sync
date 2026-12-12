@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#101018" />
-    <link rel="preload" href="/mascot-splash.svg" as="image" fetchpriority="high" />
+    <link rel="preload" href="/mascot-splash.webp" as="image" fetchpriority="high" />
     <link rel="icon" type="image/png" href="/browser-extension/icons/icon128.png" />
     <link rel="apple-touch-icon" href="/browser-extension/icons/icon128.png" />
     <title>mido-anime-sync v0.5</title>
@@ -34,11 +34,16 @@
         gap: clamp(28px, 6vw, 88px); width: min(920px, 100%);
       }
       .boot-splash__art {
-        flex: 0 1 320px; width: min(320px, 38vw); overflow: hidden; border-radius: 24px;
-        border: 1px solid rgb(190 170 255 / 20%); background: #1a1925;
-        box-shadow: 0 24px 70px rgb(0 0 0 / 30%);
+        flex: 0 1 360px; width: min(360px, 40vw); min-width: 0;
+        display: flex; align-items: center; justify-content: center;
+        overflow: visible; border: 0; border-radius: 0; background: transparent;
+        box-shadow: none;
       }
-      .boot-splash__art img { display: block; width: 100%; height: auto; }
+      .boot-splash__art img {
+        display: block; width: 100%; height: auto; max-height: 72vh;
+        object-fit: contain; object-position: center bottom;
+        image-rendering: auto; filter: none;
+      }
       .boot-splash__brand { min-width: 230px; }
       .boot-splash__eyebrow {
         margin-bottom: 10px; color: #a99acb; font: 600 10px/1.4 system-ui, sans-serif;
@@ -76,7 +81,7 @@
   <body>
     <div id="boot-splash" role="status" aria-live="polite" aria-label="Загрузка Mido Anime Sync">
       <div class="boot-splash__content">
-        <div class="boot-splash__art"><img src="/mascot-splash.svg" alt="" width="320" height="400" fetchpriority="high" /></div>
+        <div class="boot-splash__art"><img src="/mascot-splash.webp" alt="" width="1122" height="1402" fetchpriority="high" decoding="async" /></div>
         <div class="boot-splash__brand">
           <div class="boot-splash__eyebrow">YOUR ANIME JOURNEY</div>
           <div class="boot-splash__title">MIDO</div>
