@@ -1505,6 +1505,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         analysis,
         currentLibrary.map((item) => item.anime),
       ));
+      setSettingsOpen(false);
+      setDataOpen(false);
+      setLibraryOpen(true);
 
       if (provider === "shikimori") {
         const importedWithMalId = snapshot.anime.filter((anime) => Boolean(anime.externalIds.myanimelist?.trim()));
