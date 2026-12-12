@@ -49,8 +49,10 @@ describe("YummyAnime adapter", () => {
   it("does not invent a catalog rating when the API omits or returns an invalid value", () => {
     const withoutRating = parseYummySearch({ response: { anime: [{ anime_id: 1, title: "No rating" }], total: 1, limit: 20, offset: 0 } });
     const invalidRating = parseYummySearch({ response: { anime: [{ anime_id: 2, title: "Invalid rating", rating: { average: 12 } }], total: 1, limit: 20, offset: 0 } });
+    const nullRating = parseYummySearch({ response: { anime: [{ anime_id: 3, title: "Null rating", rating: { average: null } }], total: 1, limit: 20, offset: 0 } });
     expect(withoutRating.items[0]?.rating).toBeUndefined();
     expect(invalidRating.items[0]?.rating).toBeUndefined();
+    expect(nullRating.items[0]?.rating).toBeUndefined();
   });
 
   it("maps the full set of available title metadata without inventing missing fields", () => {
@@ -114,6 +116,19 @@ describe("YummyAnime adapter", () => {
         yummyanime: { averageScore: { value: 8.2, scale: 10, normalizedValue: 82 } },
       },
     });
+  });
+
+  it("does not turn an explicit null catalogue rating into a zero score", () => {
+    const details = parseYummyDetails({
+      response: {
+        anime_id: 10002,
+        title: "Unrated title",
+        rating: { average: null },
+      },
+    });
+    expect(details.rating).toBeNull();
+    expect(details.identity?.averageScore).toBeNull();
+    expect(details.identity?.providerScores?.yummyanime?.averageScore).toBeUndefined();
   });
 
   it("maps episode variants and retains player URLs only in live catalog details", () => {
