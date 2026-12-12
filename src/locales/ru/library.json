@@ -4,5 +4,9 @@
   "status": "Статус",
   "progress": "Прогресс",
   "personalScore": "Моя оценка",
-  "favorite": "Избранное"
+  "favorite": "Избранное",
+  "episodeCount_one": "{{count}} серия",
+  "episodeCount_few": "{{count}} серии",
+  "episodeCount_many": "{{count}} серий",
+  "episodeCount_other": "{{count}} серии"
 }
