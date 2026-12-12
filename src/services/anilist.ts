@@ -654,6 +654,62 @@ interface AniListDetailsResponse {
   errors?: Array<{ message?: string }>;
 }
 
+/** Find dedicated landscape artwork from Kitsu; never substitute a poster. */
+export async function fetchKitsuAnimeHeroImage(
+  anime: AnimeIdentity,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  const titles = [
+    anime.titles.english,
+    anime.titles.romaji,
+    anime.titles.russian,
+    anime.titles.native,
+    ...(anime.titles.synonyms ?? []),
+  ].filter((value): value is string => typeof value === "string" && Boolean(value.trim()));
+  const normalize = (value: string) => value.normalize("NFKC").toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+  const wanted = new Set(titles.map(normalize).filter(Boolean));
+  const queries = [...new Set(titles.map((value) => value.trim()).filter(Boolean))].slice(0, 3);
+
+  for (const title of queries) {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    try {
+      const url = new URL("https://kitsu.io/api/edge/anime");
+      url.searchParams.set("filter[text]", title);
+      url.searchParams.set("page[limit]", "10");
+      const response = await fetch(url, {
+        headers: { Accept: "application/vnd.api+json" },
+        ...(signal ? { signal } : {}),
+      });
+      if (!response.ok) continue;
+      const payload = await response.json() as {
+        data?: Array<{ attributes?: {
+          canonicalTitle?: string;
+          titles?: Record<string, string | undefined>;
+          abbreviatedTitles?: string[];
+          coverImage?: { original?: string; large?: string };
+          posterImage?: { original?: string; large?: string };
+        } }>;
+      };
+      for (const candidate of payload.data ?? []) {
+        const attributes = candidate.attributes;
+        if (!attributes) continue;
+        const candidateTitles = [
+          attributes.canonicalTitle,
+          ...Object.values(attributes.titles ?? {}),
+          ...(attributes.abbreviatedTitles ?? []),
+        ].filter((value): value is string => typeof value === "string" && Boolean(value.trim()));
+        if (!candidateTitles.some((value) => wanted.has(normalize(value)))) continue;
+        const cover = attributes.coverImage?.original ?? attributes.coverImage?.large;
+        const poster = attributes.posterImage?.original ?? attributes.posterImage?.large;
+        if (cover && cover !== poster && cover !== anime.posterUrl) return cover;
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") throw error;
+    }
+  }
+  return null;
+}
+
 export async function fetchAniListAnimeDetails(
   id: number,
   signal?: AbortSignal,
