@@ -243,5 +243,22 @@
   "changeSelection": "選択を変更",
   "merging": "統合中…",
   "confirmMergeAction": "統合を確定",
-  "previewStaleNote": "プレビュー後にライブラリが変更されている場合、確定は拒否されます。新しいプレビューを作成してデータを再確認してください。"
+  "previewStaleNote": "プレビュー後にライブラリが変更されている場合、確定は拒否されます。新しいプレビューを作成してデータを再確認してください。",
+  "cardId": "作品ID",
+  "lastCatalogCheckReport": "最新のカタログ確認レポート",
+  "lastAnixartReport": "最新のAnixart確認レポート",
+  "hideDetails": "詳細を隠す",
+  "showDetails": "詳細を表示",
+  "safeMatches": "安全な一致",
+  "noCandidatesFullSearch": "候補なし (完全検索)",
+  "incompleteNoCandidates": "不完全検索で候補なし",
+  "incompleteWithCandidates": "不完全検索で候補あり",
+  "insufficientEvidence": "証拠不十分",
+  "ambiguousCandidates": "曖昧な候補",
+  "fullFailures": "完全な失敗",
+  "cardsWithErrors": "エラーのある作品",
+  "cardsWithProviderErrors": "カタログエラーのある作品",
+  "cataloguesFoundCandidates": "カタログで候補が見つかりました",
+  "allCataloguesNoCandidates": "確認したすべてのカタログが正常に応答し、適切な候補を返しませんでした。",
+  "incompleteSearchWarning": "カタログエラーにより検索が不完全なため、一致が存在しないことを意味しません。"
 }
