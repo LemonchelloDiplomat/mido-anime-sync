@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { translate, type AppLocale } from "../i18n.js";
 import type { AnimeIdentity, AnimeSourceEntry, ServiceId } from "../core/types.js";
 import { findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, isSafeAutomaticAnixartMergeMatch, isSafeAutomaticExactTitleMatch, type DuplicateCandidate } from "../core/identity-reconciliation.js";
 import type { AnimeMergePreview } from "../storage/browser-repository.js";
@@ -13,6 +14,7 @@ import {
 
 type Props = {
   library: AnimeIdentity[];
+  locale: AppLocale;
   repository: AnimeRepositoryPort;
   onMerged: () => Promise<void>;
 };
@@ -24,7 +26,7 @@ const serviceLabels: Record<string, string> = {
   animego: "AnimeGO",
   anixart: "Anixart",
   yummyanime: "YummyAnime",
-  local: "Локально",
+  local: "Local",
 };
 
 function animeTitle(anime: AnimeIdentity): string {
@@ -64,22 +66,14 @@ function candidateKey(candidate: DuplicateCandidate): string {
   return [candidate.first.id, candidate.second.id].sort().join("\u0000");
 }
 
-function classificationLabel(classification: DuplicateCandidate["classification"]): string {
-  if (classification === "confirmed") return "Совпадает внешний ID";
-  if (classification === "likely") return "Вероятный дубль";
-  return "Нужна ручная проверка";
+function classificationLabel(locale: AppLocale, classification: DuplicateCandidate["classification"]): string {
+  return translate(locale, "sync", classification === "confirmed" ? "duplicateConfirmed" : classification === "likely" ? "duplicateLikely" : "duplicateNeedsManualReview");
 }
 
-function formatStatus(status: string): string {
-  const labels: Record<string, string> = {
-    PLANNING: "В планах",
-    WATCHING: "Смотрю",
-    COMPLETED: "Просмотрено",
-    ON_HOLD: "Отложено",
-    DROPPED: "Брошено",
-    REWATCHING: "Пересматриваю",
-  };
-  return labels[status] ?? status;
+function formatStatus(locale: AppLocale, status: string): string {
+  const keys: Record<string, string> = { PLANNING: "statusPlanning", WATCHING: "statusWatching", COMPLETED: "statusCompleted", ON_HOLD: "statusOnHold", DROPPED: "statusDropped", REWATCHING: "statusRewatching" };
+  const key = keys[status];
+  return key ? translate(locale, "sync", key) : status;
 }
 
 type AutoScanRecordStatus = "safe-match" | "no-candidates" | "incomplete-no-candidates" | "insufficient-evidence" | "incomplete-insufficient-evidence" | "ambiguous" | "full-failure";
@@ -257,19 +251,12 @@ function clearAutoScanCheckpoint(): void {
   }
 }
 
-function scanStatusLabel(status: AutoScanRecordStatus): string {
-  switch (status) {
-    case "safe-match": return "Безопасное совпадение";
-    case "no-candidates": return "Кандидаты не найдены";
-    case "incomplete-no-candidates": return "Неполный поиск: кандидаты не найдены";
-    case "insufficient-evidence": return "Недостаточно подтверждений";
-    case "incomplete-insufficient-evidence": return "Неполный поиск: недостаточно подтверждений";
-    case "ambiguous": return "Несколько возможных совпадений";
-    case "full-failure": return "Полный сбой поиска";
-  }
+function scanStatusLabel(locale: AppLocale, status: AutoScanRecordStatus): string {
+  const keys: Record<AutoScanRecordStatus, string> = { "safe-match": "scanSafeMatch", "no-candidates": "scanNoCandidates", "incomplete-no-candidates": "scanIncompleteNoCandidates", "insufficient-evidence": "scanInsufficientEvidence", "incomplete-insufficient-evidence": "scanIncompleteInsufficientEvidence", ambiguous: "scanAmbiguous", "full-failure": "scanFullFailure" };
+  return translate(locale, "sync", keys[status]);
 }
 
-function EntrySummary({ entry }: { entry: AnimeSourceEntry }) {
+function EntrySummary({ entry, locale }: { entry: AnimeSourceEntry; locale: AppLocale }) {
   const metadata = (entry.sourceMetadata ?? {}) as Record<string, unknown>;
   const progressKnown = metadata.progressKnown !== false;
   const scoreKnown = metadata.scoreKnown !== false;
@@ -290,7 +277,7 @@ function EntrySummary({ entry }: { entry: AnimeSourceEntry }) {
   );
 }
 
-function AnimeFacts({ anime }: { anime: AnimeIdentity }) {
+function AnimeFacts({ anime, locale }: { anime: AnimeIdentity; locale: AppLocale }) {
   const externalIds = Object.entries(anime.externalIds).filter(([, value]) => Boolean(value));
   return (
     <div className="duplicate-anime-facts">
@@ -308,20 +295,20 @@ function AnimeFacts({ anime }: { anime: AnimeIdentity }) {
   );
 }
 
-function localProgressLabel(entry?: AnimeSourceEntry): string {
-  if (!entry || entry.sourceMetadata?.progressKnown === false) return "неизвестен";
+function localProgressLabel(entry: AnimeSourceEntry | undefined, locale: AppLocale): string {
+  if (!entry || entry.sourceMetadata?.progressKnown === false) return translate(locale, "sync", "unknown");
   return String(entry.progress);
 }
 
-function formatLocalFieldValue(value: unknown): string {
-  if (value === undefined) return "не задано";
-  if (value === null) return "нет";
-  if (typeof value === "boolean") return value ? "Да" : "Нет";
+function formatLocalFieldValue(value: unknown, locale: AppLocale): string {
+  if (value === undefined) return translate(locale, "sync", "notSet");
+  if (value === null) return translate(locale, "sync", "none");
+  if (typeof value === "boolean") return value ? translate(locale, "sync", "yes") : translate(locale, "sync", "no");
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
 }
 
-function LocalEntrySummary({ entry }: { entry: AnimeSourceEntry }) {
+function LocalEntrySummary({ entry, locale }: { entry: AnimeSourceEntry; locale: AppLocale }) {
   return (
     <div className="duplicate-local-entry">
       <strong>Локальная запись</strong>
@@ -333,7 +320,7 @@ function LocalEntrySummary({ entry }: { entry: AnimeSourceEntry }) {
   );
 }
 
-function EntriesColumn({ title, entries }: { title: string; entries: AnimeSourceEntry[] }) {
+function EntriesColumn({ title, entries, locale }: { title: string; entries: AnimeSourceEntry[]; locale: AppLocale }) {
   return (
     <div className="duplicate-preview-column">
       <h4>{title}</h4>
@@ -344,7 +331,7 @@ function EntriesColumn({ title, entries }: { title: string; entries: AnimeSource
   );
 }
 
-export function DuplicateReviewPanel({ library, repository, onMerged }: Props) {
+export function DuplicateReviewPanel({ library, locale, repository, onMerged }: Props) {
   // Duplicate matching is intentionally user-triggered. Running the O(n²)
   // matcher during the initial App render can freeze the WebView for large
   // libraries and make the whole interface appear stuck on "loading".
