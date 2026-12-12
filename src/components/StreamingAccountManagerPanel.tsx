@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import type { StreamingProviderId } from "../services/streaming-provider.js";
 import { translate, type AppLocale } from "../i18n.js";
 import type { AnimeGoNetworkInspection, AnimeGoWriteInspection, StreamingAccountStatus } from "../services/streaming-account-manager.js";
@@ -31,6 +32,7 @@ const PROVIDERS: ProviderCard[] = [
 
 interface Props {
   locale: AppLocale;
+  children?: ReactNode;
   onMigrateAnixartMetadata?: () => Promise<{ scanned: number; eligible: number; updated: number; skipped: number; updatedFields: Record<string, number>; errors: Array<{ animeId: string; message: string }> }>;
   runtime: StreamingRuntime | null;
   onRetryRuntime?: () => void | Promise<void>;
@@ -45,6 +47,7 @@ interface Props {
 
 export function StreamingAccountManagerPanel({
   locale,
+  children,
   runtime,
   onRetryRuntime,
   runtimeRefreshing = false,
