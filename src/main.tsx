@@ -25,14 +25,18 @@ const renderApp = (streamingRuntime: Awaited<ReturnType<typeof initializeStreami
   );
 };
 
-// The local library becomes interactive before any network or native work.
-void i18nReady.then(() => renderApp(null));
-
-void initializeStreamingRuntimeFromHost()
-  .then((streamingRuntime) => {
-    if (streamingRuntime) void i18nReady.then(() => renderApp(streamingRuntime));
-  })
-  .catch((error: unknown) => {
-    // The app remains usable. The existing Connections screen can retry.
-    console.error("Streaming runtime initialization failed:", error);
-  });
+// The local library mounts first. Optional native account/runtime discovery
+// starts only after IndexedDB has loaded and React has committed the library.
+void i18nReady.then(() => {
+  renderApp(null);
+  window.addEventListener("mido:library-ready", () => {
+    void initializeStreamingRuntimeFromHost()
+      .then((streamingRuntime) => {
+        if (streamingRuntime) void i18nReady.then(() => renderApp(streamingRuntime));
+      })
+      .catch((error: unknown) => {
+        // The app remains usable. The existing Connections screen can retry.
+        console.error("Streaming runtime initialization failed:", error);
+      });
+  }, { once: true });
+});
