@@ -123,6 +123,7 @@ export function parseMyAnimeListApiList(
     const updatedAt = list.updated_at && !Number.isNaN(Date.parse(list.updated_at))
       ? new Date(list.updated_at).toISOString()
       : exportedAt;
+    const averageScore = typeof node.mean === "number" && Number.isFinite(node.mean) && node.mean > 0 && node.mean <= 10 ? node.mean : null;
     const identity: AnimeIdentity = {
       id,
       titles: {
@@ -142,7 +143,7 @@ export function parseMyAnimeListApiList(
       ...(Number.isInteger(node.num_episodes) ? { episodes: node.num_episodes } : {}),
       ...(node.genres ? { genres: node.genres.map((genre) => genre.name).filter(Boolean) } : {}),
       posterUrl: node.main_picture?.large || node.main_picture?.medium || null,
-      averageScore: typeof node.mean === "number" ? node.mean : null,
+      averageScore,
       endDate: safeDate(node.end_date),
       ...(node.end_date ? { endDateParts: {
         year: Number(node.end_date.slice(0, 4)),
@@ -163,8 +164,8 @@ export function parseMyAnimeListApiList(
       licensors: (node.licensors ?? []).map((item) => ({ name: item.name, externalId: String(item.id) })),
       providerScores: {
         myanimelist: {
-          ...(typeof node.mean === "number" ? { meanScore: {
-            value: node.mean, scale: 10, normalizedValue: Math.round(node.mean * 1000) / 100, kind: "mean" as const,
+          ...(averageScore !== null ? { meanScore: {
+            value: averageScore, scale: 10, normalizedValue: Math.round(averageScore * 1000) / 100, kind: "mean" as const,
             voteCount: Number.isSafeInteger(node.num_scoring_users) ? node.num_scoring_users! : null,
           } } : {}),
           ...(Number.isSafeInteger(node.rank) ? { rank: node.rank } : {}),
