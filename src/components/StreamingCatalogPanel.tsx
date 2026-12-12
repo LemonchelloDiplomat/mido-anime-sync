@@ -92,7 +92,7 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
       setPlayerError(t(locale, "playerTimeout"));
     }, 15000);
     return () => window.clearTimeout(timer);
-  }, [activePlayer, playerLoaded, playerError]);
+  }, [activePlayer, locale, playerLoaded, playerError]);
 
   useEffect(() => {
     let active = true;
@@ -127,7 +127,7 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [normalizedQuery, provider]);
+  }, [locale, normalizedQuery, provider]);
 
   useEffect(() => {
     if (!selected || selected.provider !== provider) {
@@ -158,7 +158,7 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
         if (!controller.signal.aborted) setDetailsLoading(false);
       });
     return () => controller.abort();
-  }, [provider, selected, detailsAttempt]);
+  }, [detailsAttempt, locale, provider, selected]);
 
   async function connectYummyAnime(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
