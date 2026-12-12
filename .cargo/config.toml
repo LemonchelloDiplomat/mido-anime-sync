@@ -1,0 +1,7 @@
+[build]
+jobs = 2
+
+[target.x86_64-pc-windows-msvc]
+# Rust ships this linker with the MSVC toolchain; it avoids relying on a
+# separately installed LLVM and is worth benchmarking against link.exe.
+linker = "rust-lld.exe"
