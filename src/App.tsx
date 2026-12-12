@@ -158,8 +158,9 @@ const statusLabels: Record<AnimeStatus, string> = {
   REWATCHING: "Пересматриваю",
 };
 
-function AnimeCover({ url, onClick, label }: {
+function AnimeCover({ url, score, onClick, label }: {
   url?: string | null;
+  score?: number | null;
   onClick?: () => void;
   label?: string;
 }) {
@@ -178,6 +179,11 @@ function AnimeCover({ url, onClick, label }: {
           <span>✦</span>
           <small>ANIME</small>
         </>
+      )}
+      {score != null && (
+        <span className={`poster-score ${score >= 7 ? "score-high" : score >= 5 ? "score-medium" : "score-low"}`}>
+          <span aria-hidden="true">★</span> {score.toFixed(1)}
+        </span>
       )}
     </>
   );
@@ -3796,6 +3802,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     <article className="anime-card" key={anime.id}>
                       <AnimeCover
                         url={anime.posterUrl ?? null}
+                        score={getAnimePosterScore(anime)}
                         onClick={() => openAnimeDetails(anime)}
                         label={`Открыть страницу: ${title}`}
                       />
@@ -3838,11 +3845,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                                 {entry.source === "anixart" && entry.sourceMetadata?.statusKnown === false && entry.favorite ? "Избранное" : statusLabels[entry.status]}
                               </span>
                               {entry.favorite && <span className="favorite-label" aria-label="В избранном">★</span>}
-                              {getAnimePosterScore(anime) != null && (
-                                <span className={`catalog-score-label ${getAnimePosterScore(anime)! >= 7 ? "score-high" : getAnimePosterScore(anime)! >= 5 ? "score-medium" : "score-low"}`}>
-                                  <span aria-hidden="true">★</span> {getAnimePosterScore(anime)!.toFixed(1)}
-                                </span>
-                              )}
                               {entry.score !== null && <span className="score-label">Моя оценка: {(entry.score / 10).toFixed(1)}/10</span>}
                             </div>
 
