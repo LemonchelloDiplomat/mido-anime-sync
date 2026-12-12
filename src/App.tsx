@@ -320,6 +320,14 @@ function interpolateSyncMessage(locale: "ru" | "en" | "ja", key: string, values:
   return message;
 }
 
+function interpolateLibraryMessage(locale: "ru" | "en" | "ja", key: string, values: Record<string, string | number>): string {
+  let message = translate(locale, "library", key);
+  for (const [name, value] of Object.entries(values)) {
+    message = message.replaceAll(`{{${name}}}`, String(value));
+  }
+  return message;
+}
+
 function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }) {
   const [activeStreamingRuntime, setActiveStreamingRuntime] = useState(streamingRuntime);
   const [runtimeRefreshing, setRuntimeRefreshing] = useState(false);
@@ -831,11 +839,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         setWatchEventTargetId(targetId);
         setSearchPageOpen(false);
         setSelectedAnime(null);
-        setCatalogActionMessage("Аниме добавлено и выбрано для события просмотра. Теперь подтверди обновление прогресса.");
+        setCatalogActionMessage(translate(appLocale, "library", "catalogAddedForWatchEvent"));
       } else {
         setCatalogActionMessage(existing
-          ? "Информация об аниме обновлена. Твоя запись и статус просмотра сохранены."
-          : "Аниме добавлено в список «В планах».");
+          ? translate(appLocale, "library", "catalogInfoUpdated")
+          : translate(appLocale, "library", "catalogAddedToPlan"));
       }
     } catch (err) {
       setCatalogError(err instanceof Error ? err.message : translate(appLocale, "common", "addAnimeFailed"));
@@ -935,8 +943,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         } catch (metadataError) {
           setMetadataEnrichmentError(
             metadataError instanceof Error
-              ? "Импорт YummyAnime выполнен, но часть метаданных AniList не обновлена: " + metadataError.message
-              : "Импорт YummyAnime выполнен, но метаданные AniList не удалось обновить.",
+              ? interpolateLibraryMessage(appLocale, "yummyImportMetadataPartial", { error: metadataError.message })
+              : translate(appLocale, "library", "yummyImportMetadataFailed"),
           );
         } finally {
           setMetadataEnriching(false);
@@ -964,9 +972,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     };
     await importStreamingAccountSnapshot(snapshot, "animego");
     window.alert(
-      "Импорт AnimeGO завершён. Добавлено или обновлено записей: " +
-      normalized.rows.length + ". Пропущено некорректных строк: " + normalized.skipped +
-      ". Прогресс и избранное не изменялись.",
+      interpolateLibraryMessage(appLocale, "animeGoImportSimpleSummary", { imported: normalized.rows.length, skipped: normalized.skipped }),
     );
   }
 
@@ -976,10 +982,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     await importStreamingAccountSnapshot(normalized.snapshot, "anixart");
     const importedCount = normalized.snapshot.anime.length;
     window.alert(
-      "Импорт Anixart завершён.\n" +
-      "Записей обработано: " + importedCount + ".\n" +
-      "Пропущено некорректных записей: " + normalized.skipped + ".\n" +
-      "Статусы и доступные личные оценки импортированы. Прогресс не изменялся.",
+      interpolateLibraryMessage(appLocale, "anixartImportSummary", { imported: importedCount, skipped: normalized.skipped }),
     );
   }
 
@@ -1182,20 +1185,26 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     if (outboundChanges.length) await animeGoQueueRunnerRef.current?.wake();
     const progressCount = uniqueRows.filter((row) => row.entry.sourceMetadata?.progressKnown === true).length;
     const scoreCount = uniqueRows.filter((row) => row.entry.sourceMetadata?.scoreKnown === true).length;
-    if (!options.silent) window.alert(
-      "Импорт AnimeGO завершён. Добавлено или обновлено записей: " +
-      uniqueRows.length + ". Пропущено некорректных или повторных строк: " + skipped +
-      ". Прогресс эпизодов получен для " + progressCount + " записей, личные оценки для " + scoreCount +
-      ". Метаданные карточек получены для " + metadataMatched + " тайтлов, ошибок загрузки: " + metadataFailed +
-      (metadataFailureReasons.size
-        ? ". Причины ошибок: " + [...metadataFailureReasons.entries()]
-            .sort((left, right) => right[1] - left[1])
-            .slice(0, 3)
-            .map(([reason, count]) => reason + " (" + count + ")")
-            .join(", ")
-        : "") +
-      ". Данные на AnimeGO не изменялись.",
-    );
+    if (!options.silent) {
+      const reasons = metadataFailureReasons.size
+        ? interpolateLibraryMessage(appLocale, "animeGoImportReasons", {
+            reasons: [...metadataFailureReasons.entries()]
+              .sort((left, right) => right[1] - left[1])
+              .slice(0, 3)
+              .map(([reason, count]) => reason + " (" + count + ")")
+              .join(", "),
+          })
+        : "";
+      window.alert(interpolateLibraryMessage(appLocale, "animeGoImportDetailedSummary", {
+        imported: uniqueRows.length,
+        skipped,
+        progressCount,
+        scoreCount,
+        metadataMatched,
+        metadataFailed,
+        reasons,
+      }));
+    }
     return { imported: uniqueRows.length, skipped, metadataMatched, metadataFailed, conflicts: detectedConflicts, queued: outboundChanges.length };
   }
 
@@ -2589,7 +2598,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     }
 
     const confirmed = window.confirm(
-      "Удалить аниме из локальной библиотеки?\n\nДля AnimeGO удаление будет поставлено в очередь и выполнено автоматически при доступности аккаунта. Для MAL/AniList приложение запомнит намерение удалить связанные записи при следующей синхронизации.",
+      translate(appLocale, "library", "deleteAnimeConfirm"),
     );
     if (!confirmed) return;
 

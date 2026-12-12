@@ -240,5 +240,15 @@
   "progressNotProvided": "Прогресс просмотра не предоставлен{{total}}",
   "totalEpisodesShort": "всего",
   "episodeProgress": "Эпизод {{progress}} из {{total}}",
-  "episodesWatched": "Просмотрено {{count}} эпизодов"
+  "episodesWatched": "Просмотрено {{count}} эпизодов",
+  "catalogAddedForWatchEvent": "Аниме добавлено и выбрано для события просмотра. Теперь подтверди обновление прогресса.",
+  "catalogInfoUpdated": "Информация об аниме обновлена. Твоя запись и статус просмотра сохранены.",
+  "catalogAddedToPlan": "Аниме добавлено в список «В планах».",
+  "yummyImportMetadataPartial": "Импорт YummyAnime выполнен, но часть метаданных AniList не обновлена: {{error}}",
+  "yummyImportMetadataFailed": "Импорт YummyAnime выполнен, но метаданные AniList не удалось обновить.",
+  "animeGoImportSimpleSummary": "Импорт AnimeGO завершён. Добавлено или обновлено записей: {{imported}}. Пропущено некорректных строк: {{skipped}}. Прогресс и избранное не изменялись.",
+  "anixartImportSummary": "Импорт Anixart завершён.\nЗаписей обработано: {{imported}}.\nПропущено некорректных записей: {{skipped}}.\nСтатусы и доступные личные оценки импортированы. Прогресс не изменялся.",
+  "animeGoImportReasons": ". Причины ошибок: {{reasons}}",
+  "animeGoImportDetailedSummary": "Импорт AnimeGO завершён. Добавлено или обновлено записей: {{imported}}. Пропущено некорректных или повторных строк: {{skipped}}. Прогресс эпизодов получен для {{progressCount}} записей, личные оценки для {{scoreCount}}. Метаданные карточек получены для {{metadataMatched}} тайтлов, ошибок загрузки: {{metadataFailed}}{{reasons}}. Данные на AnimeGO не изменялись.",
+  "deleteAnimeConfirm": "Удалить аниме из локальной библиотеки?\n\nДля AnimeGO удаление будет поставлено в очередь и выполнено автоматически при доступности аккаунта. Для MAL/AniList приложение запомнит намерение удалить связанные записи при следующей синхронизации."
 }

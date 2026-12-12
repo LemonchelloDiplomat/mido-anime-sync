@@ -236,5 +236,15 @@
   "progressNotProvided": "Watch progress not provided{{total}}",
   "totalEpisodesShort": "total",
   "episodeProgress": "Episode {{progress}} of {{total}}",
-  "episodesWatched": "{{count}} episodes watched"
+  "episodesWatched": "{{count}} episodes watched",
+  "catalogAddedForWatchEvent": "The anime was added and selected for this watch event. Confirm the progress update next.",
+  "catalogInfoUpdated": "Anime information updated. Your personal entry and watch status were preserved.",
+  "catalogAddedToPlan": "The anime was added to Plan to Watch.",
+  "yummyImportMetadataPartial": "YummyAnime import completed, but some AniList metadata could not be updated: {{error}}",
+  "yummyImportMetadataFailed": "YummyAnime import completed, but AniList metadata could not be updated.",
+  "animeGoImportSimpleSummary": "AnimeGO import completed. Added or updated entries: {{imported}}. Invalid rows skipped: {{skipped}}. Progress and favorites were not changed.",
+  "anixartImportSummary": "Anixart import completed.\nEntries processed: {{imported}}.\nInvalid entries skipped: {{skipped}}.\nStatuses and available personal ratings were imported. Progress was not changed.",
+  "animeGoImportReasons": ". Failure reasons: {{reasons}}",
+  "animeGoImportDetailedSummary": "AnimeGO import completed. Added or updated entries: {{imported}}. Invalid or duplicate rows skipped: {{skipped}}. Episode progress received for {{progressCount}} entries, personal ratings for {{scoreCount}}. Card metadata received for {{metadataMatched}} titles, metadata load errors: {{metadataFailed}}{{reasons}}. No data on AnimeGO was changed.",
+  "deleteAnimeConfirm": "Remove this anime from the local library?\n\nFor AnimeGO, deletion will be queued and performed automatically when the account is available. For MAL/AniList, the app will remember the deletion intent for linked entries and process it during the next synchronization."
 }
