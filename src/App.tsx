@@ -226,7 +226,7 @@ function PersonalRatingControl({
               onPointerUp={() => onSave(String(Math.round(Number(draft) * 10)))}
               onKeyUp={() => onSave(String(Math.round(Number(draft) * 10)))}
               disabled={disabled}
-              aria-label="Моя оценка от 0 до 10"
+              aria-label={translate(locale, "library", "ratingScaleAria")}
             />
             <span>10</span>
           </div>
@@ -3991,7 +3991,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <div className="search-results-list">
                 {searchResults.map(({ anime, entry }) => <article className="search-result-card" key={anime.id}>
                   <div className="search-result-poster">{anime.posterUrl ? <img src={anime.posterUrl} alt="" loading="lazy" /> : <span>✦</span>}{anime.averageScore != null && <b className={`poster-score ${anime.averageScore >= 8 ? "excellent" : anime.averageScore >= 7 ? "good" : anime.averageScore >= 5 ? "average" : "poor"}`}>{anime.averageScore.toFixed(1)}</b>}</div>
-                  <div className="search-result-details"><button className="detail-title-button" disabled={!anime.externalIds.anilist} title={!anime.externalIds.anilist ? "Подробная страница пока недоступна для этого источника" : "Открыть подробную страницу"} onClick={() => openAnimeDetails(anime)}>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? "Без названия"}</button><p>{anime.titles.romaji ?? anime.titles.native ?? ""}</p><div>{anime.format ?? "Формат не указан"}{anime.year ? ` · ${anime.year}` : ""}</div><small>{(anime.genres ?? []).join(" · ") || "Жанры пока не добавлены"}</small>{entry && <span className="status-label">{statusLabels[entry.status]}</span>}</div>
+                  <div className="search-result-details"><button className="detail-title-button" disabled={!anime.externalIds.anilist} title={!anime.externalIds.anilist ? "Подробная страница пока недоступна для этого источника" : "Открыть подробную страницу"} onClick={() => openAnimeDetails(anime)}>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? "Без названия"}</button><p>{anime.titles.romaji ?? anime.titles.native ?? ""}</p><div>{anime.format ?? "Формат не указан"}{anime.year ? ` · ${anime.year}` : ""}</div><small>{(anime.genres ?? []).join(" · ") || "Жанры пока не добавлены"}</small>{entry && <span className="status-label">{getStatusLabel(appLocale, entry.status)}</span>}</div>
                 </article>)}
               </div>
             )}
