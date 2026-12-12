@@ -187,7 +187,8 @@ export function parseShikimoriAccountList(
     const updatedAt = raw.updated_at && Number.isFinite(Date.parse(raw.updated_at))
       ? new Date(raw.updated_at).toISOString()
       : exportedAt;
-    const averageScore = finiteNumber(animeData.score);
+    const rawAverageScore = finiteNumber(animeData.score);
+    const averageScore = rawAverageScore !== null && rawAverageScore > 0 && rawAverageScore <= 10 ? rawAverageScore : null;
     const myanimelistId = normalizeMyAnimeListId(
       animeData.myanimelist_id ?? animeData.mal_id ?? animeData.malId,
     );
