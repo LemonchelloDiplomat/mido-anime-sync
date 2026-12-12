@@ -4387,8 +4387,27 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     <h2>{translate(appLocale, "library", "description")}</h2>
                     <p className="anime-detail-description">{animeDetails?.description || selectedDisplayAnime.synopsis || translate(appLocale, "library", "noDescription")}</p>
                   </section>
-                  <section className="anime-detail-facts">
-                    <h2>{translate(appLocale, "library", "information")}</h2>
+                  {Boolean(
+                    selectedDisplayAnime.format ||
+                    selectedDisplayAnime.year != null ||
+                    selectedDisplayAnime.releaseStatus ||
+                    selectedDisplayAnime.episodes != null ||
+                    selectedDisplayAnime.episodesAired != null ||
+                    selectedDisplayAnime.ageRating ||
+                    selectedDisplayAnime.countryOfOrigin ||
+                    selectedDisplayAnime.startDate ||
+                    selectedDisplayAnime.endDate ||
+                    animeDetails?.season ||
+                    selectedDisplayAnime.season ||
+                    animeDetails?.duration ||
+                    selectedDisplayAnime.durationMinutes ||
+                    animeDetails?.source ||
+                    selectedDisplayAnime.sourceMaterial ||
+                    animeDetails?.studios?.length ||
+                    selectedDisplayAnime.studios?.length
+                  ) && (
+                    <section className="anime-detail-facts">
+                      <h2>{translate(appLocale, "library", "information")}</h2>
                     <dl>
                       <AnimeFact label={translate(appLocale, "library", "format")} value={selectedDisplayAnime.format} />
                       <AnimeFact label={translate(appLocale, "library", "year")} value={selectedDisplayAnime.year} />
@@ -4424,7 +4443,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                         value={(animeDetails?.studios ?? selectedDisplayAnime.studios?.map((studio) => studio.name) ?? []).join(", ") || null}
                       />
                     </dl>
-                  </section>
+                    </section>
+                  )}
                   {Object.entries(selectedDisplayAnime.providerScores ?? {}).some(([, metrics]) => metrics.averageScore || metrics.meanScore) && (
                     <section className="anime-provider-scores">
                       <h2>{translate(appLocale, "library", "catalogRatings")}</h2>
