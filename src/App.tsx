@@ -2806,7 +2806,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           <div className="breadcrumb">
             Рабочее пространство <span>/</span> {preferencesOpen ? "Настройки приложения" : dataOpen ? "Импорт и обслуживание" : syncCenterOpen ? "Центр синхронизации" : searchPageOpen ? "Каталог" : historyOpen ? "История синхронизации" : settingsOpen ? "Подключения" : libraryOpen ? "Моя библиотека" : "Главная"}
           </div>
-          <button className="search-launch" onClick={() => { setSyncCenterOpen(false); setSearchPageOpen(true); }} aria-label="Открыть поиск" title="Поиск">
+          <button className="search-launch" onClick={() => { setSyncCenterOpen(false); setDataOpen(false); setPreferencesOpen(false); setSettingsOpen(false); setHistoryOpen(false); setLibraryOpen(false); setSearchPageOpen(true); }} aria-label="Открыть поиск" title="Поиск">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="10.8" cy="10.8" r="6.8" />
               <path d="m16 16 5 5" />
@@ -2886,12 +2886,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 {watchEventSaving ? "Сохраняем прогресс…" : "Подтвердить и обновить прогресс"}
               </button>
             </section>
-          )}
-          {preferencesOpen && (
-            <SettingsPanel
-              locale={appLocale}
-              onLocaleChange={(next) => { setAppLocale(next); saveAppLocale(next); }}
-            />
           )}
           {settingsOpen && (
             <section className="integration-settings">
@@ -3053,7 +3047,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               </div>
             </section>
           )}
-          {settingsOpen || preferencesOpen ? null : dataOpen ? (
+          {settingsOpen ? null : dataOpen ? (
             <DataManagementPanel
               libraryCount={library.length}
               loading={loading}
