@@ -3068,7 +3068,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       </>
                     ) : (
                       <button className="add-button" disabled={!status?.configured || integrationStatusLoading} onClick={() => connectIntegration(routeProvider)}>
-                        Подключить аккаунт
+                        {translate(appLocale, "common", "connectAccount")}
                       </button>
                     )}
                   </article>
