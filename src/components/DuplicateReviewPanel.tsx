@@ -1048,16 +1048,16 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
     <section className="duplicate-review-panel">
       <div className="duplicate-review-heading">
         <div>
-          <h3>Проверка дубликатов</h3>
+          <h3>{translate(locale, "sync", "duplicateReviewTitle")}</h3>
           <p>{scanned
-            ? `Найдено кандидатов: ${candidates.length}. ${scanMode === "anixart-only" ? `Проверены ${anixartOnlyCount} Anixart-only карточек.` : scanMode === "catalogue" ? "Проверена выбранная Anixart-запись через общие каталоги." : `Проверено записей библиотеки: ${library.length}.`} Ручной поиск только предлагает совпадения; пакетная миграция объединяет уникальные подтверждённые совпадения по каталожным ID либо точному названию с независимым подтверждением.`
-            : "Проверка запускается отдельно, чтобы не задерживать загрузку библиотеки."}</p>
+            ? `${duplicateMessage(locale, "duplicateCandidatesSummary", { count: candidates.length, detail: scanMode === "anixart-only" ? duplicateMessage(locale, "anixartOnlyChecked", { count: anixartOnlyCount }) : scanMode === "catalogue" ? translate(locale, "sync", "selectedAnixartChecked") : duplicateMessage(locale, "libraryChecked", { count: library.length }) })}`
+            : translate(locale, "sync", "duplicateScanNotStarted")}</p>
         </div>
         <span className="duplicate-count">{scanned ? candidates.length : "—"}</span>
       </div>
 
       <div className="duplicate-scan-prompt">
-        <p className="duplicate-muted">Anixart-only карточек в библиотеке: {anixartOnlyCount}. Автоматическое объединение разрешено только при уникальном подтверждении: точный общий ID каталога либо точное совпадение названия с одинаковыми известными годом и форматом либо одинаковым положительным количеством эпизодов. Известные противоречия, разные сезоны/части и неоднозначные кандидаты блокируют слияние. Неизвестный прогресс Anixart не заменяет данные других сервисов.</p>
+        <p className="duplicate-muted">{duplicateMessage(locale, "autoMergeSafetyDescription", { count: anixartOnlyCount })}</p>
         <div className="duplicate-preview-actions">
           <button
             type="button"
@@ -1067,70 +1067,70 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
               if (!auditWindow) window.location.assign("/__dev/duplicate-audit.html");
             }}
           >
-            Открыть локальный аудит дубликатов
+            {translate(locale, "sync", "openLocalDuplicateAudit")}
           </button>
           <button type="button" className="secondary-button" onClick={() => void runCatalogueDiagnostic()} disabled={diagnosticRunning || scanning || busy || anixartOnlyCount === 0}>
-            {diagnosticRunning ? "Проверяем каталоги..." : `Диагностика каталогов (до ${Math.min(25, anixartOnlyCount)} карточек)`}
+            {diagnosticRunning ? translate(locale, "sync", "diagnosticsRunning") : duplicateMessage(locale, "diagnosticsButton", { count: Math.min(25, anixartOnlyCount) })}
           </button>
           <select
             value={catalogueSourceId}
             onChange={(event) => setCatalogueSourceId(event.target.value)}
             disabled={scanning || busy || anixartOnlyItems.length === 0}
-            aria-label="Выбрать Anixart-запись для поиска"
+            aria-label={translate(locale, "sync", "selectAnixartEntryLabel")}
           >
-            <option value="">Выбрать Anixart-запись...</option>
+            <option value="">{translate(locale, "sync", "selectAnixartEntryPlaceholder")}</option>
             {anixartOnlyItems.map((item) => (
               <option key={item.id} value={item.id}>
-                {animeTitle(item)} · {item.year ?? "год неизвестен"} · ID {item.externalIds.anixart}
+                {animeTitle(item)} · {item.year ?? translate(locale, "sync", "yearUnknown")} · ID {item.externalIds.anixart}
               </option>
             ))}
           </select>
-          <button type="button" className="primary-button" onClick={() => void runAutomaticAnixartMigration()} disabled={scanning || busy || anixartOnlyCount === 0}>{scanning && autoMigrationProgress ? `Проверяем ${autoMigrationProgress.completed}/${autoMigrationProgress.total}...` : "Автоматически объединить безопасные совпадения"}</button>
+          <button type="button" className="primary-button" onClick={() => void runAutomaticAnixartMigration()} disabled={scanning || busy || anixartOnlyCount === 0}>{scanning && autoMigrationProgress ? duplicateMessage(locale, "automaticMergeProgress", { completed: autoMigrationProgress.completed, total: autoMigrationProgress.total }) : translate(locale, "sync", "automaticMergeButton")}</button>
           {(["anilist", "myanimelist", "shikimori"] as const).map((provider) => {
             const failedCount = (autoScanReport?.records ?? []).filter((record) =>
               anixartOnlyItems.some((item) => item.id === record.id) && record.providerErrors.some((item) => item.provider === provider)
             ).length;
             return failedCount > 0 ? (
               <button key={provider} type="button" className="secondary-button" onClick={() => void runAutomaticAnixartMigration(provider)} disabled={scanning || busy}>
-                Повторить {serviceLabels[provider]} ({failedCount})
+                {translate(locale, "sync", "retryProvider")} {serviceLabel(locale, provider)} ({failedCount})
               </button>
             ) : null;
           })}
           <button type="button" className="primary-button" onClick={() => void searchAnixartCatalogueMatch()} disabled={!catalogueSourceId || scanning || busy}>
-            {scanning && scanMode === "catalogue" ? "Ищем общие каталоги..." : "Найти через AniList / MAL / Shikimori"}
+            {scanning && scanMode === "catalogue" ? translate(locale, "sync", "searchingCatalogs") : translate(locale, "sync", "findViaCatalogs")}
           </button>
         </div>
       </div>
 
-      {autoMigrationProgress && <p className="duplicate-muted" role="status">Проверено Anixart-карточек: {autoMigrationProgress.completed} из {autoMigrationProgress.total}.</p>}
+      {autoMigrationProgress && <p className="duplicate-muted" role="status">{duplicateMessage(locale, "autoMigrationProgress", { completed: autoMigrationProgress.completed, total: autoMigrationProgress.total })}</p>}
 
       {diagnosticReport && (
-        <section className="duplicate-scan-report" aria-label="Диагностический отчёт каталогов">
+        <section className="duplicate-scan-report" aria-label={translate(locale, "sync", "catalogDiagnosticReport")}>
           <div className="duplicate-review-heading">
             <div>
-              <h4>Диагностика сетевых запросов</h4>
-              <p>Сохранено локально: {new Date(diagnosticReport.createdAt).toLocaleString()} · Проверено карточек: {diagnosticReport.checkedRecords}/{diagnosticReport.sampleSize}. Это отдельная проверка доступности каталогов, библиотека не изменялась.</p>
+              <h4>{translate(locale, "sync", "networkDiagnosticsTitle")}</h4>
+              <p>{duplicateMessage(locale, "networkDiagnosticsSaved", { date: new Date(diagnosticReport.createdAt).toLocaleString(locale === "ru" ? "ru-RU" : locale === "ja" ? "ja-JP" : "en-US"), checked: diagnosticReport.checkedRecords, total: diagnosticReport.sampleSize })}</p>
             </div>
           </div>
           <div className="duplicate-report-stats">
-            <span>Запросов: <strong>{diagnosticReport.requests}</strong></span>
-            <span>Успешно: <strong>{diagnosticReport.successes}</strong></span>
-            <span>Ошибок: <strong>{diagnosticReport.failures}</strong></span>
-            <span>Карточки: <strong>{diagnosticReport.completeRecords} полностью проверены</strong> · <strong>{diagnosticReport.incompleteRecords} неполных</strong></span>
-            <span>Пропущено карточек без названия: <strong>{diagnosticReport.skippedRecords}</strong></span>
+            <span>{translate(locale, "sync", "requestsCount")}: <strong>{diagnosticReport.requests}</strong></span>
+            <span>{translate(locale, "sync", "successCount")}: <strong>{diagnosticReport.successes}</strong></span>
+            <span>{translate(locale, "sync", "errorCount")}: <strong>{diagnosticReport.failures}</strong></span>
+            <span>{translate(locale, "sync", "cardsChecked")}: <strong>{duplicateMessage(locale, "completeCount", { count: diagnosticReport.completeRecords })}</strong> · <strong>{duplicateMessage(locale, "sync", "incompleteCount", { count: diagnosticReport.incompleteRecords })}</strong></span>
+            <span>{translate(locale, "sync", "skippedUntitled")}: <strong>{diagnosticReport.skippedRecords}</strong></span>
           </div>
-          <p className="duplicate-muted">Для каждой карточки проверяются до 5 разных названий (английское, ромадзи, оригинальное и синонимы). Число «результатов» ниже означает количество найденных записей каталога, а не подтверждённых дублей.</p>
+          <p className="duplicate-muted">{translate(locale, "sync", "diagnosticTitleQueryNote")}</p>
           <div className="duplicate-report-records">
             {diagnosticReport.records.map((record) => (
               <details key={record.animeId} className="duplicate-report-record">
                 <summary>
                   <strong>{record.title}</strong>
-                  <span>{record.status === "complete" ? "Полная проверка" : "Неполная проверка"}</span>
-                  <small>{record.titleQueries} вариантов названия</small>
+                  <span>{record.status === "complete" ? translate(locale, "sync", "completeCheck") : translate(locale, "sync", "incompleteCheck")}</span>
+                  <small>{duplicateMessage(locale, "titleVariantsCount", { count: record.titleQueries })}</small>
                 </summary>
                 {Object.entries(record.providers).map(([provider, stats]) => (
                   <p key={provider} className="duplicate-muted">
-                    {serviceLabels[provider] ?? provider}: запросов {stats.requests}, успешно {stats.successes}, ошибок {stats.failures}, результатов каталога {stats.results}
+                    {serviceLabel(locale, provider)}: {duplicateMessage(locale, "providerStatsSummary", { requests: stats.requests, successes: stats.successes, failures: stats.failures, results: stats.results })}
                   </p>
                 ))}
               </details>
@@ -1138,13 +1138,13 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
           </div>
           {Object.entries(diagnosticReport.providerStats).map(([provider, stats]) => (
             <p className="duplicate-muted" key={provider}>
-              {serviceLabels[provider] ?? provider}: запросов {stats.requests}, успешно {stats.successes}, ошибок {stats.failures}, результатов каталога {stats.results}
+              {serviceLabel(locale, provider)}: {duplicateMessage(locale, "providerStatsSummary", { requests: stats.requests, successes: stats.successes, failures: stats.failures, results: stats.results })}
               {Object.keys(stats.errorKinds).length > 0 ? ` · ${Object.entries(stats.errorKinds).map(([kind, count]) => `${kind}: ${count}`).join(", ")}` : ""}
             </p>
           ))}
           {Object.entries(diagnosticReport.endpointStats).map(([endpoint, stats]) => (
             <p className="duplicate-muted" key={endpoint}>
-              {endpoint}: запросов {stats.requests}, успешно {stats.successes}, ошибок {stats.failures}, результатов каталога {stats.results}
+              {endpoint}: {duplicateMessage(locale, "providerStatsSummary", { requests: stats.requests, successes: stats.successes, failures: stats.failures, results: stats.results })}
               {Object.keys(stats.errorKinds).length > 0 ? ` · ${Object.entries(stats.errorKinds).map(([kind, count]) => `${kind}: ${count}`).join(", ")}` : ""}
             </p>
           ))}
@@ -1200,7 +1200,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
                   <summary>
                     <strong>{record.title}</strong>
                     <span>{scanStatusLabel(locale, record.status)}</span>
-                    <small>{record.year ?? "год неизвестен"} · ID {record.id}</small>
+                    <small>{record.year ?? translate(locale, "sync", "yearUnknown")} · ID {record.id}</small>
                   </summary>
                   {record.providersFound.length > 0 && <p>Каталоги подтвердили кандидатов: {record.providersFound.map((provider) => serviceLabels[provider] ?? provider).join(", ")}.</p>}
                   {record.candidates.length > 0 && (
@@ -1222,18 +1222,18 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
 
       {!scanned ? (
         <div className="duplicate-scan-prompt">
-          <p className="duplicate-muted">Можно также выполнить локальный поиск по названию, году и формату.</p>
+          <p className="duplicate-muted">{translate(locale, "sync", "localSearchPrompt")}</p>
           <div className="duplicate-preview-actions">
             <button type="button" className="primary-button" onClick={() => scanCandidates("anixart-only")} disabled={scanning || anixartOnlyCount === 0}>
-              {scanning && scanMode === "anixart-only" ? "Ищем Anixart-соответствия..." : "Найти соответствия Anixart-only"}
+              {scanning && scanMode === "anixart-only" ? translate(locale, "sync", "searchingAnixartMatches") : translate(locale, "sync", "findAnixartMatches")}
             </button>
             <button type="button" className="secondary-button" onClick={() => scanCandidates("all")} disabled={scanning}>
-              {scanning && scanMode === "all" ? "Ищем кандидатов..." : "Проверить всю библиотеку"}
+              {scanning && scanMode === "all" ? translate(locale, "sync", "searchingCandidates") : translate(locale, "sync", "checkEntireLibrary")}
             </button>
           </div>
         </div>
       ) : candidates.length === 0 ? (
-        <p className="duplicate-muted">Кандидатов на объединение не найдено.</p>
+        <p className="duplicate-muted">{translate(locale, "sync", "noMergeCandidates")}</p>
       ) : (
         <div className="duplicate-candidate-list">
           {candidates.map((candidate) => (
@@ -1241,7 +1241,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
               <button type="button" className="duplicate-candidate-select" onClick={() => selectCandidate(candidate)}>
                 <span className={"duplicate-classification " + candidate.classification}>{classificationLabel(locale, candidate.classification)}</span>
                 <strong>{animeTitle(candidate.first)} <span>↔</span> {animeTitle(candidate.second)}</strong>
-                <small>Уверенность: {candidate.confidence}% · {candidate.sharedServices.length ? candidate.sharedServices.map((service) => serviceLabel(locale, service)).join(", ") : "Совпадение по названию и метаданным"}</small>
+                <small>{translate(locale, "sync", "confidence")}: {candidate.confidence}% · {candidate.sharedServices.length ? candidate.sharedServices.map((service) => serviceLabel(locale, service)).join(", ") : translate(locale, "sync", "titleMetadataMatch")}</small>
               </button>
               {selectedKey === candidateKey(candidate) && (
                 <div className="duplicate-candidate-details">
@@ -1249,16 +1249,16 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
                     {candidate.evidence.map((item, index) => <span key={index}>{item}</span>)}
                   </div>
                   <div className="duplicate-target-choice">
-                    <p>Какую карточку оставить основной?</p>
+                    <p>{translate(locale, "sync", "choosePrimaryCard")}</p>
                     <button type="button" className={targetId === candidate.first.id ? "secondary-button is-active" : "secondary-button"} onClick={() => { setTargetId(candidate.first.id); setLocalEntryFieldChoices({}); setPreview(null); }}>
-                      Оставить: {animeTitle(candidate.first)}
+                      {translate(locale, "sync", "keepCard")}: {animeTitle(candidate.first)}
                     </button>
                     <button type="button" className={targetId === candidate.second.id ? "secondary-button is-active" : "secondary-button"} onClick={() => { setTargetId(candidate.second.id); setLocalEntryFieldChoices({}); setPreview(null); }}>
-                      Оставить: {animeTitle(candidate.second)}
+                      {translate(locale, "sync", "keepCard")}: {animeTitle(candidate.second)}
                     </button>
                   </div>
                   <button type="button" className="primary-button" onClick={() => void createPreview()} disabled={!targetId || busy}>
-                    {busy ? "Проверяем..." : "Сравнить данные"}
+                    {busy ? translate(locale, "sync", "checking") : translate(locale, "sync", "compareData")}
                   </button>
                 </div>
               )}
@@ -1271,22 +1271,22 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
         <div className="duplicate-merge-preview">
           <div className="duplicate-review-heading">
             <div>
-              <h3>Предварительный просмотр</h3>
-              <p>Основная карточка: {animeTitle(preview.targetAnime)}. Удаляемая карточка: {animeTitle(preview.sourceAnime)}.</p>
+              <h3>{translate(locale, "sync", "mergePreview")}</h3>
+              <p>{duplicateMessage(locale, "mergePreviewSummary", { target: animeTitle(preview.targetAnime), source: animeTitle(preview.sourceAnime) })}</p>
             </div>
             <span className={preview.canMerge ? "duplicate-preview-status safe" : "duplicate-preview-status blocked"}>
-              {preview.canMerge ? "Можно объединить" : "Объединение заблокировано"}
+              {preview.canMerge ? translate(locale, "sync", "mergeAllowed") : translate(locale, "sync", "mergeBlocked")}
             </span>
           </div>
           <div className="duplicate-preview-grid">
             <div className="duplicate-preview-column">
-              <h4>Основная карточка</h4>
+              <h4>{translate(locale, "sync", "primaryCard")}</h4>
               <AnimeFacts anime={preview.targetAnime} locale={locale} />
               {preview.targetLocalEntry && <LocalEntrySummary entry={preview.targetLocalEntry} locale={locale} />}
               <EntriesColumn title={translate(locale, "sync", "serviceEntries")} entries={preview.targetEntries} locale={locale} />
             </div>
             <div className="duplicate-preview-column">
-              <h4>Переносимая карточка</h4>
+              <h4>{translate(locale, "sync", "sourceCard")}</h4>
               <AnimeFacts anime={preview.sourceAnime} locale={locale} />
               {preview.sourceLocalEntry && <LocalEntrySummary entry={preview.sourceLocalEntry} locale={locale} />}
               <EntriesColumn title={translate(locale, "sync", "serviceEntries")} entries={preview.sourceEntries} locale={locale} />
@@ -1294,7 +1294,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
           </div>
           {preview.mergedAnime && (
             <div className="duplicate-impact">
-              <strong>Внешние идентификаторы после объединения:</strong>
+              <strong>{translate(locale, "sync", "externalIdsAfterMerge")}:</strong>
               {Object.entries(preview.mergedAnime.externalIds)
                 .filter(([, id]) => Boolean(id?.trim()))
                 .map(([service, id]) => (
@@ -1302,26 +1302,26 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
                 ))}
               {Object.keys(preview.externalIdsToAdd ?? {}).length > 0 && (
                 <p className="duplicate-preview-note">
-                  Будут добавлены подтверждённые каталогами ID: {Object.entries(preview.externalIdsToAdd!)
+                  {translate(locale, "sync", "confirmedIdsWillAdd")}: {Object.entries(preview.externalIdsToAdd!)
                     .map(([service, id]) => `${serviceLabel(locale, service)} ${id}`)
                     .join(", ")}.
                 </p>
               )}
             </div>
           )}
-          <p className="duplicate-episode-note">Совпадение количества эпизодов даёт небольшой дополнительный балл. Различие в количестве не снижает уверенность и не блокирует совпадение: сервисы могут по-разному считать короткие, специальные и разделённые серии.</p>
+          <p className="duplicate-episode-note">{translate(locale, "sync", "episodeCountEvidenceNote")}</p>
           <div className="duplicate-impact">
-            <span>Связи: {preview.affectedRelations}</span>
-            <span>Операции синхронизации: {preview.affectedSyncOperations}</span>
-            <span>Ожидающие удаления: {preview.affectedDeletionIntents}</span>
+            <span>{translate(locale, "sync", "relationsCount")}: {preview.affectedRelations}</span>
+            <span>{translate(locale, "sync", "syncOperationsCount")}: {preview.affectedSyncOperations}</span>
+            <span>{translate(locale, "sync", "pendingDeletionCount")}: {preview.affectedDeletionIntents}</span>
           </div>
           {preview.conflicts.length > 0 && (
             <div className="duplicate-conflicts">
-              <strong>Нельзя объединить без исправления конфликтов:</strong>
+              <strong>{translate(locale, "sync", "mergeConflictHeading")}</strong>
               {preview.conflicts.map((conflict, index) => <p key={index}>{conflict}</p>)}
               {preview.localEntryMerge?.conflicts.length ? (
                 <div className="duplicate-local-conflict-resolution">
-                  <p>Выбери значение отдельно для каждого конфликтующего поля. Остальные поля будут объединены автоматически, без удаления непересекающихся данных.</p>
+                  <p>{translate(locale, "sync", "mergeConflictHelp")}</p>
                   {preview.localEntryMerge.conflicts.map((field) => (
                     <div className="duplicate-local-field-conflict" key={field.key}>
                       <strong>{field.label}</strong>
@@ -1333,7 +1333,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
                           checked={localEntryFieldChoices[field.key] === "target"}
                           onChange={() => setLocalEntryFieldChoices((current) => ({ ...current, [field.key]: "target" }))}
                         />
-                        Основная карточка: {formatLocalFieldValue(field.targetValue, locale)}
+                        {translate(locale, "sync", "targetValue")}: {formatLocalFieldValue(field.targetValue, locale)}
                       </label>
                       <label>
                         <input
@@ -1343,7 +1343,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
                           checked={localEntryFieldChoices[field.key] === "source"}
                           onChange={() => setLocalEntryFieldChoices((current) => ({ ...current, [field.key]: "source" }))}
                         />
-                        Переносимая карточка: {formatLocalFieldValue(field.sourceValue, locale)}
+                        {translate(locale, "sync", "sourceValue")}: {formatLocalFieldValue(field.sourceValue, locale)}
                       </label>
                     </div>
                   ))}
@@ -1353,7 +1353,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
                     onClick={() => void createPreview()}
                     disabled={preview.localEntryMerge.conflicts.some((field) => !localEntryFieldChoices[field.key]) || busy}
                   >
-                    Пересчитать предпросмотр с выбранными полями
+                    {translate(locale, "sync", "recalculatePreview")}
                   </button>
                 </div>
               ) : null}
@@ -1361,16 +1361,16 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
           )}
           {preview.localEntryMerge?.mergedEntry && (
             <p className="duplicate-preview-note">
-              Локальные данные будут объединены по полям. При совпадающих значениях они сохраняются автоматически, а все различающиеся значения требуют явного выбора. Данные внешних сервисов сохраняются отдельно.
+              {translate(locale, "sync", "localFieldsMergeNote")}
             </p>
           )}
           <div className="duplicate-preview-actions">
-            <button type="button" className="secondary-button" onClick={() => { setPreview(null); setLocalEntryFieldChoices({}); }} disabled={busy}>Изменить выбор</button>
+            <button type="button" className="secondary-button" onClick={() => { setPreview(null); setLocalEntryFieldChoices({}); }} disabled={busy}>{translate(locale, "sync", "changeSelection")}</button>
             <button type="button" className="primary-button" onClick={() => void confirmMerge()} disabled={!preview.canMerge || busy}>
-              {busy ? "Объединяем..." : "Подтвердить объединение"}
+              {busy ? translate(locale, "sync", "merging") : "{translate(locale, "sync", "confirmMergeAction")}"}
             </button>
           </div>
-          <small className="duplicate-preview-note">Если библиотека изменилась после preview, подтверждение будет отклонено. Создай новый preview и проверь данные заново.</small>
+          <small className="duplicate-preview-note">{translate(locale, "sync", "previewStaleNote")}</small>
         </div>
       )}
 
