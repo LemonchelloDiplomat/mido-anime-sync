@@ -132,6 +132,8 @@ export function parseAniListAccountList(
     const updatedAt = Number.isFinite(raw.updatedAt) && raw.updatedAt > 0
       ? new Date(raw.updatedAt * 1000).toISOString()
       : exportedAt;
+    const averageScore = typeof media.averageScore === "number" && Number.isFinite(media.averageScore) && media.averageScore > 0 && media.averageScore <= 100 ? media.averageScore : null;
+    const meanScore = typeof media.meanScore === "number" && Number.isFinite(media.meanScore) && media.meanScore > 0 && media.meanScore <= 100 ? media.meanScore : null;
     const identity: AnimeIdentity = {
       id,
       titles: {
@@ -150,7 +152,7 @@ export function parseAniListAccountList(
       episodes: media.episodes ?? null,
       genres: media.genres || [],
       posterUrl: media.coverImage?.extraLarge || media.coverImage?.large || null,
-      averageScore: media.averageScore == null ? null : media.averageScore / 10,
+      averageScore: averageScore === null ? null : averageScore / 10,
       ...(endDate ? { endDate } : {}),
       ...(startDateParts ? { startDateParts } : {}),
       ...(endDateParts ? { endDateParts } : {}),
@@ -180,11 +182,11 @@ export function parseAniListAccountList(
       })),
       providerScores: {
         anilist: {
-          ...(media.averageScore != null ? { averageScore: {
-            value: media.averageScore, scale: 100, normalizedValue: media.averageScore, kind: "average" as const,
+          ...(averageScore !== null ? { averageScore: {
+            value: averageScore, scale: 100, normalizedValue: averageScore, kind: "average" as const,
           } } : {}),
-          ...(media.meanScore != null ? { meanScore: {
-            value: media.meanScore, scale: 100, normalizedValue: media.meanScore, kind: "mean" as const,
+          ...(meanScore !== null ? { meanScore: {
+            value: meanScore, scale: 100, normalizedValue: meanScore, kind: "mean" as const,
           } } : {}),
           ...(media.popularity != null ? { popularity: media.popularity } : {}),
           ...(media.favourites != null ? { favorites: media.favourites } : {}),
