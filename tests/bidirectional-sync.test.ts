@@ -150,7 +150,7 @@ describe("bidirectional sync planner", () => {
     expect(plan.localUpdates[0]?.entry.progress).toBe(9);
   });
 
-  it("detects concurrent edits to the same field even when timestamps differ", () => {
+  it("uses the newest timestamp when both sides changed the same field since the baseline", () => {
     const localAnime = anime("local:10");
     const baseline = entry(localAnime.id, "myanimelist", "2026-11-15T10:00:00.000Z", { progress: 3 });
     const plan = createBidirectionalSyncPlan(
@@ -158,9 +158,9 @@ describe("bidirectional sync planner", () => {
       remoteSnapshot([anime("mal:10")], [entry("mal:10", "myanimelist", "2026-11-16T10:00:00.000Z", { progress: 7 })]),
       "mal",
     );
-    expect(plan.conflicts).toHaveLength(1);
-    expect(plan.conflicts[0]).toMatchObject({ field: "progress", reason: "both_changed", baselineValue: 3 });
-    expect(plan.remoteUpdates).toHaveLength(0);
+    expect(plan.conflicts).toHaveLength(0);
+    expect(plan.remoteUpdates).toHaveLength(1);
+    expect(plan.remoteUpdates[0]?.entry.progress).toBe(5);
     expect(plan.localUpdates).toHaveLength(0);
   });
 
@@ -379,7 +379,7 @@ describe("shared metadata bidirectional sync", () => {
     expect(plan.localUpdates[0]?.entry.sharedMetadata?.completedAt).toBe("2025-02-01");
   });
 
-  it("blocks concurrent changes to the same shared field", () => {
+  it("uses last-modified-wins for concurrent changes to shared metadata", () => {
     const localAnime = anime("local:conflict");
     const baseline = entry(localAnime.id, "myanimelist", "2026-11-15T10:00:00.000Z", {
       sharedMetadata: { rewatchCount: 1 },
@@ -396,14 +396,9 @@ describe("shared metadata bidirectional sync", () => {
       "mal",
     );
 
-    expect(plan.conflicts).toMatchObject([{
-      field: "rewatchCount",
-      localValue: 2,
-      remoteValue: 4,
-      baselineValue: 1,
-      reason: "both_changed",
-    }]);
-    expect(plan.remoteUpdates).toHaveLength(0);
+    expect(plan.conflicts).toHaveLength(0);
+    expect(plan.remoteUpdates).toHaveLength(1);
+    expect(plan.remoteUpdates[0]?.entry.sharedMetadata?.rewatchCount).toBe(2);
     expect(plan.localUpdates).toHaveLength(0);
   });
 
