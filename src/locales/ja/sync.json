@@ -53,5 +53,11 @@
   "errorCount": "エラー:",
   "waitingCount": "待機中:",
   "listAvailable": "個人リストを読み取れます。",
-  "listUnavailable": "個人リストを利用できません。"
+  "listUnavailable": "個人リストを利用できません。",
+  "animegoLimitation1": "個人リストの読み取りには保護されたネイティブセッション経由で認証済みページを使用します。公式公開APIではありません。",
+  "animegoLimitation2": "AnimeGOへのステータス、進捗、評価の書き戻しには未対応です。",
+  "yummyanimeLimitation1": "APIは個人利用向けです。商用配布には所有者の別途許可が必要です。",
+  "yummyanimeLimitation2": "リストとお気に入りは別々に同期されます。アカウントの進捗と評価の同期は未確認です。",
+  "anixartLimitation1": "対応するリストのインポートのみ利用できます。アカウントの自動接続には未対応です。",
+  "anixartLimitation2": "ステータス、評価、お気に入りの書き戻しには未対応です。"
 }
