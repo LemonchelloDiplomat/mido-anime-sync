@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createAnimeProviderScore, getAnimePosterScore, mergeAnimeMetadata } from "../src/core/anime-metadata.js";
+import { createAnimeProviderScore, getAnimePosterScore, getAnimeTitleForLocale, mergeAnimeMetadata } from "../src/core/anime-metadata.js";
 import { validateSnapshot } from "../src/storage/snapshot-validation.js";
 import type { AnimeIdentity } from "../src/core/types.js";
 
