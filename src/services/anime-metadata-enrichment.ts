@@ -493,9 +493,26 @@ const ANILIST_IDENTITY_SEARCH_QUERY = `
         title { romaji english native }
         synonyms
         format
+        status
         episodes
         seasonYear
-        startDate { year }
+        startDate { year month day }
+        endDate { year month day }
+        averageScore
+        meanScore
+        description
+        season
+        duration
+        countryOfOrigin
+        source
+        bannerImage
+        favourites
+        popularity
+        genres
+        tags { name category rank isGeneralSpoiler isAdultSpoiler }
+        studios { nodes { id name isAnimationStudio } }
+        staff { edges { role node { id name { full } } } }
+        coverImage { extraLarge large }
       }
     }
   }
@@ -504,36 +521,131 @@ const ANILIST_IDENTITY_SEARCH_QUERY = `
 function mapAniListLookupRow(row: Record<string, unknown>): AnimeIdentity | null {
   const rawId = row.id;
   const id = typeof rawId === "number" || typeof rawId === "string" ? String(rawId).trim() : "";
-  if (!/^\d+$/.test(id) || Number(id) <= 0) return null;
-  const title = row.title && typeof row.title === "object"
-    ? row.title as Record<string, unknown>
-    : {};
-  const romaji = typeof title.romaji === "string" ? title.romaji : undefined;
-  const english = typeof title.english === "string" ? title.english : undefined;
-  const native = typeof title.native === "string" ? title.native : undefined;
+  if (!/^\\d+$/.test(id) || Number(id) <= 0) return null;
+  const title = readRecord(row.title);
+  const romaji = readString(title.romaji);
+  const english = readString(title.english);
+  const native = readString(title.native);
   const synonyms = Array.isArray(row.synonyms)
-    ? row.synonyms.filter((value): value is string => typeof value === "string")
+    ? row.synonyms.filter((value): value is string => typeof value === "string" && Boolean(value.trim())).map((value) => value.trim())
     : [];
   if (!romaji && !english && !native) return null;
-  const startDate = row.startDate && typeof row.startDate === "object"
-    ? row.startDate as Record<string, unknown>
-    : {};
-  const year = typeof startDate.year === "number"
-    ? startDate.year
-    : typeof row.seasonYear === "number" ? row.seasonYear : null;
+
+  const startDate = readRecord(row.startDate);
+  const endDate = readRecord(row.endDate);
+  const startDateParts = readNumber(startDate.year) !== undefined
+    ? {
+        year: readNumber(startDate.year)!,
+        ...(readNumber(startDate.month) !== undefined ? { month: readNumber(startDate.month)! } : {}),
+        ...(readNumber(startDate.day) !== undefined ? { day: readNumber(startDate.day)! } : {}),
+      }
+    : undefined;
+  const endDateParts = readNumber(endDate.year) !== undefined
+    ? {
+        year: readNumber(endDate.year)!,
+        ...(readNumber(endDate.month) !== undefined ? { month: readNumber(endDate.month)! } : {}),
+        ...(readNumber(endDate.day) !== undefined ? { day: readNumber(endDate.day)! } : {}),
+      }
+    : undefined;
+  const format = lookupFormat(row.format);
+  const releaseStatusText = (readString(row.status) ?? "").toLowerCase();
+  const releaseStatus = /finished|released|complete/.test(releaseStatusText) ? "RELEASED"
+    : /not yet|upcoming|announced/.test(releaseStatusText) ? "ANNOUNCED"
+      : /airing|ongoing/.test(releaseStatusText) ? "ONGOING"
+        : undefined;
+  const seasonText = (readString(row.season) ?? "").toUpperCase();
+  const season = ["WINTER", "SPRING", "SUMMER", "FALL"].includes(seasonText)
+    ? seasonText as "WINTER" | "SPRING" | "SUMMER" | "FALL"
+    : undefined;
+  const seasonYear = readNumber(row.seasonYear);
   const rawMalId = row.idMal;
   const malId = typeof rawMalId === "number" && Number.isSafeInteger(rawMalId) && rawMalId > 0
     ? String(rawMalId)
     : undefined;
-  const format = lookupFormat(row.format);
+  const averageScore = readNumber(row.averageScore);
+  const meanScore = readNumber(row.meanScore);
+  const studios = readCompanies(readRecord(row.studios).nodes);
+  const staffEdges = Array.isArray(readRecord(row.staff).edges) ? readRecord(row.staff).edges as unknown[] : [];
+  const staff = staffEdges.flatMap((edge) => {
+    const record = readRecord(edge);
+    const person = readRecord(record.node);
+    const name = readString(readRecord(person.name).full);
+    if (!name) return [];
+    const personId = readNumber(person.id);
+    return [{
+      name,
+      ...(personId !== undefined ? { externalId: String(personId) } : {}),
+      ...(readString(record.role) ? { role: readString(record.role)! } : {}),
+    }];
+  });
+  const rawTags = Array.isArray(row.tags) ? row.tags : [];
+  const tags = rawTags.flatMap((value) => {
+    const tag = readRecord(value);
+    const name = readString(tag.name);
+    if (!name) return [];
+    return [{
+      name,
+      ...(readString(tag.category) ? { category: readString(tag.category)! } : {}),
+      ...(readNumber(tag.rank) !== undefined ? { rank: readNumber(tag.rank)! } : {}),
+      ...(typeof tag.isGeneralSpoiler === "boolean" || typeof tag.isAdultSpoiler === "boolean"
+        ? { isSpoiler: Boolean(tag.isGeneralSpoiler), isAdult: Boolean(tag.isAdultSpoiler) }
+        : {}),
+    }];
+  });
+  const genres = readNames(row.genres);
+  const themes = tags.filter((tag) => /theme/i.test(tag.category ?? "")).map((tag) => tag.name);
+  const demographics = tags.filter((tag) => /demographic/i.test(tag.category ?? "")).map((tag) => tag.name);
+  const cover = readRecord(row.coverImage);
+  const posterUrl = readString(cover.extraLarge ?? cover.large);
+  const bannerUrl = readString(row.bannerImage);
+  const durationMinutes = readNumber(row.duration);
+  const countryOfOrigin = readString(row.countryOfOrigin);
+  const sourceMaterial = readString(row.source);
+  const synopsis = readString(row.description);
+  const popularity = readNumber(row.popularity);
+  const favorites = readNumber(row.favourites);
+  const startDateString = startDateParts?.year && startDateParts.month && startDateParts.day
+    ? `${startDateParts.year}-${String(startDateParts.month).padStart(2, "0")}-${String(startDateParts.day).padStart(2, "0")}`
+    : undefined;
+  const endDateString = endDateParts?.year && endDateParts.month && endDateParts.day
+    ? `${endDateParts.year}-${String(endDateParts.month).padStart(2, "0")}-${String(endDateParts.day).padStart(2, "0")}`
+    : undefined;
+
   return {
     id: `metadata:anilist:${id}`,
     titles: { ...(romaji ? { romaji } : {}), ...(english ? { english } : {}), ...(native ? { native } : {}), synonyms },
     externalIds: { anilist: id, ...(malId ? { myanimelist: malId } : {}) },
-    year,
-    format,
-    episodes: typeof row.episodes === "number" ? row.episodes : null,
-    averageScore: null,
+    year: startDateParts?.year ?? seasonYear ?? null,
+    ...(format !== "UNKNOWN" ? { format } : {}),
+    episodes: readNumber(row.episodes) ?? null,
+    ...(startDateString ? { startDate: startDateString } : {}),
+    ...(endDateString ? { endDate: endDateString } : {}),
+    ...(startDateParts ? { startDateParts } : {}),
+    ...(endDateParts ? { endDateParts } : {}),
+    ...(releaseStatus ? { releaseStatus } : {}),
+    ...(season ? { season } : {}),
+    ...(seasonYear !== undefined ? { seasonYear } : {}),
+    ...(durationMinutes !== undefined ? { durationMinutes } : {}),
+    ...(countryOfOrigin ? { countryOfOrigin } : {}),
+    ...(sourceMaterial ? { sourceMaterial } : {}),
+    ...(synopsis ? { synopsis } : {}),
+    ...(posterUrl ? { posterUrl } : {}),
+    ...(bannerUrl ? { bannerUrl } : {}),
+    genres,
+    ...(themes.length ? { themes } : {}),
+    ...(demographics.length ? { demographics } : {}),
+    ...(tags.length ? { tags } : {}),
+    ...(studios.length ? { studios } : {}),
+    ...(staff.length ? { staff } : {}),
+    ...(averageScore !== undefined ? { averageScore: averageScore / 10 } : {}),
+    ...(averageScore !== undefined || meanScore !== undefined || popularity !== undefined || favorites !== undefined
+      ? { providerScores: { anilist: {
+          ...(averageScore !== undefined ? { averageScore: createAnimeProviderScore(averageScore, 100, { kind: "average" }) } : {}),
+          ...(meanScore !== undefined ? { meanScore: createAnimeProviderScore(meanScore, 100, { kind: "mean" }) } : {}),
+          ...(popularity !== undefined ? { popularity } : {}),
+          ...(favorites !== undefined ? { favorites } : {}),
+        } } }
+      : {}),
   };
 }
 
