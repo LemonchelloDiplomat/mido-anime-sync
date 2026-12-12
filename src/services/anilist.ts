@@ -666,7 +666,7 @@ export async function fetchKitsuAnimeHeroImage(
     anime.titles.native,
     ...(anime.titles.synonyms ?? []),
   ].filter((value): value is string => typeof value === "string" && Boolean(value.trim()));
-  const normalize = (value: string) => value.normalize("NFKC").toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+  const normalize = (value: string) => value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const wanted = new Set(titles.map(normalize).filter(Boolean));
   const queries = [...new Set(titles.map((value) => value.trim()).filter(Boolean))].slice(0, 3);
 
