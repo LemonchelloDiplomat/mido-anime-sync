@@ -128,9 +128,7 @@ export function mergeAnimeMetadata(
   const selectedPoster = preferredPoster ?? fallbackPoster;
   const matchingPosterSource = preferredPoster && fallbackPoster === preferredPoster
     ? fallback.posterSource
-    : fallbackPoster && preferredPoster === null
-      ? preferred.posterSource
-      : null;
+    : null;
   merged.posterUrl = selectedPoster;
   merged.posterSource = posterOwner?.posterSource?.trim() || matchingPosterSource?.trim() || null;
 
