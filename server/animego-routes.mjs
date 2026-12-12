@@ -516,6 +516,7 @@ export function parseAnimeGoDetail(html, url) {
       ...(seasonYear ? { seasonYear } : {}),
       ageRating,
       posterUrl: poster,
+      posterSource: poster ? "AnimeGO" : null,
       averageScore: rating,
       ...(typeof rating === "number" ? { providerScores: { animego: {
         averageScore: { value: rating, scale: 10, normalizedValue: Math.round(rating * 1000) / 100, kind: "average" },
