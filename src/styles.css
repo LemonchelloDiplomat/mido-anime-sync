@@ -4690,3 +4690,14 @@ body {
   .anime-detail-inline-controls .delete-personal-entry,
   .anime-detail-inline-controls .add-button { width: 100%; }
 }
+
+.anime-detail-tags .catalog-rating-trigger > span {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.anime-detail-tags .catalog-rating-trigger .catalog-personal-score {
+  padding-left: 7px;
+  border-left: 1px solid #514a5d;
+  color: #c8b5f2;
+}
