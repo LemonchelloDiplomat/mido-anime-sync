@@ -40,5 +40,16 @@
   "configureSync": "Настроить синхронизацию",
   "fetchLists": "Получить списки в подключениях",
   "readableUnavailable": "данные списка недоступны",
-  "writeUnsupported": "запись не поддерживается"
+  "writeUnsupported": "запись не поддерживается",
+  "statusField": "статус",
+  "progressField": "прогресс",
+  "scoreField": "оценка",
+  "favoriteField": "избранное",
+  "queueRunning": "операций сейчас выполняются.",
+  "queueIdle": "Очередь AnimeGO не выполняет операции прямо сейчас.",
+  "retryNeeded": "Есть операции, которые требуют повторной проверки.",
+  "noQueueErrors": "Ошибок в очереди AnimeGO нет.",
+  "successCount": "Успешно:",
+  "errorCount": "Ошибки:",
+  "waitingCount": "Ожидают:"
 }
