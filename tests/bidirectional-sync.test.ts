@@ -164,6 +164,34 @@ describe("bidirectional sync planner", () => {
     expect(plan.localUpdates).toHaveLength(0);
   });
 
+  it("imports the remote value when the remote timestamp is newer and both sides changed", () => {
+    const localAnime = anime("local:10");
+    const baseline = entry(localAnime.id, "myanimelist", "2026-11-15T10:00:00.000Z", { progress: 3 });
+    const plan = createBidirectionalSyncPlan(
+      [{ anime: localAnime, entry: entry(localAnime.id, "local", "2026-11-16T10:00:00.000Z", { progress: 5 }), baseline }],
+      remoteSnapshot([anime("mal:10")], [entry("mal:10", "myanimelist", "2026-11-17T10:00:00.000Z", { progress: 7 })]),
+      "mal",
+    );
+    expect(plan.conflicts).toHaveLength(0);
+    expect(plan.localUpdates).toHaveLength(1);
+    expect(plan.localUpdates[0]?.entry.progress).toBe(7);
+    expect(plan.remoteUpdates).toHaveLength(0);
+  });
+
+  it("keeps equal-timestamp concurrent edits unresolved instead of guessing", () => {
+    const localAnime = anime("local:10");
+    const baseline = entry(localAnime.id, "myanimelist", "2026-11-15T10:00:00.000Z", { progress: 3 });
+    const timestamp = "2026-11-17T10:00:00.000Z";
+    const plan = createBidirectionalSyncPlan(
+      [{ anime: localAnime, entry: entry(localAnime.id, "local", timestamp, { progress: 5 }), baseline }],
+      remoteSnapshot([anime("mal:10")], [entry("mal:10", "myanimelist", timestamp, { progress: 7 })]),
+      "mal",
+    );
+    expect(plan.conflicts).toMatchObject([{ field: "progress", reason: "same_timestamp", baselineValue: 3 }]);
+    expect(plan.localUpdates).toHaveLength(0);
+    expect(plan.remoteUpdates).toHaveLength(0);
+  });
+
   it("rejects duplicate external IDs instead of choosing an arbitrary match", () => {
     const first = anime("local:1");
     const second = anime("local:2");
