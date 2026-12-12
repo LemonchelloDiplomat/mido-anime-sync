@@ -676,10 +676,16 @@ export async function fetchKitsuAnimeHeroImage(
       const url = new URL("https://kitsu.io/api/edge/anime");
       url.searchParams.set("filter[text]", title);
       url.searchParams.set("page[limit]", "10");
-      const response = await fetch(url, {
-        headers: { Accept: "application/vnd.api+json" },
-        ...(signal ? { signal } : {}),
-      });
+      const response = await withCatalogueRateLimit(
+        "kitsu",
+        () => fetch(url, {
+          headers: { Accept: "application/vnd.api+json" },
+          ...(signal ? { signal } : {}),
+        }),
+        (result) => result.status,
+        (result) => result.headers.get("Retry-After"),
+        signal,
+      );
       if (!response.ok) continue;
       const payload = await response.json() as {
         data?: Array<{ attributes?: {
