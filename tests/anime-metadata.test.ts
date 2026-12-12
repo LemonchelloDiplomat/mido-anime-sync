@@ -233,3 +233,33 @@ describe("provider-aware anime metadata", () => {
     })).toThrow(/too large|storage limit/i);
   });
 });
+
+
+describe("localized anime title selection", () => {
+  it("prefers Russian, English and Japanese titles according to interface locale", () => {
+    const identity = {
+      id: "test:localized-title",
+      titles: {
+        russian: "Санка Рэа",
+        english: "Sankarea: Undying Love",
+        romaji: "Sankarea",
+        native: "さんかれあ",
+        synonyms: [],
+      },
+      externalIds: {},
+    };
+    expect(getAnimeTitleForLocale(identity, "ru")).toBe("Санка Рэа");
+    expect(getAnimeTitleForLocale(identity, "en")).toBe("Sankarea: Undying Love");
+    expect(getAnimeTitleForLocale(identity, "ja")).toBe("さんかれあ");
+  });
+
+  it("falls back to the next available title without inventing a translation", () => {
+    const identity = {
+      id: "test:localized-fallback",
+      titles: { romaji: "Sankarea", native: "さんかれあ", synonyms: [] },
+      externalIds: {},
+    };
+    expect(getAnimeTitleForLocale(identity, "ru")).toBe("Sankarea");
+    expect(getAnimeTitleForLocale(identity, "ja")).toBe("さんかれあ");
+  });
+});
