@@ -305,6 +305,13 @@ function createImportTitleSuggestions(
   return suggestions;
 }
 
+function getLocalizedAnimeFormat(locale: "ru" | "en" | "ja", format: string | null | undefined): string {
+  if (!format) return translate(locale, "library", "formatUnknown");
+  const keys: Record<string, string> = { TV: "formatTv", TV_SHORT: "formatTvShort", TV_SPECIAL: "formatTvSpecial", MOVIE: "formatMovie", SPECIAL: "formatSpecial", OVA: "formatOva", ONA: "formatOna", CM: "formatCommercial", PV: "formatPromo", MUSIC: "formatMusic" };
+  const key = keys[format];
+  return key ? translate(locale, "library", key) : format;
+}
+
 function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }) {
   const [activeStreamingRuntime, setActiveStreamingRuntime] = useState(streamingRuntime);
   const [runtimeRefreshing, setRuntimeRefreshing] = useState(false);
@@ -3678,7 +3685,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           <section className="anime-section">
             <div className="section-heading">
               <div>
-                <h2>Моя библиотека</h2>
+                <h2>{translate(appLocale, "library", "title")}</h2>
                 <p>
                   {loading
                     ? translate(appLocale, "library", "loadingData")
@@ -3688,11 +3695,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             </div>
 
             <div className="library-toolbar">
-              <button className="secondary-button" onClick={() => setSearchPageOpen(true)}>⌕ Поиск аниме</button>
+              <button className="secondary-button" onClick={() => setSearchPageOpen(true)}>{translate(appLocale, "library", "searchAnime")}</button>
               <button className="secondary-button" onClick={() => setFiltersOpen((value) => !value)}>
-                ⚙ Фильтры {filtersOpen ? "−" : "+"}
+                {translate(appLocale, "library", "filters")} {filtersOpen ? "−" : "+"}
               </button>
-              <span className="filter-result-count">{filteredLibrary.length} результатов</span>
+              <span className="filter-result-count">{translate(appLocale, "library", "filterResultCount").replace("{{count}}", String(filteredLibrary.length))}</span>
             </div>
 
             <MetadataEnrichmentPanel
@@ -3778,52 +3785,52 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             {filtersOpen && (
               <div className="library-filters">
                 <div className="filter-section">
-                  <h3>Год выхода <span title="Диапазон годов выпуска аниме">ⓘ</span></h3>
+                  <h3>{translate(appLocale, "library", "yearOfRelease")} <span title={translate(appLocale, "library", "yearRangeTooltip")}>ⓘ</span></h3>
                   <div className="year-range">
                     <label>От <input type="number" min="1959" max={new Date().getFullYear() + 1} value={filters.yearFrom} onChange={(event) => setFilters((v) => ({ ...v, yearFrom: Math.max(1959, Number(event.target.value) || 1959) }))} /></label>
                     <label>До <input type="number" min="1959" max={new Date().getFullYear() + 1} value={filters.yearTo} onChange={(event) => setFilters((v) => ({ ...v, yearTo: Math.min(new Date().getFullYear() + 1, Math.max(v.yearFrom, Number(event.target.value) || v.yearFrom)) }))} /></label>
                   </div>
                 </div>
                 <div className="filter-section">
-                  <h3>Статус в списке</h3>
+                  <h3>{translate(appLocale, "library", "statusInList")}</h3>
                   <div className="filter-options">
                     <label><input type="radio" checked={filters.status === "ALL"} onChange={() => setFilters((v) => ({ ...v, status: "ALL" }))} /> Все</label>
                     {Object.keys(statusLabelKeys).map((value) => <label key={value}><input type="radio" checked={filters.status === value} onChange={() => setFilters((v) => ({ ...v, status: value as LibraryFilters["status"] }))} /> {getStatusLabel(appLocale, value as AnimeStatus)}</label>)}
                   </div>
                 </div>
                 <div className="filter-section">
-                  <h3>Жанры <span title="Нажми повторно: пусто → включить → исключить">ⓘ</span></h3>
-                  <p className="filter-hint">Нажимай на жанр, чтобы включить его, исключить или сбросить.</p>
+                  <h3>{translate(appLocale, "library", "genres")} <span title={translate(appLocale, "library", "genreCycleTooltip")}>ⓘ</span></h3>
+                  <p className="filter-hint">{translate(appLocale, "library", "genreFilterHint")}</p>
                   <div className="genre-grid">
                     {genres.map((genre) => <button type="button" key={genre} className={`genre-chip ${filters.genres[genre] ?? ""}`} onClick={() => cycleGenre(genre)}>{filters.genres[genre] === "include" ? "＋ " : filters.genres[genre] === "exclude" ? "− " : ""}{genre}</button>)}
                   </div>
                   <label className="filter-check"><input type="checkbox" checked={filters.strictGenres} onChange={(event) => setFilters((v) => ({ ...v, strictGenres: event.target.checked }))} /> Строгое совпадение <span title="Включено: должны совпасть все выбранные жанры. Выключено: достаточно любого выбранного жанра.">ⓘ</span></label>
                 </div>
                 <div className="filter-section">
-                  <h3>Тип</h3><div className="filter-options">
+                  <h3>{translate(appLocale, "library", "formatType")}</h3><div className="filter-options">
                     {([["TV","Сериал"],["TV_SHORT","Короткий сериал"],["TV_SPECIAL","ТВ-спецвыпуск"],["MOVIE","Фильм"],["SPECIAL","Спешл"],["OVA","OVA"],["ONA","ONA"],["CM","Реклама"],["PV","Промо"],["MUSIC","Музыкальное"]] as const).map(([value,label]) => <label key={value}><input type="checkbox" checked={filters.formats.includes(value)} onChange={() => toggleArrayFilter("formats", value)} /> {label}</label>)}
                   </div>
                 </div>
                 <div className="filter-section">
-                  <h3>Статус выхода <span title="Статус релиза самого аниме, а не твоего просмотра">ⓘ</span></h3><div className="filter-options">
+                  <h3>{translate(appLocale, "library", "releaseStatus")} <span title={translate(appLocale, "library", "releaseStatusTooltip")}>ⓘ</span></h3><div className="filter-options">
                     {([["ONGOING","Онгоинг"],["ANNOUNCED","Анонс"],["RELEASED","Вышел"]] as const).map(([value,label]) => <label key={value}><input type="checkbox" checked={filters.releaseStatuses.includes(value)} onChange={() => toggleArrayFilter("releaseStatuses", value)} /> {label}</label>)}
                     <label><input type="checkbox" checked={filters.recentOnly} onChange={(event) => setFilters((v) => ({ ...v, recentOnly: event.target.checked }))} /> Недавно <span title="Премьера за последние 6 месяцев">ⓘ</span></label>
                   </div>
                 </div>
                 <div className="filter-section">
-                  <h3>Возрастной рейтинг <span title="G: без ограничений. PG: рекомендуется присутствие родителей. PG-13: не рекомендуется детям до 13 лет. R-17: до 17 лет только со взрослым. R+: просмотр до 17 лет запрещён.">ⓘ</span></h3>
+                  <h3>{translate(appLocale, "library", "ageRating")} <span title={translate(appLocale, "library", "ageRatingTooltip")}>ⓘ</span></h3>
                   <div className="filter-options">{(["G","PG","PG13","R17","R+","RX"] as const).map((value) => <label key={value}><input type="checkbox" checked={filters.ageRatings.includes(value)} onChange={() => toggleArrayFilter("ageRatings", value)} /> {value === "PG13" ? "PG-13" : value === "R17" ? "R-17" : value}</label>)}</div>
                 </div>
                 <div className="filter-section">
-                  <h3>Количество эпизодов <span title="Короткие: до 13. Средние: 14–26. Длинные: 27–100. Очень длинные: более 100.">ⓘ</span></h3>
+                  <h3>{translate(appLocale, "library", "episodeCountFilter")} <span title={translate(appLocale, "library", "episodeCountTooltip")}>ⓘ</span></h3>
                   <div className="filter-options">{([["SHORT","Короткие (до 13)"],["MEDIUM","Средние (14–26)"],["LONG","Длинные (27–100)"],["VERY_LONG","Очень длинные (более 100)"]] as const).map(([value,label]) => <label key={value}><input type="checkbox" checked={filters.episodeRanges.includes(value)} onChange={() => toggleArrayFilter("episodeRanges", value)} /> {label}</label>)}</div>
                 </div>
-                <div className="filter-actions"><button className="cancel-button" onClick={() => setFilters(DEFAULT_LIBRARY_FILTERS)}>Сбросить фильтры</button><button className="add-button" onClick={() => setFiltersOpen(false)}>Применить</button></div>
+                <div className="filter-actions"><button className="cancel-button" onClick={() => setFilters(DEFAULT_LIBRARY_FILTERS)}>{translate(appLocale, "library", "resetFilters")}</button><button className="add-button" onClick={() => setFiltersOpen(false)}>{translate(appLocale, "library", "applyFilters")}</button></div>
               </div>
             )}
 
             {loading ? (
-              <div className="empty-state">Загружаем библиотеку...</div>
+              <div className="empty-state">{translate(appLocale, "library", "loadingLibrary")}</div>
             ) : filteredLibrary.length === 0 ? (
               <div className="empty-state">
                 <div className="empty-icon">✦</div>
@@ -3857,11 +3864,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       ? Math.min(100, Math.round((progress / totalEpisodes) * 100))
                       : 0;
                   const releaseStatusLabel = anime.releaseStatus === "ONGOING"
-                    ? "Выходит"
+                    ? translate(appLocale, "library", "releaseOngoing")
                     : anime.releaseStatus === "ANNOUNCED"
-                      ? "Анонсировано"
+                      ? translate(appLocale, "library", "releaseAnnounced")
                       : anime.releaseStatus === "RELEASED"
-                        ? "Завершено"
+                        ? translate(appLocale, "library", "releaseReleased")
                         : null;
 
                   return (
@@ -3870,14 +3877,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                         url={anime.posterUrl ?? null}
                         score={getAnimePosterScore(anime)}
                         onClick={() => openAnimeDetails(anime)}
-                        label={`Открыть страницу: ${title}`}
+                        label={translate(appLocale, "library", "openAnimePage").replace("{{title}}", title)}
                       />
 
                       <div className="anime-details">
                         <h3><button type="button" className="library-detail-title" onClick={() => openAnimeDetails(anime)}>{title}</button></h3>
                         <p className="anime-subtitle">{anime.titles.romaji ?? " "}</p>
                         <div className="anime-catalog-meta">
-                          {[anime.format, anime.year, anime.season ? `${anime.season} ${anime.seasonYear ?? ""}`.trim() : null, anime.ageRating, anime.startDate, anime.endDate, releaseStatusLabel, anime.episodes != null ? `${anime.episodes} эп.` : null, anime.episodesAired != null ? `${anime.episodesAired} вышло` : null, anime.durationMinutes != null ? `${anime.durationMinutes} мин.` : null, anime.countryOfOrigin, anime.sourceMaterial, ...(anime.genres ?? [])].filter(Boolean).join(" · ") || "Метаданные пока не добавлены"}
+                          {[getLocalizedAnimeFormat(appLocale, anime.format), anime.year, anime.season ? `${getSeasonLabel(appLocale, anime.season)} ${anime.seasonYear ?? ""}`.trim() : null, anime.ageRating, anime.startDate, anime.endDate, releaseStatusLabel, anime.episodes != null ? `${anime.episodes} эп.` : null, anime.episodesAired != null ? `${anime.episodesAired} вышло` : null, anime.durationMinutes != null ? `${anime.durationMinutes} мин.` : null, anime.countryOfOrigin, anime.sourceMaterial, ...(anime.genres ?? [])].filter(Boolean).join(" · ") || translate(appLocale, "library", "noMetadataYet")}
                         </div>
                         {Object.entries(anime.providerScores ?? {}).some(([, metrics]) => metrics.averageScore || metrics.meanScore) && (
                           <div className="anime-catalog-meta">
@@ -3893,13 +3900,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                         {(anime.themes?.length || anime.demographics?.length || anime.studios?.length || anime.producers?.length || anime.licensors?.length || anime.tags?.length || anime.staff?.length) ? (
                           <div className="anime-catalog-meta">
                             {[
-                              anime.themes?.length ? `Темы: ${anime.themes.join(", ")}` : null,
-                              anime.demographics?.length ? `Демография: ${anime.demographics.join(", ")}` : null,
-                              anime.studios?.length ? `Студии: ${anime.studios.map((studio) => studio.name).join(", ")}` : null,
-                              anime.producers?.length ? `Продюсеры: ${anime.producers.map((producer) => producer.name).join(", ")}` : null,
-                              anime.licensors?.length ? `Лицензии: ${anime.licensors.map((licensor) => licensor.name).join(", ")}` : null,
-                              anime.tags?.length ? `Теги: ${anime.tags.slice(0, 5).map((tag) => tag.name).join(", ")}` : null,
-                              anime.staff?.length ? `Участники: ${anime.staff.slice(0, 3).map((person) => person.name).join(", ")}` : null,
+                              anime.themes?.length ? `${translate(appLocale, "library", "themes")}: ${anime.themes.join(", ")}` : null,
+                              anime.demographics?.length ? `${translate(appLocale, "library", "demographics")}: ${anime.demographics.join(", ")}` : null,
+                              anime.studios?.length ? `${translate(appLocale, "library", "studio")}: ${anime.studios.map((studio) => studio.name).join(", ")}` : null,
+                              anime.producers?.length ? `${translate(appLocale, "library", "producers")}: ${anime.producers.map((producer) => producer.name).join(", ")}` : null,
+                              anime.licensors?.length ? `${translate(appLocale, "library", "licensors")}: ${anime.licensors.map((licensor) => licensor.name).join(", ")}` : null,
+                              anime.tags?.length ? `${translate(appLocale, "library", "tags")}: ${anime.tags.slice(0, 5).map((tag) => tag.name).join(", ")}` : null,
+                              anime.staff?.length ? `${translate(appLocale, "library", "staff")}: ${anime.staff.slice(0, 3).map((person) => person.name).join(", ")}` : null,
                             ].filter(Boolean).join(" · ")}
                           </div>
                         ) : null}
@@ -3910,8 +3917,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                               <span className="status-label">
                                 {entry.source === "anixart" && entry.sourceMetadata?.statusKnown === false && entry.favorite ? translate(appLocale, "library", "favorite") : getStatusLabel(appLocale, entry.status)}
                               </span>
-                              {entry.favorite && <span className="favorite-label" aria-label="В избранном">★</span>}
-                              {entry.score !== null && <span className="score-label">Моя оценка: {(entry.score / 10).toFixed(1)}/10</span>}
+                              {entry.favorite && <span className="favorite-label" aria-label={translate(appLocale, "library", "inFavorites")}>★</span>}
+                              {entry.score !== null && <span className="score-label">{translate(appLocale, "library", "myRatingLabel")}: {(entry.score / 10).toFixed(1)}/10</span>}
                             </div>
 
                             <div className="progress-info">
@@ -3951,7 +3958,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
           <footer>
             <span>mido-anime-sync</span>
-            <span>Твоя библиотека. Твои правила.</span>
+            <span>{translate(appLocale, "library", "libraryTagline")}</span>
           </footer>
             </>
           ) : (
@@ -3977,8 +3984,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         <div className="search-page">
           <header className="search-page-header">
             <div>
-              <span className="catalog-eyebrow">ОБЩИЙ КАТАЛОГ</span>
-              <h1>Каталог аниме</h1>
+              <span className="catalog-eyebrow">{translate(appLocale, "library", "catalogEyebrow")}</span>
+              <h1>{translate(appLocale, "library", "catalogTitle")}</h1>
             </div>
             <span className="catalog-source-label">AniList · AnimeGO · Anixart · YummyAnime</span>
           </header>
@@ -3988,18 +3995,18 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 <circle cx="10.8" cy="10.8" r="6.8" />
                 <path d="m16 16 5 5" />
               </svg>
-              <input autoFocus className="search-input" type="search" aria-label="Поиск аниме в каталоге" placeholder="Название на русском, английском или японском..." value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
+              <input autoFocus className="search-input" type="search" aria-label={translate(appLocale, "library", "searchCatalogAriaLabel")} placeholder={translate(appLocale, "library", "searchCatalogPlaceholder")} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
             </div>
-            <div className="search-results-heading"><h2>Уже в моей библиотеке</h2><span>{searchResults.length}</span></div>
+            <div className="search-results-heading"><h2>{translate(appLocale, "library", "alreadyInLibrary")}</h2><span>{searchResults.length}</span></div>
             {searchQuery.trim().length < 2 ? (
-              <div className="catalog-hint">Введи хотя бы 2 символа, чтобы искать в своей библиотеке и общем каталоге AniList.</div>
+              <div className="catalog-hint">{translate(appLocale, "library", "catalogSearchHint")}</div>
             ) : searchResults.length === 0 ? (
-              <div className="catalog-hint">В своей библиотеке ничего не найдено.</div>
+              <div className="catalog-hint">{translate(appLocale, "library", "libraryNoMatches")}</div>
             ) : (
               <div className="search-results-list">
                 {searchResults.map(({ anime, entry }) => <article className="search-result-card" key={anime.id}>
                   <div className="search-result-poster">{anime.posterUrl ? <img src={anime.posterUrl} alt="" loading="lazy" /> : <span>✦</span>}{anime.averageScore != null && <b className={`poster-score ${anime.averageScore >= 8 ? "excellent" : anime.averageScore >= 7 ? "good" : anime.averageScore >= 5 ? "average" : "poor"}`}>{anime.averageScore.toFixed(1)}</b>}</div>
-                  <div className="search-result-details"><button className="detail-title-button" disabled={!anime.externalIds.anilist} title={!anime.externalIds.anilist ? translate(appLocale, "library", "detailUnavailable") : translate(appLocale, "library", "openDetail")} onClick={() => openAnimeDetails(anime)}>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? "Без названия"}</button><p>{anime.titles.romaji ?? anime.titles.native ?? ""}</p><div>{anime.format ?? translate(appLocale, "library", "formatUnknown")}{anime.year ? ` · ${anime.year}` : ""}</div><small>{(anime.genres ?? []).join(" · ") || translate(appLocale, "library", "genresMissing")}</small>{entry && <span className="status-label">{getStatusLabel(appLocale, entry.status)}</span>}</div>
+                  <div className="search-result-details"><button className="detail-title-button" disabled={!anime.externalIds.anilist} title={!anime.externalIds.anilist ? translate(appLocale, "library", "detailUnavailable") : translate(appLocale, "library", "openDetail")} onClick={() => openAnimeDetails(anime)}>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? translate(appLocale, "library", "noTitle")}</button><p>{anime.titles.romaji ?? anime.titles.native ?? ""}</p><div>{anime.format ?? translate(appLocale, "library", "formatUnknown")}{anime.year ? ` · ${anime.year}` : ""}</div><small>{(anime.genres ?? []).join(" · ") || translate(appLocale, "library", "genresMissing")}</small>{entry && <span className="status-label">{getStatusLabel(appLocale, entry.status)}</span>}</div>
                 </article>)}
               </div>
             )}
@@ -4029,12 +4036,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     return <article className="search-result-card" key={anime.id}>
                       <div className="search-result-poster">{anime.posterUrl ? <img src={anime.posterUrl} alt="" loading="lazy" /> : <span>✦</span>}{anime.averageScore != null && <b className={`poster-score ${anime.averageScore >= 8 ? "excellent" : anime.averageScore >= 7 ? "good" : anime.averageScore >= 5 ? "average" : "poor"}`}>{anime.averageScore.toFixed(1)}</b>}</div>
                       <div className="search-result-details">
-                        <button className="detail-title-button" onClick={() => openAnimeDetails(anime)}>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? "Без названия"}</button>
+                        <button className="detail-title-button" onClick={() => openAnimeDetails(anime)}>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? translate(appLocale, "library", "noTitle")}</button>
                         <p>{anime.titles.romaji ?? anime.titles.native ?? ""}</p>
-                        <div>{anime.format ?? "Формат не указан"}{anime.year ? ` · ${anime.year}` : ""}{anime.episodes ? ` · ${anime.episodes} эп.` : ""}</div>
+                        <div>{getLocalizedAnimeFormat(appLocale, anime.format)}{anime.year ? ` · ${anime.year}` : ""}{anime.episodes ? ` · ${anime.episodes} ${translate(appLocale, "library", "episodesShort")}` : ""}</div>
                         <small>{(anime.genres ?? []).join(" · ")}</small>
                         <button className="catalog-add-button" disabled={addingCatalogId !== null} onClick={() => void addCatalogAnime(anime)}>
-                          {addingCatalogId === anime.id ? "Сохраняем..." : pendingWatchEvent ? "＋ Добавить и выбрать для просмотра" : existing?.entry ? "Обновить данные" : existing ? "Добавить в список" : "＋ Добавить в библиотеку"}
+                          {addingCatalogId === anime.id ? translate(appLocale, "library", "saving") : pendingWatchEvent ? translate(appLocale, "library", "addAndSelectWatch") : existing?.entry ? translate(appLocale, "library", "updateData") : existing ? translate(appLocale, "library", "addToList") : translate(appLocale, "library", "addToLibrary")}
                         </button>
                       </div>
                     </article>;
@@ -4085,7 +4092,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     {selectedLibraryItem?.entry ? (
                       <div className="anime-detail-inline-controls" aria-label={translate(appLocale, "library", "libraryManagement")}>
                         <label className="anime-detail-inline-field">
-                          <span>Статус просмотра</span>
+                          <span>{translate(appLocale, "library", "watchStatus")}</span>
                           <input
                             type="text"
                             list="anime-status-options"
@@ -4250,28 +4257,28 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           <section className="anime-modal sync-conflict-modal" role="dialog" aria-modal="true" aria-labelledby="sync-conflict-title">
             <div className="modal-heading">
               <div>
-                <h2 id="sync-conflict-title">Конфликт синхронизации</h2>
+                <h2 id="sync-conflict-title">{translate(appLocale, "library", "syncConflictTitle")}</h2>
                 <p>{syncConflictDialog.title}</p>
               </div>
             </div>
             <pre className="sync-conflict-fields">{syncConflictDialog.fields}</pre>
-            <p className="sync-conflict-help">Выбери, какую версию сохранить. Если пропустить, этот тайтл не будет изменён.</p>
+            <p className="sync-conflict-help">{translate(appLocale, "library", "syncConflictHelp")}</p>
             <div className="modal-actions sync-conflict-actions">
               <button type="button" className="cancel-button" onClick={() => {
                 const resolve = syncConflictDialog.resolve;
                 setSyncConflictDialog(null);
                 resolve("s");
-              }}>Пропустить</button>
+              }}>{translate(appLocale, "library", "skipConflict")}</button>
               <button type="button" className="cancel-button" onClick={() => {
                 const resolve = syncConflictDialog.resolve;
                 setSyncConflictDialog(null);
                 resolve("r");
-              }}>Принять версию сервиса</button>
+              }}>{translate(appLocale, "library", "acceptServiceVersion")}</button>
               <button type="button" className="add-button" onClick={() => {
                 const resolve = syncConflictDialog.resolve;
                 setSyncConflictDialog(null);
                 resolve("l");
-              }}>Оставить локальную</button>
+              }}>{translate(appLocale, "library", "keepLocalVersion")}</button>
             </div>
           </section>
         </div>
