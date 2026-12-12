@@ -65,5 +65,10 @@
   "clearLocalLibrary": "Clear local library",
   "episodesShort": "eps.",
   "maintenanceScope": "These tools do not change data on MAL, AniList, Shikimori, AnimeGO, YummyAnime, or Anixart.",
-  "deleteLibraryWarning": "This deletes local titles, personal entries, source records, links, conflict decisions, and pending deletions. Sync history and connected accounts are preserved. A backup is created before clearing."
+  "deleteLibraryWarning": "This deletes local titles, personal entries, source records, links, conflict decisions, and pending deletions. Sync history and connected accounts are preserved. A backup is created before clearing.",
+  "applicationPreferences": "APPLICATION PREFERENCES",
+  "dataMaintenanceEyebrow": "DATA & MAINTENANCE",
+  "localMaintenanceEyebrow": "LOCAL MAINTENANCE",
+  "syncControlCenter": "SYNC CONTROL CENTER",
+  "brandTagline": "ANIME SYNC"
 }
