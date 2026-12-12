@@ -173,6 +173,8 @@ function mapFuzzyDate(value: { year: number | null; month: number | null; day: n
 }
 
 function mapMedia(media: AniListMedia): AnimeIdentity {
+  const averageScore = typeof media.averageScore === "number" && Number.isFinite(media.averageScore) && media.averageScore > 0 && media.averageScore <= 100 ? media.averageScore : null;
+  const meanScore = typeof media.meanScore === "number" && Number.isFinite(media.meanScore) && media.meanScore > 0 && media.meanScore <= 100 ? media.meanScore : null;
   const startDate = mapStartDate(media.startDate);
   const endDate = mapFuzzyDate(media.endDate);
   const startDateParts = media.startDate?.year ? {
@@ -210,8 +212,7 @@ function mapMedia(media: AniListMedia): AnimeIdentity {
     episodes: media.episodes,
     genres: [...new Set((media.genres ?? []).map((genre) => GENRE_TRANSLATIONS[genre] ?? genre))],
     posterUrl: media.coverImage.extraLarge ?? media.coverImage.large,
-    averageScore:
-      media.averageScore == null ? null : media.averageScore / 10,
+    averageScore: averageScore === null ? null : averageScore / 10,
     ...(endDate ? { endDate } : {}),
     ...(startDateParts ? { startDateParts } : {}),
     ...(endDateParts ? { endDateParts } : {}),
@@ -241,11 +242,11 @@ function mapMedia(media: AniListMedia): AnimeIdentity {
     })),
     providerScores: {
       anilist: {
-        ...(media.averageScore != null ? { averageScore: {
-          value: media.averageScore, scale: 100, normalizedValue: media.averageScore, kind: "average" as const,
+        ...(averageScore !== null ? { averageScore: {
+          value: averageScore, scale: 100, normalizedValue: averageScore, kind: "average" as const,
         } } : {}),
-        ...(media.meanScore != null ? { meanScore: {
-          value: media.meanScore, scale: 100, normalizedValue: media.meanScore, kind: "mean" as const,
+        ...(meanScore !== null ? { meanScore: {
+          value: meanScore, scale: 100, normalizedValue: meanScore, kind: "mean" as const,
         } } : {}),
         ...(media.popularity != null ? { popularity: media.popularity } : {}),
         ...(media.favourites != null ? { favorites: media.favourites } : {}),
@@ -255,7 +256,7 @@ function mapMedia(media: AniListMedia): AnimeIdentity {
       anilist: {
         popularity: media.popularity ?? null,
         favourites: media.favourites ?? null,
-        meanScore: media.meanScore ?? null,
+        meanScore,
       },
     },
     startDate,
