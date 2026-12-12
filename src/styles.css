@@ -3886,3 +3886,31 @@ body {
   .home-hero-actions button { width: 100%; }
   .anime-list { grid-template-columns: 1fr 1fr; }
 }
+
+
+.personal-entry-title {
+  display: grid;
+  gap: 5px;
+  padding: 13px 14px;
+  border: 1px solid rgb(172 142 239 / 17%);
+  border-radius: 10px;
+  background: rgb(139 104 223 / 7%);
+}
+
+.personal-entry-title strong {
+  color: #f0eaff;
+  font-size: 13px;
+}
+
+.personal-entry-title span {
+  color: #9e97ae;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.anime-modal label small {
+  display: block;
+  margin-top: 5px;
+  color: #888397;
+  font-size: 10px;
+}
