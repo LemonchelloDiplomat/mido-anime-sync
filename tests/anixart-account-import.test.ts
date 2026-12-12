@@ -25,7 +25,7 @@ describe("Anixart account import", () => {
     expect(result.snapshot.anime[0]?.id).toBe("anixart:20069");
     expect(result.snapshot.anime[0]?.externalIds.anixart).toBe("20069");
     expect(result.snapshot.anime[0]?.titles.romaji).toBe("Oshi no Ko 3rd Season");
-    expect(result.snapshot.anime[0]?.titles.english).toBe("Звёздное дитя 3");
+    expect(result.snapshot.anime[0]?.titles.russian).toBe("Звёздное дитя 3");
     expect(result.snapshot.anime[0]?.posterUrl).toBe("https://s.anixmirai.com/posters/a.jpg");
     expect(result.snapshot.anime[0]?.episodes).toBe(11);
   });
