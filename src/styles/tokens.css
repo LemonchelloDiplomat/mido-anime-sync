@@ -1,0 +1,115 @@
+@import "tailwindcss/theme.css";
+@import "tailwindcss/utilities.css";
+
+/*
+ * Mido design tokens.
+ * Dark-first semantic tokens are shared by the legacy UI and the upcoming
+ * shadcn/Radix component layer. Keep component styling on tokens, not hexes.
+ */
+:root {
+  color-scheme: dark;
+
+  --background: 240 20% 7%;
+  --foreground: 252 24% 96%;
+  --card: 240 17% 12%;
+  --card-foreground: 252 24% 96%;
+  --popover: 240 17% 12%;
+  --popover-foreground: 252 24% 96%;
+  --primary: 258 72% 66%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 266 24% 21%;
+  --secondary-foreground: 258 100% 91%;
+  --muted: 240 12% 17%;
+  --muted-foreground: 240 7% 60%;
+  --accent: 266 20% 18%;
+  --accent-foreground: 258 100% 88%;
+  --destructive: 351 62% 69%;
+  --destructive-foreground: 0 0% 100%;
+  --success: 151 55% 55%;
+  --warning: 34 92% 68%;
+  --info: 211 91% 70%;
+  --border: 240 9% 19%;
+  --input: 240 9% 23%;
+  --ring: 258 72% 66%;
+
+  --radius: 0.75rem;
+  --ui-radius-sm: 0.5rem;
+  --ui-radius-lg: 1rem;
+
+  --sidebar-background: 240 18% 10%;
+  --sidebar-foreground: 240 9% 68%;
+  --sidebar-border: 240 9% 19%;
+  --sidebar-accent: 266 20% 18%;
+  --sidebar-accent-foreground: 258 100% 88%;
+
+  --surface-1: #15151e;
+  --surface-2: #191923;
+  --surface-3: #22222e;
+  --surface-overlay: rgb(8 8 13 / 82%);
+  --shadow-soft: 0 8px 28px rgb(0 0 0 / 18%);
+  --shadow-overlay: 0 20px 80px rgb(0 0 0 / 60%);
+
+  --ui-font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+  --ui-font-mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+
+  --motion-fast: 120ms;
+  --motion-normal: 180ms;
+  --motion-slow: 260ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Tailwind v4 semantic color bridge. It is inert until the Tailwind Vite
+   integration is installed, so the current production CSS remains stable. */
+@theme inline {
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-success: hsl(var(--success));
+  --color-warning: hsl(var(--warning));
+  --color-info: hsl(var(--info));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --radius-sm: var(--ui-radius-sm);
+  --radius-md: var(--radius);
+  --radius-lg: var(--ui-radius-lg);
+  --font-sans: var(--ui-font-sans);
+}
+
+/* shadcn/ui configuration is dark by default. A light theme can be enabled
+   explicitly later without changing component contracts. */
+.theme-light {
+  color-scheme: light;
+  --background: 0 0% 99%;
+  --foreground: 240 10% 10%;
+  --card: 0 0% 100%;
+  --card-foreground: 240 10% 10%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 240 10% 10%;
+  --primary: 258 72% 55%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 258 24% 94%;
+  --secondary-foreground: 258 30% 25%;
+  --muted: 240 5% 94%;
+  --muted-foreground: 240 4% 42%;
+  --accent: 258 30% 95%;
+  --accent-foreground: 258 40% 28%;
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 240 6% 88%;
+  --input: 240 6% 88%;
+  --ring: 258 72% 55%;
+}
