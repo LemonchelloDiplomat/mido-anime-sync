@@ -193,6 +193,9 @@ export function parseShikimoriAccountList(
     );
     const season = mapSeason(animeData.season);
     const genreRows = animeData.genres ?? [];
+    const posterUrl = normalizePoster(
+      animeData.image?.original || animeData.image?.preview || animeData.image?.x96,
+    );
     const identity: AnimeIdentity = {
       id,
       titles: {
@@ -250,9 +253,8 @@ export function parseShikimoriAccountList(
           raw: animeData.raw_metadata ?? null,
         },
       },
-      posterUrl: normalizePoster(
-        animeData.image?.original || animeData.image?.preview || animeData.image?.x96,
-      ),
+      posterUrl,
+      posterSource: posterUrl ? "Shikimori" : null,
     };
     const personalScore = finiteNumber(raw.score);
     const progressKnown = typeof raw.episodes === "number" && Number.isSafeInteger(raw.episodes) && raw.episodes >= 0;
