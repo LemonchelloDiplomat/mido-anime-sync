@@ -9,7 +9,7 @@ describe("YummyAnime tracker normalization",()=>{
    user:{rate:8,list:{progress:6,is_fav:true}},
   }],count:1});
   expect(result).toHaveLength(1);
-  expect(result[0]?.anime).toMatchObject({id:"yummyanime:77",titles:{romaji:"Nested title"},year:2025,posterUrl:"https://img.example/poster.jpg"});
+  expect(result[0]?.anime).toMatchObject({id:"yummyanime:77",titles:{romaji:"Nested title"},year:2025,posterUrl:"https://img.example/poster.jpg",posterSource:"YummyAnime"});
   expect(result[0]?.entry).toMatchObject({status:"WATCHING",progress:6,score:80,favorite:true});
  });
  it("maps full YummyAnime card metadata including nested poster, type, genres, rating and episode count",()=>{
