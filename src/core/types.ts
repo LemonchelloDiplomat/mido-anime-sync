@@ -88,6 +88,7 @@ export interface AnimeIdentity {
     romaji?: string;
     english?: string;
     native?: string;
+    russian?: string;
     synonyms: string[];
   };
   externalIds: Partial<Record<ServiceId, string>>;
