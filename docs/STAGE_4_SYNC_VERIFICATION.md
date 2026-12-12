@@ -19,6 +19,7 @@ The source of truth is `src/core/adapter-capabilities-v2.ts`. A capability is en
 
 - YummyAnime's account-list `progress` is the watched-episode count. Its separate video playback-position endpoint is not the same field and must not be used to claim episode-count synchronization.
 - AnimeGO's episode progress write uses the authenticated site's observed episode-watched operation. The adapter verifies the account, title, translation, every mutation response, and the complete episode state after writing. This is a site interaction, not a documented public API.
+- AnimeGO currently exposes a list-fetch timestamp, not a reliable per-entry modification timestamp. The fetch time must not be mistaken for the time of the user's remote edit. A local edit provably newer than the fetched snapshot can be sent; otherwise, if both sides changed since the baseline, the result remains ambiguous and is not overwritten by guesswork.
 - Anixart's last-view/playback metadata is not imported as confirmed episode progress.
 - Unsupported fields are not translated into guesses. In particular, REWATCHING has no matching YummyAnime list and is not mapped to WATCHING.
 - Provider scores remain provider-native values with their own scale and vote counts. They are not substituted for the user's personal score.
