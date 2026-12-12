@@ -2871,6 +2871,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           )}
           {settingsOpen && (
             <section className="integration-settings">
+              <div className="connections-page-heading">
+                <div className="eyebrow">ACCOUNTS & SESSIONS</div>
+                <h1>Подключения</h1>
+                <p>Авторизация, защищённые сессии и доступные операции каждого сервиса.</p>
+              </div>
               <article className="integration-provider">
                 <div className="integration-provider-info">
                   <h3>{t(appLocale, "language")}</h3>
