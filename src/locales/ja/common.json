@@ -62,5 +62,8 @@
   "localMaintenance": "ローカルライブラリのメンテナンス",
   "deleteLocalLibrary": "ローカルライブラリ全体を削除",
   "clearing": "消去中...",
-  "clearLocalLibrary": "ローカルライブラリを消去"
+  "clearLocalLibrary": "ローカルライブラリを消去",
+  "episodesShort": "話",
+  "maintenanceScope": "これらのツールはMAL、AniList、Shikimori、AnimeGO、YummyAnime、Anixart上のデータを変更しません。",
+  "deleteLibraryWarning": "ローカル作品、個人記録、サービス元の記録、リンク、競合解決、削除待ち項目を削除します。同期履歴と接続済みアカウントは保持されます。削除前にバックアップを作成します。"
 }
