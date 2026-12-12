@@ -2883,8 +2883,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       {restoring && (
         <div className="restore-busy-overlay" role="status" aria-live="polite">
           <div>
-            <strong>Восстанавливаем библиотеку...</strong>
-            <span>Не закрывай вкладку до завершения операции.</span>
+            <strong>{translate(appLocale, "common", "restoreBusyTitle")}</strong>
+            <span>{translate(appLocale, "common", "restoreBusyDescription")}</span>
           </div>
         </div>
       )}
@@ -2912,7 +2912,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           <div className="breadcrumb">
             {translate(appLocale, "common", "workspace")} <span>/</span> {preferencesOpen ? translate(appLocale, "common", "appSettings") : dataOpen ? translate(appLocale, "common", "data") : syncCenterOpen ? translate(appLocale, "common", "sync") : searchPageOpen ? translate(appLocale, "common", "catalog") : historyOpen ? translate(appLocale, "common", "history") : settingsOpen ? translate(appLocale, "common", "connections") : libraryOpen ? translate(appLocale, "common", "library") : translate(appLocale, "common", "home")}
           </div>
-          <button className="search-launch" onClick={() => { setSyncCenterOpen(false); setDataOpen(false); setPreferencesOpen(false); setSettingsOpen(false); setHistoryOpen(false); setLibraryOpen(false); setSearchPageOpen(true); }} aria-label="Открыть поиск" title="Поиск">
+          <button className="search-launch" onClick={() => { setSyncCenterOpen(false); setDataOpen(false); setPreferencesOpen(false); setSettingsOpen(false); setHistoryOpen(false); setLibraryOpen(false); setSearchPageOpen(true); }} aria-label={translate(appLocale, "common", "openSearch")} title={translate(appLocale, "common", "search")}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="10.8" cy="10.8" r="6.8" />
               <path d="m16 16 5 5" />
@@ -2920,7 +2920,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           </button>
           <div className="profile">
             <div className="avatar">M</div>
-            <span>{preferencesOpen ? "Настройки приложения" : dataOpen ? "Импорт и обслуживание" : syncCenterOpen ? "Центр синхронизации" : searchPageOpen ? "Каталог" : libraryOpen ? "Моя библиотека" : settingsOpen ? "Подключения" : historyOpen ? "Синхронизация" : "Добро пожаловать"}</span>
+            <span>{preferencesOpen ? translate(appLocale, "common", "profileAppSettings") : dataOpen ? translate(appLocale, "common", "profileImportMaintenance") : syncCenterOpen ? translate(appLocale, "common", "profileSyncCenter") : searchPageOpen ? translate(appLocale, "common", "profileCatalog") : libraryOpen ? translate(appLocale, "common", "profileMyLibrary") : settingsOpen ? translate(appLocale, "common", "profileConnections") : historyOpen ? translate(appLocale, "common", "profileSyncHistory") : translate(appLocale, "common", "profileWelcome")}</span>
           </div>
         </header>
 
@@ -2929,31 +2929,31 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             <section className="watch-event-panel">
               <div className="watch-event-heading">
                 <div>
-                  <div className="eyebrow">WATCH EVENT RECEIVED</div>
-                  <h2>Новое событие просмотра</h2>
+                  <div className="eyebrow">{translate(appLocale, "common", "watchEventEyebrow")}</div>
+                  <h2>{translate(appLocale, "common", "newWatchEvent")}</h2>
                   <p>
                     {pendingWatchEvent.service === "animego" ? "AnimeGO" : pendingWatchEvent.service === "yummyanime" ? "YummyAnime" : "Anixart"}
-                    {" · серия "}{pendingWatchEvent.episode}
+                    {translate(appLocale, "common", "watchEventEpisode").replace("{{episode}}", String(pendingWatchEvent.episode))}
                   </p>
                 </div>
-                <button className="secondary-button" type="button" onClick={acknowledgePendingWatchEvent}>Отменить</button>
+                <button className="secondary-button" type="button" onClick={acknowledgePendingWatchEvent}>{translate(appLocale, "common", "cancelAction")}</button>
               </div>
               <p className="watch-event-title">{pendingWatchEvent.title}</p>
               {pendingWatchEventMatches.length === 0 ? (
                 <p className="watch-event-no-match" role="status">
-                  «{pendingWatchEvent.title}» пока нет в локальной библиотеке. Найди его в каталоге AniList и добавь, чтобы привязать это событие просмотра.
+                  {translate(appLocale, "common", "watchEventNotInLibrary").replace("{{title}}", pendingWatchEvent.title)}
                 </p>
               ) : (
-                <p className="watch-event-match-help">Найдено точных совпадений: {pendingWatchEventMatches.length}. Проверь выбранный тайтл перед подтверждением.</p>
+                <p className="watch-event-match-help">{translate(appLocale, "common", "watchEventExactMatches").replace("{{count}}", String(pendingWatchEventMatches.length))}</p>
               )}
-              <label htmlFor="watch-event-anime">Выбрать тайтл вручную из локальной библиотеки</label>
+              <label htmlFor="watch-event-anime">{translate(appLocale, "common", "watchEventChooseManually")}</label>
               <select
                 id="watch-event-anime"
                 className="filter-select watch-event-select"
                 value={watchEventTargetId}
                 onChange={(event) => setWatchEventTargetId(event.target.value)}
               >
-                <option value="">Выбрать аниме…</option>
+                <option value="">{translate(appLocale, "common", "watchEventChooseAnime")}</option>
                 {library
                   .slice()
                   .sort((a, b) => (a.anime.titles.english || a.anime.titles.romaji || "").localeCompare(b.anime.titles.english || b.anime.titles.romaji || ""))
@@ -2976,12 +2976,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     setSearchPageOpen(true);
                   }}
                 >
-                  ＋ Найти и добавить аниме
+                  {translate(appLocale, "common", "watchEventFindAndAdd")}
                 </button>
               )}
               <div className="watch-event-meta">
-                <span>Позиция: {pendingWatchEvent.currentTimeSeconds == null ? "не определена" : Math.floor(pendingWatchEvent.currentTimeSeconds / 60) + " мин."}</span>
-                <span>Источник: {new URL(pendingWatchEvent.sourceUrl).hostname}</span>
+                <span>{translate(appLocale, "common", "watchEventPosition")}: {pendingWatchEvent.currentTimeSeconds == null ? translate(appLocale, "common", "watchEventPositionUnknown") : Math.floor(pendingWatchEvent.currentTimeSeconds / 60) + " " + translate(appLocale, "common", "minutesShort")}</span>
+                <span>{translate(appLocale, "common", "source")}: {new URL(pendingWatchEvent.sourceUrl).hostname}</span>
               </div>
               <button
                 className="add-button"
@@ -3010,7 +3010,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   setIntegrationStatusLoading(true);
                   void getIntegrationStatus()
                     .then(setIntegrationStatus)
-                    .catch((err: unknown) => setIntegrationStatusError(err instanceof Error ? err.message : "Не удалось обновить состояние."))
+                    .catch((err: unknown) => setIntegrationStatusError(err instanceof Error ? err.message : translate(appLocale, "common", "connectionRefreshFailed")))
                     .finally(() => setIntegrationStatusLoading(false));
                 }} disabled={integrationStatusLoading}>
                   {integrationStatusLoading ? translate(appLocale, "common", "checking") : translate(appLocale, "common", "refresh")}
@@ -3063,7 +3063,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                           void disconnectIntegration(routeProvider)
                             .then(() => getIntegrationStatus())
                             .then(setIntegrationStatus)
-                            .catch((err: unknown) => setIntegrationStatusError(err instanceof Error ? err.message : "Не удалось отключить аккаунт."));
+                            .catch((err: unknown) => setIntegrationStatusError(err instanceof Error ? err.message : translate(appLocale, "common", "accountDisconnectFailed")));
                         }}>{translate(appLocale, "common", "disconnect")}</button>
                       </>
                     ) : (
@@ -3097,11 +3097,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   if (!repository) throw new Error(translate(appLocale, "library", "libraryNotReady"));
                   const sourceEntries = await repository.getSourceEntries(conflict.animeId);
                   const sourceEntry = sourceEntries.find((entry) => entry.source === "animego");
-                  if (!sourceEntry) throw new Error("Запись AnimeGO не найдена в локальной библиотеке.");
+                  if (!sourceEntry) throw new Error(translate(appLocale, "common", "animeGoSourceEntryMissing"));
                   if (choice === "remote") {
                     const timestamp = new Date().toISOString();
                     const localEntry = await repository.getEntry(conflict.animeId);
-                    if (!localEntry) throw new Error("Локальная запись аниме не найдена.");
+                    if (!localEntry) throw new Error(translate(appLocale, "common", "localAnimeEntryMissing"));
                     if (conflict.field === "status") {
                       sourceEntry.status = conflict.remoteValue as AnimeStatus;
                       localEntry.status = conflict.remoteValue as AnimeStatus;
@@ -3117,7 +3117,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     await repository.saveSourceEntry(sourceEntry);
                     await repository.saveEntry(localEntry);
                   } else {
-                    if (!conflict.titleUrl) throw new Error("Не удалось определить ссылку тайтла AnimeGO для отправки локальной версии.");
+                    if (!conflict.titleUrl) throw new Error(translate(appLocale, "common", "animeGoTitleLinkMissing"));
                     if (conflict.field === "status") {
                       await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "status", externalId: conflict.externalId, titleUrl: conflict.titleUrl, payload: { status: conflict.localValue as AnimeStatus } });
                     } else if (conflict.field === "progress") {
