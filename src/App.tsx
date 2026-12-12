@@ -149,21 +149,27 @@ const externalIdProviders: Array<{ id: ServiceId; label: string }> = [
   { id: "anixart", label: "Anixart" },
 ];
 
-const statusLabels: Record<AnimeStatus, string> = {
-  PLANNING: "В планах",
-  WATCHING: "Смотрю",
-  COMPLETED: "Просмотрено",
-  ON_HOLD: "Отложено",
-  DROPPED: "Брошено",
-  REWATCHING: "Пересматриваю",
+const statusLabelKeys: Record<AnimeStatus, string> = {
+  PLANNING: "statusPlanning",
+  WATCHING: "statusWatching",
+  COMPLETED: "statusCompleted",
+  ON_HOLD: "statusOnHold",
+  DROPPED: "statusDropped",
+  REWATCHING: "statusRewatching",
 };
 
+function getStatusLabel(locale: AppLocale, status: AnimeStatus): string {
+  return translate(locale, "library", statusLabelKeys[status]);
+}
+
 function PersonalRatingControl({
+  locale,
   catalogScore,
   personalScore,
   disabled,
   onSave,
 }: {
+  locale: AppLocale;
   catalogScore: number | null;
   personalScore: string;
   disabled: boolean;
@@ -192,20 +198,20 @@ function PersonalRatingControl({
         type="button"
         className={`catalog-rating-trigger ${scoreTone}`}
         aria-expanded={open}
-        aria-label="Открыть выбор моей оценки"
+        aria-label={translate(locale, "library", "ratingControlAria")}
         onClick={() => setOpen((current) => !current)}
         disabled={disabled}
       >
         <span aria-hidden="true">★</span>
-        {catalogScore == null ? "Оценить" : catalogScore.toFixed(1)}
+        {catalogScore == null ? translate(locale, "library", "rate") : catalogScore.toFixed(1)}
         <span className="catalog-personal-score">
-          {personalScore === "" ? "Моя: —" : `Моя: ${(Number(personalScore) / 10).toFixed(1)}`}
+          {personalScore === "" ? `${translate(locale, "library", "myScorePrefix")} —` : `${translate(locale, "library", "myScorePrefix")} ${(Number(personalScore) / 10).toFixed(1)}`}
         </span>
       </button>
       {open && (
-        <div className="catalog-rating-popover" role="group" aria-label="Моя оценка от 0 до 10">
+        <div className="catalog-rating-popover" role="group" aria-label={translate(locale, "library", "ratingScaleAria")}>
           <div className="catalog-rating-popover-heading">
-            <span>Моя оценка</span>
+            <span>{translate(locale, "library", "personalScore")}</span>
             <strong>{Number(draft).toFixed(1)}/10</strong>
           </div>
           <div className="catalog-rating-slider">
@@ -396,7 +402,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [heroImage, setHeroImage] = useState<string | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState("");
-  const [statusDraft, setStatusDraft] = useState(statusLabels.PLANNING);
+  const [statusDraft, setStatusDraft] = useState(getStatusLabel(getAppLocale(), "PLANNING"));
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<AnimeForm>(emptyForm);
@@ -730,11 +736,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         score: localItem.entry.score == null ? "" : String(localItem.entry.score),
         favorite: Boolean(localItem.entry.favorite),
       });
-      setStatusDraft(statusLabels[localItem.entry.status]);
+      setStatusDraft(getStatusLabel(appLocale, localItem.entry.status));
     } else {
       setEditingId(null);
       setForm(emptyForm);
-      setStatusDraft(statusLabels.PLANNING);
+      setStatusDraft(getStatusLabel(appLocale, "PLANNING"));
     }
     setSelectedAnime(anime);
   }
@@ -3301,7 +3307,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                                 <span className="history-operation-time">{formatHistoryDate(operation.updatedAt)}</span>
                               </summary>
                               <div className="history-operation-details">
-                                <div><span>Статус просмотра</span><strong>{operation.entry?.status ? statusLabels[operation.entry.status] ?? "Неизвестно" : "Нет данных"}</strong></div>
+                                <div><span>{translate(appLocale, "library", "status")}</span><strong>{operation.entry?.status ? getStatusLabel(appLocale, operation.entry.status) ?? translate(appLocale, "library", "unknownStatus") : "Нет данных"}</strong></div>
                                 <div><span>Прогресс</span><strong>{operation.entry?.progress ?? "—"}{operation.entry?.progress != null ? " эп." : ""}</strong></div>
                                 <div><span>Оценка</span><strong>{operation.entry?.score == null || operation.entry.score === 0 ? "Не оценено" : operation.entry.score + " / 100"}</strong></div>
                                 {operation.provider === "anilist" && <div><span>Избранное</span><strong>{operation.entry?.favorite == null ? "Нет данных" : operation.entry.favorite ? "Да" : "Нет"}</strong></div>}
@@ -3774,7 +3780,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   <h3>Статус в списке</h3>
                   <div className="filter-options">
                     <label><input type="radio" checked={filters.status === "ALL"} onChange={() => setFilters((v) => ({ ...v, status: "ALL" }))} /> Все</label>
-                    {Object.entries(statusLabels).map(([value, label]) => <label key={value}><input type="radio" checked={filters.status === value} onChange={() => setFilters((v) => ({ ...v, status: value as LibraryFilters["status"] }))} /> {label}</label>)}
+                    {Object.keys(statusLabelKeys).map((value) => <label key={value}><input type="radio" checked={filters.status === value} onChange={() => setFilters((v) => ({ ...v, status: value as LibraryFilters["status"] }))} /> {getStatusLabel(appLocale, value as AnimeStatus)}</label>)}
                   </div>
                 </div>
                 <div className="filter-section">
@@ -3894,7 +3900,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                           <>
                             <div className="anime-meta">
                               <span className="status-label">
-                                {entry.source === "anixart" && entry.sourceMetadata?.statusKnown === false && entry.favorite ? "Избранное" : statusLabels[entry.status]}
+                                {entry.source === "anixart" && entry.sourceMetadata?.statusKnown === false && entry.favorite ? translate(appLocale, "library", "favorite") : getStatusLabel(appLocale, entry.status)}
                               </span>
                               {entry.favorite && <span className="favorite-label" aria-label="В избранном">★</span>}
                               {entry.score !== null && <span className="score-label">Моя оценка: {(entry.score / 10).toFixed(1)}/10</span>}
@@ -4036,10 +4042,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         <div className="anime-detail-overlay">
           <section className="anime-detail-page" role="dialog" aria-modal="true" aria-labelledby="anime-detail-title">
             <header className="anime-detail-header">
-              <span>Страница аниме</span>
-              <button type="button" onClick={() => setSelectedAnime(null)} aria-label="Закрыть страницу аниме" title="Назад">←</button>
+              <span>{translate(appLocale, "library", "detailPage")}</span>
+              <button type="button" onClick={() => setSelectedAnime(null)} aria-label={translate(appLocale, "library", "closeDetail")} title={translate(appLocale, "library", "back")}>←</button>
             </header>
-            {detailsLoading && <p className="catalog-hint">Загружаем подробную информацию...</p>}
+            {detailsLoading && <p className="catalog-hint">{translate(appLocale, "library", "loadingDetails")}</p>}
             {detailsError && <p className="catalog-error" role="alert">{detailsError}</p>}
             {selectedDisplayAnime && (
               <>
@@ -4062,14 +4068,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     <p>{selectedDisplayAnime.titles.romaji ?? ""}</p>
                     {selectedDisplayAnime.titles.native && <p>{selectedDisplayAnime.titles.native}</p>}
                     <div className="anime-detail-tags">
-                      <span>{selectedDisplayAnime.format ?? "Формат не указан"}</span>
+                      <span>{selectedDisplayAnime.format ?? translate(appLocale, "library", "formatUnknown")}</span>
                       {selectedDisplayAnime.year && <span>{selectedDisplayAnime.year}</span>}
-                      {selectedDisplayAnime.episodes && <span>{selectedDisplayAnime.episodes} эп.</span>}
-                      <PersonalRatingControl catalogScore={getAnimePosterScore(selectedDisplayAnime)} personalScore={form.score} disabled={saving} onSave={(score) => saveInlinePersonal({ score })} />
+                      {selectedDisplayAnime.episodes && <span>{selectedDisplayAnime.episodes} {translate(appLocale, "library", "episodesShort")}</span>}
+                      <PersonalRatingControl locale={appLocale} catalogScore={getAnimePosterScore(selectedDisplayAnime)} personalScore={form.score} disabled={saving} onSave={(score) => saveInlinePersonal({ score })} />
                     </div>
                     <div className="anime-detail-genres">{(selectedDisplayAnime.genres ?? []).map((genre) => <span key={genre}>{genre}</span>)}</div>
                     {selectedLibraryItem?.entry ? (
-                      <div className="anime-detail-inline-controls" aria-label="Управление моей библиотекой">
+                      <div className="anime-detail-inline-controls" aria-label={translate(appLocale, "library", "libraryManagement")}>
                         <label className="anime-detail-inline-field">
                           <span>Статус просмотра</span>
                           <input
@@ -4079,18 +4085,18 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                             onChange={(event) => {
                               const value = event.target.value;
                               setStatusDraft(value);
-                              const match = Object.entries(statusLabels).find(([, label]) => label.toLocaleLowerCase() === value.trim().toLocaleLowerCase());
-                              if (match) saveInlinePersonal({ status: match[0] as AnimeStatus });
+                              const match = Object.keys(statusLabelKeys).find((status) => getStatusLabel(appLocale, status as AnimeStatus).toLocaleLowerCase() === value.trim().toLocaleLowerCase());
+                              if (match) saveInlinePersonal({ status: match as AnimeStatus });
                             }}
-                            aria-label="Статус просмотра"
+                            aria-label={translate(appLocale, "library", "status")}
                             disabled={saving}
                           />
                           <datalist id="anime-status-options">
-                            {Object.entries(statusLabels).map(([value, label]) => <option value={label} key={value} />)}
+                            {Object.keys(statusLabelKeys).map((value) => <option value={getStatusLabel(appLocale, value as AnimeStatus)} key={value} />)}
                           </datalist>
                         </label>
                         <label className="anime-detail-inline-field anime-detail-progress-field">
-                          <span>Прогресс просмотра</span>
+                          <span>{translate(appLocale, "library", "progress")}</span>
                           <input
                             type="number"
                             min="0"
@@ -4109,7 +4115,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                           disabled={saving}
                         >
                           <span aria-hidden="true">{form.favorite ? "★" : "☆"}</span>
-                          {form.favorite ? "В избранном" : "Добавить в избранное"}
+                          {form.favorite ? translate(appLocale, "library", "inFavorites") : translate(appLocale, "library", "addFavorite")}
                         </button>
                         <button
                           type="button"
@@ -4117,13 +4123,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                           onClick={() => void handleDelete(selectedLibraryItem.anime.id)}
                           disabled={saving}
                         >
-                          Удалить из библиотеки
+                          {translate(appLocale, "library", "removeFromLibrary")}
                         </button>
                       </div>
                     ) : (
                       <div className="anime-detail-inline-controls">
                         <button type="button" className="add-button" disabled={addingCatalogId !== null} onClick={() => void addCatalogAnime(selectedDisplayAnime)}>
-                          {addingCatalogId === selectedDisplayAnime.id ? "Добавляем..." : "＋ Добавить в мою библиотеку"}
+                          {addingCatalogId === selectedDisplayAnime.id ? translate(appLocale, "library", "adding") : "＋ " + translate(appLocale, "library", "addToMyLibrary")}
                         </button>
                         {catalogActionMessage && <span className="catalog-action-inline" role="status">{catalogActionMessage}</span>}
                       </div>
@@ -4132,15 +4138,15 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 </div>
                 <div className="anime-detail-body">
                   <section>
-                    <h2>Описание</h2>
-                    <p className="anime-detail-description">{animeDetails?.description || selectedDisplayAnime.synopsis || "Описание пока отсутствует."}</p>
+                    <h2>{translate(appLocale, "library", "description")}</h2>
+                    <p className="anime-detail-description">{animeDetails?.description || selectedDisplayAnime.synopsis || translate(appLocale, "library", "noDescription")}</p>
                   </section>
                   <section className="anime-detail-facts">
-                    <h2>Информация</h2>
+                    <h2>{translate(appLocale, "library", "information")}</h2>
                     <dl>
-                      <div><dt>Формат</dt><dd>{selectedDisplayAnime.format ?? "Не указан"}</dd></div>
-                      <div><dt>Год</dt><dd>{selectedDisplayAnime.year ?? "Не указан"}</dd></div>
-                      <div><dt>Статус выхода</dt><dd>{selectedDisplayAnime.releaseStatus === "ONGOING" ? "Выходит" : selectedDisplayAnime.releaseStatus === "ANNOUNCED" ? "Анонсировано" : selectedDisplayAnime.releaseStatus === "RELEASED" ? "Вышло" : "Не указан"}</dd></div>
+                      <div><dt>{translate(appLocale, "library", "format")}</dt><dd>{selectedDisplayAnime.format ?? translate(appLocale, "library", "notSpecified")}</dd></div>
+                      <div><dt>{translate(appLocale, "library", "year")}</dt><dd>{selectedDisplayAnime.year ?? translate(appLocale, "library", "notSpecified")}</dd></div>
+                      <div><dt>{translate(appLocale, "library", "releaseStatus")}</dt><dd>{selectedDisplayAnime.releaseStatus === "ONGOING" ? "Выходит" : selectedDisplayAnime.releaseStatus === "ANNOUNCED" ? "Анонсировано" : selectedDisplayAnime.releaseStatus === "RELEASED" ? "Вышло" : "Не указан"}</dd></div>
                       <div><dt>Эпизоды</dt><dd>{selectedDisplayAnime.episodes ?? "Не указано"}{selectedDisplayAnime.episodesAired != null ? ` · ${selectedDisplayAnime.episodesAired} вышло` : ""}</dd></div>
                       <div><dt>Возрастной рейтинг</dt><dd>{selectedDisplayAnime.ageRating ?? "Не указан"}</dd></div>
                       <div><dt>Страна</dt><dd>{selectedDisplayAnime.countryOfOrigin ?? "Не указана"}</dd></div>
