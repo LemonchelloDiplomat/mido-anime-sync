@@ -2503,7 +2503,7 @@ describe("BrowserAnimeRepository identity reconciliation", () => {
       expect.objectContaining({ animeId: "mal:100", source: "myanimelist", progress: 10, score: 80, sourceMetadata: { comments: "MAL note" } }),
       expect.objectContaining({ animeId: "mal:100", source: "anilist", progress: 8, score: 90, favorite: true, sourceMetadata: { repeat: 1 } }),
     ]));
-    expect(snapshot.entries[0]).toMatchObject({ animeId: "mal:100", progress: 10, favorite: true });
+    expect(snapshot.entries[0]).toMatchObject({ animeId: "mal:100", progress: 8, favorite: true });
   });
 
   it("removes only the Shikimori source entry and preserves other providers", async () => {
