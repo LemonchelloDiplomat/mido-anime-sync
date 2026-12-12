@@ -29,6 +29,12 @@ const serviceLabels: Record<string, string> = {
   local: "Local",
 };
 
+function duplicateMessage(locale: AppLocale, key: string, values: Record<string, string | number> = {}): string {
+  let message = translate(locale, "sync", key);
+  for (const [name, value] of Object.entries(values)) message = message.replaceAll(`{{${name}}}`, String(value));
+  return message;
+}
+
 function serviceLabel(locale: AppLocale, service: string): string {
   return service === "local" ? translate(locale, "sync", "local") : serviceLabel(locale, service);
 }
@@ -483,12 +489,10 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
       } catch {
         reportSaved = false;
       }
-      const summary = report.failures === 0
-        ? `Диагностика завершена: успешно ${report.successes}/${report.requests} запросов на ${report.checkedRecords} карточках. Ошибок не обнаружено. Библиотека не изменена.`
-        : `Диагностика завершена: ${report.failures} ошибок из ${report.requests} запросов на ${report.checkedRecords} карточках. Библиотека не изменена.`;
-      setMessage(reportSaved ? summary : `${summary} Не удалось сохранить отчёт локально, поэтому скопируй результаты до перезапуска.`);
+      const summary = duplicateMessage(locale, report.failures === 0 ? "catalogDiagnosticSuccess" : "catalogDiagnosticFailure", { successes: report.successes, requests: report.requests, checked: report.checkedRecords, failures: report.failures });
+      setMessage(reportSaved ? summary : summary + duplicateMessage(locale, "diagnosticSaveFailed"));
     } catch (diagnosticError) {
-      setError(diagnosticError instanceof Error ? diagnosticError.message : "Не удалось завершить диагностику каталогов.");
+      setError(diagnosticError instanceof Error ? diagnosticError.message : translate(locale, "sync", "catalogDiagnosticFailed"));
     } finally {
       setDiagnosticRunning(false);
     }
@@ -509,7 +513,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
           : findDuplicateCandidates(library));
         setScanned(true);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Не удалось проверить дубликаты.");
+        setError(err instanceof Error ? err.message : translate(locale, "sync", "duplicateScanFailed"));
       } finally {
         setScanning(false);
       }
@@ -520,7 +524,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
     if (scanning || busy || !catalogueSourceId) return;
     const source = anixartOnlyItems.find((item) => item.id === catalogueSourceId);
     if (!source) {
-      setError("Anixart-запись больше не найдена. Обнови библиотеку.");
+      setError(translate(locale, "sync", "anixartRecordMissing"));
       return;
     }
 
@@ -548,8 +552,8 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
         sharedExternalIds: match.sharedExternalIds,
         evidence: [
           ...match.reasons,
-          ...match.sharedExternalIds.map((item) => `Общая запись каталога: ${item.service} ID ${item.id}`),
-          "Связь найдена через общий внешний каталог. Объединение требует ручного подтверждения.",
+          ...match.sharedExternalIds.map((item) => duplicateMessage(locale, "sharedCatalogEntry", { service: item.service, id: item.id })),
+          translate(locale, "sync", "sharedCatalogManualConfirmation"),
         ],
       }));
       setCandidates(catalogueCandidates);
@@ -557,10 +561,10 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
       if (catalogueCandidates.length > 0) {
         setSelectedKey(candidateKey(catalogueCandidates[0]!));
       } else {
-        setMessage("Общие записи в AniList, MAL и Shikimori не найдены. Библиотека не изменена.");
+        setMessage(translate(locale, "sync", "sharedCatalogNoMatch"));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось найти Anixart-соответствия через каталоги.");
+      setError(err instanceof Error ? err.message : translate(locale, "sync", "sharedCatalogSearchFailed"));
     } finally {
       setScanning(false);
     }
@@ -736,7 +740,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
               providers: [] as ServiceId[],
               strongEvidenceProviders: [] as ServiceId[],
               sharedExternalIds: [] as Array<{ service: ServiceId; id: string }>,
-              reasons: ["Точное совпадение названия", "Совпадают известные год и формат"],
+              reasons: [translate(locale, "sync", "exactTitleMatch"), translate(locale, "sync", "knownYearFormatMatch")],
             };
             if (!existingMatch) matches.push(titleMatch);
             if (!safeByTargetId.has(candidate.id)) safeByTargetId.set(candidate.id, titleMatch);
@@ -771,7 +775,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
           }
         } catch (err) {
           recordStatus = "full-failure";
-          if (sourceProviderErrors.size === 0) sourceProviderErrors.set("catalogues", err instanceof Error ? err.message : "Неизвестная ошибка поиска");
+          if (sourceProviderErrors.size === 0) sourceProviderErrors.set("catalogues", err instanceof Error ? err.message : translate(locale, "sync", "unknownSearchError"));
         } finally {
           scanRecords.push({
             id: source.id,
@@ -882,22 +886,22 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
       );
       if (safePlans.length === 0) {
         if (!retryProvider) clearAutoScanCheckpoint();
-        setMessage(`Проверка завершена. Безопасных совпадений: ${report.safeMatches}. Полностью проверено без кандидатов: ${report.noCandidates}. Неполный поиск без кандидатов: ${countStatus("incomplete-no-candidates")}. Неполный поиск с кандидатами: ${countStatus("incomplete-insufficient-evidence")}. Недостаточно подтверждений: ${report.insufficientEvidence}. Ошибки запросов остаются у ${report.partialErrorRecords} карточек. Библиотека не изменена.`);
+        setMessage(duplicateMessage(locale, "automaticScanSummary", { safe: report.safeMatches, noCandidates: report.noCandidates, incompleteNoCandidates: countStatus("incomplete-no-candidates"), incompleteWithCandidates: countStatus("incomplete-insufficient-evidence"), insufficient: report.insufficientEvidence, partialErrors: report.partialErrorRecords }));
         return;
       }
 
       const confirmed = window.confirm(
-        `Найдено ${safePlans.length} безопасных совпадений из ${sources.length} Anixart-only карточек. Каждое совпадение подтверждено точным общим ID каталога и названием либо уникальным точным совпадением названия с одинаковыми известными годом и форматом. Количество эпизодов не используется как доказательство идентичности. Известные противоречия по ID, году, формату, сезону и части, а также неоднозначные кандидаты блокируют объединение. Конфликтующие пользовательские данные будут оставлены без изменений. Создать резервную копию и объединить найденные совпадения?`
+        duplicateMessage(locale, "automaticMergeConfirm", { safe: safePlans.length, total: sources.length })
       );
       if (!confirmed) {
-        setMessage(`Проверка завершена без изменений. Подготовлено безопасных объединений: ${safePlans.length}. Библиотека не изменена.`);
+        setMessage(duplicateMessage(locale, "automaticMergeCancelled", { safe: safePlans.length }));
         return;
       }
 
       const preMergeSnapshot = await repository.snapshot();
       const backupSaved = await downloadMergeBackup(preMergeSnapshot);
       if (!backupSaved) {
-        setMessage("Сохранение резервной копии отменено. Библиотека не изменена.");
+        setMessage(translate(locale, "sync", "backupCancelledNoChanges"));
         return;
       }
       let merged = 0;
@@ -921,7 +925,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
           if (!preview.canMerge) {
             blocked += 1;
             blockedSourceIds.add(plan.source.id);
-            blockedReasons.push(`${label}: ${preview.conflicts.join("; ") || "предпросмотр запретил объединение без описания причины"}.`);
+            blockedReasons.push(`${label}: ${preview.conflicts.join("; ") || translate(locale, "sync", "previewBlockedWithoutReason")}.`);
             continue;
           }
           await repository.confirmAnimeMerge(preview);
@@ -934,9 +938,9 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
       }
       if (merged > 0) await onMerged();
       const blockedDetails = blockedReasons.length > 0
-        ? ` Причины блокировки: ${blockedReasons.slice(0, 5).join(" | ")}${blockedReasons.length > 5 ? ` Ещё: ${blockedReasons.length - 5}.` : ""}`
+        ? duplicateMessage(locale, "blockedReasonsSummary", { reasons: blockedReasons.slice(0, 5).join(" | "), more: blockedReasons.length > 5 ? duplicateMessage(locale, "moreBlockedReasons", { count: blockedReasons.length - 5 }) : "" })
         : "";
-      setMessage(`Автоматическое объединение завершено. Объединено: ${merged}. Оставлено без изменений: ${sources.length - merged}. Полностью проверено без кандидатов: ${report.noCandidates}. Неполный поиск без кандидатов: ${countStatus("incomplete-no-candidates")}. Неполный поиск с кандидатами: ${countStatus("incomplete-insufficient-evidence")}. Недостаточно подтверждений: ${report.insufficientEvidence}. Неоднозначных: ${report.ambiguous}. Заблокировано конфликтами: ${blocked}. Резервная копия создана до изменений.${blockedDetails}`);
+      setMessage(duplicateMessage(locale, "automaticMergeSummary", { merged, unchanged: sources.length - merged, noCandidates: report.noCandidates, incompleteNoCandidates: countStatus("incomplete-no-candidates"), incompleteWithCandidates: countStatus("incomplete-insufficient-evidence"), insufficient: report.insufficientEvidence, ambiguous: report.ambiguous, blocked, blockedDetails }));
       const manualReviewCandidates: DuplicateCandidate[] = safePlans
         .filter((plan) => blockedSourceIds.has(plan.source.id))
         .map((plan) => ({
@@ -948,10 +952,10 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
           sharedExternalIds: plan.sharedExternalIds,
           evidence: [
             plan.sharedServices.length > 0
-              ? "Совпадение подтверждено точным общим ID внешнего каталога."
-              : "Совпадение подтверждено точным названием и независимым совпадением года или количества эпизодов.",
-            "Автоматическое объединение остановлено из-за конфликтующих исходных данных.",
-            "Выбери значения локальных полей в предварительном просмотре.",
+              ? translate(locale, "sync", "safeMatchByExternalId")
+              : translate(locale, "sync", "safeMatchByTitleAndEvidence"),
+            translate(locale, "sync", "automaticMergeStoppedConflict"),
+            translate(locale, "sync", "chooseLocalFieldValues"),
           ],
         }));
       setCandidates(manualReviewCandidates);
@@ -961,7 +965,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
       setTargetId(manualReviewCandidates[0]?.second.id ?? "");
       setLocalEntryFieldChoices({});
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось выполнить автоматическое объединение Anixart.");
+      setError(err instanceof Error ? err.message : translate(locale, "sync", "automaticMergeFailed"));
     } finally {
       setScanning(false);
       setAutoMigrationProgress(null);
@@ -1000,7 +1004,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
       );
       setPreview(result);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось создать предварительный просмотр объединения.");
+      setError(err instanceof Error ? err.message : translate(locale, "sync", "mergePreviewFailed"));
     } finally {
       setBusy(false);
     }
@@ -1022,7 +1026,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
       const backup = await repository.snapshot();
       const backupSaved = await downloadMergeBackup(backup);
       if (!backupSaved) {
-        setMessage("Сохранение резервной копии отменено. Объединение не выполнено.");
+        setMessage(translate(locale, "sync", "backupCancelledMergeNotDone"));
         return;
       }
       await repository.confirmAnimeMerge(preview);
@@ -1031,9 +1035,9 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
       setTargetId("");
       setLocalEntryFieldChoices({});
       await onMerged();
-      setMessage("Объединение выполнено. Внешние ID и отдельные записи сервисов сохранены. Резервная копия скачана.");
+      setMessage(translate(locale, "sync", "mergeComplete"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось подтвердить объединение. Создай новый preview.");
+      setError(err instanceof Error ? err.message : translate(locale, "sync", "mergeConfirmFailed"));
       setPreview(null);
     } finally {
       setBusy(false);
