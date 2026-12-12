@@ -43,7 +43,7 @@
   "metadataAlreadyLinked": "紐付け済み",
   "notLinked": "なし",
   "metadataSearching": "候補を検索中…",
-  "metadataFindIds": "MAL / AniList / Shikimori IDを検索",
+  "metadataFindIds": "5つのカタログでIDを検索",
   "metadataNoMatches": "一致する候補がありません。別のタイトル、翻字、原題を試してください。",
   "metadataSearchFailed": "候補を検索できませんでした。",
   "metadataLinksSaved": "紐付けを確定しました。選択した外部IDのみを保存し、個人データは変更していません。",
