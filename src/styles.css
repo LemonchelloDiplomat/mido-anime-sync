@@ -4544,3 +4544,7 @@ body {
   .anime-detail-personal-heading { align-items: flex-start; flex-direction: column; }
   .favorite-toggle { width: 100%; }
 }
+
+.anime-card .anime-cover .poster-score.score-low { color: #ff777e; }
+.anime-card .anime-cover .poster-score.score-medium { color: #f2cf69; }
+.anime-card .anime-cover .poster-score.score-high { color: #70dfa4; }
