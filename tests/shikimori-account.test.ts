@@ -44,6 +44,7 @@ describe("Shikimori account list importer", () => {
       episodes: 12,
       averageScore: 7.82,
       posterUrl: "https://shikimori.io/system/animes/original/32998.jpg?1711937952",
+      posterSource: "Shikimori",
     });
     expect(snapshot.entries[0]).toMatchObject({
       animeId: "shikimori:32998",
