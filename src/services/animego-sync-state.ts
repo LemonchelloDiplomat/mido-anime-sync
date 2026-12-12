@@ -115,7 +115,7 @@ export function resolveAnimeGoRemoteValues(input: {
   const resolved = { ...input.remote };
   for (const field of ["progress", "score"] as const) {
     if (input.known[field] !== false) continue;
-    const fallback = input.baseline?.[field] ?? input.local?.[field];
+    const fallback = input.baseline ? input.baseline[field] : input.local?.[field];
     if (fallback !== undefined) resolved[field] = fallback;
   }
   return resolved;
