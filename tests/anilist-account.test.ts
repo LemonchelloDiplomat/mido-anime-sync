@@ -48,6 +48,10 @@ describe("AniList account list importer", () => {
       source: "anilist",
       sharedMetadata: { rewatchCount: 1, startedAt: "2026-01-02", completedAt: "2026-02-03" },
       sourceMetadata: {
+        statusKnown: true,
+        progressKnown: true,
+        scoreKnown: true,
+        favoriteKnown: true,
         anilistEntryId: 77,
         repeat: 1,
         notes: "Rewatch with director commentary",
