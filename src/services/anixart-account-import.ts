@@ -102,6 +102,7 @@ function normalizeItem(raw: unknown, listStatus: AnixartListStatus, now: string)
   const score = scoreKnown ? Math.round(userVote * 2) : null;
   const favoriteKnown = typeof raw.is_favorite === "boolean";
   const favorite = favoriteKnown ? raw.is_favorite as boolean : false;
+  const posterUrl = safePoster(raw.image) ?? safePoster(raw.poster);
 
   const anime: AnimeIdentity = {
     id: "anixart:" + externalId,
@@ -123,7 +124,8 @@ function normalizeItem(raw: unknown, listStatus: AnixartListStatus, now: string)
       ...(author ? [{ name: author, role: "author" }] : []),
       ...(director ? [{ name: director, role: "director" }] : []),
     ],
-    posterUrl: safePoster(raw.image) ?? safePoster(raw.poster),
+    posterUrl,
+    posterSource: posterUrl ? "Anixart" : null,
     ...(typeof raw.grade === "number" && Number.isFinite(raw.grade) && raw.grade > 0
       ? { providerScores: { anixart: { averageScore: {
           value: raw.grade, scale: 5, normalizedValue: Math.max(0, Math.min(100, raw.grade * 20)),
