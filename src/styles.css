@@ -4701,3 +4701,178 @@ body {
   border-left: 1px solid #514a5d;
   color: #c8b5f2;
 }
+
+
+/* UI-8 personal controls: compact status menu and connected star rating. */
+.watch-status-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 184px;
+  min-height: 38px;
+  padding: 8px 11px;
+  border: 1px solid #e8e8ec;
+  border-radius: 9px;
+  background: #f8f8fa;
+  color: #252530;
+  box-shadow: 0 3px 10px rgb(0 0 0 / 18%);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+.watch-status-trigger:hover:not(:disabled) { background: #fff; border-color: #c9c9d2; transform: translateY(-1px); }
+.watch-status-trigger:focus-visible { outline: 2px solid #a783f2; outline-offset: 3px; }
+.watch-status-trigger:disabled { opacity: .55; cursor: not-allowed; }
+.watch-status-trigger.watching,
+.watch-status-trigger.planning { color: #00838f; }
+.watch-status-trigger.completed { color: #2e7d32; }
+.watch-status-trigger.on-hold,
+.watch-status-trigger.rewatching { color: #33333d; }
+.watch-status-trigger.dropped { color: #d32f2f; }
+.watch-status-trigger > span { flex: 1; }
+.watch-status-chevron { color: #777783; transition: transform .16s ease; }
+.watch-status-trigger[data-state="open"] .watch-status-chevron { transform: rotate(180deg); }
+
+.watch-status-menu {
+  z-index: 1000;
+  min-width: 210px;
+  padding: 6px;
+  border: 1px solid #393943;
+  border-radius: 11px;
+  background: #1d1d25;
+  box-shadow: 0 16px 38px rgb(0 0 0 / 48%);
+  animation: watch-status-menu-in .12s ease-out;
+}
+.watch-status-option {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 38px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  color: #f1f0f6;
+  font-size: 12px;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+.watch-status-option[data-highlighted] { background: #343440; }
+.watch-status-option.is-active { background: #34313f; font-weight: 700; }
+.watch-status-option.watching,
+.watch-status-option.planning { color: #38c3ce; }
+.watch-status-option.completed { color: #70d58a; }
+.watch-status-option.on-hold,
+.watch-status-option.rewatching { color: #d0ced8; }
+.watch-status-option.dropped { color: #ff747d; }
+.watch-status-option > span:first-of-type { flex: 1; color: #f1f0f6; }
+.watch-status-check { margin-left: auto; color: #c9b4ff; font-size: 14px; }
+@keyframes watch-status-menu-in {
+  from { opacity: 0; transform: translateY(-4px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.personal-rating-control {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 9px;
+  vertical-align: middle;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 22%);
+}
+.personal-rating-trigger {
+  display: grid;
+  grid-template-columns: 22px auto;
+  grid-template-rows: auto auto;
+  align-content: center;
+  align-items: center;
+  column-gap: 7px;
+  min-width: 112px;
+  min-height: 48px;
+  padding: 6px 11px;
+  border: 0;
+  border-radius: 9px 0 0 9px;
+  background: #c62828;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: background .16s ease;
+}
+.personal-rating-trigger:hover:not(:disabled) { background: #d32f2f; }
+.personal-rating-trigger:disabled { opacity: .6; cursor: not-allowed; }
+.personal-rating-trigger > svg { grid-row: 1 / 3; }
+.personal-rating-trigger strong { font-size: 17px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.personal-rating-trigger span {
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: rgb(255 255 255 / 86%) !important;
+  font-size: 9px !important;
+  line-height: 1.2;
+}
+.personal-rating-trigger:focus-visible,
+.personal-rating-stars button:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+.personal-rating-stars {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  width: 0;
+  max-width: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #3c3c45;
+  opacity: 0;
+  transition: max-width .24s ease, width .24s ease, padding .24s ease, opacity .16s ease;
+}
+.personal-rating-control.is-open .personal-rating-stars {
+  width: 236px;
+  max-width: 236px;
+  padding: 0 8px;
+  opacity: 1;
+}
+.personal-rating-stars[aria-hidden="true"] { pointer-events: none; }
+.personal-rating-stars button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 21px;
+  width: 21px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #85858f;
+  cursor: pointer;
+  transition: color .12s ease, transform .12s ease;
+}
+.personal-rating-stars button:hover { transform: scale(1.12); }
+.personal-rating-stars button.is-active { color: #fff; }
+.personal-rating-stars button:disabled { cursor: not-allowed; }
+
+.anime-detail-status-field { min-width: 184px; }
+.anime-detail-progress-field { min-width: 154px; max-width: 190px; }
+.anime-detail-progress-control {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.anime-detail-progress-control input { flex: 1; width: 68px; }
+.anime-detail-progress-control strong {
+  flex: 0 0 auto;
+  color: #eeeaf7;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .anime-detail-status-field { min-width: 100%; }
+  .anime-detail-progress-field { min-width: 100%; max-width: none; }
+  .anime-detail-progress-control { max-width: 220px; }
+  .personal-rating-trigger { min-width: 106px; }
+  .personal-rating-control.is-open .personal-rating-stars { width: 220px; max-width: 220px; padding-inline: 5px; }
+  .personal-rating-stars button { flex-basis: 20px; width: 20px; }
+}
