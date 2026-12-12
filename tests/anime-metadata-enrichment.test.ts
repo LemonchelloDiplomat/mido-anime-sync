@@ -45,6 +45,21 @@ describe("external ID metadata enrichment", () => {
     expect(shikimori?.providerScores?.shikimori?.averageScore).toBeUndefined();
   });
 
+  it("omits zero AniList averages from title lookup results", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+      data: { Page: { media: [{
+        id: 500,
+        title: { romaji: "Unrated title" },
+        averageScore: 0,
+        meanScore: 0,
+      }] } },
+    }), { status: 200, headers: { "Content-Type": "application/json" } })));
+    const rows = await aniListTitleLookupProvider.searchByTitle("Unrated title");
+    expect(rows[0]?.averageScore).toBeUndefined();
+    expect(rows[0]?.providerScores?.anilist?.averageScore).toBeUndefined();
+    expect(rows[0]?.providerScores?.anilist?.meanScore).toBeUndefined();
+  });
+
   it("includes every supported catalogue source in the default enrichment registry", () => {
     expect(createDefaultMetadataLookupProviders().map((provider) => provider.service)).toEqual([
       "anilist", "myanimelist", "shikimori", "animego", "yummyanime",
