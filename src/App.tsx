@@ -2874,6 +2874,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         </div>
       )}
       <AppSidebar
+        locale={appLocale}
         activePage={getActiveAppPage({ searchPageOpen, syncCenterOpen, historyOpen, settingsOpen, dataOpen, preferencesOpen, libraryOpen })}
         settingsLabel={translate(appLocale, "common", "settings")}
         onNavigate={(page: AppPage) => {
