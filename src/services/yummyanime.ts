@@ -262,6 +262,7 @@ function identityFrom(rawValue: unknown): AnimeIdentity | null {
     ...(text(raw.source) ? { sourceMaterial: text(raw.source) } : {}),
     ...(text(raw.country ?? raw.country_of_origin) ? { countryOfOrigin: text(raw.country ?? raw.country_of_origin) } : {}),
     posterUrl: title.posterUrl ?? null,
+    posterSource: title.posterUrl ? "YummyAnime" : null,
     averageScore: rating,
     ...(rating !== null ? { providerScores: { yummyanime: {
       averageScore: { value: rating, scale: 10, normalizedValue: Math.round(rating * 1000) / 100, kind: "average" as const },
@@ -475,6 +476,7 @@ export function parseYummyWatchHistory(
       titles: { romaji: title, synonyms: [] },
       externalIds: { yummyanime: key },
       posterUrl: poster,
+      posterSource: poster ? "YummyAnime" : null,
       episodes: null,
     };
     const existing = grouped.get(key);
