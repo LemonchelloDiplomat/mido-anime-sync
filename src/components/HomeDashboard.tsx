@@ -145,7 +145,7 @@ export function HomeDashboard({
                     </span>
                   </span>
                   <span className="home-watching-progress">
-                    {anime.progress === null ? "—" : anime.episodes ? `${anime.progress}/${anime.episodes}` : `${anime.progress} эп.`}
+                    {anime.progress === null ? "—" : anime.episodes ? `${anime.progress}/${anime.episodes}` : `${anime.progress} ${translate(locale, "common", "episodesShort")}`}
                   </span>
                 </button>
               ))}
