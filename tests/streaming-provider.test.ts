@@ -26,8 +26,8 @@ describe("streaming provider contracts", () => {
     });
     expect(getStreamingProviderCapabilities("animego")).toMatchObject({
       catalogSearch: true, titleDetails: true,
-      accountConnection: true, listImport: true, listWrite: false,
-      watchProgressRead: true, watchProgressWrite: false,
+      accountConnection: true, listImport: true, listWrite: true,
+      watchProgressRead: true, watchProgressWrite: true,
     });
     expect(getStreamingProviderCapabilities("anixart")).toMatchObject({
       catalogSearch: false, titleDetails: false, seasonsAndEpisodes: false, voiceTracks: false,
