@@ -79,6 +79,15 @@ describe("AnimeGO title detail metadata", () => {
       <div class="detail-row">Выпуск: с 9 июля 2016 г. по 1 октября 2016 г.</div>
       <div class="detail-row">Рейтинг MPAA: R-17</div>
       <div class="detail-row">Возрастные ограничения: 18+</div>
+      <div class="detail-row">Темы: Психология, Триллер</div>
+      <div class="detail-row">Первоисточник: Манга</div>
+      <div class="detail-row">Сезон: Весна 2024</div>
+      <div class="detail-row">Студия: Madhouse</div>
+      <div class="detail-row">Длительность: 24 мин.</div>
+      <div class="detail-row">Страна: Япония</div>
+      <div class="detail-row">Автор оригинала: Автор A</div>
+      <div class="detail-row">Режиссёр: Режиссёр B</div>
+      <div class="detail-row">Продюсер: Продюсер C</div>
     `;
     const result = parseAnimeGoDetail(html, "https://animego.me/anime/91-den-3642");
     expect(result.identity).toMatchObject({
@@ -91,6 +100,18 @@ describe("AnimeGO title detail metadata", () => {
       startDate: "2016-07-09",
       releaseStatus: "RELEASED",
       posterUrl: "https://img.cdngos.com/posters/91-days.jpg",
+      themes: ["Психология", "Триллер"],
+      sourceMaterial: "Манга",
+      season: "SPRING",
+      seasonYear: 2024,
+      studios: [{ name: "Madhouse" }],
+      durationMinutes: 24,
+      countryOfOrigin: "Япония",
+      staff: expect.arrayContaining([
+        { name: "Автор A", role: "author" },
+        { name: "Режиссёр B", role: "director" },
+      ]),
+      producers: [{ name: "Продюсер C" }],
     });
   });
 });
