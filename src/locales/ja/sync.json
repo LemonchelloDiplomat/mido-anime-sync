@@ -77,5 +77,7 @@
   "update": "更新",
   "noData": "データなし",
   "yes": "はい",
-  "no": "いいえ"
+  "no": "いいえ",
+  "operations": "件の操作",
+  "unchanged": "変更なし"
 }
