@@ -118,5 +118,7 @@
   "enrichLibrary": "ライブラリを充実",
   "metadataUpdating": "カタログメタデータを更新中",
   "findInCatalog": "カタログでアニメを探す",
-  "genresMissing": "ジャンル情報はありません"
+  "genresMissing": "ジャンル情報はありません",
+  "notRated": "未評価",
+  "externalId": "外部ID"
 }
