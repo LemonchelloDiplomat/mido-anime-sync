@@ -83,5 +83,15 @@
   "librarySyncDescription": "MyAnimeListとAniListを接続して個人リストを読み取り、同期します。",
   "localLibrary": "ローカルライブラリ",
   "connect": "接続",
-  "localTitleCount_other": "ローカルライブラリに{{count}}作品"
+  "localTitleCount_other": "ローカルライブラリに{{count}}作品",
+  "anime": "アニメ",
+  "noResults": "見つかりません",
+  "emptyLibraryHint": "最初のアニメを追加するか、後でコレクションをインポートしてください。",
+  "emptyFilterHint": "検索語句やフィルターを変更してください。",
+  "searchAniList": "AniListで検索中...",
+  "anilistResults": "AniListカタログの検索結果",
+  "hideInMyLists": "マイリスト内の作品を非表示",
+  "anilistNoResults": "AniListで作品が見つかりません。",
+  "detailUnavailable": "このソースの詳細ページは利用できません",
+  "openDetail": "詳細ページを開く"
 }
