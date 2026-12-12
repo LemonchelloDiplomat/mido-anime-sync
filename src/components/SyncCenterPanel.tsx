@@ -142,7 +142,7 @@ export function SyncCenterPanel({
     <section className="sync-center-page">
       <header className="sync-center-heading">
         <div>
-          <div className="eyebrow">SYNC CONTROL CENTER</div>
+          <div className="eyebrow">{translate(locale, "common", "syncControlCenter")}</div>
           <h1>{translate(locale, "sync", "title")}</h1>
           <p>{translate(locale, "sync", "description")}</p>
         </div>
