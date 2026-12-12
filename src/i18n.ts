@@ -72,5 +72,5 @@ export function t(locale: AppLocale, key: string): string {
 
 /** Preserve native scripts and punctuation when preparing provider search input. */
 export function normalizeCatalogQuery(value: string): string {
-  return value.normalize("NFKC").trim().replace(/\\s+/gu, " ");
+  return value.normalize("NFKC").trim().replace(/\s+/gu, " ");
 }
