@@ -511,7 +511,7 @@ function buildMergedEntries(
     field: K,
     knownFlag: "statusKnown" | "progressKnown" | "scoreKnown" | "favoriteKnown",
   ): AnimeSourceEntry[K] | undefined => {
-    const candidates = effectiveRecords.filter((entry) => entry.sourceMetadata?.[knownFlag] !== false);
+    const candidates = records.filter((entry) => entry.sourceMetadata?.[knownFlag] !== false);
     return [...candidates].sort(compareRecency)[0]?.[field];
   };
 
@@ -529,14 +529,14 @@ function buildMergedEntries(
       resolution?.fingerprint === createFingerprint(effectiveRecords);
 
     const status = newestKnownValue(effectiveRecords, "status", "statusKnown") ?? latestRecord.status;
-    const progress = newestKnownValue(records, "progress", "progressKnown") ?? 0;
-    const score = newestKnownValue(records, "score", "scoreKnown") ?? null;
-    const favorite = newestKnownValue(records, "favorite", "favoriteKnown") ?? false;
+    const progress = newestKnownValue(effectiveRecords, "progress", "progressKnown") ?? 0;
+    const score = newestKnownValue(effectiveRecords, "score", "scoreKnown") ?? null;
+    const favorite = newestKnownValue(effectiveRecords, "favorite", "favoriteKnown") ?? false;
 
     const metadataFields = ["rewatchCount", "startedAt", "completedAt"] as const;
     const sharedMetadata: NonNullable<AnimeListEntry["sharedMetadata"]> = {};
     for (const field of metadataFields) {
-      const candidates = records.filter((entry) =>
+      const candidates = effectiveRecords.filter((entry) =>
         Object.prototype.hasOwnProperty.call(entry.sharedMetadata ?? {}, field),
       );
       const latest = [...candidates].sort(compareRecency)[0];
