@@ -121,6 +121,7 @@ export async function reconcileAnimeGoEntry(input: {
   remote: AnimeGoSyncValues;
   updatedAt: string;
   localUpdatedAt?: string;
+  remoteTimestampKnown?: boolean;
 }): Promise<AnimeGoReconcileResult> {
   const previous = await getAnimeGoBaseline(input.externalId);
   const values: AnimeGoSyncValues = { ...input.remote };
@@ -130,8 +131,14 @@ export async function reconcileAnimeGoEntry(input: {
 
   const localTime = input.localUpdatedAt ? Date.parse(input.localUpdatedAt) : Number.NaN;
   const remoteTime = input.updatedAt ? Date.parse(input.updatedAt) : Number.NaN;
-  const timestampsComparable = Number.isFinite(localTime) && Number.isFinite(remoteTime) &&
+  const validTimes = Number.isFinite(localTime) && Number.isFinite(remoteTime);
+  const timestampsComparable = input.remoteTimestampKnown === true && validTimes &&
     Math.abs(localTime - remoteTime) > 1000;
+  // AnimeGO account snapshots currently expose a fetch timestamp, not a
+  // per-entry modification timestamp. A local edit later than that snapshot
+  // is provably newer; otherwise a two-sided change cannot be ordered safely.
+  const localEditedAfterSnapshot = input.remoteTimestampKnown !== true && validTimes &&
+    localTime - remoteTime > 1000;
 
   if (!previous && input.local) {
     const baseline: AnimeGoSyncBaseline = {
@@ -146,6 +153,11 @@ export async function reconcileAnimeGoEntry(input: {
           values[field] = input.local[field] as never;
           outbound.push(field);
         }
+        continue;
+      }
+      if (localEditedAfterSnapshot) {
+        values[field] = input.local[field] as never;
+        outbound.push(field);
         continue;
       }
       const conflict: AnimeGoSyncConflict = {
@@ -189,6 +201,11 @@ export async function reconcileAnimeGoEntry(input: {
           values[field] = remoteValue as never;
           baseline[field] = remoteValue as never;
         }
+        continue;
+      }
+      if (localEditedAfterSnapshot) {
+        values[field] = localValue as never;
+        outbound.push(field);
         continue;
       }
       const conflict: AnimeGoSyncConflict = {
