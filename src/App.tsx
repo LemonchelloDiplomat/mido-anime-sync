@@ -3484,8 +3484,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             <section className="import-preview">
               <div className="import-preview-heading">
                 <div>
-                  <div className="eyebrow">IMPORT CENTER</div>
-                  <h2>Предварительный просмотр импорта</h2>
+                  <div className="eyebrow">{translate(appLocale, "library", "importCenterEyebrow")}</div>
+                  <h2>{translate(appLocale, "library", "importPreviewTitle")}</h2>
                   <p>
                     {importFormat === "Anixart export"
                       ? translate(appLocale, "library", "anixartImportPolicy")
@@ -3502,38 +3502,38 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   }}
                   disabled={importing}
                 >
-                  Отменить импорт
+                  {translate(appLocale, "library", "cancelImport")}
                 </button>
               </div>
 
               <div className="import-summary">
                 <div className="import-summary-card">
-                  <span>Всего</span>
+                  <span>{translate(appLocale, "library", "total")}</span>
                   <strong>{importAnalysis.summary.total}</strong>
                 </div>
 
                 <div className="import-summary-card new">
-                  <span>Новые</span>
+                  <span>{translate(appLocale, "library", "newTitles")}</span>
                   <strong>{Math.max(0, importAnalysis.summary.new - (manualImportMappingCount))}</strong>
                 </div>
 
                 <div className="import-summary-card matched">
-                  <span>Совпадения</span>
+                  <span>{translate(appLocale, "library", "matches")}</span>
                   <strong>{importAnalysis.summary.matched + (manualImportMappingCount)}</strong>
                 </div>
 
               </div>
 
               <div className="import-file-info">
-                <span>Формат: {importFormat || `JSON v${importSnapshot.schemaVersion}`}</span>
-                <span>Записей библиотеки: {importSnapshot.entries.length}</span>
-                {importSnapshot.schemaVersion === 4 && <span>Записей источника: {importSnapshot.sourceEntries.length}</span>}
+                <span>{translate(appLocale, "library", "fileFormat").replace("{{format}}", importFormat || `JSON v${importSnapshot.schemaVersion}`)}</span>
+                <span>{translate(appLocale, "library", "libraryEntriesCount").replace("{{count}}", String(importSnapshot.entries.length))}</span>
+                {importSnapshot.schemaVersion === 4 && <span>{translate(appLocale, "library", "sourceEntriesCount").replace("{{count}}", String(importSnapshot.sourceEntries.length))}</span>}
               </div>
 
               {Object.keys(importSuggestions).length > 0 && (
                 <div className="import-title-suggestions">
-                  <strong>Возможные совпадения по названиям</strong>
-                  <p>Это только подсказки. Они не применяются автоматически: выбери правильный тайтл или оставь запись отдельной.</p>
+                  <strong>{translate(appLocale, "library", "possibleTitleMatches")}</strong>
+                  <p>{translate(appLocale, "library", "suggestionsOnly")}</p>
                   {Object.entries(importSuggestions).map(([importedId, suggestions]) => {
                     const imported = importSnapshot.anime.find((anime) => anime.id === importedId);
                     if (!imported) return null;
@@ -3548,7 +3548,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                           }))}
                           disabled={importing}
                         >
-                          <option value="">Оставить отдельной записью</option>
+                          <option value="">{translate(appLocale, "library", "keepSeparate")}</option>
                           {suggestions.map((suggestion) => (
                             <option
                               key={suggestion.anime.id}
@@ -3572,15 +3572,15 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
               {importAnalysis.items.some((item) => item.status === "new") && (
                 <div className="import-title-suggestions">
-                  <strong>Поиск совпадений в общих каталогах</strong>
-                  <p>Выбери запись, чтобы проверить альтернативные названия через AniList, MyAnimeList и Shikimori. Результат будет только подсказкой, без автоматического объединения.</p>
+                  <strong>{translate(appLocale, "library", "sharedCatalogSearch")}</strong>
+                  <p>{translate(appLocale, "library", "sharedCatalogSearchHelp")}</p>
                   <div className="import-catalogue-match-row">
                     <select
                       value={catalogueMatchTargetId}
                       onChange={(event) => setCatalogueMatchTargetId(event.target.value)}
                       disabled={Boolean(catalogueMatchingId) || importing}
                     >
-                      <option value="">Выбрать новый тайтл для поиска...</option>
+                      <option value="">{translate(appLocale, "library", "chooseTitleToSearch")}</option>
                       {importAnalysis.items.filter((item) => item.status === "new").map((item) => (
                         <option key={item.imported.id} value={item.imported.id}>
                           {item.imported.titles.english ?? item.imported.titles.romaji ?? item.imported.id}
@@ -3605,11 +3605,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
               {importIdentityDiagnostics?.provider === "shikimori" && (
                 <div className="import-safety-note">
-                  <strong>Проверка связей Shikimori ↔ MyAnimeList</strong>
+                  <strong>{translate(appLocale, "library", "shikimoriMalAudit")}</strong>
                   <p>
-                    MAL ID найдено: {importIdentityDiagnostics.withMyAnimeListId} из {importIdentityDiagnostics.total}.
-                    Без MAL ID: {importIdentityDiagnostics.withoutMyAnimeListId}.
-                    Совпадений с локальной библиотекой по MAL ID: {importIdentityDiagnostics.matchedInLibrary}.
+                    {translate(appLocale, "library", "malIdsFound").replace("{{found}}", String(importIdentityDiagnostics.withMyAnimeListId)).replace("{{total}}", String(importIdentityDiagnostics.total))}
+                    {translate(appLocale, "library", "withoutMalIds").replace("{{count}}", String(importIdentityDiagnostics.withoutMyAnimeListId))}
+                    {translate(appLocale, "library", "matchedByMal").replace("{{count}}", String(importIdentityDiagnostics.matchedInLibrary))}
                   </p>
                   {importIdentityDiagnostics.apiReportedWithMyAnimeListId !== null &&
                     importIdentityDiagnostics.apiReportedWithMyAnimeListId !== importIdentityDiagnostics.withMyAnimeListId && (
@@ -3624,20 +3624,20 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     <p>Примеры MAL ID, которых нет в локальной библиотеке: {importIdentityDiagnostics.sampleUnmatchedTitles.join("; ")}.</p>
                   )}
                   {importIdentityDiagnostics.matchedInLibrary === 0 && (
-                    <p>Импорт заблокирован: нет ни одного подтверждённого совпадения с библиотекой. Новые записи не будут добавлены.</p>
+                    <p>{translate(appLocale, "library", "importBlocked")}</p>
                   )}
                 </div>
               )}
 
               {hasDuplicateManualImportTargets && (
                 <div className="import-safety-note">
-                  <strong>Повторное сопоставление.</strong>
-                  <p>Один локальный тайтл выбран для нескольких записей экспорта. Выбери разные цели или оставь лишние записи отдельными.</p>
+                  <strong>{translate(appLocale, "library", "duplicateManualMapping")}</strong>
+                  <p>{translate(appLocale, "library", "duplicateManualMappingHelp")}</p>
                 </div>
               )}
 
               <div className="import-safety-note">
-                <strong>Готово к импорту.</strong>
+                <strong>{translate(appLocale, "library", "readyToImport")}</strong>
                 <p>
                   Будут добавлены все новые тайтлы. Уже известные записи объединяются
                   только при совпадении внутреннего или внешнего ID. Похожие названия
