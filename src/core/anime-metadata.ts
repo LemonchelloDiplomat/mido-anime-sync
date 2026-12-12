@@ -158,3 +158,18 @@ export function getAnimePosterScore(anime: AnimeIdentity): number | null {
   }
   return null;
 }
+
+
+/** Select the best canonical display title for the active interface language. */
+export function getAnimeTitleForLocale(
+  anime: AnimeIdentity,
+  locale: "ru" | "en" | "ja",
+): string {
+  const titles = anime.titles;
+  const preferred = locale === "ru"
+    ? [titles.russian, titles.english, titles.romaji, titles.native]
+    : locale === "ja"
+      ? [titles.native, titles.romaji, titles.english, titles.russian]
+      : [titles.english, titles.romaji, titles.russian, titles.native];
+  return preferred.find((value) => typeof value === "string" && value.trim())?.trim() ?? "Без названия";
+}
