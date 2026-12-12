@@ -72,5 +72,18 @@
   "seasonSpring": "Spring",
   "seasonSummer": "Summer",
   "seasonFall": "Fall",
-  "relatedWorks": "Related works"
+  "relatedWorks": "Related works",
+  "collectionEyebrow": "YOUR COLLECTION",
+  "loadingCollection": "Loading your collection...",
+  "addFromCatalog": "Add from catalog",
+  "animeEntries": "Anime entries",
+  "completedTitles": "Completed titles",
+  "activeTitles": "Active titles",
+  "favoriteWorks": "Favorite works",
+  "librarySync": "Library sync",
+  "librarySyncDescription": "Connect MyAnimeList and AniList to read and sync your personal lists.",
+  "localLibrary": "Local library",
+  "connect": "Connect",
+  "localTitleCount_one": "{{count}} title in your local library",
+  "localTitleCount_other": "{{count}} titles in your local library"
 }
