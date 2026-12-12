@@ -28,6 +28,23 @@ function anime(id: string, service: ServiceId, externalId: string, overrides: Pa
 }
 
 describe("external ID metadata enrichment", () => {
+  it("treats zero MAL and Shikimori catalogue scores as unavailable", () => {
+    const mal = mapCatalogueMetadataLookupRow("myanimelist", {
+      mal_id: 123,
+      title: "Unrated MAL title",
+      score: 0,
+    });
+    const shikimori = mapCatalogueMetadataLookupRow("shikimori", {
+      id: 456,
+      name: "Unrated Shikimori title",
+      score: 0,
+    });
+    expect(mal?.averageScore).toBeUndefined();
+    expect(mal?.providerScores?.myanimelist?.averageScore).toBeUndefined();
+    expect(shikimori?.averageScore).toBeUndefined();
+    expect(shikimori?.providerScores?.shikimori?.averageScore).toBeUndefined();
+  });
+
   it("includes every supported catalogue source in the default enrichment registry", () => {
     expect(createDefaultMetadataLookupProviders().map((provider) => provider.service)).toEqual([
       "anilist", "myanimelist", "shikimori", "animego", "yummyanime",
