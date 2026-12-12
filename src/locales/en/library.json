@@ -85,5 +85,15 @@
   "localLibrary": "Local library",
   "connect": "Connect",
   "localTitleCount_one": "{{count}} title in your local library",
-  "localTitleCount_other": "{{count}} titles in your local library"
+  "localTitleCount_other": "{{count}} titles in your local library",
+  "anime": "Anime",
+  "noResults": "No results found",
+  "emptyLibraryHint": "Add your first anime or import your collection later.",
+  "emptyFilterHint": "Try changing your search query or filters.",
+  "searchAniList": "Searching AniList...",
+  "anilistResults": "AniList catalog results",
+  "hideInMyLists": "Hide titles already in my lists",
+  "anilistNoResults": "No titles found in AniList.",
+  "detailUnavailable": "Detailed pages are unavailable for this source",
+  "openDetail": "Open detailed page"
 }
