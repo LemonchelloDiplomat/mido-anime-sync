@@ -243,5 +243,22 @@
   "changeSelection": "Изменить выбор",
   "merging": "Объединяем...",
   "confirmMergeAction": "Подтвердить объединение",
-  "previewStaleNote": "Если библиотека изменилась после preview, подтверждение будет отклонено. Создай новый preview и проверь данные заново."
+  "previewStaleNote": "Если библиотека изменилась после preview, подтверждение будет отклонено. Создай новый preview и проверь данные заново.",
+  "cardId": "ID карточки",
+  "lastCatalogCheckReport": "Отчёт последней проверки каталога",
+  "lastAnixartReport": "Отчёт последней проверки Anixart",
+  "hideDetails": "Скрыть детали",
+  "showDetails": "Показать детали",
+  "safeMatches": "Безопасные",
+  "noCandidatesFullSearch": "Нет кандидатов (полный поиск)",
+  "incompleteNoCandidates": "Неполный поиск без кандидатов",
+  "incompleteWithCandidates": "Неполный поиск с кандидатами",
+  "insufficientEvidence": "Недостаточно подтверждений",
+  "ambiguousCandidates": "Неоднозначные",
+  "fullFailures": "Полные сбои",
+  "cardsWithErrors": "Карточки с ошибками",
+  "cardsWithProviderErrors": "Карточки с ошибками по каталогам",
+  "cataloguesFoundCandidates": "Каталоги подтвердили кандидатов",
+  "allCataloguesNoCandidates": "Все проверенные каталоги успешно ответили и не вернули подходящих кандидатов.",
+  "incompleteSearchWarning": "Это не подтверждение отсутствия совпадения: поиск неполный из-за ошибок каталогов."
 }
