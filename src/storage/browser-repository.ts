@@ -495,58 +495,63 @@ function buildMergedEntries(
     resolutions.map((resolution) => [resolution.animeId, resolution]),
   );
 
+  const compareRecency = (a: AnimeSourceEntry, b: AnimeSourceEntry): number => {
+    const timeDifference = getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt);
+    if (timeDifference !== 0) return timeDifference;
+    // The local library is canonical when timestamps tie or cannot be ordered.
+    if (a.source === "local" && b.source !== "local") return -1;
+    if (b.source === "local" && a.source !== "local") return 1;
+    return a.source.localeCompare(b.source);
+  };
+
+  const newestKnownValue = <K extends "status" | "progress" | "score" | "favorite">(
+    records: AnimeSourceEntry[],
+    field: K,
+    knownFlag: "statusKnown" | "progressKnown" | "scoreKnown" | "favoriteKnown",
+  ): AnimeSourceEntry[K] | undefined => {
+    const candidates = records.filter((entry) => entry.sourceMetadata?.[knownFlag] !== false);
+    return [...candidates].sort(compareRecency)[0]?.[field];
+  };
+
   const result: AnimeListEntry[] = [];
 
   for (const [animeId, records] of grouped) {
     if (records.length === 0) continue;
 
-    // A provider may expose list status without exposing watch progress.
-    // In that case progress=0 is a placeholder, not a real observation.
-    const knownProgressRecords = records.filter(
-      (entry) => entry.sourceMetadata?.progressKnown !== false,
-    );
-    const maxProgress = knownProgressRecords.length
-      ? Math.max(...knownProgressRecords.map((entry) => entry.progress))
-      : 0;
-
-    const progressRecords = knownProgressRecords
-      .filter((entry) => entry.progress === maxProgress)
-      .sort((a, b) => getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt));
-
-    const knownStatusRecords = records
-      .filter((entry) => entry.sourceMetadata?.statusKnown !== false)
-      .sort((a, b) => getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt));
-    const statusCandidates = progressRecords.filter(
-      (entry) => entry.sourceMetadata?.statusKnown !== false,
-    );
-    const statusRecord = statusCandidates[0] ?? knownStatusRecords[0] ?? progressRecords[0];
-
-    const scoreRecords = records
-      .filter((entry) => entry.score !== null && entry.sourceMetadata?.scoreKnown !== false)
-      .sort((a, b) => getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt));
-
-    const latestRecord = [...records].sort(
-      (a, b) => getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt),
-    )[0];
-
-    if (!statusRecord || !latestRecord) continue;
+    const latestRecord = [...records].sort(compareRecency)[0];
+    if (!latestRecord) continue;
 
     const resolution = resolutionsByAnimeId.get(animeId);
-
     const resolutionIsCurrent =
       resolution?.fingerprint === createFingerprint(records);
 
+    const status = newestKnownValue(records, "status", "statusKnown") ?? latestRecord.status;
+    const progress = newestKnownValue(records, "progress", "progressKnown") ?? 0;
+    const score = newestKnownValue(records, "score", "scoreKnown") ?? null;
+    const favorite = newestKnownValue(records, "favorite", "favoriteKnown") ?? false;
+
+    const metadataFields = ["rewatchCount", "startedAt", "completedAt"] as const;
+    const sharedMetadata: NonNullable<AnimeListEntry["sharedMetadata"]> = {};
+    for (const field of metadataFields) {
+      const candidates = records.filter((entry) =>
+        Object.prototype.hasOwnProperty.call(entry.sharedMetadata ?? {}, field),
+      );
+      const latest = [...candidates].sort(compareRecency)[0];
+      if (latest) {
+        (sharedMetadata as Record<string, unknown>)[field] = latest.sharedMetadata?.[field];
+      }
+    }
+
     result.push({
-      ...statusRecord,
+      ...latestRecord,
       animeId,
-      progress: maxProgress,
-      status: resolutionIsCurrent ? resolution.status : statusRecord.status,
-      score: scoreRecords[0]?.score ?? null,
-      favorite: records.some((entry) =>
-        entry.favorite && entry.sourceMetadata?.favoriteKnown !== false,
-      ),
+      status: resolutionIsCurrent ? resolution.status : status,
+      progress,
+      score,
+      favorite,
+      ...(Object.keys(sharedMetadata).length > 0 ? { sharedMetadata } : {}),
       updatedAt: latestRecord.updatedAt,
-      source: statusRecord.source,
+      source: latestRecord.source,
     });
   }
 
