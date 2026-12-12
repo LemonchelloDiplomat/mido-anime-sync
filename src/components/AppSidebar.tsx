@@ -1,6 +1,7 @@
 import {
   History,
   Home,
+  RefreshCw,
   Compass,
   LibraryBig,
   Plug,
@@ -8,7 +9,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-export type AppPage = "home" | "library" | "catalog" | "connections" | "history";
+export type AppPage = "home" | "library" | "catalog" | "sync" | "connections" | "history";
 
 type AppSidebarProps = {
   activePage: AppPage;
@@ -20,6 +21,7 @@ const navigation: Array<{ id: AppPage; label: string; icon: LucideIcon }> = [
   { id: "home", label: "Главная", icon: Home },
   { id: "library", label: "Моя библиотека", icon: LibraryBig },
   { id: "catalog", label: "Каталог", icon: Compass },
+  { id: "sync", label: "Центр синхронизации", icon: RefreshCw },
   { id: "connections", label: "Подключения", icon: Plug },
   { id: "history", label: "История синхронизации", icon: History },
 ];
@@ -61,7 +63,7 @@ export function AppSidebar({
           type="button"
           disabled
           aria-disabled="true"
-          title="Раздел настроек будет добавлен на следующем этапе"
+          title="Настройки приложения будут добавлены на следующем этапе"
         >
           <Settings size={18} aria-hidden="true" />
           <span>{settingsLabel}</span>
