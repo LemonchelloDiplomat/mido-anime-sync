@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchAniListAnimeDetails } from "../src/services/anilist.js";
+import { fetchAniListAnimeDetails, fetchKitsuAnimeHeroImage } from "../src/services/anilist.js";
 
 const frieren = {
   id: 154587,
@@ -91,5 +91,68 @@ describe("AniList anime details", () => {
       new Response(JSON.stringify({ errors: [{ message: "GraphQL failed" }] }), { status: 200 }),
     );
     await expect(fetchAniListAnimeDetails(154587)).rejects.toThrow("GraphQL failed");
+  });
+});
+
+
+describe("dedicated Kitsu hero artwork", () => {
+  const anime = {
+    id: "anixart:123",
+    titles: {
+      english: "Frieren: Beyond Journey's End",
+      romaji: "Sousou no Frieren",
+      native: "葬送のフリーレン",
+      synonyms: ["Frieren"],
+    },
+    externalIds: {},
+    posterUrl: "https://example.com/poster.jpg",
+  } as const;
+
+  it("finds a separate Kitsu cover image by exact localized title", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({
+        data: [{
+          attributes: {
+            canonicalTitle: "Sousou no Frieren",
+            titles: { en: "Frieren: Beyond Journey's End", ja_jp: "葬送のフリーレン" },
+            coverImage: { original: "https://example.com/wide-cover.jpg" },
+            posterImage: { original: "https://example.com/poster.jpg" },
+          },
+        }],
+      }), { status: 200 }),
+    );
+    await expect(fetchKitsuAnimeHeroImage(anime as never)).resolves.toBe("https://example.com/wide-cover.jpg");
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("filter%5Btext%5D");
+  });
+
+  it("never substitutes the poster when Kitsu has no distinct cover", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({
+        data: [{
+          attributes: {
+            canonicalTitle: "Sousou no Frieren",
+            titles: { en: "Frieren: Beyond Journey's End" },
+            coverImage: { original: "https://example.com/poster.jpg" },
+            posterImage: { original: "https://example.com/poster.jpg" },
+          },
+        }],
+      }), { status: 200 }),
+    );
+    await expect(fetchKitsuAnimeHeroImage(anime as never)).resolves.toBeNull();
+  });
+
+  it("does not accept a different anime returned by broad text search", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({
+        data: [{
+          attributes: {
+            canonicalTitle: "Frieren Fan Compilation",
+            titles: { en: "Frieren Fan Compilation" },
+            coverImage: { original: "https://example.com/wrong-cover.jpg" },
+          },
+        }],
+      }), { status: 200 }),
+    );
+    await expect(fetchKitsuAnimeHeroImage(anime as never)).resolves.toBeNull();
   });
 });
