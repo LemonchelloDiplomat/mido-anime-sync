@@ -56,6 +56,7 @@ describe("MyAnimeList XML importer", () => {
       episodes: 28,
       averageScore: 9,
       posterUrl: "https://example.com/frieren.jpg",
+      posterSource: "MyAnimeList",
     });
     expect(snapshot.entries[0]).toMatchObject({
       animeId: "mal:52991",
