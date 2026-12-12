@@ -3124,6 +3124,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 );
               })}
               <StreamingAccountManagerPanel
+                locale={appLocale}
                 runtime={activeStreamingRuntime}
                 onRetryRuntime={retryStreamingRuntime}
                 runtimeRefreshing={runtimeRefreshing}
@@ -3180,23 +3181,25 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   return listAnimeGoConflicts();
                 }}
                 onSyncAnimeGo={syncAnimeGoAccount}
-              />
-              <StreamingTrackerPanel
-                items={library}
-                onImportAnixart={prepareAnixartExportImport}
-                onImport={async (rows) => {
-                  const snapshot: AnimeSnapshotV4 = {
-                    schemaVersion: 4,
-                    exportedAt: new Date().toISOString(),
-                    anime: rows.map((row) => row.anime),
-                    entries: [],
-                    sourceEntries: rows.map((row) => row.entry),
-                    conflictResolutions: [],
-                    animeRelations: [],
-                  };
-                  await importYummyAnimeSnapshot(snapshot);
-                }}
-              />
+              >
+                <StreamingTrackerPanel
+                  locale={appLocale}
+                  items={library}
+                  onImportAnixart={prepareAnixartExportImport}
+                  onImport={async (rows) => {
+                    const snapshot: AnimeSnapshotV4 = {
+                      schemaVersion: 4,
+                      exportedAt: new Date().toISOString(),
+                      anime: rows.map((row) => row.anime),
+                      entries: [],
+                      sourceEntries: rows.map((row) => row.entry),
+                      conflictResolutions: [],
+                      animeRelations: [],
+                    };
+                    await importYummyAnimeSnapshot(snapshot);
+                  }}
+                />
+              </StreamingAccountManagerPanel>
               <div className="integration-security-note">
                 <strong>{translate(appLocale, "common", "accountSecurity")}</strong> {translate(appLocale, "common", "accountSecurityDescription")}
               </div>
