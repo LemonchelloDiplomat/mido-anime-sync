@@ -3958,8 +3958,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   style={{
                     backgroundImage: [
                       "linear-gradient(90deg, #101016 0%, #10101655 52%, #10101699 100%)",
-                      (animeDetails?.bannerImage ?? selectedDisplayAnime.bannerUrl ?? selectedDisplayAnime.posterUrl)
-                        ? `url("${animeDetails?.bannerImage ?? selectedDisplayAnime.bannerUrl ?? selectedDisplayAnime.posterUrl}")`
+                      (animeDetails?.bannerImage ?? selectedDisplayAnime.bannerUrl)
+                        ? `url("${animeDetails?.bannerImage ?? selectedDisplayAnime.bannerUrl}")`
                         : "none",
                     ].join(", "),
                   }}
