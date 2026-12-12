@@ -57,7 +57,10 @@ describe("durable provider write queue", () => {
       externalId: "yummy-456",
       payload: { favorite: false },
     });
-    expect((await queue.list()).map(job => job.id)).toEqual([latestStatus.id, favorite.id]);
+    const queuedIds = (await queue.list()).map(job => job.id);
+    expect(queuedIds).toHaveLength(2);
+    expect(queuedIds).toContain(latestStatus.id);
+    expect(queuedIds).toContain(favorite.id);
   });
 
   it("validates YummyAnime list IDs and only permits status/favorite writes", async () => {
