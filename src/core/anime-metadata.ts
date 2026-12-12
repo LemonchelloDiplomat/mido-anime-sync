@@ -174,13 +174,29 @@ export function mergeAnimeMetadata(
     if (values.length) Object.assign(merged, { [field]: values });
   }
 
+  const preferredTitles = preferIncoming ? incoming.titles : existing.titles;
+  const fallbackTitles = preferIncoming ? existing.titles : incoming.titles;
+  const preferredTitle = (value: string | undefined, fallbackValue: string | undefined) =>
+    typeof value === "string" && value.trim() ? value : fallbackValue;
   merged.titles = {
-    ...incoming.titles,
-    ...existing.titles,
-    ...(preferIncoming ? incoming.titles : existing.titles),
-    synonyms: [...new Set([...(existing.titles.synonyms ?? []), ...(incoming.titles.synonyms ?? [])])],
+    romaji: preferredTitle(preferredTitles.romaji, fallbackTitles.romaji),
+    english: preferredTitle(preferredTitles.english, fallbackTitles.english),
+    native: preferredTitle(preferredTitles.native, fallbackTitles.native),
+    russian: preferredTitle(preferredTitles.russian, fallbackTitles.russian),
+    synonyms: [...new Set([...(incoming.titles.synonyms ?? []), ...(existing.titles.synonyms ?? [])])],
   };
-  merged.externalIds = { ...incoming.externalIds, ...existing.externalIds };
+  const mergedExternalIds: Partial<Record<ServiceId, string>> = {};
+  const externalIdProviders = new Set<ServiceId>([
+    ...Object.keys(existing.externalIds ?? {}) as ServiceId[],
+    ...Object.keys(incoming.externalIds ?? {}) as ServiceId[],
+  ]);
+  for (const provider of externalIdProviders) {
+    const preferredId = preferred.externalIds?.[provider];
+    const fallbackId = fallback.externalIds?.[provider];
+    if (typeof preferredId === "string" && preferredId.trim()) mergedExternalIds[provider] = preferredId;
+    else if (typeof fallbackId === "string" && fallbackId.trim()) mergedExternalIds[provider] = fallbackId;
+  }
+  merged.externalIds = mergedExternalIds;
 
   const scoreProviders = new Set<ServiceId>([
     ...Object.keys(existing.providerScores ?? {}) as ServiceId[],
