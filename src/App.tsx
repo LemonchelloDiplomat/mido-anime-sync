@@ -724,18 +724,21 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
   useEffect(() => {
     if (loading) return;
-    // Native account/runtime discovery is optional; start it only after the
-    // local library has committed so it cannot compete with first paint.
-    window.dispatchEvent(new Event("mido:library-ready"));
     const splash = document.getElementById("boot-splash");
-    if (!splash) return;
+    if (!splash) {
+      window.dispatchEvent(new Event("mido:library-ready"));
+      return;
+    }
 
-    // Wait until React has committed the library view, then fade the static
-    // HTML splash. The local IndexedDB read is the readiness gate.
+    // Wait until React has committed and painted the library view, then fade
+    // the static HTML splash. Native discovery starts after the fade completes.
     const frame = window.requestAnimationFrame(() => {
       splash.classList.add("is-hidden");
       const delay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 260;
-      window.setTimeout(() => splash.remove(), delay);
+      window.setTimeout(() => {
+        splash.remove();
+        window.dispatchEvent(new Event("mido:library-ready"));
+      }, delay);
     });
     return () => window.cancelAnimationFrame(frame);
   }, [loading]);
