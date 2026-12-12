@@ -99,11 +99,19 @@ function validate(input: NewProviderWriteJob, expectedProvider: ProviderWritePro
   }
 
   if (input.kind === "status") {
-    if (!Number.isSafeInteger(input.payload.listId) || input.payload.listId! < 0) {
-      throw new Error("YummyAnime list ID must be a non-negative integer.");
+    const listId = input.payload.listId;
+    if (!Number.isSafeInteger(listId) || ![0, 1, 2, 3, 5].includes(listId!)) {
+      throw new Error("YummyAnime list ID is invalid.");
     }
-    if (!["PLANNING", "WATCHING", "COMPLETED", "ON_HOLD", "DROPPED", "REWATCHING"].includes(input.payload.status ?? "")) {
-      throw new Error("Status is invalid.");
+    const expectedListId: Partial<Record<AnimeStatus, number>> = {
+      WATCHING: 0,
+      PLANNING: 1,
+      COMPLETED: 2,
+      DROPPED: 3,
+      ON_HOLD: 5,
+    };
+    if (!input.payload.status || expectedListId[input.payload.status] !== listId) {
+      throw new Error("YummyAnime status and list ID do not match or are unsupported.");
     }
     return;
   }
