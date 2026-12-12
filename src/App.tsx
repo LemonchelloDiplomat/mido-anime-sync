@@ -4146,32 +4146,32 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     <dl>
                       <div><dt>{translate(appLocale, "library", "format")}</dt><dd>{selectedDisplayAnime.format ?? translate(appLocale, "library", "notSpecified")}</dd></div>
                       <div><dt>{translate(appLocale, "library", "year")}</dt><dd>{selectedDisplayAnime.year ?? translate(appLocale, "library", "notSpecified")}</dd></div>
-                      <div><dt>{translate(appLocale, "library", "releaseStatus")}</dt><dd>{selectedDisplayAnime.releaseStatus === "ONGOING" ? "Выходит" : selectedDisplayAnime.releaseStatus === "ANNOUNCED" ? "Анонсировано" : selectedDisplayAnime.releaseStatus === "RELEASED" ? "Вышло" : "Не указан"}</dd></div>
-                      <div><dt>Эпизоды</dt><dd>{selectedDisplayAnime.episodes ?? "Не указано"}{selectedDisplayAnime.episodesAired != null ? ` · ${selectedDisplayAnime.episodesAired} вышло` : ""}</dd></div>
-                      <div><dt>Возрастной рейтинг</dt><dd>{selectedDisplayAnime.ageRating ?? "Не указан"}</dd></div>
-                      <div><dt>Страна</dt><dd>{selectedDisplayAnime.countryOfOrigin ?? "Не указана"}</dd></div>
-                      <div><dt>Премьера</dt><dd>{selectedDisplayAnime.startDate ?? "Не указана"}</dd></div>
-                      <div><dt>Завершение</dt><dd>{selectedDisplayAnime.endDate ?? "Не указано"}</dd></div>
-                      <div><dt>Сезон</dt><dd>{(animeDetails?.season ?? selectedDisplayAnime.season) ? `${animeDetails?.season ?? selectedDisplayAnime.season} ${animeDetails?.seasonYear ?? selectedDisplayAnime.seasonYear ?? ""}`.trim() : "Не указан"}</dd></div>
-                      <div><dt>Длительность эпизода</dt><dd>{(animeDetails?.duration ?? selectedDisplayAnime.durationMinutes) ? `${animeDetails?.duration ?? selectedDisplayAnime.durationMinutes} мин.` : "Не указана"}</dd></div>
-                      <div><dt>Первоисточник</dt><dd>{animeDetails?.source ?? selectedDisplayAnime.sourceMaterial ?? "Не указан"}</dd></div>
-                      <div><dt>Студия</dt><dd>{(animeDetails?.studios ?? selectedDisplayAnime.studios?.map((studio) => studio.name) ?? []).join(", ") || "Не указана"}</dd></div>
+                      <div><dt>{translate(appLocale, "library", "releaseStatus")}</dt><dd>{selectedDisplayAnime.releaseStatus === "ONGOING" ? translate(appLocale, "library", "releaseOngoing") : selectedDisplayAnime.releaseStatus === "ANNOUNCED" ? translate(appLocale, "library", "releaseAnnounced") : selectedDisplayAnime.releaseStatus === "RELEASED" ? translate(appLocale, "library", "releaseReleased") : translate(appLocale, "library", "notSpecified")}</dd></div>
+                      <div><dt>{translate(appLocale, "library", "episodes")}</dt><dd>{selectedDisplayAnime.episodes ?? translate(appLocale, "library", "notSpecified")}{selectedDisplayAnime.episodesAired != null ? ` · ${selectedDisplayAnime.episodesAired} ${translate(appLocale, "library", "aired")}` : ""}</dd></div>
+                      <div><dt>{translate(appLocale, "library", "ageRating")}</dt><dd>{selectedDisplayAnime.ageRating ?? translate(appLocale, "library", "notSpecified")}</dd></div>
+                      <div><dt>{translate(appLocale, "library", "country")}</dt><dd>{selectedDisplayAnime.countryOfOrigin ?? translate(appLocale, "library", "notSpecified")}</dd></div>
+                      <div><dt>{translate(appLocale, "library", "premiere")}</dt><dd>{selectedDisplayAnime.startDate ?? translate(appLocale, "library", "notSpecified")}</dd></div>
+                      <div><dt>{translate(appLocale, "library", "completion")}</dt><dd>{selectedDisplayAnime.endDate ?? translate(appLocale, "library", "notSpecified")}</dd></div>
+                      <div><dt>{translate(appLocale, "library", "season")}</dt><dd>{(animeDetails?.season ?? selectedDisplayAnime.season) ? `${animeDetails?.season ?? selectedDisplayAnime.season} ${animeDetails?.seasonYear ?? selectedDisplayAnime.seasonYear ?? ""}`.trim() : "Не указан"}</dd></div>
+                      <div><dt>Длительность эпизода</dt><dd>{(animeDetails?.duration ?? selectedDisplayAnime.durationMinutes) ? `${animeDetails?.duration ?? selectedDisplayAnime.durationMinutes} ${translate(appLocale, "library", "minutes")}` : translate(appLocale, "library", "notSpecified")}</dd></div>
+                      <div><dt>{translate(appLocale, "library", "sourceMaterial")}</dt><dd>{animeDetails?.source ?? selectedDisplayAnime.sourceMaterial ?? translate(appLocale, "library", "notSpecified")}</dd></div>
+                      <div><dt>{translate(appLocale, "library", "studio")}</dt><dd>{(animeDetails?.studios ?? selectedDisplayAnime.studios?.map((studio) => studio.name) ?? []).join(", ") || translate(appLocale, "library", "notSpecified")}</dd></div>
                     </dl>
                   </section>
                   {Object.entries(selectedDisplayAnime.providerScores ?? {}).some(([, metrics]) => metrics.averageScore || metrics.meanScore) && (
                     <section className="anime-provider-scores">
-                      <h2>Оценки каталогов</h2>
+                      <h2>{translate(appLocale, "library", "catalogRatings")}</h2>
                       <div className="anime-provider-score-grid">
                         {Object.entries(selectedDisplayAnime.providerScores ?? {}).flatMap(([provider, metrics]) => {
                           const label = ({ myanimelist: "MyAnimeList", anilist: "AniList", shikimori: "Shikimori", animego: "AnimeGO", anixart: "Anixart", yummyanime: "YummyAnime" } as Record<string, string>)[provider] ?? provider;
                           return [
-                            ...(metrics.averageScore ? [{ kind: "Средняя", value: metrics.averageScore.value, scale: metrics.averageScore.scale, votes: metrics.averageScore.voteCount }] : []),
-                            ...(metrics.meanScore ? [{ kind: "Средняя оценка", value: metrics.meanScore.value, scale: metrics.meanScore.scale, votes: metrics.meanScore.voteCount }] : []),
+                            ...(metrics.averageScore ? [{ kind: translate(appLocale, "library", "averageScoreKind"), value: metrics.averageScore.value, scale: metrics.averageScore.scale, votes: metrics.averageScore.voteCount }] : []),
+                            ...(metrics.meanScore ? [{ kind: translate(appLocale, "library", "meanScoreKind"), value: metrics.meanScore.value, scale: metrics.meanScore.scale, votes: metrics.meanScore.voteCount }] : []),
                           ].map((score) => (
                             <div className="anime-provider-score" key={`${provider}-${score.kind}`}>
                               <span>{label}</span>
                               <strong>{score.value}/{score.scale}</strong>
-                              <small>{score.kind}{score.votes != null ? ` · ${score.votes.toLocaleString("ru-RU")} голосов` : ""}</small>
+                              <small>{score.kind}{score.votes != null ? ` · ${score.votes.toLocaleString(appLocale === "ru" ? "ru-RU" : appLocale === "ja" ? "ja-JP" : "en-US")} ${translate(appLocale, "library", "votes")}` : ""}</small>
                             </div>
                           ));
                         })}
@@ -4180,20 +4180,20 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   )}
                   {Boolean(selectedDisplayAnime.themes?.length || selectedDisplayAnime.demographics?.length || selectedDisplayAnime.producers?.length || selectedDisplayAnime.licensors?.length || selectedDisplayAnime.tags?.length || selectedDisplayAnime.staff?.length) && (
                     <section className="anime-production-section">
-                      <h2>Производство и участники</h2>
-                      {selectedDisplayAnime.themes?.length ? <p><strong>Темы:</strong> {selectedDisplayAnime.themes.join(", ")}</p> : null}
-                      {selectedDisplayAnime.demographics?.length ? <p><strong>Демография:</strong> {selectedDisplayAnime.demographics.join(", ")}</p> : null}
-                      {selectedDisplayAnime.producers?.length ? <p><strong>Продюсеры:</strong> {selectedDisplayAnime.producers.map((item) => item.name).join(", ")}</p> : null}
-                      {selectedDisplayAnime.licensors?.length ? <p><strong>Лицензии:</strong> {selectedDisplayAnime.licensors.map((item) => item.name).join(", ")}</p> : null}
-                      {selectedDisplayAnime.tags?.length ? <p><strong>Теги:</strong> {selectedDisplayAnime.tags.slice(0, 12).map((item) => item.name).join(", ")}</p> : null}
-                      {selectedDisplayAnime.staff?.length ? <p><strong>Участники:</strong> {selectedDisplayAnime.staff.slice(0, 8).map((item) => item.name).join(", ")}</p> : null}
+                      <h2>{translate(appLocale, "library", "productionAndPeople")}</h2>
+                      {selectedDisplayAnime.themes?.length ? <p><strong>{translate(appLocale, "library", "themes")}:</strong> {selectedDisplayAnime.themes.join(", ")}</p> : null}
+                      {selectedDisplayAnime.demographics?.length ? <p><strong>{translate(appLocale, "library", "demographics")}:</strong> {selectedDisplayAnime.demographics.join(", ")}</p> : null}
+                      {selectedDisplayAnime.producers?.length ? <p><strong>{translate(appLocale, "library", "producers")}:</strong> {selectedDisplayAnime.producers.map((item) => item.name).join(", ")}</p> : null}
+                      {selectedDisplayAnime.licensors?.length ? <p><strong>{translate(appLocale, "library", "licensors")}:</strong> {selectedDisplayAnime.licensors.map((item) => item.name).join(", ")}</p> : null}
+                      {selectedDisplayAnime.tags?.length ? <p><strong>{translate(appLocale, "library", "tags")}:</strong> {selectedDisplayAnime.tags.slice(0, 12).map((item) => item.name).join(", ")}</p> : null}
+                      {selectedDisplayAnime.staff?.length ? <p><strong>{translate(appLocale, "library", "staff")}:</strong> {selectedDisplayAnime.staff.slice(0, 8).map((item) => item.name).join(", ")}</p> : null}
                     </section>
                   )}
                   <section className="anime-identifiers-section">
                     <div className="anime-identifiers-heading">
                       <div>
-                        <h2>Связанные сервисы и идентификаторы</h2>
-                        <p>Внешние ID, сохранённые в объединённой карточке Mido.</p>
+                        <h2>{translate(appLocale, "library", "linkedServices")}</h2>
+                        <p>{translate(appLocale, "library", "linkedServicesDescription")}</p>
                       </div>
                       <span className="anime-identifiers-count">
                         {externalIdProviders.filter(({ id }) => selectedDisplayAnime.externalIds[id]?.trim()).length}/6
@@ -4205,15 +4205,15 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                         return (
                           <div className={`anime-identifier-card ${externalId ? "linked" : "unlinked"}`} key={id}>
                             <span className="anime-identifier-service">{label}</span>
-                            <strong className="anime-identifier-value">{externalId || "Не привязан"}</strong>
-                            <span className="anime-identifier-status">{externalId ? "ID сохранён" : "Нет связи"}</span>
+                            <strong className="anime-identifier-value">{externalId || translate(appLocale, "library", "notLinked")}</strong>
+                            <span className="anime-identifier-status">{externalId ? translate(appLocale, "library", "idSaved") : translate(appLocale, "library", "notLinked")}</span>
                           </div>
                         );
                       })}
                       <div className="anime-identifier-card local">
-                        <span className="anime-identifier-service">Mido · локальная запись</span>
+                        <span className="anime-identifier-service">Mido · {translate(appLocale, "library", "localEntry")}</span>
                         <strong className="anime-identifier-value">{selectedDisplayAnime.id}</strong>
-                        <span className="anime-identifier-status">Внутренний ID</span>
+                        <span className="anime-identifier-status">{translate(appLocale, "library", "internalId")}</span>
                       </div>
                     </div>
                   </section>
