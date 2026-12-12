@@ -23,6 +23,39 @@ function isPositiveScoreMetric(value: unknown): value is { value: number; normal
     typeof metric.normalizedValue === "number" && Number.isFinite(metric.normalizedValue) && metric.normalizedValue > 0;
 }
 
+function mergeTitles(
+  fallback: AnimeIdentity["titles"] | undefined,
+  preferred: AnimeIdentity["titles"] | undefined,
+): AnimeIdentity["titles"] {
+  const result: AnimeIdentity["titles"] = {
+    ...(fallback ?? { synonyms: [] }),
+    ...(preferred ?? {}),
+    synonyms: mergeStringArrays(fallback?.synonyms, preferred?.synonyms),
+  };
+  for (const key of ["romaji", "english", "native", "russian"] as const) {
+    const preferredValue = preferred?.[key]?.trim();
+    const fallbackValue = fallback?.[key]?.trim();
+    if (preferredValue) result[key] = preferredValue;
+    else if (fallbackValue) result[key] = fallbackValue;
+    else delete result[key];
+  }
+  return result;
+}
+
+function mergeExternalIds(
+  fallback: AnimeIdentity["externalIds"] | undefined,
+  preferred: AnimeIdentity["externalIds"] | undefined,
+): AnimeIdentity["externalIds"] {
+  const result: AnimeIdentity["externalIds"] = {};
+  for (const service of ["myanimelist", "anilist", "shikimori", "anixart", "animego", "yummyanime"] as const) {
+    const preferredId = preferred?.[service]?.trim();
+    const fallbackId = fallback?.[service]?.trim();
+    if (preferredId) result[service] = preferredId;
+    else if (fallbackId) result[service] = fallbackId;
+  }
+  return result;
+}
+
 function mergeProviderScoreMetrics(
   fallback: Record<string, unknown> | undefined,
   preferred: Record<string, unknown> | undefined,
