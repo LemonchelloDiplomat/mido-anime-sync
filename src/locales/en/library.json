@@ -84,7 +84,7 @@
   "librarySyncDescription": "Connect MyAnimeList and AniList to read and sync your personal lists.",
   "localLibrary": "Local library",
   "connect": "Connect",
-  "localTitleCount_one": "{{count}} title in your local library",
+  "localTitleCount_one": "{{count}} title",
   "localTitleCount_other": "{{count}} titles in your local library",
   "anime": "Anime",
   "noResults": "No results found",
@@ -246,5 +246,9 @@
   "anixartImportSummary": "Anixart import completed.\nEntries processed: {{imported}}.\nInvalid entries skipped: {{skipped}}.\nStatuses and available personal ratings were imported. Progress was not changed.",
   "animeGoImportReasons": ". Failure reasons: {{reasons}}",
   "animeGoImportDetailedSummary": "AnimeGO import completed. Added or updated entries: {{imported}}. Invalid or duplicate rows skipped: {{skipped}}. Episode progress received for {{progressCount}} entries, personal ratings for {{scoreCount}}. Card metadata received for {{metadataMatched}} titles, metadata load errors: {{metadataFailed}}{{reasons}}. No data on AnimeGO was changed.",
-  "deleteAnimeConfirm": "Remove this anime from the local library?\n\nFor AnimeGO, deletion will be queued and performed automatically when the account is available. For MAL/AniList, the app will remember the deletion intent for linked entries and process it during the next synchronization."
+  "deleteAnimeConfirm": "Remove this anime from the local library?\n\nFor AnimeGO, deletion will be queued and performed automatically when the account is available. For MAL/AniList, the app will remember the deletion intent for linked entries and process it during the next synchronization.",
+  "episodeCount_few": "{{count}} episodes",
+  "episodeCount_many": "{{count}} episodes",
+  "localTitleCount_few": "{{count}} titles",
+  "localTitleCount_many": "{{count}} titles"
 }
