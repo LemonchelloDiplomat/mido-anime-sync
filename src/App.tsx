@@ -52,7 +52,7 @@ import { initializeStreamingRuntimeFromHost } from "./services/platform/runtime-
 import { reconcileStreamingAccountSnapshot } from "./services/streaming-account-import.js";
 import { mergeAnimeGoTitleMetadata, normalizeAnimeGoAccountList, normalizeAnimeGoFetchedAt, type AnimeGoAccountListPayload } from "./services/animego-account-import.js";
 import { AnimeGoCatalogProvider } from "./services/animego.js";
-import { animeGoProviderWriteQueue, ProviderWriteQueueRunner } from "./services/durable-provider-write-queue.js";
+import { animeGoProviderWriteQueue, yummyAnimeProviderWriteQueue, ProviderWriteQueueRunner } from "./services/durable-provider-write-queue.js";
 import { commitAnimeGoWrite, listAnimeGoConflicts, reconcileAnimeGoEntry, resolveAnimeGoConflict, saveAnimeGoBaseline, type AnimeGoConflictChoice } from "./services/animego-sync-state.js";
 import { parseAnixartBookmarkExport } from "./services/anixart-export-import.js";
 import { normalizeAnixartAccountList } from "./services/anixart-account-import.js";
@@ -69,7 +69,7 @@ import { mergeAnimeMetadata } from "./core/anime-metadata.js";
 import { createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "./services/anime-metadata-enrichment.js";
 import { getProviderLabel, getProviderServiceId } from "./core/provider-capabilities.js";
 import { createWatchSourceEntry, findExactAnimeTitleMatches, validateWatchEvent, type WatchEvent } from "./core/watch-events.js";
-import { updateYummyAnimePersonalState } from "./services/yummyanime-api.js";
+import { getYummyAnimeStatus, updateYummyAnimePersonalState } from "./services/yummyanime-api.js";
 
 import {
   createImportPreview,
@@ -341,6 +341,30 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     if (streamingRuntime) setActiveStreamingRuntime(streamingRuntime);
   }, [streamingRuntime]);
   const animeGoQueueRunnerRef = useRef<ProviderWriteQueueRunner | null>(null);
+  const yummyAnimeQueueRunnerRef = useRef<ProviderWriteQueueRunner | null>(null);
+
+  useEffect(() => {
+    const runner = new ProviderWriteQueueRunner(yummyAnimeProviderWriteQueue, async (job) => {
+      if (job.provider !== "yummyanime") throw new Error("YummyAnime write job has an invalid provider.");
+      const account = await getYummyAnimeStatus();
+      if (!account.connected) throw new Error("YummyAnime account is disconnected.");
+      if (job.kind === "status" && job.payload.status) {
+        await updateYummyAnimePersonalState(job.externalId, { status: job.payload.status });
+        return;
+      }
+      if (job.kind === "favorite" && typeof job.payload.favorite === "boolean") {
+        await updateYummyAnimePersonalState(job.externalId, { favorite: job.payload.favorite });
+        return;
+      }
+      throw new Error("Unsupported YummyAnime write operation.");
+    });
+    yummyAnimeQueueRunnerRef.current = runner;
+    void runner.start();
+    return () => {
+      runner.stop();
+      if (yummyAnimeQueueRunnerRef.current === runner) yummyAnimeQueueRunnerRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     const accounts = activeStreamingRuntime?.accounts;
@@ -2499,24 +2523,37 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       // remains owned by metadata providers and is never rewritten by this form.
       await repository.saveEntry(entry);
 
-      // Persist local changes first. YummyAnime supports verified status/favorite
-      // writes, but not episode-count or score writes through its account-list API.
+      // Persist local changes first, then enqueue only the YummyAnime fields
+      // supported by its account API. The durable queue retries offline failures.
       const yummyAnimeId = previous.anime.externalIds.yummyanime;
       if (yummyAnimeId) {
         const sourceEntries = await repository.getSourceEntries(previous.anime.id);
         const hasYummyAnimeAccountEntry = sourceEntries.some((sourceEntry) => sourceEntry.source === "yummyanime");
-        const yummyChanges: { status?: AnimeStatus; favorite?: boolean } = {};
-        if (hasYummyAnimeAccountEntry && nextForm.status !== previous.entry.status) yummyChanges.status = nextForm.status;
-        if (hasYummyAnimeAccountEntry && nextForm.favorite !== previous.entry.favorite) yummyChanges.favorite = nextForm.favorite;
-        if (Object.keys(yummyChanges).length > 0) {
-          try {
-            await updateYummyAnimePersonalState(yummyAnimeId, yummyChanges);
-          } catch (yummyError) {
-            setError(yummyError instanceof Error
-              ? "Локально сохранено, но YummyAnime не подтвердил изменение: " + yummyError.message
-              : "Локально сохранено, но YummyAnime не подтвердил изменение.");
+        if (hasYummyAnimeAccountEntry && nextForm.status !== previous.entry.status) {
+          const listIdByStatus: Partial<Record<AnimeStatus, 0 | 1 | 2 | 3 | 5>> = {
+            WATCHING: 0, PLANNING: 1, COMPLETED: 2, DROPPED: 3, ON_HOLD: 5,
+          };
+          const listId = listIdByStatus[nextForm.status];
+          if (listId === undefined) {
+            setError("YummyAnime не поддерживает отдельный список для статуса «Повторно смотрю».");
+          } else {
+            await yummyAnimeProviderWriteQueue.enqueue({
+              provider: "yummyanime",
+              kind: "status",
+              externalId: yummyAnimeId,
+              payload: { status: nextForm.status, listId },
+            });
           }
         }
+        if (hasYummyAnimeAccountEntry && nextForm.favorite !== previous.entry.favorite) {
+          await yummyAnimeProviderWriteQueue.enqueue({
+            provider: "yummyanime",
+            kind: "favorite",
+            externalId: yummyAnimeId,
+            payload: { favorite: nextForm.favorite },
+          });
+        }
+        await yummyAnimeQueueRunnerRef.current?.wake();
       }
 
       // Queue supported AnimeGO writes after the local save.
