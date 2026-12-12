@@ -51,5 +51,7 @@
   "noQueueErrors": "There are no errors in the AnimeGO queue.",
   "successCount": "Succeeded:",
   "errorCount": "Errors:",
-  "waitingCount": "Pending:"
+  "waitingCount": "Pending:",
+  "listAvailable": "Personal list reading is available.",
+  "listUnavailable": "Personal list is unavailable."
 }
