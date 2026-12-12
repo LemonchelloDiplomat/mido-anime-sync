@@ -6,6 +6,8 @@ import { Search } from "lucide-react";
 import { AppSidebar, type AppPage } from "./components/AppSidebar.js";
 import { HomeDashboard } from "./components/HomeDashboard.js";
 import { SyncCenterPanel } from "./components/SyncCenterPanel.js";
+import { DataManagementPanel } from "./components/DataManagementPanel.js";
+import { SettingsPanel } from "./components/SettingsPanel.js";
 
 import type {
   AnimeIdentity,
@@ -349,12 +351,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [restoring, setRestoring] = useState(false);
   const [deletingLibrary, setDeletingLibrary] = useState(false);
   const restoreInProgressRef = useRef(false);
-  const restoreFileInputRef = useRef<HTMLInputElement | null>(null);
   const syncInProgressRef = useRef(false);
   const [metadataEnriching, setMetadataEnriching] = useState(false);
   const [metadataProgress, setMetadataProgress] = useState<MetadataEnrichmentProgress | null>(null);
   const [metadataEnrichmentError, setMetadataEnrichmentError] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [dataOpen, setDataOpen] = useState(false);
+  const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [syncCenterOpen, setSyncCenterOpen] = useState(false);
   const [animeGoSyncing, setAnimeGoSyncing] = useState(false);
   const [syncCenterLoading, setSyncCenterLoading] = useState(false);
@@ -1312,6 +1315,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         analysis,
         library.map((item) => item.anime),
       ));
+      setDataOpen(false);
+      setLibraryOpen(true);
       setError("");
     } catch (err) {
       setImportSnapshot(null);
@@ -1352,6 +1357,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       setRestoreBackup(validated);
       setRestorePreview(preview);
       setRestoreFormat(`JSON v${validated.schemaVersion}`);
+      setDataOpen(false);
+      setLibraryOpen(true);
       setError("");
     } catch (err) {
       setRestoreBackup(null);
@@ -1498,6 +1505,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         analysis,
         currentLibrary.map((item) => item.anime),
       ));
+      setSettingsOpen(false);
+      setDataOpen(false);
+      setLibraryOpen(true);
 
       if (provider === "shikimori") {
         const importedWithMalId = snapshot.anime.filter((anime) => Boolean(anime.externalIds.myanimelist?.trim()));
@@ -2775,13 +2785,15 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         </div>
       )}
       <AppSidebar
-        activePage={syncCenterOpen ? "sync" : searchPageOpen ? "catalog" : historyOpen ? "history" : settingsOpen ? "connections" : libraryOpen ? "library" : "home"}
+        activePage={preferencesOpen ? "settings" : dataOpen ? "data" : syncCenterOpen ? "sync" : searchPageOpen ? "catalog" : historyOpen ? "history" : settingsOpen ? "connections" : libraryOpen ? "library" : "home"}
         settingsLabel={appLocale === "ru" ? "Настройки" : appLocale === "ja" ? "設定" : "Settings"}
         onNavigate={(page: AppPage) => {
           setSearchPageOpen(page === "catalog");
           setSyncCenterOpen(page === "sync");
           setHistoryOpen(page === "history");
           setSettingsOpen(page === "connections");
+          setDataOpen(page === "data");
+          setPreferencesOpen(page === "settings");
           setLibraryOpen(page === "library");
           if (page === "library") {
             setFilters((current) => ({ ...current, status: "ALL" }));
@@ -2792,9 +2804,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       <main className="main">
         <header className="topbar">
           <div className="breadcrumb">
-            Рабочее пространство <span>/</span> {syncCenterOpen ? "Центр синхронизации" : searchPageOpen ? "Каталог" : historyOpen ? "История синхронизации" : settingsOpen ? "Подключения" : libraryOpen ? "Моя библиотека" : "Главная"}
+            Рабочее пространство <span>/</span> {preferencesOpen ? "Настройки приложения" : dataOpen ? "Импорт и обслуживание" : syncCenterOpen ? "Центр синхронизации" : searchPageOpen ? "Каталог" : historyOpen ? "История синхронизации" : settingsOpen ? "Подключения" : libraryOpen ? "Моя библиотека" : "Главная"}
           </div>
-          <button className="search-launch" onClick={() => { setSyncCenterOpen(false); setSearchPageOpen(true); }} aria-label="Открыть поиск" title="Поиск">
+          <button className="search-launch" onClick={() => { setSyncCenterOpen(false); setDataOpen(false); setPreferencesOpen(false); setSettingsOpen(false); setHistoryOpen(false); setLibraryOpen(false); setSearchPageOpen(true); }} aria-label="Открыть поиск" title="Поиск">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="10.8" cy="10.8" r="6.8" />
               <path d="m16 16 5 5" />
@@ -2802,7 +2814,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           </button>
           <div className="profile">
             <div className="avatar">M</div>
-            <span>{syncCenterOpen ? "Центр синхронизации" : searchPageOpen ? "Каталог" : libraryOpen ? "Моя библиотека" : settingsOpen ? "Подключения" : historyOpen ? "Синхронизация" : "Добро пожаловать"}</span>
+            <span>{preferencesOpen ? "Настройки приложения" : dataOpen ? "Импорт и обслуживание" : syncCenterOpen ? "Центр синхронизации" : searchPageOpen ? "Каталог" : libraryOpen ? "Моя библиотека" : settingsOpen ? "Подключения" : historyOpen ? "Синхронизация" : "Добро пожаловать"}</span>
           </div>
         </header>
 
@@ -2882,21 +2894,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 <h1>Подключения</h1>
                 <p>Авторизация, защищённые сессии и доступные операции каждого сервиса.</p>
               </div>
-              <article className="integration-provider">
-                <div className="integration-provider-info">
-                  <h3>{t(appLocale, "language")}</h3>
-                  <p>{appLocale === "ru" ? "Язык интерфейса и текстов каталога" : appLocale === "ja" ? "インターフェースとカタログの表示言語" : "Interface and catalog display language"}</p>
-                </div>
-                <select aria-label={t(appLocale, "language")} value={appLocale} onChange={(event) => {
-                  const next = event.target.value as AppLocale;
-                  setAppLocale(next);
-                  saveAppLocale(next);
-                }}>
-                  <option value="ru">{t(appLocale, "russian")}</option>
-                  <option value="en">{t(appLocale, "english")}</option>
-                  <option value="ja">{t(appLocale, "japanese")}</option>
-                </select>
-              </article>
               <div className="section-heading">
                 <div>
                   <div className="eyebrow">ПОДКЛЮЧЕНИЕ АККАУНТОВ</div>
@@ -3048,23 +3045,32 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <div className="integration-security-note">
                 <strong>Безопасность:</strong> токены сохраняются локально в зашифрованном виде. Не публикуй .env.local и папку .local-data.
               </div>
-              <div className="integration-danger-zone">
-                <div>
-                  <h3>Очистка локальной библиотеки</h3>
-                  <p>Удаляет все локальные записи и данные библиотеки. Аккаунты MAL и AniList, а также данные на самих сервисах не затрагиваются. Перед очисткой автоматически скачивается резервная копия.</p>
-                </div>
-                <button
-                  type="button"
-                  className="danger-button"
-                  onClick={() => void handleClearLocalLibrary()}
-                  disabled={deletingLibrary || loading || library.length === 0 || syncInProgressRef.current || accountSyncing !== null || restoring || importing || metadataEnriching || saving || addingCatalogId !== null}
-                >
-                  {deletingLibrary ? "Очищаем библиотеку..." : "Удалить всю локальную библиотеку"}
-                </button>
-              </div>
             </section>
           )}
-          {settingsOpen ? null : syncCenterOpen ? (
+          {settingsOpen ? null : dataOpen ? (
+            <DataManagementPanel
+              libraryCount={library.length}
+              loading={loading}
+              repositoryReady={Boolean(repository)}
+              backupExporting={backupExporting}
+              backupExportStatus={backupExportStatus}
+              error={error}
+              importing={importing}
+              restoring={restoring}
+              deletingLibrary={deletingLibrary}
+              busy={syncInProgressRef.current || accountSyncing !== null || metadataEnriching || importing || restoring || backupExporting || saving || addingCatalogId !== null}
+              onExport={() => void handleExport()}
+              onImportFile={(event) => void handleImportFile(event)}
+              onRestoreFile={(event) => void handleRestoreFile(event)}
+              onClearLibrary={() => void handleClearLocalLibrary()}
+              onOpenHistory={() => { setDataOpen(false); setHistoryOpen(true); }}
+            />
+          ) : preferencesOpen ? (
+            <SettingsPanel
+              locale={appLocale}
+              onLocaleChange={(next) => { setAppLocale(next); saveAppLocale(next); }}
+            />
+          ) : syncCenterOpen ? (
             <SyncCenterPanel
               libraryCount={library.length}
               integrationStatus={integrationStatus}
@@ -3284,55 +3290,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             <button className="secondary-button" onClick={() => setSettingsOpen(true)}>
               Подключить →
             </button>
-          </section>
-
-          <section className="sync-card">
-            <div className="sync-symbol">💾</div>
-
-            <div className="sync-info">
-              <h3>Резервная копия и перенос</h3>
-              <p>
-                Сохраняй библиотеку в файл или восстанавливай её из резервной
-                копии.
-              </p>
-            </div>
-
-            <button
-              className="secondary-button"
-              onClick={() => void handleExport()}
-              disabled={loading || !repository || backupExporting}
-            >
-              {backupExporting ? "Подготавливаем JSON..." : "↓ Экспорт JSON"}
-            </button>
-            {backupExportStatus && <p className="backup-export-status" role="status">{backupExportStatus}</p>}
-
-            <button
-              className="secondary-button"
-              type="button"
-              onClick={() => restoreFileInputRef.current?.click()}
-              disabled={loading || !repository || importing || restoring || accountSyncing !== null || metadataEnriching || saving || addingCatalogId !== null}
-            >
-              ↻ Восстановить резервную копию
-            </button>
-            <input
-              ref={restoreFileInputRef}
-              type="file"
-              accept=".json,application/json"
-              onChange={handleRestoreFile}
-              disabled={loading || !repository || importing || restoring || accountSyncing !== null || metadataEnriching || saving || addingCatalogId !== null}
-              style={{ display: "none" }}
-            />
-
-            <label className="secondary-button">
-              ↑ Импорт JSON / MAL XML
-              <input
-                type="file"
-                accept=".json,.xml,.xml.gz,.gz,application/json,text/xml,application/xml,application/gzip,application/x-gzip"
-                onChange={handleImportFile}
-                disabled={loading || !repository || importing}
-                style={{ display: "none" }}
-              />
-            </label>
           </section>
 
           {restoreBackup && restorePreview && (
