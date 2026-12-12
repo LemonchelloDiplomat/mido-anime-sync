@@ -136,5 +136,6 @@
   "sameWorkWarning": "確定するとSAME_WORK関係のみを作成します。作品記録、外部ID、評価、進捗は別々に保持されます。エピソード数は一致判定の基準ではありません。",
   "saving": "保存中…",
   "sameTitle": "同じ作品です",
-  "doNotLink": "紐付けない"
+  "doNotLink": "紐付けない",
+  "metadataProviderCoverageNote": "手動ID紐付けはMAL、AniList、Shikimoriに対応しています。自動メタデータ補完では利用可能なAnimeGOとYummyAnimeのデータも使用します。対応が確認された公開エンドポイントがないため、Anixartのリアルタイム検索は無効です。既にインポートされたAnixartメタデータは保持されます。"
 }
