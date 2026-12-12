@@ -85,7 +85,7 @@ export function StreamingTrackerPanel({ items, onImport, locale }: {
         if(operation.kind==="list") await yummyTrackerApi.setList(operation.externalId,operation.listId!);
         else await yummyTrackerApi.setFavorite(operation.externalId,Boolean(operation.favorite));
       });
-      setMessage(fmt("yummySyncSummary", { succeeded: result.succeeded.length, skipped, failure: result.failed ? fmt("yummySyncStopped", { id: result.failed.externalId ?? "", error: result.error }) : result.cancelled ? tr("operationCancelled") : "" }));
+      setMessage(fmt("yummySyncSummary", { succeeded: result.succeeded.length, skipped, failure: result.failed ? fmt("yummySyncStopped", { id: result.failed.externalId ?? "", error: result.error ?? "" }) : result.cancelled ? tr("operationCancelled") : "" }));
     }catch(e){setError(e instanceof Error?e.message:tr("yummySyncFailed"));}
     finally{setBusy(false);}
   }
