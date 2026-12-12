@@ -457,7 +457,7 @@ export function parseYummyWatchHistory(
   payload: unknown,
   exportedAt = new Date().toISOString(),
 ): AnimeSnapshotV4 {
-  const grouped = new Map<string, { anime: AnimeIdentity; progress: number; updatedAt: string; videoIds: string[]; time: number; duration: number }>();
+  const grouped = new Map<string, { anime: AnimeIdentity; progress: number; updatedAt: string; updatedAtKnown: boolean; videoIds: string[]; time: number; duration: number }>();
   for (const row of parseRows(payload)) {
     const raw = record(row);
     if (!raw) continue;
@@ -468,7 +468,8 @@ export function parseYummyWatchHistory(
     const key = String(id);
     const poster = posterUrl(raw.poster);
     const timestamp = number(raw.date ?? raw.updated_at);
-    const updatedAt = timestamp ? new Date(timestamp * 1000).toISOString() : exportedAt;
+    const updatedAtKnown = timestamp !== null && timestamp > 0;
+    const updatedAt = updatedAtKnown ? new Date(timestamp! * 1000).toISOString() : exportedAt;
     const anime: AnimeIdentity = {
       id: "yummyanime:" + key,
       titles: { romaji: title, synonyms: [] },
@@ -481,11 +482,12 @@ export function parseYummyWatchHistory(
     const time = Math.max(0, number(raw.end_time ?? raw.time) || 0);
     const duration = Math.max(0, number(raw.duration) || 0);
     if (!existing) {
-      grouped.set(key, { anime, progress: episode, updatedAt, videoIds: videoId ? [videoId] : [], time, duration });
+      grouped.set(key, { anime, progress: episode, updatedAt, updatedAtKnown, videoIds: videoId ? [videoId] : [], time, duration });
     } else {
       existing.progress = Math.max(existing.progress, episode);
-      if (Date.parse(updatedAt) > Date.parse(existing.updatedAt)) {
+      if (updatedAtKnown && (!existing.updatedAtKnown || Date.parse(updatedAt) > Date.parse(existing.updatedAt))) {
         existing.updatedAt = updatedAt;
+        existing.updatedAtKnown = true;
         existing.time = time;
         existing.duration = duration;
       }
@@ -502,7 +504,16 @@ export function parseYummyWatchHistory(
     favorite: false,
     updatedAt: item.updatedAt,
     source: "yummyanime",
-    sourceMetadata: { videoIds: item.videoIds, lastPositionSeconds: item.time, lastDurationSeconds: item.duration },
+    sourceMetadata: {
+      statusKnown: false,
+      progressKnown: true,
+      scoreKnown: false,
+      favoriteKnown: false,
+      updatedAtKnown: item.updatedAtKnown,
+      videoIds: item.videoIds,
+      lastPositionSeconds: item.time,
+      lastDurationSeconds: item.duration,
+    },
   }));
   return {
     schemaVersion: 4,
