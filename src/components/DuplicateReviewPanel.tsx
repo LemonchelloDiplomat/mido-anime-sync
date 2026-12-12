@@ -36,7 +36,7 @@ function duplicateMessage(locale: AppLocale, key: string, values: Record<string,
 }
 
 function serviceLabel(locale: AppLocale, service: string): string {
-  return service === "local" ? translate(locale, "sync", "local") : serviceLabel(locale, service);
+  return service === "local" ? translate(locale, "sync", "local") : serviceLabels[service] ?? service;
 }
 
 function animeTitle(anime: AnimeIdentity): string {
