@@ -137,5 +137,5 @@
   "saving": "Saving…",
   "sameTitle": "This is the same title",
   "doNotLink": "Do not link",
-  "metadataProviderCoverageNote": "Manual ID linking supports MAL, AniList, and Shikimori. Automatic enrichment also uses available AnimeGO and YummyAnime data. Live Anixart metadata lookup is disabled because a supported public endpoint has not been verified. Previously imported Anixart metadata is preserved."
+  "metadataProviderCoverageNote": "Manual ID linking and metadata lookup support MAL, AniList, Shikimori, AnimeGO, and YummyAnime. Live Anixart metadata lookup is disabled because a supported public endpoint has not been verified. Previously imported Anixart metadata is preserved."
 }
