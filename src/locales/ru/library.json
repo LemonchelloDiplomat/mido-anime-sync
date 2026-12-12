@@ -69,5 +69,10 @@
   "notLinked": "Не привязан",
   "idSaved": "ID сохранён",
   "localEntry": "локальная запись",
-  "internalId": "Внутренний ID"
+  "internalId": "Внутренний ID",
+  "seasonWinter": "Зима",
+  "seasonSpring": "Весна",
+  "seasonSummer": "Лето",
+  "seasonFall": "Осень",
+  "relatedWorks": "Связанные произведения"
 }
