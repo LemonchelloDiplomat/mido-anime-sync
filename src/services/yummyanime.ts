@@ -427,7 +427,6 @@ export function parseYummyAccountSnapshot(
       progress: progressKnown ? rawProgress : 0,
       score: scoreKnown && rawScore! > 0 ? Math.round(rawScore! * 10) : null,
       favorite: favoriteKnown ? userList.is_fav as boolean : false,
-        updatedAtKnown,
       updatedAt,
       source: "yummyanime",
       sourceMetadata: {
@@ -435,6 +434,7 @@ export function parseYummyAccountSnapshot(
         progressKnown,
         scoreKnown,
         favoriteKnown,
+        updatedAtKnown,
         originalScore: user.rate ?? null,
         scoreScale: 10,
       },
