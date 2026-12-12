@@ -97,12 +97,12 @@ export function DataManagementPanel({
         <div>
           <div className="eyebrow">LOCAL MAINTENANCE</div>
           <h2>{translate(locale, "common", "localMaintenance")}</h2>
-          <p>Эти инструменты не меняют данные на MAL, AniList, Shikimori, AnimeGO, YummyAnime или Anixart.</p>
+          <p>{translate(locale, "common", "maintenanceScope")}</p>
         </div>
         <article className="data-danger-card">
           <div>
             <strong>{translate(locale, "common", "deleteLocalLibrary")}</strong>
-            <p>Удалит локальные тайтлы, личные записи, исходные записи сервисов, связи, решения конфликтов и ожидающие удаления. История синхронизации и подключения аккаунтов сохранятся. Перед очисткой будет создана резервная копия.</p>
+            <p>{translate(locale, "common", "deleteLibraryWarning")}</p>
           </div>
           <button className="danger-button" type="button" onClick={onClearLibrary} disabled={loading || libraryCount === 0 || busy || deletingLibrary}>
             {deletingLibrary ? translate(locale, "common", "clearing") : translate(locale, "common", "clearLocalLibrary")}
