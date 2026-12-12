@@ -23,7 +23,7 @@ The pull-request workflow must pass:
 4. `npm run check:extension`
 5. `npm run check:server`
 6. `npm run build`
-7. Windows `cargo check --manifest-path src-tauri/Cargo.toml`
+7. Windows `cargo check --manifest-path src-tauri/Cargo.toml`\n8. Windows `npm run tauri:build` with NSIS installed, producing the configured NSIS installer
 
 ## Manual release smoke checklist
 
@@ -36,7 +36,7 @@ These checks require the user's actual Windows installation, existing IndexedDB 
 - [ ] Export a JSON backup. Confirm the file is created and has a non-zero size.
 - [ ] Import a test JSON or MAL XML file and inspect the preview. Cancel it; confirm the existing library count and records remain unchanged.
 - [ ] Open restore preview from a known backup and cancel before applying it. Confirm no data replacement occurred.
-- [ ] At a narrow window width (360 px or greater), verify no horizontal page overflow, navigation labels are exposed to assistive technology, and all controls remain keyboard reachable.
+- [ ] At a narrow browser width (360 px or greater), verify no horizontal page overflow, navigation labels are exposed to assistive technology, and all controls remain keyboard reachable. The native Tauri window currently enforces a 960 px minimum width in `src-tauri/tauri.conf.json`; verify the desktop layout at that supported minimum.
 - [ ] Verify that cleanup is disabled while sync/import/restore/export is active. Do not execute full-library deletion as a release smoke test.
 
 ## Release gate
