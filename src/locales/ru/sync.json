@@ -51,5 +51,7 @@
   "noQueueErrors": "Ошибок в очереди AnimeGO нет.",
   "successCount": "Успешно:",
   "errorCount": "Ошибки:",
-  "waitingCount": "Ожидают:"
+  "waitingCount": "Ожидают:",
+  "listAvailable": "Чтение личного списка доступно.",
+  "listUnavailable": "Личный список недоступен."
 }
