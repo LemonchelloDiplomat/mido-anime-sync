@@ -23,7 +23,7 @@ The pull-request workflow must pass:
 4. `npm run check:extension`
 5. `npm run check:server`
 6. `npm run build`
-7. Windows `cargo check --manifest-path src-tauri/Cargo.toml`\n8. Windows `npm run tauri:build` with NSIS installed, producing the configured NSIS installer
+7. Windows `cargo check --manifest-path src-tauri/Cargo.toml`\n8. Windows `npm run tauri:build` with NSIS installed, producing the configured NSIS installer\n9. Upload the NSIS installer as the `mido-windows-nsis-installer` CI artifact (7-day retention)
 
 ## Manual release smoke checklist
 
