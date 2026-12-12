@@ -37,7 +37,7 @@ describe("Shikimori account list importer", () => {
     expect(snapshot.anime[0]).toMatchObject({
       id: "shikimori:32998",
       externalIds: { shikimori: "32998", myanimelist: "32998" },
-      titles: { romaji: "91 Days", synonyms: ["91 день"] },
+      titles: { romaji: "91 Days", russian: "91 день", synonyms: ["91 день"] },
       format: "TV",
       year: 2016,
       startDate: "2016-07-09",
