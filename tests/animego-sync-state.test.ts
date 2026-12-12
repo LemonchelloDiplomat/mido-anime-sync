@@ -10,7 +10,16 @@ import {
 const DATABASE_NAME = "mido-anime-sync-animego-state";
 
 async function resetState() {
-  const db = await openDB(DATABASE_NAME, 1);
+  const db = await openDB(DATABASE_NAME, 1, {
+    upgrade(database) {
+      if (!database.objectStoreNames.contains("baselines")) {
+        database.createObjectStore("baselines", { keyPath: "externalId" });
+      }
+      if (!database.objectStoreNames.contains("conflicts")) {
+        database.createObjectStore("conflicts", { keyPath: "id" });
+      }
+    },
+  });
   await db.clear("baselines");
   await db.clear("conflicts");
   db.close();
