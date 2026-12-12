@@ -3404,9 +3404,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             <section className="import-preview restore-preview">
               <div className="import-preview-heading">
                 <div>
-                  <div className="eyebrow">FULL RESTORE</div>
-                  <h2>Предварительный просмотр восстановления</h2>
-                  <p>Это полная замена библиотеки данными из резервной копии, а не обычное добавление или объединение.</p>
+                  <div className="eyebrow">{translate(appLocale, "library", "fullRestoreEyebrow")}</div>
+                  <h2>{translate(appLocale, "library", "restorePreviewTitle")}</h2>
+                  <p>{translate(appLocale, "library", "restorePreviewDescription")}</p>
                 </div>
                 <button
                   className="small-action"
@@ -3417,16 +3417,16 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   }}
                   disabled={restoring}
                 >
-                  Отменить
+                  {translate(appLocale, "library", "cancel")}
                 </button>
               </div>
 
               <div className="import-summary restore-summary">
-                <div className="import-summary-card"><span>Всего изменений</span><strong>{restorePreview.summary.total}</strong></div>
-                <div className="import-summary-card new"><span>Добавится</span><strong>{restorePreview.summary.added}</strong></div>
-                <div className="import-summary-card matched"><span>Обновится</span><strong>{restorePreview.summary.updated}</strong></div>
-                <div className="import-summary-card review"><span>Будет удалено</span><strong>{restorePreview.summary.removed}</strong></div>
-                <div className="import-summary-card"><span>Без изменений</span><strong>{restorePreview.summary.unchanged}</strong></div>
+                <div className="import-summary-card"><span>{translate(appLocale, "library", "totalChanges")}</span><strong>{restorePreview.summary.total}</strong></div>
+                <div className="import-summary-card new"><span>{translate(appLocale, "library", "willBeAdded")}</span><strong>{restorePreview.summary.added}</strong></div>
+                <div className="import-summary-card matched"><span>{translate(appLocale, "library", "willUpdate")}</span><strong>{restorePreview.summary.updated}</strong></div>
+                <div className="import-summary-card review"><span>{translate(appLocale, "library", "willBeRemoved")}</span><strong>{restorePreview.summary.removed}</strong></div>
+                <div className="import-summary-card"><span>{translate(appLocale, "library", "unchanged")}</span><strong>{restorePreview.summary.unchanged}</strong></div>
               </div>
 
               <div className="restore-collections">
@@ -3439,22 +3439,22 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 ] as const).map(([label, counts]) => (
                   <div className="restore-collection-row" key={label}>
                     <strong>{label}</strong>
-                    <span>+{counts.added} · обновится {counts.updated} · удалится {counts.removed}</span>
+                    <span>+{counts.added} · {translate(appLocale, "library", "willUpdate").toLowerCase()} {counts.updated} · {translate(appLocale, "library", "willBeRemoved").toLowerCase()} {counts.removed}</span>
                   </div>
                 ))}
               </div>
 
               {restorePreview.conflicts.length > 0 && (
                 <div className="import-safety-note">
-                  <strong>Изменения внешних ID: {restorePreview.conflicts.length}</strong>
-                  <p>В резервной копии отличаются внешние идентификаторы MAL/AniList. При полном восстановлении будут использованы значения из резервной копии.</p>
+                  <strong>{translate(appLocale, "library", "restoreIdChanges").replace("{{count}}", String(restorePreview.conflicts.length))}</strong>
+                  <p>{translate(appLocale, "library", "restoreIdWarning")}</p>
                 </div>
               )}
 
               <div className="restore-warning">
-                <strong>Внимание: текущая библиотека будет заменена целиком.</strong>
-                <p>Записи, которых нет в резервной копии, будут удалены. Перед восстановлением приложение автоматически скачает текущую библиотеку отдельным JSON-файлом. Незавершённые операции синхронизации будут отмечены как прерванные. Ожидающие удаления из резервной копии также будут восстановлены и потребуют подтверждения при следующей синхронизации.</p>
-                <p>Файл: {restoreFormat}. После проверки нажми «Восстановить библиотеку» для подтверждения.</p>
+                <strong>{translate(appLocale, "library", "restoreAttention")}</strong>
+                <p>{translate(appLocale, "library", "restoreDetailsWarning")}</p>
+                <p>{translate(appLocale, "library", "restoreFileConfirmation").replace("{{file}}", restoreFormat)}</p>
               </div>
 
               <div className="import-actions">
@@ -3467,7 +3467,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   }}
                   disabled={restoring}
                 >
-                  Отмена
+                  {translate(appLocale, "library", "cancelAction")}
                 </button>
                 <button
                   className="add-button restore-confirm-button"
