@@ -1061,6 +1061,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         titleUrl: typeof titleUrl === "string" ? titleUrl : "",
         local: localValues,
         remote: remoteValues,
+        localUpdatedAt: localEntry?.updatedAt,
         updatedAt: row.entry.updatedAt,
       });
       detectedConflicts += result.conflicts.length;
