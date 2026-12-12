@@ -129,9 +129,8 @@ export function parseAniListAccountList(
     const endDate = formatDate(media.endDate);
     const startDateParts = mapPartialDate(media.startDate);
     const endDateParts = mapPartialDate(media.endDate);
-    const updatedAt = Number.isFinite(raw.updatedAt) && raw.updatedAt > 0
-      ? new Date(raw.updatedAt * 1000).toISOString()
-      : exportedAt;
+    const updatedAtKnown = Number.isFinite(raw.updatedAt) && raw.updatedAt > 0;
+    const updatedAt = updatedAtKnown ? new Date(raw.updatedAt * 1000).toISOString() : exportedAt;
     const averageScore = typeof media.averageScore === "number" && Number.isFinite(media.averageScore) && media.averageScore > 0 && media.averageScore <= 100 ? media.averageScore : null;
     const meanScore = typeof media.meanScore === "number" && Number.isFinite(media.meanScore) && media.meanScore > 0 && media.meanScore <= 100 ? media.meanScore : null;
     const identity: AnimeIdentity = {
@@ -211,6 +210,7 @@ export function parseAniListAccountList(
       progress: progressKnown ? raw.progress : 0,
       score: normalizeScore(Number(raw.score), scoreFormat),
       favorite: favoriteKnown ? media.isFavourite! : false,
+        updatedAtKnown,
       updatedAt,
       source: "anilist",
       sharedMetadata: {
