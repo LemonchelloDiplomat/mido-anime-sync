@@ -35,7 +35,7 @@ describe("anime metadata merge", () => {
     });
   });
 
-  it("does not create an empty provider metrics object from an all-null response", () => {
+  it("preserves explicit null metrics instead of converting them to zero", () => {
     const existing = anime();
     const incoming = anime({
       providerScores: { anilist: { averageScore: null, meanScore: null } },
@@ -43,7 +43,7 @@ describe("anime metadata merge", () => {
 
     const merged = mergeAnimeMetadata(existing, incoming);
 
-    expect(merged.providerScores?.anilist).toBeUndefined();
+    expect(merged.providerScores?.anilist).toEqual({ averageScore: null, meanScore: null });
   });
 
   it("retains non-score provider metrics when score values are unavailable", () => {
@@ -56,6 +56,6 @@ describe("anime metadata merge", () => {
 
     const merged = mergeAnimeMetadata(existing, incoming);
 
-    expect(merged.providerScores?.myanimelist).toEqual({ rank: 42, members: 9000 });
+    expect(merged.providerScores?.myanimelist).toEqual({ averageScore: null, rank: 42, members: 9000 });
   });
 });
