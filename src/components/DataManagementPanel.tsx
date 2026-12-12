@@ -1,6 +1,8 @@
-import type { ChangeEvent } from "react";\nimport { translate, type AppLocale } from "../i18n.js";
+import type { ChangeEvent } from "react";
+import { translate, type AppLocale } from "../i18n.js";
 
-type Props = {\n  locale: AppLocale;
+type Props = {
+  locale: AppLocale;
   libraryCount: number;
   loading: boolean;
   repositoryReady: boolean;
@@ -19,6 +21,7 @@ type Props = {\n  locale: AppLocale;
 };
 
 export function DataManagementPanel({
+  locale,
   libraryCount,
   loading,
   repositoryReady,
@@ -44,7 +47,7 @@ export function DataManagementPanel({
           <h1>{translate(locale, "common", "dataHeading")}</h1>
           <p>{translate(locale, "common", "dataDescription")}</p>
         </div>
-        <div className="data-library-count"><strong>{libraryCount.toLocaleString("ru-RU")}</strong><span>{translate(locale, "common", "titleCount")}</span></div>
+        <div className="data-library-count"><strong>{libraryCount.toLocaleString(locale === "ru" ? "ru-RU" : locale === "ja" ? "ja-JP" : "en-US")}</strong><span>{translate(locale, "common", "titleCount")}</span></div>
       </header>
 
       {error && <div className="error-message data-management-error" role="alert">{error}</div>}
