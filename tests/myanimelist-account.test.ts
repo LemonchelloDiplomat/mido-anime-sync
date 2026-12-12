@@ -46,6 +46,7 @@ describe("MyAnimeList account list importer", () => {
       episodes: 28,
       averageScore: 9.3,
       posterUrl: "https://example.com/frieren.jpg",
+      posterSource: "MyAnimeList",
       ageRating: "PG13",
       releaseStatus: "RELEASED",
     });
