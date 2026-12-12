@@ -1091,6 +1091,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         remote: remoteValues,
         ...(localEntry?.updatedAt ? { localUpdatedAt: localEntry.updatedAt } : {}),
         updatedAt: row.entry.updatedAt,
+        // AnimeGO exposes the list fetch time, not a per-entry modified time.
+        remoteTimestampKnown: false,
       });
       detectedConflicts += result.conflicts.length;
       baselineUpdates.push(result.baseline);
