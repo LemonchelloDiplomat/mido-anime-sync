@@ -43,9 +43,9 @@ export function AppSidebar({
         </div>
       </div>
 
-      <div className="menu-label">РАБОЧЕЕ ПРОСТРАНСТВО</div>
-      <nav className="navigation" aria-label="Основная навигация">
-        {navigation.map(({ id, label, icon: Icon }) => (
+      <div className="menu-label">{translate(locale, "common", "workspaceLabel")}</div>
+      <nav className="navigation" aria-label={translate(locale, "common", "mainNavigation")}>
+        {navigation.map(({ id, key, icon: Icon }) => {\n          const label = translate(locale, "common", key);\n          return (
           <button
             className={`nav-item ${activePage === id ? "active" : ""}`}
             key={id}
