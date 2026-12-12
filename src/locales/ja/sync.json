@@ -266,5 +266,8 @@
   "savedLocalAndChecked": "ローカルに保存: {{date}} · 確認した記録: {{total}}件。レポートはアプリ再起動後も保持され、ライブラリは変更しません。",
   "errorRecordCountExplanation": "このカウンターはエラーのある記録数を示し、HTTPリクエスト数ではありません。",
   "originalScanRetrySummary": "最初の全件スキャン: {{date}}。再試行: {{retries}}。最初の結果は保持されています。",
-  "remainingErrors": "残りのエラー"
+  "remainingErrors": "残りのエラー",
+  "originalFullScan": "最初の全件スキャン",
+  "retryChecks": "再試行",
+  "originalResultsSaved": "最初の結果は保持されています"
 }
