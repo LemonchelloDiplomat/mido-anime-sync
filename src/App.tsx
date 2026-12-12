@@ -2496,7 +2496,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     [library, filters],
   );
   const dashboardSummary = useMemo(() => {
-    const watchingItems = library.filter((item) => item.entry?.status === "WATCHING");
+    const watchingItems = library\n      .filter((item) => item.entry?.status === "WATCHING")\n      .sort((a, b) => Date.parse(b.entry?.updatedAt ?? "") - Date.parse(a.entry?.updatedAt ?? ""));
     return {
       watching: watchingItems.length,
       completed: library.filter((item) => item.entry?.status === "COMPLETED").length,
