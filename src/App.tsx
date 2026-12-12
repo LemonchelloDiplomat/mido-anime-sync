@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getAnimePosterScore } from "./core/anime-metadata.js";
 import { getAppLocale, saveAppLocale, type AppLocale, t } from "./i18n.js";
 import type { ChangeEvent, FormEvent } from "react";
-import { Home, LibraryBig, Plug, History, Settings, Search } from "lucide-react";
+import { Search } from "lucide-react";
+import { AppSidebar, type AppPage } from "./components/AppSidebar.js";
 import { HomeDashboard } from "./components/HomeDashboard.js";
 
 import type {
@@ -2725,39 +2726,18 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           </div>
         </div>
       )}
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-logo">M</div>
-          <div>
-            <h2>Mido Anime Sync</h2>
-            <span>ANIME SYNC</span>
-          </div>
-        </div>
-
-        <div className="menu-label">МЕНЮ</div>
-
-        <nav className="navigation" aria-label="Основная навигация">
-          <button className={"nav-item " + (!historyOpen && !settingsOpen && !libraryOpen ? "active" : "")} type="button" onClick={() => { setHistoryOpen(false); setSettingsOpen(false); setLibraryOpen(false); }}>
-            <Home size={18} aria-hidden="true" /> <span>Главная</span>
-          </button>
-          <button className={"nav-item " + (libraryOpen ? "active" : "")} type="button" onClick={() => { setHistoryOpen(false); setSettingsOpen(false); setLibraryOpen(true); setFilters((current) => ({ ...current, status: "ALL" })); }}>
-            <LibraryBig size={18} aria-hidden="true" /> <span>Моя библиотека</span>
-          </button>
-          <button className={"nav-item " + (settingsOpen ? "active" : "")} type="button" onClick={() => { setHistoryOpen(false); setLibraryOpen(false); setSettingsOpen((value) => !value); }}>
-            <Plug size={18} aria-hidden="true" /> <span>Подключения</span>
-          </button>
-          <button className={"nav-item " + (historyOpen ? "active" : "")} type="button" onClick={() => { setSettingsOpen(false); setLibraryOpen(false); setHistoryOpen(true); }}>
-            <History size={18} aria-hidden="true" /> <span>История синхронизации</span>
-          </button>
-        </nav>
-
-        <div className="sidebar-bottom">
-          <button className="nav-item" type="button" disabled aria-disabled="true" title="Раздел настроек пока не реализован">
-            <Settings size={18} aria-hidden="true" /> <span>{appLocale === "ru" ? "Настройки" : appLocale === "ja" ? "設定" : "Settings"}</span>
-          </button>
-          <div className="version">mido-anime-sync v0.5</div>
-        </div>
-      </aside>
+      <AppSidebar
+        activePage={historyOpen ? "history" : settingsOpen ? "connections" : libraryOpen ? "library" : "home"}
+        settingsLabel={appLocale === "ru" ? "Настройки" : appLocale === "ja" ? "設定" : "Settings"}
+        onNavigate={(page: AppPage) => {
+          setHistoryOpen(page === "history");
+          setSettingsOpen(page === "connections");
+          setLibraryOpen(page === "library");
+          if (page === "library") {
+            setFilters((current) => ({ ...current, status: "ALL" }));
+          }
+        }}
+      />
 
       <main className="main">
         <header className="topbar">
