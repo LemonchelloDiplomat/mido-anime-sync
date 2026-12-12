@@ -53,5 +53,11 @@
   "errorCount": "Errors:",
   "waitingCount": "Pending:",
   "listAvailable": "Personal list reading is available.",
-  "listUnavailable": "Personal list is unavailable."
+  "listUnavailable": "Personal list is unavailable.",
+  "animegoLimitation1": "Personal-list reading uses authenticated site pages through the protected native session; this is not an official public API.",
+  "animegoLimitation2": "Writing statuses, progress, or ratings back to AnimeGO is not supported yet.",
+  "yummyanimeLimitation1": "The API is intended for personal use; commercial distribution requires separate permission from its owner.",
+  "yummyanimeLimitation2": "Lists and favorites sync separately; account progress and rating sync are not confirmed.",
+  "anixartLimitation1": "Only supported list import is available; automatic account connection is not implemented.",
+  "anixartLimitation2": "Writing statuses, ratings, or favorites back is not supported yet."
 }
