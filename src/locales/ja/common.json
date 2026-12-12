@@ -183,6 +183,8 @@
   "animeGoSyncFailed": "AnimeGOを同期できませんでした。",
   "yummyStatusUnsupported": "YummyAnimeには「再視聴中」に対応する個別リストがありません。ローカルの変更は保存されましたが、ステータスは送信されませんでした。",
   "yummyWriteQueueFailed": "ローカルの変更は保存されましたが、YummyAnimeの更新をキューに追加できませんでした。",
+  "yummyWriteQueued": "ローカルの変更は保存されました。YummyAnimeの確認待ちのため、キューに残して自動再試行します。",
+  "yummyWriteFailed": "ローカルの変更は保存されましたが、再試行後もYummyAnimeが確認しませんでした。アカウントを再接続してリストをインポートし、再試行してください。"
   "connectionsRefreshFailed": "接続状態を更新できませんでした。",
   "syncStatusRefreshFailed": "同期状態を更新できませんでした。",
   "backupExportCancelled": "バックアップの保存をキャンセルしました。",
