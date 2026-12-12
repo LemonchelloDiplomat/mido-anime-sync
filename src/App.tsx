@@ -158,9 +158,8 @@ const statusLabels: Record<AnimeStatus, string> = {
   REWATCHING: "Пересматриваю",
 };
 
-function AnimeCover({ url, score, onClick, label }: {
+function AnimeCover({ url, onClick, label }: {
   url?: string | null;
-  score?: number | null;
   onClick?: () => void;
   label?: string;
 }) {
@@ -179,11 +178,6 @@ function AnimeCover({ url, score, onClick, label }: {
           <span>✦</span>
           <small>ANIME</small>
         </>
-      )}
-      {score != null && (
-        <span className={`poster-score ${score >= 8 ? "excellent" : score >= 7 ? "good" : score >= 5 ? "average" : "poor"}`}>
-          {score.toFixed(1)}
-        </span>
       )}
     </>
   );
@@ -634,6 +628,20 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   }, [selectedAnime]);
 
   function openAnimeDetails(anime: AnimeIdentity) {
+    const localItem = library.find(({ anime: localAnime }) => sharesAnimeIdentity(anime, localAnime));
+    if (localItem?.entry) {
+      setEditingId(localItem.anime.id);
+      setForm({
+        ...emptyForm,
+        progress: String(localItem.entry.progress ?? 0),
+        status: localItem.entry.status,
+        score: localItem.entry.score == null ? "" : String(localItem.entry.score),
+        favorite: Boolean(localItem.entry.favorite),
+      });
+    } else {
+      setEditingId(null);
+      setForm(emptyForm);
+    }
     setSelectedAnime(anime);
   }
 
@@ -2311,18 +2319,23 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     setModalOpen(true);
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(
+    event: FormEvent<HTMLFormElement>,
+    nextForm: AnimeForm = form,
+    targetId: string | null = editingId,
+    closeModal = true,
+  ) {
     event.preventDefault();
-    if (!repository || saving || !editingId) return;
+    if (!repository || saving || !targetId) return;
 
-    const previous = library.find((item) => item.anime.id === editingId);
+    const previous = library.find((item) => item.anime.id === targetId);
     if (!previous?.entry) {
       setError("Личная запись больше не найдена. Обнови библиотеку и повтори попытку.");
       return;
     }
 
-    const progress = Number(form.progress);
-    const score = form.score.trim() === "" ? null : Number(form.score);
+    const progress = Number(nextForm.progress);
+    const score = nextForm.score.trim() === "" ? null : Number(nextForm.score);
     const totalEpisodes = previous.anime.episodes ?? null;
 
     if (
@@ -2342,10 +2355,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       const entry: AnimeListEntry = {
         ...previous.entry,
         animeId: previous.anime.id,
-        status: form.status,
+        status: nextForm.status,
         progress,
         score,
-        favorite: form.favorite,
+        favorite: nextForm.favorite,
         updatedAt: new Date().toISOString(),
       };
 
@@ -2388,14 +2401,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }
 
       if (animeGoExternalId && typeof animeGoTitleUrl === "string" &&
-          form.status !== previous.entry.status) {
+          nextForm.status !== previous.entry.status) {
         try {
           await animeGoProviderWriteQueue.enqueue({
             provider: "animego",
             kind: "status",
             externalId: animeGoExternalId,
             titleUrl: animeGoTitleUrl,
-            payload: { status: form.status },
+            payload: { status: nextForm.status },
           });
           await animeGoQueueRunnerRef.current?.wake();
         } catch {
@@ -2430,14 +2443,30 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }
 
       await refreshLibrary();
-      setModalOpen(false);
-      setForm(emptyForm);
-      setEditingId(null);
+      if (closeModal) {
+        setModalOpen(false);
+        setForm(emptyForm);
+        setEditingId(null);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не удалось сохранить личную запись.");
     } finally {
       setSaving(false);
     }
+  }
+
+  function saveInlinePersonal(patch: Partial<Pick<AnimeForm, "status" | "progress" | "score" | "favorite">>) {
+    const item = selectedLibraryItem;
+    if (!item?.entry || saving) return;
+    const nextForm = { ...form, ...patch };
+    setEditingId(item.anime.id);
+    setForm(nextForm);
+    void handleSubmit(
+      { preventDefault: () => undefined } as FormEvent<HTMLFormElement>,
+      nextForm,
+      item.anime.id,
+      false,
+    );
   }
 
   async function handleDelete(id: string) {
@@ -3767,7 +3796,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     <article className="anime-card" key={anime.id}>
                       <AnimeCover
                         url={anime.posterUrl ?? null}
-                        score={getAnimePosterScore(anime)}
                         onClick={() => openAnimeDetails(anime)}
                         label={`Открыть страницу: ${title}`}
                       />
@@ -3809,16 +3837,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                               <span className="status-label">
                                 {entry.source === "anixart" && entry.sourceMetadata?.statusKnown === false && entry.favorite ? "Избранное" : statusLabels[entry.status]}
                               </span>
-
-                              {entry.favorite && (
-                                <span className="favorite-label">★</span>
-                              )}
-
-                              {entry.score !== null && (
-                                <span className="score-label">
-                                  Оценка: {entry.score}/100
+                              {entry.favorite && <span className="favorite-label" aria-label="В избранном">★</span>}
+                              {getAnimePosterScore(anime) != null && (
+                                <span className={`catalog-score-label ${getAnimePosterScore(anime)! >= 7 ? "score-high" : getAnimePosterScore(anime)! >= 5 ? "score-medium" : "score-low"}`}>
+                                  <span aria-hidden="true">★</span> {getAnimePosterScore(anime)!.toFixed(1)}
                                 </span>
                               )}
+                              {entry.score !== null && <span className="score-label">Моя оценка: {(entry.score / 10).toFixed(1)}/10</span>}
                             </div>
 
                             <div className="progress-info">
@@ -3848,24 +3873,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                         )}
                       </div>
 
-                      <div className="card-actions">
-                        <button
-                          className="small-action"
-                          onClick={() =>
-                            entry ? openEditModal({ anime, entry }) : undefined
-                          }
-                          disabled={!entry}
-                        >
-                          Моя запись
-                        </button>
 
-                        <button
-                          className="small-action delete-action"
-                          onClick={() => void handleDelete(anime.id)}
-                        >
-                          Удалить
-                        </button>
-                      </div>
                     </article>
                   );
                 })}
@@ -3980,7 +3988,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             {detailsError && <p className="catalog-error" role="alert">{detailsError}</p>}
             {selectedDisplayAnime && (
               <>
-                {(animeDetails?.bannerImage ?? selectedDisplayAnime.bannerUrl) && <div className="anime-detail-banner" style={{ backgroundImage: `linear-gradient(90deg, #101016 0%, #10101655 100%), url("${animeDetails?.bannerImage ?? selectedDisplayAnime.bannerUrl}")` }} />}
+                <div
+                  className={`anime-detail-banner ${animeDetails?.bannerImage || selectedDisplayAnime.bannerUrl ? "" : "anime-detail-banner-fallback"}`}
+                  style={{
+                    backgroundImage: `linear-gradient(90deg, #101016 0%, #10101655 52%, #10101699 100%), url("${animeDetails?.bannerImage ?? selectedDisplayAnime.bannerUrl ?? selectedDisplayAnime.posterUrl ?? ""}")`,
+                  }}
+                  aria-hidden="true"
+                />
                 <div className="anime-detail-main">
                   {selectedDisplayAnime.posterUrl
                     ? <img className="anime-detail-poster" src={selectedDisplayAnime.posterUrl} alt={selectedDisplayAnime.titles.english ?? selectedDisplayAnime.titles.romaji ?? "Постер аниме"} />
@@ -4000,19 +4014,85 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 </div>
                 <div className="anime-detail-actions">
                   {selectedLibraryItem?.entry ? (
-                    <button type="button" className="add-button" onClick={() => openEditModal(selectedLibraryItem)}>
-                      <span>✎</span> Изменить мою запись
-                    </button>
+                    <section className="anime-detail-personal" aria-label="Моя запись">
+                      <div className="anime-detail-personal-heading">
+                        <div>
+                          <strong>Моя запись</strong>
+                          <span>Изменения сохраняются в личной библиотеке</span>
+                        </div>
+                        <button
+                          type="button"
+                          className={`favorite-toggle ${form.favorite ? "is-favorite" : ""}`}
+                          aria-pressed={form.favorite}
+                          onClick={() => saveInlinePersonal({ favorite: !form.favorite })}
+                          disabled={saving}
+                        >
+                          <span aria-hidden="true">{form.favorite ? "★" : "☆"}</span>
+                          {form.favorite ? "В избранном" : "Добавить в избранное"}
+                        </button>
+                      </div>
+                      <div className="anime-detail-personal-grid">
+                        <label>
+                          <span>Статус просмотра</span>
+                          <select
+                            value={form.status}
+                            onChange={(event) => saveInlinePersonal({ status: event.target.value as AnimeStatus })}
+                            disabled={saving}
+                          >
+                            {Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+                          </select>
+                        </label>
+                        <label>
+                          <span>Прогресс просмотра</span>
+                          <input
+                            type="number"
+                            min="0"
+                            max={selectedDisplayAnime.episodes ?? undefined}
+                            value={form.progress}
+                            onChange={(event) => {
+                              const value = event.target.value;
+                              setForm((current) => ({ ...current, progress: value }));
+                            }}
+                            onBlur={() => saveInlinePersonal({ progress: form.progress })}
+                            disabled={saving}
+                          />
+                        </label>
+                      </div>
+                      <div className="personal-rating-control">
+                        <div className="personal-rating-heading">
+                          <label htmlFor="anime-personal-score">Моя оценка</label>
+                          <strong>{form.score === "" ? "Не оценено" : `${(Number(form.score) / 10).toFixed(1)}/10`}</strong>
+                        </div>
+                        <div className="personal-rating-slider">
+                          <span aria-hidden="true">0</span>
+                          <input
+                            id="anime-personal-score"
+                            type="range"
+                            min="0"
+                            max="10"
+                            step="0.5"
+                            value={form.score === "" ? 0 : Number(form.score) / 10}
+                            onChange={(event) => {
+                              const value = String(Math.round(Number(event.target.value) * 10));
+                              setForm((current) => ({ ...current, score: value }));
+                            }}
+                            onMouseUp={() => saveInlinePersonal({ score: form.score === "" ? "0" : form.score })}
+                            onTouchEnd={() => saveInlinePersonal({ score: form.score === "" ? "0" : form.score })}
+                            onKeyUp={() => saveInlinePersonal({ score: form.score === "" ? "0" : form.score })}
+                            disabled={saving}
+                          />
+                          <span aria-hidden="true">10</span>
+                        </div>
+                        <div className="personal-rating-source">
+                          <span>★ Оценка каталога: {getAnimePosterScore(selectedDisplayAnime)?.toFixed(1) ?? "Нет данных"}</span>
+                          <span>Моя оценка: {form.score === "" ? "Нет" : (Number(form.score) / 10).toFixed(1)}</span>
+                        </div>
+                      </div>
+                    </section>
                   ) : (
                     <button type="button" className="add-button" disabled={addingCatalogId !== null} onClick={() => void addCatalogAnime(selectedDisplayAnime)}>
                       {addingCatalogId === selectedDisplayAnime.id ? "Добавляем..." : "＋ Добавить в мою библиотеку"}
                     </button>
-                  )}
-                  {selectedLibraryItem?.entry && (
-                    <span className="anime-detail-personal-status">
-                      {statusLabels[selectedLibraryItem.entry.status]} · {selectedLibraryItem.entry.progress} эп.
-                      {selectedLibraryItem.entry.score !== null ? ` · ${selectedLibraryItem.entry.score}/100` : ""}
-                    </span>
                   )}
                   {catalogActionMessage && <span className="catalog-action-inline" role="status">{catalogActionMessage}</span>}
                 </div>
