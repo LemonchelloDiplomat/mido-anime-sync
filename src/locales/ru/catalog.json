@@ -43,7 +43,7 @@
   "metadataAlreadyLinked": "Уже привязано",
   "notLinked": "нет",
   "metadataSearching": "Ищем кандидатов…",
-  "metadataFindIds": "Найти MAL / AniList / Shikimori ID",
+  "metadataFindIds": "Найти ID в пяти каталогах",
   "metadataNoMatches": "Совпадений не найдено. Попробуй другое название, транслитерацию или оригинальное написание.",
   "metadataSearchFailed": "Не удалось выполнить поиск кандидатов.",
   "metadataLinksSaved": "Связи подтверждены. Сохранены только выбранные внешние ID; личные данные не изменены.",
