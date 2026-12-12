@@ -4081,3 +4081,12 @@ body {
 @media (max-width: 380px) {
   .search-page { left: 60px; }
 }
+
+
+.anime-detail-poster-placeholder {
+  display: grid;
+  place-items: center;
+  color: #b89df2;
+  font-size: 54px;
+  background: linear-gradient(145deg, #332943, #1b1a26);
+}
