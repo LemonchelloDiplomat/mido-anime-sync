@@ -86,7 +86,11 @@ export function mergeAnimeGoTitleMetadata(
     genres: current.genres?.length ? current.genres : (incoming.genres ?? []),
     ageRating: current.ageRating ?? incoming.ageRating ?? null,
     posterUrl: currentPoster ?? incomingPoster,
-    averageScore: current.averageScore ?? incoming.averageScore ?? null,
+    averageScore: typeof current.averageScore === "number" && Number.isFinite(current.averageScore) && current.averageScore > 0
+      ? current.averageScore
+      : typeof incoming.averageScore === "number" && Number.isFinite(incoming.averageScore) && incoming.averageScore > 0
+        ? incoming.averageScore
+        : null,
     startDate: current.startDate ?? incoming.startDate ?? null,
     ...((current.releaseStatus ?? incoming.releaseStatus) ? { releaseStatus: current.releaseStatus ?? incoming.releaseStatus! } : {}),
   };
