@@ -36,7 +36,7 @@ export function getAppLocale(): AppLocale {
 
 export const i18n = i18next.createInstance();
 
-void i18n.use(initReactI18next).init({
+export const i18nReady = i18n.use(initReactI18next).init({
   resources: {
     ru: { common: ruCommon, library: ruLibrary, catalog: ruCatalog, settings: ruSettings, sync: ruSync },
     en: { common: enCommon, library: enLibrary, catalog: enCatalog, settings: enSettings, sync: enSync },
