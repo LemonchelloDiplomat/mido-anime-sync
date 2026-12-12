@@ -2713,8 +2713,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         animeGoProviderWriteQueue.list(),
         listAnimeGoConflicts(),
       ]);
-      setHistoryOperations(Array.isArray(operations) ? operations : []);
-      setHistorySessionRecords(Array.isArray(sessions) ? sessions : []);
+      setHistoryOperations(Array.isArray(operations)
+        ? operations.filter((operation): operation is SyncOperation =>
+            Boolean(operation && typeof operation.id === "string" && operation.id.length > 0))
+        : []);
+      setHistorySessionRecords(Array.isArray(sessions)
+        ? sessions.filter((session): session is SyncSession =>
+            Boolean(session && typeof session.sessionId === "string" && session.sessionId.length > 0))
+        : []);
       setSyncQueueSummary({
         pending: jobs.filter((job) => job.state === "pending").length,
         processing: jobs.filter((job) => job.state === "processing").length,
