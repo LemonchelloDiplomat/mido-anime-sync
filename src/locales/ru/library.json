@@ -122,5 +122,7 @@
   "catalogUpdating": "Обновляем данные...",
   "refreshCatalog": "↻ Обновить данные каталога",
   "enrichLibrary": "Обогащаем библиотеку",
-  "metadataUpdating": "Обновление каталожных данных"
+  "metadataUpdating": "Обновление каталожных данных",
+  "findInCatalog": "Найти аниме в каталоге",
+  "genresMissing": "Жанры пока не добавлены"
 }
