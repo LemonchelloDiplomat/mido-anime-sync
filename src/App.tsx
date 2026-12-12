@@ -325,7 +325,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [detailsError, setDetailsError] = useState("");
   const [statusDraft, setStatusDraft] = useState(statusLabels.PLANNING);
 
-  const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<AnimeForm>(emptyForm);
   const [saving, setSaving] = useState(false);
@@ -2298,41 +2297,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     }
   }
 
-  function openEditModal(item: LibraryItem) {
-    if (!item.entry) return;
-
-    setEditingId(item.anime.id);
-
-    setForm({
-      year: item.anime.year?.toString() ?? "",
-      format: item.anime.format ?? "",
-      genres: item.anime.genres?.join(", ") ?? "",
-      ageRating: item.anime.ageRating ?? "",
-      posterUrl: item.anime.posterUrl ?? "",
-      averageScore: item.anime.averageScore?.toString() ?? "",
-      startDate: item.anime.startDate ?? "",
-      releaseStatus: item.anime.releaseStatus ?? "",
-      title:
-        item.anime.titles.english ??
-        item.anime.titles.romaji ??
-        item.anime.titles.native ??
-        "",
-      subtitle: item.anime.titles.romaji ?? "",
-      episodes: item.anime.episodes?.toString() ?? "",
-      progress: item.entry.progress.toString(),
-      status: item.entry.status,
-      score: item.entry.score?.toString() ?? "",
-      favorite: item.entry.favorite,
-    });
-
-    setModalOpen(true);
-  }
-
   async function handleSubmit(
     event: FormEvent<HTMLFormElement>,
     nextForm: AnimeForm = form,
     targetId: string | null = editingId,
-    closeModal = true,
   ) {
     event.preventDefault();
     if (!repository || saving || !targetId) return;
@@ -2452,11 +2420,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }
 
       await refreshLibrary();
-      if (closeModal) {
-        setModalOpen(false);
-        setForm(emptyForm);
-        setEditingId(null);
-      }
+
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не удалось сохранить личную запись.");
     } finally {
@@ -2474,7 +2438,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       { preventDefault: () => undefined } as FormEvent<HTMLFormElement>,
       nextForm,
       item.anime.id,
-      false,
     );
   }
 
@@ -4243,102 +4206,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         </div>
       )}
 
-      {modalOpen && (
-        <div
-          className="modal-overlay"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !saving) {
-              setModalOpen(false);
-            }
-          }}
-        >
-          <form className="anime-modal" onSubmit={handleSubmit}>
-            <div className="modal-heading">
-              <div>
-                <h2>Моя запись</h2>
-                <p>Меняй статус, прогресс, оценку и избранное. Метаданные тайтла защищены.</p>
-              </div>
 
-              <button
-                type="button"
-                className="modal-close"
-                onClick={() => setModalOpen(false)}
-                disabled={saving}
-              >
-                ×
-              </button>
-            </div>
-
-            <div className="personal-entry-title">
-              <strong>{form.title || "Аниме"}</strong>
-              <span>Общие сведения о тайтле защищены и обновляются из каталогов.</span>
-            </div>
-
-            <div className="form-grid">
-              <label>
-                Прогресс просмотра
-                <input
-                  type="number"
-                  min="0"
-                  max={form.episodes ? Number(form.episodes) : undefined}
-                  step="1"
-                  value={form.progress}
-                  onChange={(event) => setForm({ ...form, progress: event.target.value })}
-                />
-                {form.episodes ? <small>Из {form.episodes} эпизодов</small> : <small>Количество серий не указано в каталоге</small>}
-              </label>
-              <label>
-                Моя оценка (0–100)
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="1"
-                  value={form.score}
-                  onChange={(event) => setForm({ ...form, score: event.target.value })}
-                  placeholder="Не оценено"
-                />
-              </label>
-            </div>
-
-            <label>
-              Статус просмотра
-              <select
-                value={form.status}
-                onChange={(event) => setForm({ ...form, status: event.target.value as AnimeStatus })}
-              >
-                {Object.entries(statusLabels).map(([value, label]) => (
-                  <option value={value} key={value}>{label}</option>
-                ))}
-              </select>
-            </label>
-
-            <label className="favorite-checkbox">
-              <input
-                type="checkbox"
-                checked={form.favorite}
-                onChange={(event) => setForm({ ...form, favorite: event.target.checked })}
-              />
-              В избранном
-            </label>
-
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="cancel-button"
-                onClick={() => setModalOpen(false)}
-                disabled={saving}
-              >
-                Отмена
-              </button>
-
-              <button type="submit" className="add-button" disabled={saving}>
-                {saving ? "Сохранение..." : "Сохранить"}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
     </div>
   );
 }
