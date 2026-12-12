@@ -37,7 +37,7 @@ export function AppSidebar({ activePage, locale, settingsLabel, onNavigate }: Ap
         <div className="brand-logo">M</div>
         <div className="brand-copy">
           <h2>Mido Anime Sync</h2>
-          <span>ANIME SYNC</span>
+          <span>{translate(locale, "common", "brandTagline")}</span>
         </div>
       </div>
 
