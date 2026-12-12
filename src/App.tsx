@@ -656,14 +656,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       const currentItems = await repository.getAll();
       const existing = currentItems.find(({ anime: current }) =>
         current.id === anime.id ||
-        (anime.externalIds.myanimelist != null &&
-          current.externalIds.myanimelist === anime.externalIds.myanimelist) ||
-        (anime.externalIds.anilist != null &&
-          current.externalIds.anilist === anime.externalIds.anilist) ||
-        (anime.externalIds.shikimori != null &&
-          current.externalIds.shikimori === anime.externalIds.shikimori) ||
-        (anime.externalIds.yummyanime != null &&
-          current.externalIds.yummyanime === anime.externalIds.yummyanime)
+        Object.entries(anime.externalIds).some(([provider, externalId]) =>
+          Boolean(externalId) && current.externalIds[provider as ServiceId] === externalId
+        )
       );
 
       const targetId = existing?.anime.id ?? anime.id;
@@ -3939,7 +3934,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           <section className="anime-detail-page" role="dialog" aria-modal="true" aria-labelledby="anime-detail-title">
             <header className="anime-detail-header">
               <span>Страница аниме</span>
-              <button type="button" onClick={() => setSelectedAnime(null)} aria-label="Вернуться в каталог" title="Вернуться в каталог">←</button>
+              <button type="button" onClick={() => setSelectedAnime(null)} aria-label="Закрыть страницу аниме" title="Назад">←</button>
             </header>
             {detailsLoading && <p className="catalog-hint">Загружаем подробную информацию...</p>}
             {detailsError && <p className="catalog-error" role="alert">{detailsError}</p>}
@@ -4015,7 +4010,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       </div>
                     </section>
                   )}
-                  {(selectedDisplayAnime.themes?.length || selectedDisplayAnime.demographics?.length || selectedDisplayAnime.producers?.length || selectedDisplayAnime.licensors?.length || selectedDisplayAnime.tags?.length || selectedDisplayAnime.staff?.length) && (
+                  {Boolean(selectedDisplayAnime.themes?.length || selectedDisplayAnime.demographics?.length || selectedDisplayAnime.producers?.length || selectedDisplayAnime.licensors?.length || selectedDisplayAnime.tags?.length || selectedDisplayAnime.staff?.length) && (
                     <section className="anime-production-section">
                       <h2>Производство и участники</h2>
                       {selectedDisplayAnime.themes?.length ? <p><strong>Темы:</strong> {selectedDisplayAnime.themes.join(", ")}</p> : null}
