@@ -146,7 +146,7 @@ export function normalizeYummyLists(payload:YummyRawLists):Array<{anime:AnimeIde
     ...(numberValue(objectValue(nested.remote_ids).myanimelist_id)!==null?{myanimelist:String(numberValue(objectValue(nested.remote_ids).myanimelist_id))}:{}),
     ...(numberValue(objectValue(nested.remote_ids).shikimori_id)!==null?{shikimori:String(numberValue(objectValue(nested.remote_ids).shikimori_id))}:{}),
    },
-   year,episodes,posterUrl:poster,
+   year,episodes,posterUrl:poster,posterSource:poster?"YummyAnime":null,
    ...(format?{format}:{}),
    ...(genres.length?{genres}:{}),
    ...(ageRating?{ageRating}:{}),
