@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getAnimePosterScore, getAnimeTitleForLocale } from "./core/anime-metadata.js";
 import { getAppLocale, saveAppLocale, translate, translateCount, type AppLocale, t } from "./i18n.js";
 import type { ChangeEvent, FormEvent } from "react";
-import { Search } from "lucide-react";
+import { Search, Star } from "lucide-react";
+import { WatchStatusSelect } from "./components/WatchStatusSelect.js";
 import { AppSidebar } from "./components/AppSidebar.js";
 import { getActiveAppPage, getAppNavigationState, type AppPage } from "./core/app-navigation.js";
 import { HomeDashboard } from "./components/HomeDashboard.js";
@@ -174,74 +175,70 @@ function getSeasonLabel(locale: AppLocale, season: string): string {
 
 function PersonalRatingControl({
   locale,
-  catalogScore,
   personalScore,
   disabled,
   onSave,
 }: {
   locale: AppLocale;
-  catalogScore: number | null;
   personalScore: string;
   disabled: boolean;
   onSave: (score: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(personalScore === "" ? "0" : String(Number(personalScore) / 10));
-
-  useEffect(() => {
-    setDraft(personalScore === "" ? "0" : String(Number(personalScore) / 10));
-  }, [personalScore]);
-
-  const scoreTone = catalogScore == null ? "" : catalogScore >= 7 ? "score-high" : catalogScore >= 5 ? "score-medium" : "score-low";
+  const [preview, setPreview] = useState<number | null>(null);
+  const currentScore = personalScore === "" ? null : Number(personalScore) / 10;
+  const visibleScore = preview ?? (currentScore == null ? 0 : Math.round(currentScore));
 
   return (
     <div
-      className="catalog-rating-control"
+      className={`personal-rating-control${open ? " is-open" : ""}`}
       onMouseEnter={() => { if (!disabled) setOpen(true); }}
-      onMouseLeave={() => setOpen(false)}
-      onFocus={() => setOpen(true)}
+      onMouseLeave={() => { setOpen(false); setPreview(null); }}
+      onFocus={() => { if (!disabled) setOpen(true); }}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setOpen(false);
+          setPreview(null);
+        }
       }}
     >
       <button
         type="button"
-        className={`catalog-rating-trigger ${scoreTone}`}
+        className="personal-rating-trigger"
         aria-expanded={open}
         aria-label={translate(locale, "library", "ratingControlAria")}
         onClick={() => setOpen((current) => !current)}
         disabled={disabled}
       >
-        <span aria-hidden="true">★</span>
-        {catalogScore == null ? translate(locale, "library", "rate") : catalogScore.toFixed(1)}
-        <span className="catalog-personal-score">
-          {personalScore === "" ? `${translate(locale, "library", "myScorePrefix")} —` : `${translate(locale, "library", "myScorePrefix")} ${(Number(personalScore) / 10).toFixed(1)}`}
-        </span>
+        <Star size={19} strokeWidth={1.8} aria-hidden="true" />
+        <strong>{currentScore == null ? "—" : currentScore.toFixed(1)}</strong>
+        <span>{translate(locale, "library", "personalScore")}</span>
       </button>
-      {open && (
-        <div className="catalog-rating-popover" role="group" aria-label={translate(locale, "library", "ratingScaleAria")}>
-          <div className="catalog-rating-popover-heading">
-            <span>{translate(locale, "library", "personalScore")}</span>
-            <strong>{Number(draft).toFixed(1)}/10</strong>
-          </div>
-          <div className="catalog-rating-slider">
-            <span>0</span>
-            <input
-              type="range"
-              min="0"
-              max="10"
-              step="0.5"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onPointerUp={() => onSave(String(Math.round(Number(draft) * 10)))}
-              onKeyUp={() => onSave(String(Math.round(Number(draft) * 10)))}
+      <div className="personal-rating-stars" role="group" aria-label={translate(locale, "library", "ratingScaleAria")} aria-hidden={!open}>
+        {Array.from({ length: 10 }, (_, index) => {
+          const score = index + 1;
+          const active = score <= visibleScore;
+          return (
+            <button
+              type="button"
+              key={score}
+              className={active ? "is-active" : ""}
+              aria-label={`${score} / 10`}
+              aria-pressed={currentScore === score}
+              tabIndex={open ? 0 : -1}
+              onMouseEnter={() => setPreview(score)}
+              onFocus={() => setPreview(score)}
+              onClick={() => {
+                onSave(String(score * 10));
+                setPreview(null);
+              }}
               disabled={disabled}
-              aria-label={translate(locale, "library", "ratingScaleAria")}
-            />
-            <span>10</span>
-          </div>
-        </div>
-      )}
+            >
+              <Star size={17} strokeWidth={1.9} fill={active ? "currentColor" : "none"} aria-hidden="true" />
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -463,7 +460,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [heroImage, setHeroImage] = useState<string | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState("");
-  const [statusDraft, setStatusDraft] = useState(getStatusLabel(getAppLocale(), "PLANNING"));
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<AnimeForm>(emptyForm);
@@ -797,11 +793,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         score: localItem.entry.score == null ? "" : String(localItem.entry.score),
         favorite: Boolean(localItem.entry.favorite),
       });
-      setStatusDraft(getStatusLabel(appLocale, localItem.entry.status));
     } else {
       setEditingId(null);
       setForm(emptyForm);
-      setStatusDraft(getStatusLabel(appLocale, "PLANNING"));
     }
     setSelectedAnime(anime);
   }
@@ -4302,41 +4296,36 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       <span>{selectedDisplayAnime.format ?? translate(appLocale, "library", "formatUnknown")}</span>
                       {selectedDisplayAnime.year && <span>{selectedDisplayAnime.year}</span>}
                       {selectedDisplayAnime.episodes && <span>{selectedDisplayAnime.episodes} {translate(appLocale, "library", "episodesShort")}</span>}
-                      <PersonalRatingControl locale={appLocale} catalogScore={getAnimePosterScore(selectedDisplayAnime)} personalScore={form.score} disabled={saving} onSave={(score) => saveInlinePersonal({ score })} />
+                      <PersonalRatingControl locale={appLocale} personalScore={form.score} disabled={saving} onSave={(score) => saveInlinePersonal({ score })} />
                     </div>
                     <div className="anime-detail-genres">{(selectedDisplayAnime.genres ?? []).map((genre) => <span key={genre}>{genre}</span>)}</div>
                     {selectedLibraryItem?.entry ? (
                       <div className="anime-detail-inline-controls" aria-label={translate(appLocale, "library", "libraryManagement")}>
-                        <label className="anime-detail-inline-field">
+                        <div className="anime-detail-inline-field anime-detail-status-field">
                           <span>{translate(appLocale, "library", "watchStatus")}</span>
-                          <input
-                            type="text"
-                            list="anime-status-options"
-                            value={statusDraft}
-                            onChange={(event) => {
-                              const value = event.target.value;
-                              setStatusDraft(value);
-                              const match = Object.keys(statusLabelKeys).find((status) => getStatusLabel(appLocale, status as AnimeStatus).toLocaleLowerCase() === value.trim().toLocaleLowerCase());
-                              if (match) saveInlinePersonal({ status: match as AnimeStatus });
-                            }}
-                            aria-label={translate(appLocale, "library", "status")}
+                          <WatchStatusSelect
+                            locale={appLocale}
+                            value={form.status}
                             disabled={saving}
+                            onChange={(status) => saveInlinePersonal({ status })}
                           />
-                          <datalist id="anime-status-options">
-                            {Object.keys(statusLabelKeys).map((value) => <option value={getStatusLabel(appLocale, value as AnimeStatus)} key={value} />)}
-                          </datalist>
-                        </label>
+                        </div>
                         <label className="anime-detail-inline-field anime-detail-progress-field">
                           <span>{translate(appLocale, "library", "progress")}</span>
-                          <input
-                            type="number"
-                            min="0"
-                            max={selectedDisplayAnime.episodes ?? undefined}
-                            value={form.progress}
-                            onChange={(event) => setForm((current) => ({ ...current, progress: event.target.value }))}
-                            onBlur={() => saveInlinePersonal({ progress: form.progress })}
-                            disabled={saving}
-                          />
+                          <div className="anime-detail-progress-control">
+                            <input
+                              type="number"
+                              min="0"
+                              max={selectedDisplayAnime.episodes ?? undefined}
+                              value={form.progress}
+                              onChange={(event) => setForm((current) => ({ ...current, progress: event.target.value }))}
+                              onBlur={() => saveInlinePersonal({ progress: form.progress })}
+                              disabled={saving}
+                            />
+                            <strong aria-label={translate(appLocale, "library", "episodeProgress").replace("{{progress}}", form.progress || "0").replace("{{total}}", String(selectedDisplayAnime.episodes ?? "—"))}>
+                              {form.progress || "0"} / {typeof selectedDisplayAnime.episodes === "number" && selectedDisplayAnime.episodes > 0 ? selectedDisplayAnime.episodes : "—"}
+                            </strong>
+                          </div>
                         </label>
                         <button
                           type="button"
