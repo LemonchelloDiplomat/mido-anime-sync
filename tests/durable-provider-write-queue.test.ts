@@ -24,7 +24,7 @@ describe("durable provider write queue", () => {
       provider: "yummyanime",
       kind: "status",
       externalId: "yummy-123",
-      payload: { listId: 7, status: "WATCHING" },
+      payload: { listId: 0, status: "WATCHING" },
     });
     const favorite = await queue.enqueue({
       provider: "yummyanime",
@@ -43,13 +43,13 @@ describe("durable provider write queue", () => {
       provider: "yummyanime",
       kind: "status",
       externalId: "yummy-456",
-      payload: { listId: 2, status: "PLANNING" },
+      payload: { listId: 1, status: "PLANNING" },
     });
     const latestStatus = await queue.enqueue({
       provider: "yummyanime",
       kind: "status",
       externalId: "yummy-456",
-      payload: { listId: 4, status: "WATCHING" },
+      payload: { listId: 0, status: "WATCHING" },
     });
     const favorite = await queue.enqueue({
       provider: "yummyanime",
@@ -65,7 +65,7 @@ describe("durable provider write queue", () => {
     await expect(queue.enqueue({
       provider: "yummyanime", kind: "status", externalId: "123",
       payload: { listId: -1, status: "WATCHING" },
-    })).rejects.toThrow("non-negative integer");
+    })).rejects.toThrow("list ID is invalid");
     await expect(queue.enqueue({
       provider: "yummyanime", kind: "favorite", externalId: "123",
       payload: {},
@@ -82,7 +82,7 @@ describe("durable provider write queue", () => {
       provider: "yummyanime",
       kind: "status",
       externalId: "yummy-789",
-      payload: { listId: 3, status: "COMPLETED" },
+      payload: { listId: 2, status: "COMPLETED" },
     });
     const db = await import("idb");
     const handle = await db.openDB("mido-anime-sync-provider-write-queue-yummyanime", 1);
