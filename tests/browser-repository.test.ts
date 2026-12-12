@@ -654,6 +654,47 @@ describe("BrowserAnimeRepository merge", () => {
     });
   });
 
+  it("does not let a fetch-time fallback timestamp override newer local personal data", async () => {
+    const repo = await createRepository();
+    const anime = makeAnime("unknown-provider-timestamp");
+    await repo.saveAnime(anime);
+    await repo.saveSourceEntries([
+      {
+        animeId: anime.id,
+        source: "local",
+        status: "WATCHING",
+        progress: 3,
+        score: 80,
+        favorite: true,
+        updatedAt: "2026-12-12T10:00:00.000Z",
+      },
+      {
+        animeId: anime.id,
+        source: "animego",
+        status: "COMPLETED",
+        progress: 12,
+        score: 90,
+        favorite: false,
+        updatedAt: "2026-12-13T10:00:00.000Z",
+        sourceMetadata: {
+          statusKnown: true,
+          progressKnown: true,
+          scoreKnown: true,
+          favoriteKnown: false,
+          updatedAtKnown: false,
+        },
+      },
+    ]);
+
+    expect(await repo.getEntry(anime.id)).toMatchObject({
+      source: "local",
+      status: "WATCHING",
+      progress: 3,
+      score: 80,
+      favorite: true,
+    });
+  });
+
   it("detects status conflicts through the repository", async () => {
     const repo = await createRepository();
 
