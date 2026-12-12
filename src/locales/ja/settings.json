@@ -1,0 +1,9 @@
+{
+  "language": "アプリの言語",
+  "languageDescription": "アプリの表示言語を選択します。",
+  "russian": "Русский",
+  "english": "English",
+  "japanese": "日本語",
+  "otherSettings": "その他の設定",
+  "otherSettingsDescription": "外観や動作に関する追加設定は、利用可能になり次第ここに追加されます。無効な項目は表示しません。"
+}
