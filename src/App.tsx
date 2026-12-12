@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { getAnimePosterScore } from "./core/anime-metadata.js";
+import { getAnimePosterScore, getAnimeTitleForLocale } from "./core/anime-metadata.js";
 import { getAppLocale, saveAppLocale, type AppLocale, t } from "./i18n.js";
 import type { ChangeEvent, FormEvent } from "react";
 import { Search } from "lucide-react";
@@ -3743,11 +3743,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             ) : (
               <div className="anime-list">
                 {filteredLibrary.map(({ anime, entry }) => {
-                  const title =
-                    anime.titles.english ??
-                    anime.titles.romaji ??
-                    anime.titles.native ??
-                    "Без названия";
+                  const title = getAnimeTitleForLocale(anime, appLocale);
 
                   const totalEpisodes = anime.episodes;
                   const progressKnown = entry?.sourceMetadata?.progressKnown !== false;
@@ -3971,10 +3967,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 />
                 <div className="anime-detail-main">
                   {selectedDisplayAnime.posterUrl
-                    ? <img className="anime-detail-poster" src={selectedDisplayAnime.posterUrl} alt={selectedDisplayAnime.titles.english ?? selectedDisplayAnime.titles.romaji ?? "Постер аниме"} />
+                    ? <img className="anime-detail-poster" src={selectedDisplayAnime.posterUrl} alt={getAnimeTitleForLocale(selectedDisplayAnime, appLocale)} />
                     : <div className="anime-detail-poster anime-detail-poster-placeholder" aria-hidden="true">✦</div>}
                   <div className="anime-detail-heading">
-                    <h1 id="anime-detail-title">{selectedDisplayAnime.titles.english ?? selectedDisplayAnime.titles.romaji ?? selectedDisplayAnime.titles.native}</h1>
+                    <h1 id="anime-detail-title">{getAnimeTitleForLocale(selectedDisplayAnime, appLocale)}</h1>
                     <p>{selectedDisplayAnime.titles.romaji ?? ""}</p>
                     {selectedDisplayAnime.titles.native && <p>{selectedDisplayAnime.titles.native}</p>}
                     <div className="anime-detail-tags">
@@ -4175,7 +4171,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                         {(animeDetails?.relations ?? []).map(({ relationType, anime }) => (
                           <button type="button" className="anime-relation-card" key={`${relationType}-${anime.id}`} onClick={() => openAnimeDetails(anime)}>
                             {anime.posterUrl ? <img src={anime.posterUrl} alt="" loading="lazy" /> : <span className="anime-relation-placeholder">✦</span>}
-                            <span><small>{relationType.replaceAll("_", " ")}</small><strong>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? "Без названия"}</strong><small>{anime.format ?? "Аниме"}{anime.year ? ` · ${anime.year}` : ""}</small></span>
+                            <span><small>{relationType.replaceAll("_", " ")}</small><strong>{getAnimeTitleForLocale(anime, appLocale)}</strong><small>{anime.format ?? "Аниме"}{anime.year ? ` · ${anime.year}` : ""}</small></span>
                           </button>
                         ))}
                       </div>
