@@ -4244,3 +4244,146 @@ body {
   font-size: 12px;
   line-height: 1.6;
 }
+
+
+
+/* UI-6: data management and application preferences */
+.data-management-page,
+.preferences-page {
+  width: min(100%, 1260px);
+  margin: 0 auto;
+  padding: 30px 34px 56px;
+  color: #eeeaf6;
+}
+.data-management-heading,
+.preferences-page > header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 22px;
+  margin-bottom: 26px;
+}
+.data-management-heading h1,
+.preferences-page > header h1 {
+  margin: 5px 0 7px;
+  font-size: clamp(24px, 3vw, 34px);
+  letter-spacing: -1px;
+}
+.data-management-heading p,
+.preferences-page > header p {
+  margin: 0;
+  color: #9691a5;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.data-library-count {
+  display: grid;
+  gap: 3px;
+  flex: 0 0 auto;
+  padding: 12px 16px;
+  border: 1px solid #302d3c;
+  border-radius: 12px;
+  background: #191821;
+  text-align: right;
+}
+.data-library-count strong { font-size: 23px; font-variant-numeric: tabular-nums; }
+.data-library-count span { color: #898296; font-size: 9px; }
+.data-management-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.data-management-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  min-height: 218px;
+  padding: 20px;
+  border: 1px solid #302d3c;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #1d1b27, #181720);
+}
+.data-card-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 13px;
+  border: 1px solid #494054;
+  border-radius: 11px;
+  background: #282331;
+  color: #c7b2f0;
+  font-size: 19px;
+}
+.data-management-card h2 { margin: 0 0 7px; font-size: 15px; }
+.data-management-card > p { flex: 1; margin: 0 0 16px; color: #9891a5; font-size: 10px; line-height: 1.65; }
+.data-management-card > small { margin-top: 10px; color: #777286; font-size: 9px; line-height: 1.5; }
+.data-management-card > button,
+.data-management-card > label { width: 100%; justify-content: center; }
+.data-file-button { position: relative; display: inline-flex; align-items: center; overflow: hidden; cursor: pointer; }
+.data-file-button input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.data-file-button.is-disabled { opacity: .5; pointer-events: none; }
+.data-action-status { width: 100%; margin: 10px 0 0 !important; color: #9bc9aa !important; font-size: 10px !important; }
+.data-maintenance-section { margin-top: 34px; }
+.data-maintenance-section > div:first-child { margin-bottom: 13px; }
+.data-maintenance-section h2 { margin: 5px 0 5px; font-size: 17px; }
+.data-maintenance-section > div:first-child p { margin: 0; color: #8d879b; font-size: 10px; line-height: 1.6; }
+.data-danger-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 22px;
+  padding: 18px 20px;
+  border: 1px solid #5a343c;
+  border-radius: 13px;
+  background: #21191f;
+}
+.data-danger-card strong { color: #f0c3c7; font-size: 12px; }
+.data-danger-card p { max-width: 760px; margin: 6px 0 0; color: #a9959c; font-size: 10px; line-height: 1.6; }
+.data-danger-card button { flex: 0 0 auto; }
+.preferences-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  max-width: 760px;
+  padding: 20px;
+  border: 1px solid #302d3c;
+  border-radius: 14px;
+  background: #191821;
+}
+.preferences-card h2 { margin: 0 0 5px; font-size: 14px; }
+.preferences-card p { margin: 0; color: #928ba0; font-size: 10px; }
+.preferences-card select {
+  min-width: 150px;
+  padding: 10px 12px;
+  border: 1px solid #3b3648;
+  border-radius: 8px;
+  background: #22202c;
+  color: #eeeaf6;
+  font: inherit;
+  font-size: 11px;
+}
+.preferences-note {
+  max-width: 760px;
+  margin-top: 16px;
+  padding: 16px 18px;
+  border: 1px solid #302d3c;
+  border-radius: 12px;
+  background: #17161f;
+}
+.preferences-note strong { font-size: 11px; }
+.preferences-note p { margin: 6px 0 0; color: #898296; font-size: 10px; line-height: 1.6; }
+
+@media (max-width: 760px) {
+  .data-management-page, .preferences-page { padding: 22px 18px 42px; }
+  .data-management-heading, .preferences-page > header { align-items: flex-start; flex-direction: column; }
+  .data-danger-card, .preferences-card { align-items: flex-start; flex-direction: column; }
+  .data-library-count { text-align: left; }
+}
+@media (max-width: 540px) {
+  .data-management-grid { grid-template-columns: 1fr; }
+  .data-management-card { min-height: 0; }
+  .preferences-card select { width: 100%; }
+}
