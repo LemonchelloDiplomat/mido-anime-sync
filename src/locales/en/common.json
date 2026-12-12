@@ -98,5 +98,6 @@
   "accountSecurityDescription": "Tokens are stored locally in encrypted form. Do not publish .env.local or the .local-data folder.",
   "watchEventSaving": "Saving progress…",
   "confirmUpdateProgress": "Confirm and update progress",
-  "user": "user"
+  "user": "user",
+  "accountConnectionsTitle": "Account connections"
 }
