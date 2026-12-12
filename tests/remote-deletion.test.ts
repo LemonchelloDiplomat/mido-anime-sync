@@ -292,7 +292,6 @@ describe("Shikimori remote deletion", () => {
       [shikimoriOperation],
       {
         deleteAccountEntry,
-        deleteDeletionIntent: vi.fn(async () => undefined),
         updateSyncOperation: vi.fn(async () => undefined),
       },
     );
