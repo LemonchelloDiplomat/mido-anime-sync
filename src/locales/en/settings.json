@@ -129,5 +129,6 @@
   "skipped": "skipped",
   "fields": "fields",
   "animeFields": "anime fields",
-  "userFields": "user fields"
+  "userFields": "user fields",
+  "statusUnknown": "Unknown status"
 }
