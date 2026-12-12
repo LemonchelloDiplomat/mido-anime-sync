@@ -129,6 +129,13 @@ describe("YummyAnime adapter", () => {
     expect(details.rating).toBeUndefined();
     expect(details.identity?.averageScore).toBeNull();
     expect(details.identity?.providerScores?.yummyanime?.averageScore).toBeUndefined();
+
+    const zeroRating = parseYummyDetails({
+      response: { anime_id: 10003, title: "Zero rating", rating: 0 },
+    });
+    expect(zeroRating.rating).toBeUndefined();
+    expect(zeroRating.identity?.averageScore).toBeNull();
+    expect(zeroRating.identity?.providerScores?.yummyanime?.averageScore).toBeUndefined();
   });
 
   it("maps episode variants and retains player URLs only in live catalog details", () => {
