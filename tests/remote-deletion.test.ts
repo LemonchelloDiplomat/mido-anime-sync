@@ -168,7 +168,7 @@ describe("safe remote deletion workflow", () => {
 
   it("keeps a deletion intent when read-back still contains the remote entry", async () => {
     const pending = new Map([[intent().id, intent()]]);
-    const journal = new Map([[operation().id, { ...operation(), status: "in_progress" as const }]]);
+    const journal = new Map<string, SyncOperation>([[operation().id, { ...operation(), status: "in_progress" }]]);
     const candidates = [{ intent: intent(), entry: entry() }];
     const result = await confirmRemoteDeletions(
       candidates,
