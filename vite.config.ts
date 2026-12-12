@@ -1,3 +1,4 @@
+import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath, URL } from "node:url";
 import { readFile } from "node:fs/promises";
 import { defineConfig } from "vite";
@@ -10,6 +11,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    tailwindcss(),
     react(),
     {
       name: "local-indexeddb-clone-dev-tool",
