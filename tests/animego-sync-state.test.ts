@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { openDB } from "idb";
 import {
   reconcileAnimeGoEntry,
+  resolveAnimeGoRemoteValues,
   saveAnimeGoBaseline,
 } from "../src/services/animego-sync-state.js";
 
@@ -26,6 +27,49 @@ const remote = { status: "WATCHING" as const, progress: 3, score: 70 };
 const local = { status: "WATCHING" as const, progress: 5, score: 70 };
 
 afterEach(resetState);
+
+describe("AnimeGO account snapshot field presence", () => {
+  it("uses the last confirmed baseline for omitted progress and score", () => {
+    const values = resolveAnimeGoRemoteValues({
+      remote: { status: "WATCHING", progress: 0, score: null },
+      known: { progress: false, score: false },
+      baseline: {
+        externalId: "123",
+        status: "WATCHING",
+        progress: 8,
+        score: null,
+        updatedAt: "2026-12-12T10:00:00.000Z",
+      },
+      local: { status: "WATCHING", progress: 9, score: 70 },
+    });
+    expect(values).toEqual({ status: "WATCHING", progress: 8, score: null });
+  });
+
+  it("uses current local values as the initial fallback when no baseline exists", () => {
+    const values = resolveAnimeGoRemoteValues({
+      remote: { status: "WATCHING", progress: 0, score: null },
+      known: { progress: false, score: false },
+      local: { status: "WATCHING", progress: 6, score: 90 },
+    });
+    expect(values).toEqual({ status: "WATCHING", progress: 6, score: 90 });
+  });
+
+  it("does not mask explicitly supplied zero progress or an empty score", () => {
+    const values = resolveAnimeGoRemoteValues({
+      remote: { status: "WATCHING", progress: 0, score: null },
+      known: { progress: true, score: true },
+      baseline: {
+        externalId: "123",
+        status: "WATCHING",
+        progress: 7,
+        score: 80,
+        updatedAt: "2026-12-12T10:00:00.000Z",
+      },
+      local: { status: "WATCHING", progress: 7, score: 80 },
+    });
+    expect(values).toEqual({ status: "WATCHING", progress: 0, score: null });
+  });
+});
 
 describe("AnimeGO last-modified-wins reconciliation", () => {
   it("exports a newer local edit on the first sync when timestamps are comparable", async () => {
