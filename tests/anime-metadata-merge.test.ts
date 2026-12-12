@@ -46,6 +46,26 @@ describe("anime metadata merge", () => {
     expect(merged.providerScores?.anilist).toEqual({ averageScore: null, meanScore: null });
   });
 
+  it("keeps the source attached to the poster URL selected by merge priority", () => {
+    const existing = anime({ posterUrl: "https://images.example/old.jpg", posterSource: "AnimeGO" });
+    const incoming = anime({ posterUrl: "https://images.example/new.jpg", posterSource: "AniList" });
+
+    const merged = mergeAnimeMetadata(existing, incoming);
+
+    expect(merged.posterUrl).toBe("https://images.example/new.jpg");
+    expect(merged.posterSource).toBe("AniList");
+  });
+
+  it("retains provenance for an unchanged poster URL when the preferred record omits its source", () => {
+    const existing = anime({ posterUrl: "https://images.example/shared.jpg", posterSource: "Shikimori" });
+    const incoming = anime({ posterUrl: "https://images.example/shared.jpg" });
+
+    const merged = mergeAnimeMetadata(existing, incoming);
+
+    expect(merged.posterUrl).toBe("https://images.example/shared.jpg");
+    expect(merged.posterSource).toBe("Shikimori");
+  });
+
   it("retains non-score provider metrics when score values are unavailable", () => {
     const existing = anime({
       providerScores: { myanimelist: { rank: 42, members: 9000 } },
