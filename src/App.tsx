@@ -3935,7 +3935,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <>
                 {(animeDetails?.bannerImage ?? selectedDisplayAnime.bannerUrl) && <div className="anime-detail-banner" style={{ backgroundImage: `linear-gradient(90deg, #101016 0%, #10101655 100%), url("${animeDetails?.bannerImage ?? selectedDisplayAnime.bannerUrl}")` }} />}
                 <div className="anime-detail-main">
-                  <img className="anime-detail-poster" src={selectedDisplayAnime.posterUrl ?? ""} alt="" />
+                  {selectedDisplayAnime.posterUrl
+                    ? <img className="anime-detail-poster" src={selectedDisplayAnime.posterUrl} alt={selectedDisplayAnime.titles.english ?? selectedDisplayAnime.titles.romaji ?? "Постер аниме"} />
+                    : <div className="anime-detail-poster anime-detail-poster-placeholder" aria-hidden="true">✦</div>}
                   <div className="anime-detail-heading">
                     <h1 id="anime-detail-title">{selectedDisplayAnime.titles.english ?? selectedDisplayAnime.titles.romaji ?? selectedDisplayAnime.titles.native}</h1>
                     <p>{selectedDisplayAnime.titles.romaji ?? ""}</p>
@@ -3975,8 +3977,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   <section className="anime-detail-facts">
                     <h2>Информация</h2>
                     <dl>
+                      <div><dt>Формат</dt><dd>{selectedDisplayAnime.format ?? "Не указан"}</dd></div>
+                      <div><dt>Год</dt><dd>{selectedDisplayAnime.year ?? "Не указан"}</dd></div>
                       <div><dt>Статус выхода</dt><dd>{selectedDisplayAnime.releaseStatus === "ONGOING" ? "Выходит" : selectedDisplayAnime.releaseStatus === "ANNOUNCED" ? "Анонсировано" : selectedDisplayAnime.releaseStatus === "RELEASED" ? "Вышло" : "Не указан"}</dd></div>
+                      <div><dt>Эпизоды</dt><dd>{selectedDisplayAnime.episodes ?? "Не указано"}{selectedDisplayAnime.episodesAired != null ? ` · ${selectedDisplayAnime.episodesAired} вышло` : ""}</dd></div>
+                      <div><dt>Возрастной рейтинг</dt><dd>{selectedDisplayAnime.ageRating ?? "Не указан"}</dd></div>
+                      <div><dt>Страна</dt><dd>{selectedDisplayAnime.countryOfOrigin ?? "Не указана"}</dd></div>
                       <div><dt>Премьера</dt><dd>{selectedDisplayAnime.startDate ?? "Не указана"}</dd></div>
+                      <div><dt>Завершение</dt><dd>{selectedDisplayAnime.endDate ?? "Не указано"}</dd></div>
                       <div><dt>Сезон</dt><dd>{(animeDetails?.season ?? selectedDisplayAnime.season) ? `${animeDetails?.season ?? selectedDisplayAnime.season} ${animeDetails?.seasonYear ?? selectedDisplayAnime.seasonYear ?? ""}`.trim() : "Не указан"}</dd></div>
                       <div><dt>Длительность эпизода</dt><dd>{(animeDetails?.duration ?? selectedDisplayAnime.durationMinutes) ? `${animeDetails?.duration ?? selectedDisplayAnime.durationMinutes} мин.` : "Не указана"}</dd></div>
                       <div><dt>Первоисточник</dt><dd>{animeDetails?.source ?? selectedDisplayAnime.sourceMaterial ?? "Не указан"}</dd></div>
