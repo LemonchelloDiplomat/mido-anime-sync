@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { AnimeIdentity, AnimeRelation } from "../core/types.js";
+import { translate, type AppLocale } from "../i18n.js";
 import {
   createDefaultMetadataLookupProviders,
   discoverSharedCatalogueMatches,
@@ -8,6 +9,7 @@ import {
 
 type Props = {
   library: AnimeIdentity[];
+  locale: AppLocale;
   relations: AnimeRelation[];
   onApprove: (relation: AnimeRelation) => Promise<void>;
 };
@@ -29,7 +31,9 @@ function pairKey(first: string, second: string): string {
   return [first, second].sort().join("\u0000");
 }
 
-export function SameWorkReviewPanel({ library, relations, onApprove }: Props) {
+export function SameWorkReviewPanel({ library, locale, relations, onApprove }: Props) {
+  const tr = (key: string) => translate(locale, "catalog", key);
+  const fmt = (key: string, values: Record<string, string | number>) => Object.entries(values).reduce((message, [name, value]) => message.replaceAll(`{{${name}}}`, String(value)), tr(key));
   const [open, setOpen] = useState(false);
   const [sourceId, setSourceId] = useState("");
   const [matches, setMatches] = useState<CatalogueIdentityMatch[]>([]);
@@ -66,10 +70,10 @@ export function SameWorkReviewPanel({ library, relations, onApprove }: Props) {
       );
       setMatches(found);
       if (found.length === 0) {
-        setMessage("Подтверждённых общими ID кандидатов не найдено. Библиотека не изменена.");
+        setMessage(tr("sameWorkNoCandidates"));
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Не удалось найти межкаталожные совпадения.");
+      setError(cause instanceof Error ? cause.message : tr("sameWorkSearchFailed"));
     } finally {
       setLoading(false);
     }
@@ -78,7 +82,7 @@ export function SameWorkReviewPanel({ library, relations, onApprove }: Props) {
   async function approve(match: CatalogueIdentityMatch) {
     if (!source || savingId) return;
     if (match.sharedExternalIds.length === 0) {
-      setError("Нельзя подтвердить связь без общего ID внешнего каталога.");
+      setError(tr("sameWorkMissingEvidence"));
       return;
     }
     const confirmedAt = new Date().toISOString();
@@ -99,10 +103,10 @@ export function SameWorkReviewPanel({ library, relations, onApprove }: Props) {
     setMessage("");
     try {
       await onApprove(relation);
-      setMessage(`Связь сохранена: «${titleOf(source)}» ↔ «${titleOf(match.anime)}». Карточки и личные данные не объединялись.`);
+      setMessage(fmt("sameWorkLinkSaved", { source: titleOf(source), target: titleOf(match.anime) }));
       setMatches((previous) => previous.filter((item) => item.anime.id !== match.anime.id));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Не удалось сохранить связь.");
+      setError(cause instanceof Error ? cause.message : tr("sameWorkSaveFailed"));
     } finally {
       setSavingId("");
     }
@@ -112,18 +116,18 @@ export function SameWorkReviewPanel({ library, relations, onApprove }: Props) {
     <section className="metadata-enrichment-panel same-work-review-panel">
       <div className="metadata-enrichment-heading">
         <div>
-          <strong>Проверка идентичности между каталогами</strong>
-          <p>Ищи общие MAL / AniList / Shikimori ID и вручную подтверждай, что две карточки описывают один тайтл.</p>
+          <strong>{tr("sameWorkTitle")}</strong>
+          <p>{tr("sameWorkDescription")}</p>
         </div>
         <button className="secondary-button" type="button" onClick={() => setOpen((value) => !value)}>
-          {open ? "Скрыть" : "Проверить связи"}
+          {open ? tr("hide") : tr("checkLinks")}
         </button>
       </div>
 
       {open && (
         <div className="metadata-enrichment-body">
           <label className="metadata-enrichment-target">
-            <span>Исходная карточка библиотеки</span>
+            <span>{tr("sourceLibraryCard")}</span>
             <select value={sourceId} onChange={(event) => {
               setSourceId(event.target.value);
               setMatches([]);
@@ -131,14 +135,14 @@ export function SameWorkReviewPanel({ library, relations, onApprove }: Props) {
               setError("");
               setMessage("");
             }}>
-              <option value="">Выбери аниме</option>
+              <option value="">{tr("chooseAnime")}</option>
               {availableSources.map((anime) => (
-                <option key={anime.id} value={anime.id}>{titleOf(anime)} · {anime.year ?? "год неизвестен"} · {anime.id}</option>
+                <option key={anime.id} value={anime.id}>{titleOf(anime)} · {anime.year ?? tr("yearUnknown")} · {anime.id}</option>
               ))}
             </select>
           </label>
           <button className="add-button" type="button" disabled={!source || loading || Boolean(savingId)} onClick={() => void search()}>
-            {loading ? "Ищем общие ID…" : "Найти возможные связи"}
+            {loading ? tr("searchingSharedIds") : tr("findPossibleLinks")}
           </button>
 
           {error && <p className="metadata-progress-error" role="alert">{error}</p>}
@@ -146,19 +150,19 @@ export function SameWorkReviewPanel({ library, relations, onApprove }: Props) {
 
           {visibleMatches.length > 0 && (
             <div className="metadata-candidate-list">
-              <strong>Кандидаты для ручной проверки ({visibleMatches.length})</strong>
+              <strong>{tr("manualReviewCandidates")} ({visibleMatches.length})</strong>
               {visibleMatches.map((match) => (
                 <article className="metadata-diff-preview" key={match.anime.id}>
                   <div className="metadata-diff-columns">
                     <div>
-                      <b>Карточка библиотеки</b>
+                      <b>{tr("libraryCard")}</b>
                       <strong>{source ? titleOf(source) : ""}</strong>
-                      <small>{source?.year ?? "Год неизвестен"} · {source?.format ?? "Формат неизвестен"} · {source?.episodes ?? "?"} эп.</small>
+                      <small>{source?.year ?? tr("yearUnknown")} · {source?.format ?? tr("formatUnknown")} · {source?.episodes ?? "?"} {tr("episodesShort")}</small>
                     </div>
                     <div>
-                      <b>Возможное совпадение</b>
+                      <b>{tr("possibleMatch")}</b>
                       <strong>{titleOf(match.anime)}</strong>
-                      <small>{match.anime.year ?? "Год неизвестен"} · {match.anime.format ?? "Формат неизвестен"} · {match.anime.episodes ?? "?"} эп.</small>
+                      <small>{match.anime.year ?? tr("yearUnknown")} · {match.anime.format ?? tr("formatUnknown")} · {match.anime.episodes ?? "?"} {tr("episodesShort")}</small>
                     </div>
                   </div>
                   <div className="metadata-id-diff">
@@ -166,18 +170,18 @@ export function SameWorkReviewPanel({ library, relations, onApprove }: Props) {
                       <div className="metadata-id-row" key={evidence.service + ":" + evidence.id}>
                         <span>{providerLabels[evidence.service] ?? evidence.service}</span>
                         <code>ID: {evidence.id}</code>
-                        <span>Общий ID каталога</span>
+                        <span>{tr("sharedCatalogId")}</span>
                       </div>
                     ))}
                   </div>
                   <ul className="metadata-match-reasons">{match.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
-                  <p className="metadata-diff-warning">Подтверждение создаст только связь SAME_WORK. Карточки, внешние ID, оценки и прогресс останутся отдельными. Количество серий не является критерием совпадения.</p>
+                  <p className="metadata-diff-warning">{tr("sameWorkWarning")}</p>
                   <div className="metadata-enrichment-actions">
                     <button className="add-button" type="button" disabled={Boolean(savingId)} onClick={() => void approve(match)}>
-                      {savingId === match.anime.id ? "Сохраняем…" : "Это один тайтл"}
+                      {savingId === match.anime.id ? tr("saving") : tr("sameTitle")}
                     </button>
                     <button className="secondary-button" type="button" disabled={Boolean(savingId)} onClick={() => setDismissed((previous) => [...previous, pairKey(sourceId, match.anime.id)])}>
-                      Не связывать
+                      {tr("doNotLink")}
                     </button>
                   </div>
                 </article>
