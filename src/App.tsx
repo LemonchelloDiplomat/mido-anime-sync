@@ -180,6 +180,14 @@ function getRatingTier(score: number | null): "low" | "medium" | "high" | "none"
   return "high";
 }
 
+/** Returns the visual tier class for a catalogue rating on the 1–10 scale. */
+function getRatingBadgeColor(rating: number | null | undefined): "poster-score--low" | "poster-score--medium" | "poster-score--high" | null {
+  if (rating == null || !Number.isFinite(rating) || rating < 1 || rating > 10) return null;
+  if (rating < 5) return "poster-score--low";
+  if (rating < 7) return "poster-score--medium";
+  return "poster-score--high";
+}
+
 function PersonalRatingControl({
   locale,
   personalScore,
@@ -278,6 +286,9 @@ function AnimeCover({ url, score, onClick, label, locale }: {
     setFailed(false);
   }, [url]);
 
+  // Ignore missing or out-of-range values so the poster never shows a misleading badge.
+  const ratingBadgeColor = getRatingBadgeColor(score);
+
   const content = (
     <>
       {url && !failed ? (
@@ -288,9 +299,9 @@ function AnimeCover({ url, score, onClick, label, locale }: {
           <small>ANIME</small>
         </>
       )}
-      {score != null && (
-        <span className={`poster-score ${score >= 7 ? "score-high" : score >= 5 ? "score-medium" : "score-low"}`}>
-          <span aria-hidden="true">★</span> {score.toFixed(1)}
+      {ratingBadgeColor && score != null && (
+        <span className={`poster-score ${ratingBadgeColor}`} aria-label={`Rating ${score.toFixed(1)} out of 10`}>
+          {score.toFixed(1)}
         </span>
       )}
     </>
