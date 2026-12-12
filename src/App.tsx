@@ -2527,33 +2527,37 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       // supported by its account API. The durable queue retries offline failures.
       const yummyAnimeId = previous.anime.externalIds.yummyanime;
       if (yummyAnimeId) {
-        const sourceEntries = await repository.getSourceEntries(previous.anime.id);
-        const hasYummyAnimeAccountEntry = sourceEntries.some((sourceEntry) => sourceEntry.source === "yummyanime");
-        if (hasYummyAnimeAccountEntry && nextForm.status !== previous.entry.status) {
-          const listIdByStatus: Partial<Record<AnimeStatus, 0 | 1 | 2 | 3 | 5>> = {
-            WATCHING: 0, PLANNING: 1, COMPLETED: 2, DROPPED: 3, ON_HOLD: 5,
-          };
-          const listId = listIdByStatus[nextForm.status];
-          if (listId === undefined) {
-            setError("YummyAnime не поддерживает отдельный список для статуса «Повторно смотрю».");
-          } else {
+        try {
+          const sourceEntries = await repository.getSourceEntries(previous.anime.id);
+          const hasYummyAnimeAccountEntry = sourceEntries.some((sourceEntry) => sourceEntry.source === "yummyanime");
+          if (hasYummyAnimeAccountEntry && nextForm.status !== previous.entry.status) {
+            const listIdByStatus: Partial<Record<AnimeStatus, 0 | 1 | 2 | 3 | 5>> = {
+              WATCHING: 0, PLANNING: 1, COMPLETED: 2, DROPPED: 3, ON_HOLD: 5,
+            };
+            const listId = listIdByStatus[nextForm.status];
+            if (listId === undefined) {
+              setError(translate(appLocale, "common", "yummyStatusUnsupported"));
+            } else {
+              await yummyAnimeProviderWriteQueue.enqueue({
+                provider: "yummyanime",
+                kind: "status",
+                externalId: yummyAnimeId,
+                payload: { status: nextForm.status, listId },
+              });
+            }
+          }
+          if (hasYummyAnimeAccountEntry && nextForm.favorite !== previous.entry.favorite) {
             await yummyAnimeProviderWriteQueue.enqueue({
               provider: "yummyanime",
-              kind: "status",
+              kind: "favorite",
               externalId: yummyAnimeId,
-              payload: { status: nextForm.status, listId },
+              payload: { favorite: nextForm.favorite },
             });
           }
+          await yummyAnimeQueueRunnerRef.current?.wake();
+        } catch {
+          setError(translate(appLocale, "common", "yummyWriteQueueFailed"));
         }
-        if (hasYummyAnimeAccountEntry && nextForm.favorite !== previous.entry.favorite) {
-          await yummyAnimeProviderWriteQueue.enqueue({
-            provider: "yummyanime",
-            kind: "favorite",
-            externalId: yummyAnimeId,
-            payload: { favorite: nextForm.favorite },
-          });
-        }
-        await yummyAnimeQueueRunnerRef.current?.wake();
       }
 
       // Queue supported AnimeGO writes after the local save.
