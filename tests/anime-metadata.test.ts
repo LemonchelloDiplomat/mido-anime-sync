@@ -71,6 +71,25 @@ describe("provider-aware anime metadata", () => {
     expect(getAnimePosterScore(base)).toBeNull();
   });
 
+  it("fills blank preferred titles and external IDs while preserving synonyms", () => {
+    const existing = {
+      ...base,
+      titles: { ...base.titles, english: "", romaji: "Existing romaji", synonyms: ["Existing alias"] },
+      externalIds: { myanimelist: "" },
+    };
+    const incoming = {
+      ...base,
+      titles: { ...base.titles, english: "Incoming English", native: "Native title", synonyms: ["Incoming alias"] },
+      externalIds: { myanimelist: "123", anilist: "456" },
+    };
+    const merged = mergeAnimeMetadata(existing, incoming, { preferIncoming: false });
+    expect(merged.titles.english).toBe("Incoming English");
+    expect(merged.titles.romaji).toBe("Existing romaji");
+    expect(merged.titles.native).toBe("Native title");
+    expect(merged.titles.synonyms).toEqual(["Incoming alias", "Existing alias"]);
+    expect(merged.externalIds).toMatchObject({ myanimelist: "123", anilist: "456" });
+  });
+
   it("treats zero catalogue averages as missing and recovers a positive fallback score", () => {
     expect(getAnimePosterScore({ ...base, averageScore: 0 })).toBeNull();
     expect(getAnimePosterScore({
