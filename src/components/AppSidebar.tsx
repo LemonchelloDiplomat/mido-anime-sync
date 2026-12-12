@@ -3,13 +3,14 @@ import {
   Home,
   RefreshCw,
   Compass,
+  Database,
   LibraryBig,
   Plug,
   Settings,
   type LucideIcon,
 } from "lucide-react";
 
-export type AppPage = "home" | "library" | "catalog" | "sync" | "connections" | "history";
+export type AppPage = "home" | "library" | "catalog" | "sync" | "data" | "connections" | "history" | "settings";
 
 type AppSidebarProps = {
   activePage: AppPage;
@@ -22,6 +23,7 @@ const navigation: Array<{ id: AppPage; label: string; icon: LucideIcon }> = [
   { id: "library", label: "Моя библиотека", icon: LibraryBig },
   { id: "catalog", label: "Каталог", icon: Compass },
   { id: "sync", label: "Центр синхронизации", icon: RefreshCw },
+  { id: "data", label: "Импорт и обслуживание", icon: Database },
   { id: "connections", label: "Подключения", icon: Plug },
   { id: "history", label: "История синхронизации", icon: History },
 ];
@@ -59,11 +61,10 @@ export function AppSidebar({
 
       <div className="sidebar-bottom">
         <button
-          className="nav-item"
+          className={`nav-item ${activePage === "settings" ? "active" : ""}`}
           type="button"
-          disabled
-          aria-disabled="true"
-          title="Настройки приложения будут добавлены на следующем этапе"
+          aria-current={activePage === "settings" ? "page" : undefined}
+          onClick={() => onNavigate("settings")}
         >
           <Settings size={18} aria-hidden="true" />
           <span>{settingsLabel}</span>
