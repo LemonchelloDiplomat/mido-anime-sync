@@ -162,5 +162,8 @@
   "duplicateManualMappingHelp": "One local title is selected for multiple export records. Choose different targets or keep extra records separate.",
   "readyToImport": "Ready to import.",
   "readyToImportHelp": "All new titles will be added. Existing records merge only when an internal or external ID matches. Similar titles with different IDs remain separate. Existing records missing from the file are preserved. A backup is downloaded automatically before import.",
-  "libraryEntries": "Library entries"
+  "libraryEntries": "Library entries",
+  "shikimoriApiMismatch": "Warning: the server reported {{reported}} MAL IDs, but the parser recognized {{parsed}}. Check the API response format.",
+  "sampleShikimoriIds": "Examples of Shikimori IDs without MAL IDs: {{ids}}.",
+  "sampleUnmatchedMal": "Examples of MAL IDs not found in the local library: {{ids}}."
 }
