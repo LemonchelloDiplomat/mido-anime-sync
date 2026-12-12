@@ -161,6 +161,15 @@ const statusLabelKeys: Record<AnimeStatus, string> = {
 function getStatusLabel(locale: AppLocale, status: AnimeStatus): string {
   return translate(locale, "library", statusLabelKeys[status]);
 }
+function getSeasonLabel(locale: AppLocale, season: string): string {
+  const normalized = season.toUpperCase();
+  const key = normalized === "WINTER" ? "seasonWinter"
+    : normalized === "SPRING" ? "seasonSpring"
+    : normalized === "SUMMER" ? "seasonSummer"
+    : normalized === "FALL" || normalized === "AUTUMN" ? "seasonFall"
+    : null;
+  return key ? translate(locale, "library", key) : season;
+}
 
 function PersonalRatingControl({
   locale,
@@ -4152,8 +4161,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       <div><dt>{translate(appLocale, "library", "country")}</dt><dd>{selectedDisplayAnime.countryOfOrigin ?? translate(appLocale, "library", "notSpecified")}</dd></div>
                       <div><dt>{translate(appLocale, "library", "premiere")}</dt><dd>{selectedDisplayAnime.startDate ?? translate(appLocale, "library", "notSpecified")}</dd></div>
                       <div><dt>{translate(appLocale, "library", "completion")}</dt><dd>{selectedDisplayAnime.endDate ?? translate(appLocale, "library", "notSpecified")}</dd></div>
-                      <div><dt>{translate(appLocale, "library", "season")}</dt><dd>{(animeDetails?.season ?? selectedDisplayAnime.season) ? `${animeDetails?.season ?? selectedDisplayAnime.season} ${animeDetails?.seasonYear ?? selectedDisplayAnime.seasonYear ?? ""}`.trim() : "Не указан"}</dd></div>
-                      <div><dt>Длительность эпизода</dt><dd>{(animeDetails?.duration ?? selectedDisplayAnime.durationMinutes) ? `${animeDetails?.duration ?? selectedDisplayAnime.durationMinutes} ${translate(appLocale, "library", "minutes")}` : translate(appLocale, "library", "notSpecified")}</dd></div>
+                      <div><dt>{translate(appLocale, "library", "season")}</dt><dd>{(animeDetails?.season ?? selectedDisplayAnime.season) ? `${getSeasonLabel(appLocale, animeDetails?.season ?? selectedDisplayAnime.season!)} ${animeDetails?.seasonYear ?? selectedDisplayAnime.seasonYear ?? ""}`.trim() : translate(appLocale, "library", "notSpecified")}</dd></div>
+                      <div><dt>{translate(appLocale, "library", "episodeDuration")}</dt><dd>{(animeDetails?.duration ?? selectedDisplayAnime.durationMinutes) ? `${animeDetails?.duration ?? selectedDisplayAnime.durationMinutes} ${translate(appLocale, "library", "minutes")}` : translate(appLocale, "library", "notSpecified")}</dd></div>
                       <div><dt>{translate(appLocale, "library", "sourceMaterial")}</dt><dd>{animeDetails?.source ?? selectedDisplayAnime.sourceMaterial ?? translate(appLocale, "library", "notSpecified")}</dd></div>
                       <div><dt>{translate(appLocale, "library", "studio")}</dt><dd>{(animeDetails?.studios ?? selectedDisplayAnime.studios?.map((studio) => studio.name) ?? []).join(", ") || translate(appLocale, "library", "notSpecified")}</dd></div>
                     </dl>
@@ -4219,7 +4228,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   </section>
                   {(animeDetails?.relations.length ?? 0) > 0 && (
                     <section>
-                      <h2>Связанные произведения</h2>
+                      <h2>{translate(appLocale, "library", "relatedWorks")}</h2>
                       <div className="anime-relations-grid">
                         {(animeDetails?.relations ?? []).map(({ relationType, anime }) => (
                           <button type="button" className="anime-relation-card" key={`${relationType}-${anime.id}`} onClick={() => openAnimeDetails(anime)}>
