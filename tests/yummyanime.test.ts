@@ -53,6 +53,63 @@ describe("YummyAnime adapter", () => {
     expect(invalidRating.items[0]?.rating).toBeUndefined();
   });
 
+  it("maps the full set of available title metadata without inventing missing fields", () => {
+    const details = parseYummyDetails({
+      response: {
+        anime_id: 10001,
+        anime_url: "https://yummyani.me/catalog/item/sample-chronicle",
+        title: "Sample Chronicle",
+        title_english: "Sample Chronicle EN",
+        title_russian: "Примерная хроника",
+        japanese: "サンプル",
+        other_titles: ["Sample Chronicle Alt"],
+        year: 2024,
+        type: "tv",
+        anime_status: { alias: "ongoing" },
+        description: "Synopsis",
+        background: "Production background",
+        banner_url: "https://img.example/banner.jpg",
+        poster: { huge: "https://img.example/poster.jpg" },
+        rating: { average: 8.2 },
+        episodes: { aired: 12, count: 24 },
+        duration: "24 min",
+        season: "fall_2024",
+        start_date: "2024-10-01",
+        end_date: "2024-12-20",
+        age_rating: "PG-13",
+        source: "Manga",
+        country: "JP",
+        genres: [{ title: "Adventure" }],
+        studios: [{ id: 7, name: "Studio Example" }],
+        producers: [{ id: 8, name: "Producer Example" }],
+        remote_ids: { myanimelist_id: 900001, shikimori_id: 900002 },
+      },
+    });
+    expect(details.identity).toMatchObject({
+      titles: {
+        english: "Sample Chronicle EN",
+        russian: "Примерная хроника",
+        native: "サンプル",
+      },
+      episodesAired: 12,
+      durationMinutes: 24,
+      season: "FALL",
+      seasonYear: 2024,
+      startDate: "2024-10-01",
+      endDate: "2024-12-20",
+      ageRating: "PG13",
+      sourceMaterial: "Manga",
+      countryOfOrigin: "JP",
+      background: "Production background",
+      bannerUrl: "https://img.example/banner.jpg",
+      studios: [{ name: "Studio Example", externalId: "7", role: "studio" }],
+      producers: [{ name: "Producer Example", externalId: "8", role: "producer" }],
+      providerScores: {
+        yummyanime: { averageScore: { value: 8.2, scale: 10, normalizedValue: 82 } },
+      },
+    });
+  });
+
   it("maps episode variants and retains player URLs only in live catalog details", () => {
     const details = parseYummyDetails({
       response: {
