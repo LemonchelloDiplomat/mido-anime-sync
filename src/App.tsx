@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { getAnimePosterScore, getAnimeTitleForLocale } from "./core/anime-metadata.js";
 import { getAppLocale, saveAppLocale, translate, translateCount, type AppLocale, t } from "./i18n.js";
 import type { ChangeEvent, FormEvent, SyntheticEvent } from "react";
@@ -6,11 +6,11 @@ import { Search, Star } from "lucide-react";
 import { WatchStatusSelect } from "./components/WatchStatusSelect.js";
 import { AppSidebar } from "./components/AppSidebar.js";
 import { getActiveAppPage, getAppNavigationState, type AppPage } from "./core/app-navigation.js";
-import { HomeDashboard } from "./components/HomeDashboard.js";
-import { SyncCenterPanel } from "./components/SyncCenterPanel.js";
-import { DataManagementPanel } from "./components/DataManagementPanel.js";
-import { SettingsPanel } from "./components/SettingsPanel.js";
-import { PosterAuditPanel } from "./components/PosterAuditPanel.js";
+
+
+
+
+
 import { usePosterAudit, type PosterLoadInfo } from "./hooks/usePosterAudit.js";
 
 import type {
@@ -43,12 +43,12 @@ import { connectIntegration, disconnectIntegration, getIntegrationStatus, fetchA
 import { parseMyAnimeListApiList } from "./services/myanimelist-account.js";
 import { parseAniListAccountList, type AniListScoreFormat } from "./services/anilist-account.js";
 import { parseShikimoriAccountList } from "./services/shikimori-account.js";
-import { StreamingCatalogPanel } from "./components/StreamingCatalogPanel.js";
+
 import { MetadataEnrichmentPanel } from "./components/MetadataEnrichmentPanel.js";
 import { SameWorkReviewPanel } from "./components/SameWorkReviewPanel.js";
 import { DuplicateReviewPanel } from "./components/DuplicateReviewPanel.js";
-import { StreamingTrackerPanel } from "./components/StreamingTrackerPanel.js";
-import { StreamingAccountManagerPanel } from "./components/StreamingAccountManagerPanel.js";
+
+
 import type { StreamingRuntime } from "./services/platform/streaming-runtime.js";
 import type { AnimeGoAccountListResponse } from "./services/platform/web-streaming-account-manager.js";
 import { initializeStreamingRuntimeFromHost } from "./services/platform/runtime-bootstrap.js";
@@ -82,6 +82,15 @@ import {
   createRestorePreview,
   type RestorePreview,
 } from "./core/restore-preview.js";
+
+const HomeDashboard = lazy(() => import("./components/HomeDashboard.js").then((module) => ({ default: module.HomeDashboard })));
+const SyncCenterPanel = lazy(() => import("./components/SyncCenterPanel.js").then((module) => ({ default: module.SyncCenterPanel })));
+const DataManagementPanel = lazy(() => import("./components/DataManagementPanel.js").then((module) => ({ default: module.DataManagementPanel })));
+const SettingsPanel = lazy(() => import("./components/SettingsPanel.js").then((module) => ({ default: module.SettingsPanel })));
+const PosterAuditPanel = lazy(() => import("./components/PosterAuditPanel.js").then((module) => ({ default: module.PosterAuditPanel })));
+const StreamingCatalogPanel = lazy(() => import("./components/StreamingCatalogPanel.js").then((module) => ({ default: module.StreamingCatalogPanel })));
+const StreamingTrackerPanel = lazy(() => import("./components/StreamingTrackerPanel.js").then((module) => ({ default: module.StreamingTrackerPanel })));
+const StreamingAccountManagerPanel = lazy(() => import("./components/StreamingAccountManagerPanel.js").then((module) => ({ default: module.StreamingAccountManagerPanel })));
 
 const appModuleStartedAt = performance.now();
 
@@ -3385,6 +3394,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   </article>
                 );
               })}
+              <Suspense fallback={<div className="empty-state">Загружаем центр подключений…</div>}>
               <StreamingAccountManagerPanel
                 locale={appLocale}
                 runtime={activeStreamingRuntime}
@@ -3462,12 +3472,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   }}
                 />
               </StreamingAccountManagerPanel>
+              </Suspense>
               <div className="integration-security-note">
                 <strong>{translate(appLocale, "common", "accountSecurity")}</strong> {translate(appLocale, "common", "accountSecurityDescription")}
               </div>
             </section>
           )}
           {settingsOpen ? null : dataOpen ? (
+            <Suspense fallback={<div className="empty-state">Загружаем управление данными…</div>}>
             <DataManagementPanel
               locale={appLocale}
               libraryCount={library.length}
@@ -3486,12 +3498,16 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               onClearLibrary={() => void handleClearLocalLibrary()}
               onOpenHistory={() => { setDataOpen(false); setHistoryOpen(true); }}
             />
+            </Suspense>
           ) : preferencesOpen ? (
+            <Suspense fallback={<div className="empty-state">Загружаем настройки…</div>}>
             <SettingsPanel
               locale={appLocale}
               onLocaleChange={(next) => { setAppLocale(next); saveAppLocale(next); }}
             />
+            </Suspense>
           ) : syncCenterOpen ? (
+            <Suspense fallback={<div className="empty-state">Загружаем центр синхронизации…</div>}>
             <SyncCenterPanel
               locale={appLocale}
               libraryCount={library.length}
@@ -3510,6 +3526,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               onOpenConnections={() => { setSyncCenterOpen(false); setSettingsOpen(true); }}
               onOpenHistory={() => { setSyncCenterOpen(false); setHistoryOpen(true); }}
             />
+            </Suspense>
           ) : historyOpen ? (
             <section className="sync-history-page">
               <div className="history-heading">
@@ -4266,7 +4283,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               </div>
             )}
             {import.meta.env.DEV && (
-              <PosterAuditPanel rows={posterAuditRows} onClear={clearPosterAudit} />
+              <Suspense fallback={<div className="empty-state">Загружаем аудит постеров…</div>}>
+                <PosterAuditPanel rows={posterAuditRows} onClear={clearPosterAudit} />
+              </Suspense>
             )}
           </section>
 
@@ -4276,6 +4295,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           </footer>
             </>
           ) : (
+            <Suspense fallback={<div className="empty-state">Загружаем главную страницу…</div>}>
             <HomeDashboard
               locale={appLocale}
               total={library.length}
@@ -4290,6 +4310,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               onOpenConnections={() => { setLibraryOpen(false); setHistoryOpen(false); setSettingsOpen(true); }}
               onOpenHistory={() => { setLibraryOpen(false); setSettingsOpen(false); setHistoryOpen(true); }}
             />
+            </Suspense>
           )}
         </div>
       </main>
@@ -4362,7 +4383,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   })}
               </div>
             )}
-            <StreamingCatalogPanel query={searchQuery} onImport={addCatalogAnime} onImportSnapshot={importYummyAnimeSnapshot} locale={appLocale} accountManager={activeStreamingRuntime?.accounts ?? null} />
+            <Suspense fallback={<div className="empty-state">Загружаем каталог…</div>}>
+              <StreamingCatalogPanel query={searchQuery} onImport={addCatalogAnime} onImportSnapshot={importYummyAnimeSnapshot} locale={appLocale} accountManager={activeStreamingRuntime?.accounts ?? null} />
+            </Suspense>
           </div>
         </div>
       )}
