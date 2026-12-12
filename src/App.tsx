@@ -2627,7 +2627,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       favorites: library.filter((item) => item.entry?.favorite === true).length,
       recentWatching: watchingItems.slice(0, 4).map(({ anime, entry }) => ({
         id: anime.id,
-        title: anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? "Без названия",
+        title: getAnimeTitleForLocale(anime, appLocale),
         subtitle: anime.titles.romaji ?? "",
         posterUrl: anime.posterUrl ?? null,
         progress: entry?.sourceMetadata?.progressKnown === false ? null : entry?.progress ?? 0,
@@ -3830,17 +3830,17 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 <div className="empty-icon">✦</div>
                 <h3>
                   {library.length === 0
-                    ? "Твоя библиотека пока пуста"
-                    : "Ничего не найдено"}
+                    ? translate(appLocale, "library", "empty")
+                    : translate(appLocale, "library", "noResults")}
                 </h3>
                 <p>
                   {library.length === 0
-                    ? "Добавь первое аниме или позже импортируй свою коллекцию."
-                    : "Попробуй изменить запрос или фильтр."}
+                    ? translate(appLocale, "library", "emptyLibraryHint")
+                    : translate(appLocale, "library", "emptyFilterHint")}
                 </p>
                 {library.length === 0 && (
                   <button className="add-button" type="button" onClick={() => setSearchPageOpen(true)}>
-                    ＋ Найти аниме в каталоге
+                    ＋ {translate(appLocale, "library", "findInCatalog")}
                   </button>
                 )}
               </div>
@@ -4000,7 +4000,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <div className="search-results-list">
                 {searchResults.map(({ anime, entry }) => <article className="search-result-card" key={anime.id}>
                   <div className="search-result-poster">{anime.posterUrl ? <img src={anime.posterUrl} alt="" loading="lazy" /> : <span>✦</span>}{anime.averageScore != null && <b className={`poster-score ${anime.averageScore >= 8 ? "excellent" : anime.averageScore >= 7 ? "good" : anime.averageScore >= 5 ? "average" : "poor"}`}>{anime.averageScore.toFixed(1)}</b>}</div>
-                  <div className="search-result-details"><button className="detail-title-button" disabled={!anime.externalIds.anilist} title={!anime.externalIds.anilist ? translate(appLocale, "library", "detailUnavailable") : translate(appLocale, "library", "openDetail")} onClick={() => openAnimeDetails(anime)}>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? "Без названия"}</button><p>{anime.titles.romaji ?? anime.titles.native ?? ""}</p><div>{anime.format ?? "Формат не указан"}{anime.year ? ` · ${anime.year}` : ""}</div><small>{(anime.genres ?? []).join(" · ") || "Жанры пока не добавлены"}</small>{entry && <span className="status-label">{getStatusLabel(appLocale, entry.status)}</span>}</div>
+                  <div className="search-result-details"><button className="detail-title-button" disabled={!anime.externalIds.anilist} title={!anime.externalIds.anilist ? translate(appLocale, "library", "detailUnavailable") : translate(appLocale, "library", "openDetail")} onClick={() => openAnimeDetails(anime)}>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? "Без названия"}</button><p>{anime.titles.romaji ?? anime.titles.native ?? ""}</p><div>{anime.format ?? translate(appLocale, "library", "formatUnknown")}{anime.year ? ` · ${anime.year}` : ""}</div><small>{(anime.genres ?? []).join(" · ") || translate(appLocale, "library", "genresMissing")}</small>{entry && <span className="status-label">{getStatusLabel(appLocale, entry.status)}</span>}</div>
                 </article>)}
               </div>
             )}
