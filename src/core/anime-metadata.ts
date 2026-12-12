@@ -16,6 +16,28 @@ export function createAnimeProviderScore(
   };
 }
 
+function isPositiveScoreMetric(value: unknown): value is { value: number; normalizedValue: number } {
+  if (!value || typeof value !== "object") return false;
+  const metric = value as Record<string, unknown>;
+  return typeof metric.value === "number" && Number.isFinite(metric.value) && metric.value > 0 &&
+    typeof metric.normalizedValue === "number" && Number.isFinite(metric.normalizedValue) && metric.normalizedValue > 0;
+}
+
+function mergeProviderScoreMetrics(
+  fallback: Record<string, unknown> | undefined,
+  preferred: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  const result = mergeNonNullRecord(fallback, preferred);
+  for (const key of ["averageScore", "meanScore"] as const) {
+    const metric = result[key];
+    if (metric === null || metric === undefined || isPositiveScoreMetric(metric)) continue;
+    const fallbackMetric = fallback?.[key];
+    if (isPositiveScoreMetric(fallbackMetric)) result[key] = fallbackMetric;
+    else delete result[key];
+  }
+  return result;
+}
+
 const ARRAY_FIELDS = ["genres", "themes", "demographics"] as const;
 const NAMED_FIELDS = ["studios", "producers", "licensors", "staff"] as const;
 const STRUCTURED_FIELDS = new Set([
@@ -68,6 +90,14 @@ export function mergeAnimeMetadata(
     }
   }
 
+  // Anime catalog averages are positive when rated. A zero value represents an
+  // unavailable/unrated score and must not surface as a real 0/10 rating.
+  if (typeof merged.averageScore === "number" && (!Number.isFinite(merged.averageScore) || merged.averageScore <= 0)) {
+    merged.averageScore = typeof fallback.averageScore === "number" && Number.isFinite(fallback.averageScore) && fallback.averageScore > 0
+      ? fallback.averageScore
+      : null;
+  }
+
   for (const field of ARRAY_FIELDS) {
     const values = [...new Set([...(existing[field] ?? []), ...(incoming[field] ?? [])])];
     if (values.length) Object.assign(merged, { [field]: values });
@@ -117,7 +147,10 @@ export function mergeAnimeMetadata(
     for (const provider of scoreProviders) {
       const preferredMetrics = preferIncoming ? incoming.providerScores?.[provider] : existing.providerScores?.[provider];
       const fallbackMetrics = preferIncoming ? existing.providerScores?.[provider] : incoming.providerScores?.[provider];
-      merged.providerScores[provider] = mergeNonNullRecord(fallbackMetrics, preferredMetrics);
+      merged.providerScores[provider] = mergeProviderScoreMetrics(
+        fallbackMetrics as Record<string, unknown> | undefined,
+        preferredMetrics as Record<string, unknown> | undefined,
+      ) as typeof merged.providerScores[typeof provider];
     }
   }
 
@@ -143,7 +176,7 @@ export function mergeAnimeMetadata(
  * from its native scale through normalizedValue (0-100).
  */
 export function getAnimePosterScore(anime: AnimeIdentity): number | null {
-  if (typeof anime.averageScore === "number" && Number.isFinite(anime.averageScore)) {
+  if (typeof anime.averageScore === "number" && Number.isFinite(anime.averageScore) && anime.averageScore > 0) {
     return Math.max(0, Math.min(10, anime.averageScore));
   }
 
@@ -152,7 +185,7 @@ export function getAnimePosterScore(anime: AnimeIdentity): number | null {
   ];
   for (const provider of priority) {
     const metric = anime.providerScores?.[provider]?.averageScore;
-    if (metric && Number.isFinite(metric.normalizedValue)) {
+    if (metric && Number.isFinite(metric.normalizedValue) && metric.normalizedValue > 0 && metric.value > 0) {
       return Math.max(0, Math.min(10, metric.normalizedValue / 10));
     }
   }
