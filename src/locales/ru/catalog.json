@@ -137,5 +137,5 @@
   "saving": "Сохраняем…",
   "sameTitle": "Это один тайтл",
   "doNotLink": "Не связывать",
-  "metadataProviderCoverageNote": "Ручное связывание ID работает для MAL, AniList и Shikimori. Автоматическое обогащение также использует доступные данные AnimeGO и YummyAnime. Живой поиск метаданных Anixart отключён: поддерживаемый публичный endpoint не подтверждён. Уже импортированные данные Anixart сохраняются."
+  "metadataProviderCoverageNote": "Ручное связывание ID и поиск метаданных поддерживают MAL, AniList, Shikimori, AnimeGO и YummyAnime. Живой поиск метаданных Anixart отключён: поддерживаемый публичный endpoint не подтверждён. Уже импортированные данные Anixart сохраняются."
 }
