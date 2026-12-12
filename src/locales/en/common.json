@@ -58,5 +58,9 @@
   "chooseImport": "Choose file to import",
   "importWarning": "Maximum file size: 25 MB. Similar titles are not merged automatically.",
   "syncJournal": "Sync journal",
-  "journalDescription": "Session and operation history is stored separately from your library. You can review and export it."
+  "journalDescription": "Session and operation history is stored separately from your library. You can review and export it.",
+  "localMaintenance": "Local library maintenance",
+  "deleteLocalLibrary": "Delete the entire local library",
+  "clearing": "Clearing...",
+  "clearLocalLibrary": "Clear local library"
 }
