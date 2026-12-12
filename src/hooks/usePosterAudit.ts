@@ -9,6 +9,7 @@ export interface PosterLoadInfo {
 
 export interface PosterAuditRow extends PosterLoadInfo {
   id: string;
+  host: string;
   loadedAt: string;
 }
 
@@ -18,9 +19,12 @@ export function usePosterAudit() {
 
   const recordPosterLoad = useCallback((info: PosterLoadInfo) => {
     if (!info.url || info.naturalWidth <= 0 || info.naturalHeight <= 0) return;
+    let host = "unknown";
+    try { host = new URL(info.url).hostname.toLowerCase(); } catch { /* Keep the audit row even for malformed legacy URLs. */ }
     const row: PosterAuditRow = {
       ...info,
       id: JSON.stringify([info.source, info.url]),
+      host,
       loadedAt: new Date().toLocaleTimeString(),
     };
     setRows((previous) => {
