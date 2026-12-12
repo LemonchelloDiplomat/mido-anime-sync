@@ -724,6 +724,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
   useEffect(() => {
     if (loading) return;
+    // Native account/runtime discovery is optional; start it only after the
+    // local library has committed so it cannot compete with first paint.
+    window.dispatchEvent(new Event("mido:library-ready"));
     const splash = document.getElementById("boot-splash");
     if (!splash) return;
 
