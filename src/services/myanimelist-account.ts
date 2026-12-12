@@ -193,10 +193,12 @@ export function parseMyAnimeListApiList(
       ...(mapAgeRating(node.rating) ? { ageRating: mapAgeRating(node.rating)! } : {}),
       ...(mapReleaseStatus(node.status) ? { releaseStatus: mapReleaseStatus(node.status)! } : {}),
     };
+    const progressKnown = Number.isSafeInteger(list.num_episodes_watched) && list.num_episodes_watched >= 0;
+    const scoreKnown = Number.isFinite(list.score) && list.score >= 0 && list.score <= 10;
     const entry: AnimeListEntry = {
       animeId: id,
       status: mapStatus(list.status, Boolean(list.is_rewatching)),
-      progress: Math.max(0, Number(list.num_episodes_watched) || 0),
+      progress: progressKnown ? list.num_episodes_watched : 0,
       score: list.score > 0 ? list.score * 10 : null,
       favorite: false,
       updatedAt,
@@ -207,6 +209,11 @@ export function parseMyAnimeListApiList(
         ...(safeDate(list.finish_date) ? { completedAt: safeDate(list.finish_date) } : {}),
       },
       sourceMetadata: {
+        statusKnown: true,
+        progressKnown,
+        scoreKnown,
+        favoriteKnown: false,
+
         originalStatus: list.status,
         originalScore: list.score,
         isRewatching: Boolean(list.is_rewatching),
