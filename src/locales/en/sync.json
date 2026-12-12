@@ -243,5 +243,22 @@
   "changeSelection": "Change selection",
   "merging": "Merging...",
   "confirmMergeAction": "Confirm merge",
-  "previewStaleNote": "If the library changed after the preview, confirmation will be rejected. Create a new preview and review the data again."
+  "previewStaleNote": "If the library changed after the preview, confirmation will be rejected. Create a new preview and review the data again.",
+  "cardId": "Entry ID",
+  "lastCatalogCheckReport": "Latest catalog check report",
+  "lastAnixartReport": "Latest Anixart check report",
+  "hideDetails": "Hide details",
+  "showDetails": "Show details",
+  "safeMatches": "Safe matches",
+  "noCandidatesFullSearch": "No candidates (full search)",
+  "incompleteNoCandidates": "Incomplete search with no candidates",
+  "incompleteWithCandidates": "Incomplete search with candidates",
+  "insufficientEvidence": "Insufficient evidence",
+  "ambiguousCandidates": "Ambiguous",
+  "fullFailures": "Full failures",
+  "cardsWithErrors": "Entries with errors",
+  "cardsWithProviderErrors": "Entries with catalog errors",
+  "cataloguesFoundCandidates": "Catalogs found candidates",
+  "allCataloguesNoCandidates": "All checked catalogs responded successfully and returned no suitable candidates.",
+  "incompleteSearchWarning": "This does not confirm that no match exists: the search is incomplete because of catalog errors."
 }
