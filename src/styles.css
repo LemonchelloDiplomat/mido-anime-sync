@@ -3712,11 +3712,7 @@ body {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 320ms var(--ease-standard);
-}
-
-.anime-card:hover .anime-cover img {
-  transform: scale(1.035);
+  image-rendering: auto;
 }
 
 .anime-card .anime-cover .poster-score {
@@ -5077,4 +5073,87 @@ body {
 
 .anime-card .anime-cover .poster-score--high {
   background: #16a34a;
+}
+
+
+/* Development-only poster source and decoded-dimension audit. */
+.poster-audit {
+  margin-top: 24px;
+  padding: 16px;
+  border: 1px solid #34313f;
+  border-radius: 12px;
+  background: #171720;
+}
+.poster-audit-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.poster-audit-header h3 {
+  margin: 0;
+  color: #eeeaf7;
+  font-size: 14px;
+}
+.poster-audit-header p,
+.poster-audit-empty {
+  margin: 6px 0 0;
+  color: #9995a8;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.poster-audit-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  color: #d8d1e7;
+  font-size: 11px;
+}
+.poster-audit-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 14px 0;
+}
+.poster-audit-sources span {
+  padding: 5px 8px;
+  border: 1px solid #383545;
+  border-radius: 7px;
+  background: #211f2a;
+  color: #b9b3c7;
+  font-size: 10px;
+}
+.poster-audit-sources strong { color: #e5def3; }
+.poster-audit-table-wrap {
+  max-height: 360px;
+  overflow: auto;
+  border: 1px solid #302d3a;
+  border-radius: 8px;
+}
+.poster-audit-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10px;
+  text-align: left;
+}
+.poster-audit-table th,
+.poster-audit-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #302d3a;
+  white-space: nowrap;
+}
+.poster-audit-table th {
+  position: sticky;
+  top: 0;
+  background: #211f2a;
+  color: #aaa4b9;
+  font-weight: 700;
+}
+.poster-audit-table td { color: #d2cedc; }
+.poster-audit-table td a { color: #b9a0ff; }
+.poster-audit-table tr:last-child td { border-bottom: 0; }
+@media (max-width: 640px) {
+  .poster-audit-header { flex-direction: column; }
+  .poster-audit-actions { width: 100%; justify-content: space-between; }
 }
