@@ -1896,6 +1896,7 @@ describe("BrowserAnimeRepository catalog metadata", () => {
       episodes: 11,
       genres: ["Drama", "Mystery"],
       posterUrl: "https://example.com/poster.jpg",
+      posterSource: "AniList",
       averageScore: 8.7,
     });
 
