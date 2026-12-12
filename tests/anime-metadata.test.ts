@@ -10,6 +10,24 @@ const base: AnimeIdentity = {
 };
 
 describe("provider-aware anime metadata", () => {
+  it("prefers human localized titles and falls back to catalogue synonyms", () => {
+    const anime: AnimeIdentity = {
+      ...base,
+      titles: {
+        russian: "Ковбой Бибоп",
+        english: "Cowboy Bebop",
+        native: "カウボーイビバップ",
+        romaji: "Kaubōi Bibappu",
+        synonyms: ["Cowboy Bebop: The Movie"],
+      },
+    };
+    expect(getAnimeTitleForLocale(anime, "ru")).toBe("Ковбой Бибоп");
+    expect(getAnimeTitleForLocale(anime, "en")).toBe("Cowboy Bebop");
+    expect(getAnimeTitleForLocale(anime, "ja")).toBe("カウボーイビバップ");
+    expect(getAnimeTitleForLocale({ ...base, titles: { synonyms: ["Cowboy Bebop Alt"] } }, "en")).toBe("Cowboy Bebop Alt");
+    expect(getAnimeTitleForLocale({ ...base, titles: { synonyms: [] } }, "ja")).toBe("タイトルなし");
+  });
+
   it("keeps native score scales and derives a comparable 0-100 value", () => {
     expect(createAnimeProviderScore(8.42, 10, { kind: "mean", voteCount: 1000 })).toEqual({
       value: 8.42,
