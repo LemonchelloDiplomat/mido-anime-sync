@@ -299,7 +299,7 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
       <p className="streaming-provider-note">{t(locale, providerNoteKeys[provider])}</p>
       {provider === "yummyanime" && (
         <div className="streaming-account-panel">
-          <div className="streaming-account-heading"><strong>{t(locale, "account")}</strong><span>{accountStatus?.connected ? t(locale, "connectedAs").replace("{{username}}", accountStatus.username ?? "") : accountStatus?.configured ? t(locale, "notConnected") : t(locale, "xApplicationTokenRequired")}</span></div>
+          <div className="streaming-account-heading"><strong>{t(locale, "account")}</strong><span>{accountStatus?.connected ? t(locale, "connectedAs").replace("{{username}}", String(accountStatus.username ?? "")) : accountStatus?.configured ? t(locale, "notConnected") : t(locale, "xApplicationTokenRequired")}</span></div>
           {!accountStatus?.configured ? <p className="streaming-limitation">{t(locale, "yummyTokenSetupHelp")}</p> : accountStatus.connected ? (
             <div className="streaming-account-actions"><button type="button" disabled={accountBusy} onClick={() => void importYummyAnimeAccount()}>{accountBusy ? t(locale, "loading") : t(locale, "importMyListsAndHistory")}</button><button type="button" className="secondary" disabled={accountBusy} onClick={() => void disconnectYummyAnime()}>{t(locale, "disconnect")}</button></div>
           ) : (
