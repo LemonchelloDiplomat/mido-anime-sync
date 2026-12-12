@@ -113,5 +113,7 @@
   "addToLibrary": "Add to library",
   "embeddedPlayerFailed": "The embedded player failed to load. Try opening it separately.",
   "playerFallbackHelp": "Some sites prohibit embedded players. Open the player separately in that case.",
-  "openPlayerSeparately": "Open player separately"
+  "openPlayerSeparately": "Open player separately",
+  "metadataMatchScore": "match",
+  "catalogIdLabel": "catalog ID"
 }
