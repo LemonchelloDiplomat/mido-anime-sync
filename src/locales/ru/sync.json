@@ -108,5 +108,11 @@
   "moreDeletionItems": "\n…и ещё {{count}}",
   "unfinishedOperationsPreview": "\nНезавершённых операций из прошлых запусков: {{count}}\nУже подтверждено сверкой: {{recovered}}",
   "syncPlanConfirm": "План синхронизации с {{service}}:\nНовые записи на сервисе: {{remoteCreates}}\nОбновления на сервисе: {{remoteUpdates}}\nНовые записи в локальной библиотеке: {{localCreates}}\nОбновления локальной библиотеки: {{localUpdates}}\nУдаления на сервисе по твоему запросу: {{remoteDeletes}}\nУдаления локальных записей после удаления на сервисе: {{localRemovals}}\nНеразрешённых конфликтных тайтлов пропущено: {{unresolvedConflicts}}\nКонфликтов удаления: {{deletionConflicts}}{{unfinished}}{{deletionPreview}}{{deletionConflictPreview}}\n\nПеред изменениями будет скачана резервная копия. Продолжить?",
-  "bulkDeletionPrompt": "Обнаружено большое количество удалений ({{count}}). Для дополнительной защиты введи слово {{word}}. Иначе удаление не будет выполнено."
+  "bulkDeletionPrompt": "Обнаружено большое количество удалений ({{count}}). Для дополнительной защиты введи слово {{word}}. Иначе удаление не будет выполнено.",
+  "baselineNotUpdatedAfterWrites": "Базовый снимок не обновлён: есть ошибки записи или нерешённые конфликты. Повтори синхронизацию после их устранения.",
+  "localCreateFailure": "локальное добавление",
+  "localDeleteFailure": "локальное удаление",
+  "localUpdateFailure": "локальное обновление",
+  "syncCompletedSummary": "Двусторонняя синхронизация с {{service}} завершена.\nУспешно записано на сервис: {{remoteSucceeded}}\nУспешно обновлено локально: {{localSucceeded}}\nБез изменений: {{unchanged}}\nКонфликтных полей: {{fieldConflicts}}\nКонфликтов удаления: {{deletionConflicts}}\nУдалено записей на сервисе: {{remoteDeleted}}\nУдалено локальных записей сервиса: {{localRemoved}}\nВосстановлено по журналу: {{recovered}}\nОшибок: {{errorCount}}{{failureDetails}}{{warningDetails}}{{backup}}",
+  "backupDownloaded": "\n\nРезервная копия скачана."
 }

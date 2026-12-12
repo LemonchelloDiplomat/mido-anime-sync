@@ -193,5 +193,6 @@
   "unknownStatus": "不明な状態",
   "animeIdLabel": "アニメID: {{id}}",
   "historyUpdateFailed": "履歴を更新できませんでした。",
-  "unknownError": "不明なエラー"
+  "unknownError": "不明なエラー",
+  "bidirectionalSyncFailed": "双方向同期を完了できませんでした。"
 }

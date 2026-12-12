@@ -2228,9 +2228,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             error: message,
           });
           failures.push(
-            change.animeId +
-            (change.kind === "create" ? " (локальное добавление: " : change.kind === "delete" ? " (локальное удаление: " : " (локальное обновление: ") +
-            message + ")",
+            change.animeId + " (" +
+            translate(appLocale, "sync", change.kind === "create" ? "localCreateFailure" : change.kind === "delete" ? "localDeleteFailure" : "localUpdateFailure") +
+            ": " + message + ")",
           );
           continue;
         }
@@ -2267,12 +2267,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             localCreates.map((change) => ({ anime: change.anime })),
           );
         } catch (err) {
-          failures.push("Не удалось обновить базовый снимок сервиса: " + (err instanceof Error ? err.message : "ошибка"));
+          failures.push(interpolateSyncMessage(appLocale, "baselineUpdateFailed", {
+            error: err instanceof Error ? err.message : translate(appLocale, "common", "unknownError"),
+          }));
         }
       } else {
-        warnings.push(
-          "Базовый снимок не обновлён: есть ошибки записи или нерешённые конфликты. Повтори синхронизацию после их устранения.",
-        );
+        warnings.push(translate(appLocale, "sync", "baselineNotUpdatedAfterWrites"));
       }
 
       await refreshLibrary();
@@ -2290,23 +2290,25 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         recoveredCount: recoveredOperations,
         ...(failures.length > 0 ? { error: failures.slice(0, 8).join("; ") } : {}),
       });
-      window.alert(
-        "Двусторонняя синхронизация с " + serviceName + " завершена." +
-        "\nУспешно записано на сервис: " + remoteSucceeded +
-        "\nУспешно обновлено локально: " + localSucceeded +
-        "\nБез изменений: " + plan.unchanged +
-        "\nКонфликтных полей: " + plan.conflicts.length +
-        "\nКонфликтов удаления: " + deletionDetection.conflicts.length +
-        "\nУдалено записей на сервисе: " + remoteDeleted +
-        "\nУдалено локальных записей сервиса: " + localRemoved +
-        "\nВосстановлено по журналу: " + recoveredOperations +
-        "\nОшибок: " + failures.length +
-        (failures.length ? "\n" + failures.slice(0, 8).join("\n") : "") +
-        (warnings.length ? "\n" + warnings.join("\n") : "") +
-        "\n\nРезервная копия скачана."
-      );
+      const failureDetails = failures.length ? "\\n" + failures.slice(0, 8).join("\\n") : "";
+      const warningDetails = warnings.length ? "\\n" + warnings.join("\\n") : "";
+      window.alert(interpolateSyncMessage(appLocale, "syncCompletedSummary", {
+        service: serviceName,
+        remoteSucceeded,
+        localSucceeded,
+        unchanged: plan.unchanged,
+        fieldConflicts: plan.conflicts.length,
+        deletionConflicts: deletionDetection.conflicts.length,
+        remoteDeleted,
+        localRemoved,
+        recovered: recoveredOperations,
+        errorCount: failures.length,
+        failureDetails,
+        warningDetails,
+        backup: translate(appLocale, "sync", "backupDownloaded"),
+      }));
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Не удалось выполнить двустороннюю синхронизацию.";
+      const message = err instanceof Error ? err.message : translate(appLocale, "common", "bidirectionalSyncFailed");
       setIntegrationStatusError(message);
       try {
         await activeRepository.updateSyncSession(sessionId, {

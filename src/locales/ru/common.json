@@ -193,5 +193,6 @@
   "unknownStatus": "Неизвестный статус",
   "animeIdLabel": "Аниме ID: {{id}}",
   "historyUpdateFailed": "Не удалось обновить историю.",
-  "unknownError": "неизвестная ошибка"
+  "unknownError": "неизвестная ошибка",
+  "bidirectionalSyncFailed": "Не удалось выполнить двустороннюю синхронизацию."
 }

@@ -108,5 +108,11 @@
   "moreDeletionItems": "\n…and {{count}} more",
   "unfinishedOperationsPreview": "\nUnfinished operations from previous runs: {{count}}\nAlready confirmed by reconciliation: {{recovered}}",
   "syncPlanConfirm": "Sync plan for {{service}}:\nNew entries on service: {{remoteCreates}}\nUpdates on service: {{remoteUpdates}}\nNew local library entries: {{localCreates}}\nLocal library updates: {{localUpdates}}\nService deletions requested by you: {{remoteDeletes}}\nLocal entries to remove after remote deletion: {{localRemovals}}\nUnresolved title conflicts skipped: {{unresolvedConflicts}}\nDeletion conflicts: {{deletionConflicts}}{{unfinished}}{{deletionPreview}}{{deletionConflictPreview}}\n\nA backup will be downloaded before changes. Continue?",
-  "bulkDeletionPrompt": "A large number of deletions was detected ({{count}}). For extra protection, type {{word}}. Otherwise, no deletions will be performed."
+  "bulkDeletionPrompt": "A large number of deletions was detected ({{count}}). For extra protection, type {{word}}. Otherwise, no deletions will be performed.",
+  "baselineNotUpdatedAfterWrites": "The baseline snapshot was not updated because some writes failed or conflicts remain unresolved. Fix them and run synchronization again.",
+  "localCreateFailure": "local creation",
+  "localDeleteFailure": "local deletion",
+  "localUpdateFailure": "local update",
+  "syncCompletedSummary": "Bidirectional synchronization with {{service}} completed.\nSuccessfully written to service: {{remoteSucceeded}}\nSuccessfully updated locally: {{localSucceeded}}\nUnchanged: {{unchanged}}\nField conflicts: {{fieldConflicts}}\nDeletion conflicts: {{deletionConflicts}}\nEntries deleted on service: {{remoteDeleted}}\nLocal service entries removed: {{localRemoved}}\nRecovered from journal: {{recovered}}\nErrors: {{errorCount}}{{failureDetails}}{{warningDetails}}{{backup}}",
+  "backupDownloaded": "\n\nBackup downloaded."
 }

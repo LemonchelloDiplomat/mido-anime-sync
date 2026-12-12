@@ -108,5 +108,11 @@
   "moreDeletionItems": "\nほか{{count}}件",
   "unfinishedOperationsPreview": "\n前回起動時の未完了操作: {{count}}件\n照合で確認済み: {{recovered}}件",
   "syncPlanConfirm": "{{service}}との同期計画:\nサービス側の新規記録: {{remoteCreates}}\nサービス側の更新: {{remoteUpdates}}\nローカルライブラリへの新規追加: {{localCreates}}\nローカルライブラリの更新: {{localUpdates}}\nユーザー指定によるサービス側の削除: {{remoteDeletes}}\nリモート削除後に削除するローカル記録: {{localRemovals}}\n未解決の作品競合: {{unresolvedConflicts}}件\n削除競合: {{deletionConflicts}}件{{unfinished}}{{deletionPreview}}{{deletionConflictPreview}}\n\n変更前にバックアップをダウンロードします。続行しますか？",
-  "bulkDeletionPrompt": "大量の削除が検出されました ({{count}}件)。追加保護のため {{word}} と入力してください。入力しない場合、削除は実行されません。"
+  "bulkDeletionPrompt": "大量の削除が検出されました ({{count}}件)。追加保護のため {{word}} と入力してください。入力しない場合、削除は実行されません。",
+  "baselineNotUpdatedAfterWrites": "書き込みエラーまたは未解決の競合があるため、基準スナップショットを更新しませんでした。問題を解消して再同期してください。",
+  "localCreateFailure": "ローカル追加",
+  "localDeleteFailure": "ローカル削除",
+  "localUpdateFailure": "ローカル更新",
+  "syncCompletedSummary": "{{service}}との双方向同期が完了しました。\nサービスへの書き込み成功: {{remoteSucceeded}}\nローカル更新成功: {{localSucceeded}}\n変更なし: {{unchanged}}\nフィールド競合: {{fieldConflicts}}\n削除競合: {{deletionConflicts}}\nサービス側で削除: {{remoteDeleted}}\nローカルのサービス記録を削除: {{localRemoved}}\n履歴から復元: {{recovered}}\nエラー: {{errorCount}}{{failureDetails}}{{warningDetails}}{{backup}}",
+  "backupDownloaded": "\n\nバックアップをダウンロードしました。"
 }
