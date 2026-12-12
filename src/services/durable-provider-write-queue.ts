@@ -143,15 +143,15 @@ export class DurableProviderWriteQueue {
   }
 
   async list(): Promise<ProviderWriteJob[]> {
-    return (await database()).getAllFromIndex(STORE_NAME, "by-created");
+    return (await database(this.provider)).getAllFromIndex(STORE_NAME, "by-created");
   }
 
   async pendingCount(): Promise<number> {
-    return (await database()).countFromIndex(STORE_NAME, "by-state", "pending");
+    return (await database(this.provider)).countFromIndex(STORE_NAME, "by-state", "pending");
   }
 
   async nextPendingAt(): Promise<number | null> {
-    const db = await database();
+    const db = await database(this.provider);
     const [pending, processing] = await Promise.all([
       db.getAllFromIndex(STORE_NAME, "by-state", "pending"),
       db.getAllFromIndex(STORE_NAME, "by-state", "processing"),
@@ -167,11 +167,11 @@ export class DurableProviderWriteQueue {
   }
 
   async remove(id: string): Promise<void> {
-    await (await database()).delete(STORE_NAME, id);
+    await (await database(this.provider)).delete(STORE_NAME, id);
   }
 
   async retryFailed(): Promise<number> {
-    const db = await database();
+    const db = await database(this.provider);
     const tx = db.transaction(STORE_NAME, "readwrite");
     const jobs = await tx.store.index("by-state").getAll("failed");
     const now = new Date().toISOString();
@@ -188,7 +188,7 @@ export class DurableProviderWriteQueue {
   }
 
   async recoverInterrupted(nowMs = Date.now()): Promise<number> {
-    const db = await database();
+    const db = await database(this.provider);
     const tx = db.transaction(STORE_NAME, "readwrite");
     const jobs = await tx.store.index("by-state").getAll("processing");
     const now = new Date(nowMs).toISOString();
@@ -213,7 +213,7 @@ export class DurableProviderWriteQueue {
   ): Promise<{ succeeded: number; failed: number; deferred: number }> {
     const nowMs = options.now ?? Date.now();
     const limit = Math.max(1, Math.min(100, options.limit ?? 20));
-    const db = await database();
+    const db = await database(this.provider);
     const tx = db.transaction(STORE_NAME, "readwrite");
     const pending = await tx.store.index("by-state").getAll("pending");
     const ready = pending.filter(job => job.nextAttemptAt <= nowMs)
