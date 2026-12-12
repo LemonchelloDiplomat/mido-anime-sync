@@ -34,7 +34,7 @@ import { validateSnapshot } from "./storage/snapshot-validation.js";
 import { DEFAULT_LIBRARY_FILTERS, filterLibrary, type LibraryFilters } from "./core/library-filter.js";
 import { sharesAnimeIdentity } from "./core/catalog-identity.js";
 import { getAnimeSeasonEvidence } from "./core/matching.js";
-import { aniListMetadataProvider, fetchAniListAnimeDetails, fetchKitsuAnimeHeroImage, getAniListMetadataCandidates, searchAniListAnime, type AniListAnimeDetails } from "./services/anilist.js";
+import { aniListMetadataProvider, fetchAniListAnimeDetails, fetchKitsuAnimeHeroImage, getAniListMetadataCandidates, isDistinctHeroImage, searchAniListAnime, type AniListAnimeDetails } from "./services/anilist.js";
 import { parseMyAnimeListXml, readMyAnimeListExport } from "./services/myanimelist-import.js";
 import { connectIntegration, disconnectIntegration, getIntegrationStatus, fetchAccountList, updateAccountEntry, deleteAccountEntry, type IntegrationStatus } from "./services/integrations-api.js";
 import { parseMyAnimeListApiList } from "./services/myanimelist-account.js";
@@ -685,16 +685,16 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     setDetailsLoading(true);
     setDetailsError("");
     setAnimeDetails(null);
-    setHeroImage(selectedAnime.bannerUrl ?? null);
+    setHeroImage(isDistinctHeroImage(selectedAnime.bannerUrl, selectedAnime.posterUrl) ? selectedAnime.bannerUrl : null);
 
     void (async () => {
-      let dedicatedBanner = selectedAnime.bannerUrl ?? null;
+      let dedicatedBanner = isDistinctHeroImage(selectedAnime.bannerUrl, selectedAnime.posterUrl) ? selectedAnime.bannerUrl : null;
       if (externalId) {
         try {
           const details = await fetchAniListAnimeDetails(Number(externalId), controller.signal);
           if (controller.signal.aborted) return;
           setAnimeDetails(details);
-          dedicatedBanner = details.bannerImage ?? dedicatedBanner;
+          if (isDistinctHeroImage(details.bannerImage, selectedAnime.posterUrl)) dedicatedBanner = details.bannerImage;
         } catch (err) {
           if (err instanceof Error && err.name === "AbortError") return;
           setDetailsError(err instanceof Error ? err.message : "Не удалось загрузить информацию об аниме.");
@@ -704,7 +704,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       if (!dedicatedBanner) {
         const kitsuBanner = await fetchKitsuAnimeHeroImage(selectedAnime, controller.signal);
         if (controller.signal.aborted) return;
-        dedicatedBanner = kitsuBanner;
+        dedicatedBanner = isDistinctHeroImage(kitsuBanner, selectedAnime.posterUrl) ? kitsuBanner : null;
       }
       if (!controller.signal.aborted) setHeroImage(dedicatedBanner);
     })()
