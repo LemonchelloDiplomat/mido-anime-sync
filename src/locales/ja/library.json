@@ -120,5 +120,20 @@
   "findInCatalog": "カタログでアニメを探す",
   "genresMissing": "ジャンル情報はありません",
   "notRated": "未評価",
-  "externalId": "外部ID"
+  "externalId": "外部ID",
+  "fullRestoreEyebrow": "完全復元",
+  "restorePreviewTitle": "復元プレビュー",
+  "restorePreviewDescription": "バックアップのデータでライブラリ全体を置き換えます。通常の追加や統合ではありません。",
+  "cancel": "キャンセル",
+  "totalChanges": "変更合計",
+  "willBeAdded": "追加予定",
+  "willUpdate": "更新予定",
+  "willBeRemoved": "削除予定",
+  "unchanged": "変更なし",
+  "restoreIdChanges": "外部IDの変更: {{count}}",
+  "restoreIdWarning": "バックアップ内のMAL/AniList IDが現在の値と異なります。完全復元ではバックアップ側のIDが使用されます。",
+  "restoreAttention": "注意: 現在のライブラリ全体が置き換えられます。",
+  "restoreDetailsWarning": "バックアップにない項目は削除されます。復元前に現在のライブラリを別のJSONファイルとして自動保存します。未完了の同期操作は中断として記録されます。バックアップ内の削除待ち項目も復元され、次回同期時に確認が必要です。",
+  "restoreFileConfirmation": "ファイル: {{file}}。内容を確認した後、「ライブラリを復元」を選択してください。",
+  "cancelAction": "キャンセル"
 }
