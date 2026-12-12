@@ -1191,7 +1191,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
               .map(([provider, count]) => `${serviceLabel(locale, provider)}: ${count}`).join(" · ")}. {translate(locale, "sync", "errorRecordCountExplanation")}</p>
           )}
           {autoScanReport.retryAttempts && autoScanReport.retryAttempts.length > 0 && (
-            <p className="duplicate-muted">Исходное полное сканирование: {new Date(autoScanReport.originalFullScan?.createdAt ?? autoScanReport.createdAt).toLocaleString()}. Повторные проверки: {autoScanReport.retryAttempts.map((attempt) => `${serviceLabels[attempt.provider] ?? attempt.provider}: ${attempt.checked}, осталось ошибок ${attempt.remainingErrors}`).join(" · ")}. Исходные результаты сохранены.</p>
+            <p className="duplicate-muted">{translate(locale, "sync", "originalFullScan")}: {new Date(autoScanReport.originalFullScan?.createdAt ?? autoScanReport.createdAt).toLocaleString(locale === "ru" ? "ru-RU" : locale === "ja" ? "ja-JP" : "en-US")}. {translate(locale, "sync", "retryChecks")}: {autoScanReport.retryAttempts.map((attempt) => `${serviceLabel(locale, attempt.provider)}: ${attempt.checked}, ${translate(locale, "sync", "remainingErrors")} ${attempt.remainingErrors}`).join(" · ")}. {translate(locale, "sync", "originalResultsSaved")}.</p>
           )}
           {showScanDetails && (
             <div className="duplicate-report-records">
