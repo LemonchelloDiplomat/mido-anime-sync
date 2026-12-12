@@ -3686,8 +3686,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     : "Попробуй изменить запрос или фильтр."}
                 </p>
                 {library.length === 0 && (
-                  <button className="add-button" onClick={openAddModal}>
-                    ＋ Добавить первое аниме
+                  <button className="add-button" type="button" onClick={() => setSearchPageOpen(true)}>
+                    ＋ Найти аниме в каталоге
                   </button>
                 )}
               </div>
