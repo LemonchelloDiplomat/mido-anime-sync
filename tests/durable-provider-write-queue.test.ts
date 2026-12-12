@@ -64,8 +64,8 @@ describe("durable provider write queue", () => {
     const queue = new DurableProviderWriteQueue("yummyanime");
     await expect(queue.enqueue({
       provider: "yummyanime", kind: "status", externalId: "123",
-      payload: { listId: 0, status: "WATCHING" },
-    })).rejects.toThrow("positive integer");
+      payload: { listId: -1, status: "WATCHING" },
+    })).rejects.toThrow("non-negative integer");
     await expect(queue.enqueue({
       provider: "yummyanime", kind: "favorite", externalId: "123",
       payload: {},
