@@ -301,7 +301,7 @@ export function mapCatalogueMetadataLookupRow(service: "myanimelist" | "shikimor
     ...(Array.isArray(row.title_synonyms) ? row.title_synonyms : []),
     ...(typeof row.russian === "string" ? [row.russian] : []),
   ];
-  const synonyms = [...new Set(synonymValues.filter((value): value is string => typeof value === "string" && value.trim()).map(value => value.trim()))];
+  const synonyms = [...new Set(synonymValues.filter((value): value is string => typeof value === "string" && Boolean(value.trim())).map(value => value.trim()))];
 
   const rawMalId = row.mal_id ?? row.malId ?? row.myanimelist_id;
   const malIdValue = typeof rawMalId === "number" || typeof rawMalId === "string" ? String(rawMalId).trim() : "";
@@ -313,6 +313,7 @@ export function mapCatalogueMetadataLookupRow(service: "myanimelist" | "shikimor
   const posterUrl = readString(jpg.large_image_url ?? jpg.image_url ?? poster.original ?? poster.main ?? row.image_url ?? row.poster_url);
   const score = readNumber(row.score);
   const voteCount = readNumber(row.scored_by ?? row.rates_count ?? row.votes);
+  const episodesAired = readNumber(row.episodes_aired);
   const genres = readNames(row.genres);
   const themes = readNames(row.themes);
   const demographics = readNames(row.demographics);
@@ -337,6 +338,7 @@ export function mapCatalogueMetadataLookupRow(service: "myanimelist" | "shikimor
       : /airing|ongoing|currently airing/.test(statusText) ? "ONGOING"
         : undefined;
   const rawSeason = (readString(readRecord(row.season).name) ?? readString(row.season) ?? "").toLowerCase();
+  const seasonYear = readNumber(readRecord(row.season).year) ?? (rawSeason.match(/(?:19|20)\d{2}/)?.[0] ? Number(rawSeason.match(/(?:19|20)\d{2}/)![0]) : undefined);
   const season = rawSeason.startsWith("winter") ? "WINTER"
     : rawSeason.startsWith("spring") ? "SPRING"
       : rawSeason.startsWith("summer") ? "SUMMER"
@@ -350,7 +352,7 @@ export function mapCatalogueMetadataLookupRow(service: "myanimelist" | "shikimor
     year,
     format: lookupFormat(row.type ?? row.kind),
     episodes: readNumber(row.episodes) ?? null,
-    ...(readNumber(row.episodes_aired) != null ? { episodesAired: readNumber(row.episodes_aired) } : {}),
+    ...(episodesAired != null ? { episodesAired } : {}),
     ...(durationMinutes != null ? { durationMinutes } : {}),
     ...(startDate ? { startDate } : {}),
     ...(endDate ? { endDate } : {}),
@@ -375,7 +377,7 @@ export function mapCatalogueMetadataLookupRow(service: "myanimelist" | "shikimor
     ...(ageRating ? { ageRating } : {}),
     ...(releaseStatus ? { releaseStatus } : {}),
     ...(season ? { season } : {}),
-    ...((readNumber(readRecord(row.season).year) ?? Number(rawSeason.match(/(?:19|20)\d{2}/)?.[0])) ? { seasonYear: readNumber(readRecord(row.season).year) ?? Number(rawSeason.match(/(?:19|20)\d{2}/)?.[0]) } : {}),
+    ...(seasonYear != null ? { seasonYear } : {}),
   };
 }
 
@@ -505,7 +507,7 @@ function mapAniListLookupRow(row: Record<string, unknown>): AnimeIdentity | null
   const romaji = typeof title.romaji === "string" ? title.romaji : undefined;
   const english = typeof title.english === "string" ? title.english : undefined;
   const native = typeof title.native === "string" ? title.native : undefined;
-  const synonyms = Array.isArray(row.synonyms)
+  const synonyms = [...new Set(synonymValues.filter((value): value is string => typeof value === "string" && Boolean(value.trim())).map(value => value.trim()))];
     ? row.synonyms.filter((value): value is string => typeof value === "string")
     : [];
   if (!romaji && !english && !native) return null;
