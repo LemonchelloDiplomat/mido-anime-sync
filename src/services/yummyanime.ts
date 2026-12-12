@@ -134,10 +134,11 @@ function mapCompanies(value: unknown, defaultRole?: string) {
     const name = text(row?.name ?? row?.title ?? item);
     if (!name) return null;
     const id = row?.id ?? row?.company_id;
+    const role = text(row?.role) || defaultRole;
     return {
       name,
       ...(id !== undefined && id !== null && String(id).trim() ? { externalId: String(id) } : {}),
-      ...(text(row?.role) || defaultRole ? { role: text(row?.role) || defaultRole } : {}),
+      ...(role ? { role } : {}),
     };
   }).filter((item): item is NonNullable<typeof item> => item !== null);
 }
@@ -148,9 +149,10 @@ function mapTags(value: unknown, category?: string) {
     const row = record(item);
     const name = text(row?.title ?? row?.name ?? item);
     if (!name) return null;
+    const resolvedCategory = text(row?.category) || category;
     return {
       name,
-      ...(text(row?.category) || category ? { category: text(row?.category) || category } : {}),
+      ...(resolvedCategory ? { category: resolvedCategory } : {}),
       ...(typeof row?.rank === "number" ? { rank: row.rank } : {}),
       ...(typeof row?.is_spoiler === "boolean" ? { isSpoiler: row.is_spoiler } : {}),
       ...(typeof row?.is_adult === "boolean" ? { isAdult: row.is_adult } : {}),
@@ -216,11 +218,9 @@ function identityFrom(rawValue: unknown): AnimeIdentity | null {
   const producers = mapCompanies(raw.producers, "producer");
   const licensors = mapCompanies(raw.licensors, "licensor");
   const staff = mapStaff(raw.staff ?? raw.people);
-  const tags = [
-    ...mapTags(raw.tags, "tag"),
-    ...mapTags(raw.themes, "theme"),
-    ...mapTags(raw.demographics, "demographic"),
-  ];
+  const tags = mapTags(raw.tags, "tag");
+  const themes = mapTags(raw.themes, "theme").map((tag) => tag.name);
+  const demographics = mapTags(raw.demographics, "demographic").map((tag) => tag.name);
   const ageRating = mapAgeRating(raw.age_rating ?? raw.rating_age ?? raw.content_rating);
   return {
     id: "yummyanime:" + title.externalId,
@@ -246,7 +246,9 @@ function identityFrom(rawValue: unknown): AnimeIdentity | null {
     ...(season ? { season } : {}),
     ...(seasonYear ? { seasonYear } : {}),
     genres,
-    ...(tags.length ? { tags, themes: mapTags(raw.themes), demographics: mapTags(raw.demographics) } : {}),
+    ...(tags.length ? { tags } : {}),
+    ...(themes.length ? { themes } : {}),
+    ...(demographics.length ? { demographics } : {}),
     ...(studios.length ? { studios } : {}),
     ...(producers.length ? { producers } : {}),
     ...(licensors.length ? { licensors } : {}),
