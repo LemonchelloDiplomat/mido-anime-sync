@@ -142,6 +142,7 @@ export function parseMyAnimeListApiList(
       ...(Number.isInteger(node.num_episodes) ? { episodes: node.num_episodes } : {}),
       ...(node.genres ? { genres: node.genres.map((genre) => genre.name).filter(Boolean) } : {}),
       posterUrl: node.main_picture?.large || node.main_picture?.medium || null,
+      posterSource: node.main_picture?.large || node.main_picture?.medium ? "MyAnimeList" : null,
       averageScore,
       endDate: safeDate(node.end_date),
       ...(node.end_date ? { endDateParts: {
