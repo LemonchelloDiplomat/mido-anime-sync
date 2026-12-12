@@ -32,12 +32,9 @@ const providerLabels: Record<StreamingCatalogProviderId, string> = {
   animego: "AnimeGO",
 };
 
-const providerNotes: Record<StreamingCatalogProviderId, string> = {
-  yummyanime: "Каталог, карточки, серии, озвучки и API аккаунта. Для входа нужен личный X-Application token.",
-  animego: "Каталог, карточки, серии и озвучки AnimeGO. При подключённом аккаунте можно записывать личную оценку.",
-};
+const providerNoteKeys: Record<StreamingCatalogProviderId, string> = { yummyanime: "yummyProviderNote", animego: "animeGoProviderNote" };
 
-async function searchProvider(provider: StreamingCatalogProviderId, query: string, signal: AbortSignal): Promise<StreamingSearchResult> {
+async function searchProvider(provider: StreamingCatalogProviderId, query: string, signal: AbortSignal, locale: AppLocale): Promise<StreamingSearchResult> {
   // A provider that stalls must never leave the catalog in its permanent loading state.
   const timeout = AbortSignal.timeout(25_000);
   const requestSignal = AbortSignal.any([signal, timeout]);
@@ -46,7 +43,7 @@ async function searchProvider(provider: StreamingCatalogProviderId, query: strin
     return await animeGo.search({ query, page: 1, signal: requestSignal });
   } catch (error) {
     if (timeout.aborted && !signal.aborted) {
-      throw new Error(providerLabels[provider] + ": поиск не ответил за 25 секунд. Проверь соединение с сайтом и попробуй ещё раз.");
+      throw new Error(t(locale, "searchTimeout").replace("{{provider}}", providerLabels[provider]));
     }
     throw error;
   }
@@ -92,7 +89,7 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
   useEffect(() => {
     if (!activePlayer || playerLoaded || playerError) return;
     const timer = window.setTimeout(() => {
-      setPlayerError("Плеер не ответил за 15 секунд. Открой тайтл на сайте сервиса или попробуй другой вариант озвучки.");
+      setPlayerError(t(locale, "playerTimeout"));
     }, 15000);
     return () => window.clearTimeout(timer);
   }, [activePlayer, playerLoaded, playerError]);
@@ -119,11 +116,11 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
     setSelected(null);
     setDetails(null);
     setExpandedEpisode(null);
-    void searchProvider(provider, normalizedQuery, controller.signal)
+    void searchProvider(provider, normalizedQuery, controller.signal, locale)
       .then((result) => { if (!controller.signal.aborted) setResults(result.items); })
       .catch((reason: unknown) => {
         if (reason instanceof Error && reason.name === "AbortError") return;
-        setError(reason instanceof Error ? reason.message : "Не удалось выполнить поиск.");
+        setError(reason instanceof Error ? reason.message : t(locale, "searchFailed"));
         setResults([]);
       })
       .finally(() => {
@@ -154,8 +151,8 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return;
         setDetailsError(timeout.aborted
-          ? providerLabels[provider] + ": карточка не ответила за 20 секунд. Можно повторить запрос или открыть тайтл на сайте."
-          : reason instanceof Error ? reason.message : "Не удалось загрузить карточку.");
+          ? t(locale, "detailsTimeout").replace("{{provider}}", providerLabels[provider])
+          : reason instanceof Error ? reason.message : t(locale, "detailsFailed"));
       })
       .finally(() => {
         if (!controller.signal.aborted) setDetailsLoading(false);
@@ -172,18 +169,18 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
       await loginYummyAnime(accountLogin, accountPassword);
       setAccountPassword("");
       setAccountStatus(await getYummyAnimeStatus());
-      setAccountMessage("Аккаунт YummyAnime подключён.");
+      setAccountMessage(t(locale, "yummyAccountConnected"));
     } catch (reason) {
       const captchaRequired = Boolean(reason && typeof reason === "object" && "captchaRequired" in reason && reason.captchaRequired);
-      setAccountMessage(captchaRequired ? "YummyAnime запросил hCaptcha (HTTP 420). В текущем интерфейсе нет встроенного виджета проверки, поэтому подключение этого аккаунта пока приостановлено. Защиту не обходим." : reason instanceof Error ? reason.message : "Не удалось подключить аккаунт.");
+      setAccountMessage(captchaRequired ? t(locale, "yummyCaptchaRequired") : reason instanceof Error ? reason.message : t(locale, "accountConnectFailed"));
     } finally { setAccountBusy(false); }
   }
 
   async function disconnectYummyAnime() {
     setAccountBusy(true);
     setAccountMessage("");
-    try { await logoutYummyAnime(); setAccountStatus(await getYummyAnimeStatus()); setAccountMessage("Аккаунт отключён."); }
-    catch (reason) { setAccountMessage(reason instanceof Error ? reason.message : "Не удалось отключить аккаунт."); }
+    try { await logoutYummyAnime(); setAccountStatus(await getYummyAnimeStatus()); setAccountMessage(t(locale, "accountDisconnected")); }
+    catch (reason) { setAccountMessage(reason instanceof Error ? reason.message : t(locale, "accountDisconnectFailed")); }
     finally { setAccountBusy(false); }
   }
 
@@ -217,9 +214,9 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
         sourceEntries: entries,
       };
       await onImportSnapshot(snapshot);
-      setAccountMessage("Импортировано записей YummyAnime: " + entries.length + ".");
+      setAccountMessage(t(locale, "yummyImportedCount").replace("{{count}}", String(entries.length)));
     } catch (reason) {
-      setAccountMessage(reason instanceof Error ? reason.message : "Не удалось импортировать данные аккаунта.");
+      setAccountMessage(reason instanceof Error ? reason.message : t(locale, "accountImportFailed"));
     } finally { setAccountBusy(false); }
   }
 
@@ -240,8 +237,8 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
       setEpisodeTracksError((current) => ({
         ...current,
         [episodeKey]: timeout.aborted
-          ? "AnimeGO не вернул озвучки за 12 секунд. Попробуй ещё раз или открой тайтл на сайте."
-          : reason instanceof Error ? reason.message : "Не удалось загрузить озвучки AnimeGO.",
+          ? t(locale, "animeGoVoicesTimeout")
+          : reason instanceof Error ? reason.message : t(locale, "animeGoVoicesFailed"),
       }));
     } finally {
       setEpisodeTracksLoading((current) => ({ ...current, [episodeKey]: false }));
@@ -255,10 +252,10 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
     try {
       const result = await accountManager.setRating("animego", selected.url, Number(animeGoRating));
       setAnimeGoRatingMessage(result.verified
-        ? "Оценка " + result.verifiedRating + "/10 записана и подтверждена повторным чтением AnimeGO."
-        : "Запрос отправлен (HTTP " + result.httpStatus + "), но повторное чтение не подтвердило оценку. Проверь страницу AnimeGO, повторять запрос пока не нужно.");
+        ? t(locale, "animeGoRatingVerified").replace("{{rating}}", String(result.verifiedRating))
+        : t(locale, "animeGoRatingUnverified").replace("{{status}}", String(result.httpStatus)));
     } catch (reason) {
-      setAnimeGoRatingMessage(reason instanceof Error ? reason.message : "Не удалось записать оценку AnimeGO.");
+      setAnimeGoRatingMessage(reason instanceof Error ? reason.message : t(locale, "animeGoRatingFailed"));
     } finally { setAnimeGoRatingBusy(false); }
   }
 
@@ -269,7 +266,7 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
     try {
       await onImport(details.identity);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Не удалось добавить аниме в библиотеку.");
+      setError(reason instanceof Error ? reason.message : t(locale, "addAnimeFailed"));
     } finally {
       setImporting(false);
     }
@@ -299,14 +296,14 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
           <option value="animego">AnimeGO</option>
         </select>
       </div>
-      <p className="streaming-provider-note">{providerNotes[provider]}</p>
+      <p className="streaming-provider-note">{t(locale, providerNoteKeys[provider])}</p>
       {provider === "yummyanime" && (
         <div className="streaming-account-panel">
-          <div className="streaming-account-heading"><strong>{t(locale, "account")}</strong><span>{accountStatus?.connected ? "Подключён: " + accountStatus.username : accountStatus?.configured ? "Не подключён" : "Нужен X-Application token"}</span></div>
-          {!accountStatus?.configured ? <p className="streaming-limitation">Создай личное приложение на yummyani.me/dev/applications и добавь его токен в YUMMY_APPLICATION_TOKEN в .env.local, затем перезапусти сервер.</p> : accountStatus.connected ? (
-            <div className="streaming-account-actions"><button type="button" disabled={accountBusy} onClick={() => void importYummyAnimeAccount()}>{accountBusy ? "Загружаем..." : "Импортировать мои списки и историю"}</button><button type="button" className="secondary" disabled={accountBusy} onClick={() => void disconnectYummyAnime()}>Отключить</button></div>
+          <div className="streaming-account-heading"><strong>{t(locale, "account")}</strong><span>{accountStatus?.connected ? t(locale, "connectedAs").replace("{{username}}", accountStatus.username) : accountStatus?.configured ? t(locale, "notConnected") : t(locale, "xApplicationTokenRequired")}</span></div>
+          {!accountStatus?.configured ? <p className="streaming-limitation">{t(locale, "yummyTokenSetupHelp")}</p> : accountStatus.connected ? (
+            <div className="streaming-account-actions"><button type="button" disabled={accountBusy} onClick={() => void importYummyAnimeAccount()}>{accountBusy ? t(locale, "loading") : t(locale, "importMyListsAndHistory")}</button><button type="button" className="secondary" disabled={accountBusy} onClick={() => void disconnectYummyAnime()}>{t(locale, "disconnect")}</button></div>
           ) : (
-            <form className="streaming-login-form" onSubmit={(event) => void connectYummyAnime(event)}><input required autoComplete="username" placeholder="Логин или e-mail" value={accountLogin} onChange={(event) => setAccountLogin(event.target.value)} /><input required type="password" autoComplete="current-password" placeholder="Пароль YummyAnime" value={accountPassword} onChange={(event) => setAccountPassword(event.target.value)} /><button type="submit" disabled={accountBusy || !accountLogin.trim() || !accountPassword}>{accountBusy ? "Подключаем..." : "Подключить аккаунт"}</button></form>
+            <form className="streaming-login-form" onSubmit={(event) => void connectYummyAnime(event)}><input required autoComplete="username" placeholder={t(locale, "loginOrEmail")} value={accountLogin} onChange={(event) => setAccountLogin(event.target.value)} /><input required type="password" autoComplete="current-password" placeholder={t(locale, "yummyPassword")} value={accountPassword} onChange={(event) => setAccountPassword(event.target.value)} /><button type="submit" disabled={accountBusy || !accountLogin.trim() || !accountPassword}>{accountBusy ? t(locale, "connecting") : t(locale, "connectAccount")}</button></form>
           )}
           {accountMessage && <p className="streaming-account-message" role="status">{accountMessage}</p>}
         </div>
@@ -337,7 +334,7 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
                 {item.posterUrl && !failedPosters[provider + ":" + item.externalId]
                   ? <img src={provider === "animego" ? "/api/animego/poster?url=" + encodeURIComponent(item.posterUrl) : item.posterUrl} alt="" loading="lazy" onError={() => setFailedPosters((current) => ({ ...current, [provider + ":" + item.externalId]: true }))} />
                   : <span className="streaming-poster-placeholder" title={t(locale, "noPoster")}>✦</span>}
-                <span><strong>{item.title}</strong><span className="streaming-result-meta">{item.year ? <small>{item.year}</small> : null}{item.rating !== null && item.rating !== undefined ? <small className="streaming-result-rating" aria-label={"Рейтинг " + item.rating.toFixed(1) + " из 10"}>★ {item.rating.toFixed(1)}</small> : null}</span></span>
+                <span><strong>{item.title}</strong><span className="streaming-result-meta">{item.year ? <small>{item.year}</small> : null}{item.rating !== null && item.rating !== undefined ? <small className="streaming-result-rating" aria-label={t(locale, "ratingOutOfTen").replace("{{rating}}", item.rating.toFixed(1))}>★ {item.rating.toFixed(1)}</small> : null}</span></span>
               </button>
               ))}
             </div>
@@ -359,11 +356,11 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
               <>
                 <h3>{details.title}</h3>
                 {details.description && <p>{details.description}</p>}
-                <p className="streaming-detail-meta">{details.year || t(locale, "yearUnknown")}{details.episodeCount ? " · " + details.episodeCount + " эп." : ""}</p>
+                <p className="streaming-detail-meta">{details.year || t(locale, "yearUnknown")}{details.episodeCount ? " · " + details.episodeCount + " " + t(locale, "episodesShort") : ""}</p>
                 {details.seasons.length > 0 ? <div className="streaming-season-list">
                   <strong>{t(locale, "episodes")}</strong>
                   {details.seasons.map((season) => <section className="streaming-season" key={season.number}>
-                    <h4>{season.title || "Сезон " + season.number}</h4>
+                    <h4>{season.title || t(locale, "seasonNumber").replace("{{number}}", String(season.number))}</h4>
                     <div className="streaming-episode-list">
                       {season.episodes.map((episode) => {
                         const episodeKey = provider + ":" + selected.externalId + ":" + season.number + ":" + episode.number;
@@ -372,16 +369,16 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
                         const tracksLoading = provider === "animego" && Boolean(episodeTracksLoading[episodeKey]);
                         return <article className={"streaming-episode" + (isExpanded ? " expanded" : "")} key={episodeKey}>
                           <button type="button" className="streaming-episode-toggle" aria-expanded={isExpanded} onClick={() => void toggleEpisode(episodeKey, episode.externalId, Boolean(episode.voiceTracks?.length))}>
-                            <span><strong>Серия {episode.number}</strong>{episode.title ? <small>{episode.title}</small> : null}</span>
-                            <span className="streaming-episode-summary">{tracks.length ? tracks.length + " озвуч." : "Озвучки не указаны"} <span aria-hidden="true">{isExpanded ? "−" : "+"}</span></span>
+                            <span><strong>{t(locale, "episodeNumber").replace("{{number}}", String(episode.number))}</strong>{episode.title ? <small>{episode.title}</small> : null}</span>
+                            <span className="streaming-episode-summary">{tracks.length ? tracks.length + " " + t(locale, "voiceTracksShort") : t(locale, "voicesNotSpecified")} <span aria-hidden="true">{isExpanded ? "−" : "+"}</span></span>
                           </button>
                           {isExpanded && <div className="streaming-episode-voices">
                             <strong>{t(locale, "voices")}</strong>
                             {tracksLoading ? <p>{t(locale, "loadingVoices")}</p> : episodeTracksError[episodeKey] ? <p className="catalog-error" role="alert">{episodeTracksError[episodeKey]}</p> : tracks.length ? <ul>{tracks.map((track) => <li key={track.externalId}>
-                              <span className="streaming-voice-info"><strong>{track.name}</strong><small>{(track.playerName || "Плеер не указан") + " · ID " + track.externalId}</small></span>
-                              {track.playerUrl ? <button type="button" className="secondary streaming-play-button" onClick={() => { setPlayerError(""); setPlayerLoaded(false); setActivePlayer({ name: "Серия " + episode.number + " · " + track.name, url: track.playerUrl!,  }); }}>{t(locale, "watch")}</button> : <a href={details.url} target="_blank" rel="noreferrer">{t(locale, "openOnProvider")}</a>}
+                              <span className="streaming-voice-info"><strong>{track.name}</strong><small>{(track.playerName || t(locale, "playerNotSpecified")) + " · ID " + track.externalId}</small></span>
+                              {track.playerUrl ? <button type="button" className="secondary streaming-play-button" onClick={() => { setPlayerError(""); setPlayerLoaded(false); setActivePlayer({ name: t(locale, "episodeNumber").replace("{{number}}", String(episode.number)) + " · " + track.name, url: track.playerUrl!,  }); }}>{t(locale, "watch")}</button> : <a href={details.url} target="_blank" rel="noreferrer">{t(locale, "openOnProvider")}</a>}
                             </li>)}</ul> : <p>{t(locale, "noVoices")}</p>}
-                            <p className="streaming-limitation">Плеер открывается во встроенном окне, если источник разрешает встраивание. Некоторые сайты могут блокировать воспроизведение.</p>
+                            <p className="streaming-limitation">{t(locale, "playerEmbedLimitation")}</p>
                           </div>}
                         </article>;
                       })}
@@ -390,17 +387,17 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
                 </div> : <p className="catalog-hint">{t(locale, "noEpisodes")}</p>}
 
                 {provider === "animego" && accountManager?.setRating && <div className="streaming-account-panel" data-testid="animego-rating-write">
-                  <strong>Моя оценка AnimeGO</strong>
+                  <strong>{t(locale, "myAnimeGoRating")}</strong>
                   <div className="streaming-account-actions">
-                    <select aria-label="Оценка AnimeGO" value={animeGoRating} onChange={(event) => setAnimeGoRating(event.target.value)} disabled={animeGoRatingBusy}>{Array.from({ length: 10 }, (_, index) => index + 1).map((value) => <option key={value} value={String(value)}>{value}/10</option>)}</select>
-                    <button type="button" disabled={animeGoRatingBusy} onClick={() => void saveAnimeGoRating()}>{animeGoRatingBusy ? "Записываем..." : "Записать оценку в AnimeGO"}</button>
+                    <select aria-label={t(locale, "animeGoRatingLabel")} value={animeGoRating} onChange={(event) => setAnimeGoRating(event.target.value)} disabled={animeGoRatingBusy}>{Array.from({ length: 10 }, (_, index) => index + 1).map((value) => <option key={value} value={String(value)}>{value}/10</option>)}</select>
+                    <button type="button" disabled={animeGoRatingBusy} onClick={() => void saveAnimeGoRating()}>{animeGoRatingBusy ? t(locale, "savingRating") : t(locale, "saveAnimeGoRating")}</button>
                   </div>
                   {animeGoRatingMessage && <p className="streaming-account-message" role="status">{animeGoRatingMessage}</p>}
                 </div>}
 
                 <div className="streaming-detail-actions">
-                  <a href={details.url} target="_blank" rel="noreferrer">Открыть на сайте ↗</a>
-                  <button type="button" disabled={!details.identity || importing} onClick={() => void importSelected()}>{importing ? "Добавляем..." : "Добавить в библиотеку"}</button>
+                  <a href={details.url} target="_blank" rel="noreferrer">{t(locale, "openOnProvider")} ↗</a>
+                  <button type="button" disabled={!details.identity || importing} onClick={() => void importSelected()}>{importing ? t(locale, "adding") : t(locale, "addToLibrary")}</button>
                 </div>
               </>
             ) : null}
@@ -412,11 +409,11 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
           <header><strong>{activePlayer.name}</strong><button type="button" className="secondary" onClick={() => setActivePlayer(null)}>{t(locale, "close")}</button></header>
           <iframe key={activePlayer.url} src={activePlayer.url} title={activePlayer.name} referrerPolicy="strict-origin-when-cross-origin" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowFullScreen
             onLoad={() => setPlayerLoaded(true)}
-            onError={() => setPlayerError("Встроенный плеер не загрузился. Попробуй открыть его отдельно.")} />
+            onError={() => setPlayerError(t(locale, "embeddedPlayerFailed"))} />
           {playerError && <p className="catalog-error" role="alert">{playerError}</p>}
           {!playerLoaded && !playerError && <p role="status">{t(locale, "playerConnecting")}</p>}
-          <p>Некоторые сайты запрещают встраивание плеера. В таком случае открой его отдельно.</p>
-          <a href={activePlayer.url} target="_blank" rel="noreferrer">Открыть плеер отдельно ↗</a>
+          <p>{t(locale, "playerFallbackHelp")}</p>
+          <a href={activePlayer.url} target="_blank" rel="noreferrer">{t(locale, "openPlayerSeparately")} ↗</a>
         </section>
       </div>}
     </section>
