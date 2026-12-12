@@ -11,10 +11,13 @@
 ## Current implementation
 
 - `src/styles/tokens.css` is the source of truth for semantic colors, surfaces, radii, typography, shadows, and motion timing.
+- Tailwind CSS v4 is integrated through `@tailwindcss/vite`; only theme and utilities layers are imported, deliberately excluding Preflight to protect the existing UI.
 - `src/main.tsx` loads tokens before legacy styles.
 - `src/styles.css` consumes semantic foreground/background tokens and defines shared focus, selection, and reduced-motion defaults.
 - `components.json` defines the shadcn/ui New York style, CSS-variable theme, and Lucide icon convention.
-- Existing component CSS remains intact during this foundation stage. This avoids a visual regression caused by a global reset.
+- `src/lib/utils.ts` exports `cn` using clsx and tailwind-merge.
+- `src/components/ui` now contains shared Button, Badge, Card, Input, Separator, and Skeleton primitives.
+- Lucide React and Framer Motion are installed for subsequent feature migration. Existing component CSS remains intact until each screen is migrated.
 
 ## Token contract
 
@@ -31,9 +34,9 @@ The default theme is dark. A `.theme-light` token override is included for a lat
 - Use Framer Motion only for meaningful state transitions. Respect `prefers-reduced-motion`.
 - Keep business logic outside visual primitives. Components receive values and callbacks through props.
 
-## Dependency integration gate
+## Dependency integration
 
-The repository uses a committed npm lockfile and CI installs with `npm ci`. Do not add Tailwind, Radix, Lucide, or Framer Motion to `package.json` without regenerating and committing `package-lock.json` in the same change. A manifest-only dependency edit makes clean installs fail. The CSS token foundation and shadcn configuration are intentionally dependency-free until the lockfile can be regenerated in a network-enabled npm environment.
+The repository uses a committed npm lockfile and CI installs with `npm ci`. Tailwind CSS v4, its Vite plugin, Radix primitives, class-variance-authority, clsx, tailwind-merge, Lucide React, and Framer Motion are declared in `package.json` and resolved in the committed `package-lock.json`. Clean installs must continue to use `npm ci` in CI.
 
 ## Non-goals
 
