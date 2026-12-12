@@ -199,6 +199,7 @@ export function parseShikimoriAccountList(
         romaji: animeData.name,
         ...(animeData.english ? { english: animeData.english } : {}),
         ...(animeData.japanese ? { native: animeData.japanese } : {}),
+        ...(animeData.russian ? { russian: animeData.russian } : {}),
         synonyms: [...new Set([...(animeData.synonyms ?? []), ...(animeData.russian ? [animeData.russian] : [])])],
       },
       externalIds: {
