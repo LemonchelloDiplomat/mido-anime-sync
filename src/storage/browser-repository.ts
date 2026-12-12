@@ -181,6 +181,9 @@ function mergeAnimeIdentity(
   const genres = [...new Set([...(existing.genres ?? []), ...(incoming.genres ?? [])])];
   const ageRating = incoming.ageRating ?? existing.ageRating;
   const posterUrl = incoming.posterUrl ?? existing.posterUrl;
+  const posterSource = incoming.posterUrl
+    ? incoming.posterSource ?? (incoming.posterUrl === existing.posterUrl ? existing.posterSource ?? null : null)
+    : existing.posterSource ?? null;
   const averageScore = incoming.averageScore ?? existing.averageScore;
   const startDate = incoming.startDate ?? existing.startDate;
   const releaseStatus = incoming.releaseStatus ?? existing.releaseStatus;
@@ -217,6 +220,7 @@ function mergeAnimeIdentity(
     ...(genres.length > 0 ? { genres } : {}),
     ...(ageRating !== undefined ? { ageRating } : {}),
     ...(posterUrl !== undefined ? { posterUrl } : {}),
+    ...(posterSource !== undefined ? { posterSource } : {}),
     ...(averageScore !== undefined ? { averageScore } : {}),
     ...(startDate !== undefined ? { startDate } : {}),
     ...(releaseStatus !== undefined ? { releaseStatus } : {}),
@@ -261,6 +265,9 @@ function mergeAnimeForReconciliation(
   const genres = [...new Set([...(target.genres ?? []), ...(source.genres ?? [])])];
   const ageRating = target.ageRating ?? source.ageRating;
   const posterUrl = target.posterUrl ?? source.posterUrl;
+  const posterSource = target.posterUrl
+    ? target.posterSource ?? (target.posterUrl === source.posterUrl ? source.posterSource ?? null : null)
+    : source.posterSource ?? null;
   const averageScore = target.averageScore ?? source.averageScore;
   const startDate = target.startDate ?? source.startDate;
   const releaseStatus = target.releaseStatus ?? source.releaseStatus;
@@ -296,6 +303,7 @@ function mergeAnimeForReconciliation(
     ...(genres.length > 0 ? { genres } : {}),
     ...(ageRating !== undefined ? { ageRating } : {}),
     ...(posterUrl !== undefined ? { posterUrl } : {}),
+    ...(posterSource !== undefined ? { posterSource } : {}),
     ...(averageScore !== undefined ? { averageScore } : {}),
     ...(startDate !== undefined ? { startDate } : {}),
     ...(releaseStatus !== undefined ? { releaseStatus } : {}),
