@@ -323,6 +323,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [animeDetails, setAnimeDetails] = useState<AniListAnimeDetails | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState("");
+  const [statusDraft, setStatusDraft] = useState(statusLabels.PLANNING);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -644,9 +645,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         score: localItem.entry.score == null ? "" : String(localItem.entry.score),
         favorite: Boolean(localItem.entry.favorite),
       });
+      setStatusDraft(statusLabels[localItem.entry.status]);
     } else {
       setEditingId(null);
       setForm(emptyForm);
+      setStatusDraft(statusLabels.PLANNING);
     }
     setSelectedAnime(anime);
   }
@@ -4036,13 +4039,22 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       <div className="anime-detail-personal-grid">
                         <label>
                           <span>Статус просмотра</span>
-                          <select
-                            value={form.status}
-                            onChange={(event) => saveInlinePersonal({ status: event.target.value as AnimeStatus })}
+                          <input
+                            type="text"
+                            list="anime-status-options"
+                            value={statusDraft}
+                            onChange={(event) => {
+                              const value = event.target.value;
+                              setStatusDraft(value);
+                              const match = Object.entries(statusLabels).find(([, label]) => label.toLocaleLowerCase() === value.trim().toLocaleLowerCase());
+                              if (match) saveInlinePersonal({ status: match[0] as AnimeStatus });
+                            }}
+                            aria-label="Статус просмотра"
                             disabled={saving}
-                          >
-                            {Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-                          </select>
+                          />
+                          <datalist id="anime-status-options">
+                            {Object.entries(statusLabels).map(([value, label]) => <option value={label} key={value} />}
+                          </datalist>
                         </label>
                         <label>
                           <span>Прогресс просмотра</span>
