@@ -3057,7 +3057,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               importing={importing}
               restoring={restoring}
               deletingLibrary={deletingLibrary}
-              busy={syncInProgressRef.current || accountSyncing !== null || metadataEnriching || saving || addingCatalogId !== null}
+              busy={syncInProgressRef.current || accountSyncing !== null || metadataEnriching || importing || restoring || backupExporting || saving || addingCatalogId !== null}
               onExport={() => void handleExport()}
               onImportFile={(event) => void handleImportFile(event)}
               onRestoreFile={(event) => void handleRestoreFile(event)}
