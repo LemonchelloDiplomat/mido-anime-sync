@@ -3,6 +3,8 @@ import { attachResolvedExternalIds } from "../core/external-id-resolver.js";
 import { getAnimeSeasonEvidence, normalizeAnimeTitle } from "../core/matching.js";
 import type { AnimeFormat, AnimeIdentity, ServiceId } from "../core/types.js";
 import { withCatalogueRateLimit } from "./catalogue-request-queue.js";
+import { AnimeGoCatalogProvider } from "./animego.js";
+import { getYummyAnimeTitle, searchYummyAnime } from "./yummyanime-api.js";
 
 export interface AnimeMetadataLookupProvider {
   service: ServiceId;
@@ -572,9 +574,53 @@ export const shikimoriTitleLookupProvider: AnimeMetadataLookupProvider = {
   },
 };
 
-/** Search MAL, AniList and Shikimori catalogues; injected providers override defaults. */
+/** Search the public AnimeGO catalog and normalize its dedicated metadata endpoint. */
+export const animeGoTitleLookupProvider: AnimeMetadataLookupProvider = {
+  service: "animego",
+  async searchByTitle(title) {
+    const provider = new AnimeGoCatalogProvider();
+    const results = await provider.search({ query: title, page: 1 });
+    const candidates = results.items.slice(0, 3);
+    const resolved = await Promise.all(candidates.map(async (item) => {
+      if (item.identity) return item.identity;
+      try {
+        return (await provider.getMetadata(item.externalId)).identity;
+      } catch {
+        return null;
+      }
+    }));
+    return resolved.filter((item): item is AnimeIdentity => item !== null);
+  },
+};
+
+/** YummyAnime's normalized title details already expose a canonical identity when available. */
+export const yummyAnimeTitleLookupProvider: AnimeMetadataLookupProvider = {
+  service: "yummyanime",
+  async searchByTitle(title) {
+    const results = await searchYummyAnime(title, 1);
+    const candidates = results.items.slice(0, 3);
+    const resolved = await Promise.all(candidates.map(async (item) => {
+      if (item.identity) return item.identity;
+      try {
+        const details = await getYummyAnimeTitle(item.externalId);
+        return details.identity ?? null;
+      } catch {
+        return null;
+      }
+    }));
+    return resolved.filter((item): item is AnimeIdentity => item !== null);
+  },
+};
+
+/** Search all supported catalogue sources; injected providers override defaults. */
 export function createDefaultMetadataLookupProviders(additional: AnimeMetadataLookupProvider[] = []): AnimeMetadataLookupProvider[] {
-  const defaults = [aniListTitleLookupProvider, myAnimeListTitleLookupProvider, shikimoriTitleLookupProvider];
+  const defaults = [
+    aniListTitleLookupProvider,
+    myAnimeListTitleLookupProvider,
+    shikimoriTitleLookupProvider,
+    animeGoTitleLookupProvider,
+    yummyAnimeTitleLookupProvider,
+  ];
   return [...defaults.filter((provider) => !additional.some((item) => item.service === provider.service)), ...additional];
 }
 
