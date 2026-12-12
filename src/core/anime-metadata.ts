@@ -147,10 +147,15 @@ export function mergeAnimeMetadata(
     for (const provider of scoreProviders) {
       const preferredMetrics = preferIncoming ? incoming.providerScores?.[provider] : existing.providerScores?.[provider];
       const fallbackMetrics = preferIncoming ? existing.providerScores?.[provider] : incoming.providerScores?.[provider];
-      merged.providerScores[provider] = mergeProviderScoreMetrics(
+      const mergedMetrics = mergeProviderScoreMetrics(
         fallbackMetrics as Record<string, unknown> | undefined,
         preferredMetrics as Record<string, unknown> | undefined,
-      ) as NonNullable<AnimeIdentity["providerScores"]>[ServiceId];
+      );
+      if (Object.keys(mergedMetrics).length > 0) {
+        merged.providerScores[provider] = mergedMetrics as NonNullable<AnimeIdentity["providerScores"]>[ServiceId];
+      } else {
+        delete merged.providerScores[provider];
+      }
     }
   }
 
