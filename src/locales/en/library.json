@@ -118,5 +118,7 @@
   "catalogUpdating": "Updating data...",
   "refreshCatalog": "↻ Refresh catalog data",
   "enrichLibrary": "Enrich library",
-  "metadataUpdating": "Updating catalog metadata"
+  "metadataUpdating": "Updating catalog metadata",
+  "findInCatalog": "Find anime in catalog",
+  "genresMissing": "Genres not available yet"
 }
