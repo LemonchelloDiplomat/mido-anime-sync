@@ -471,7 +471,7 @@ export function parseAnimeGoDetail(html, url) {
   const ageRating = animeGoAgeRating(ageText);
   const releaseStatus = animeGoReleaseStatus(statusText);
   const season = /зим|winter/.test(seasonText) ? "WINTER" : /весн|spring/.test(seasonText) ? "SPRING" : /лет|summer/.test(seasonText) ? "SUMMER" : /осен|fall|autumn/.test(seasonText) ? "FALL" : null;
-  const seasonYear = Number(seasonText.match(/\b(?:19|20)\d{2}\b/)?.[0]) || year || null;
+  const seasonYear = Number(seasonText.match(/\b(?:19|20)\d{2}\b/)?.[0]) || null;
   const durationMinutes = Number(durationText.match(/\d+/)?.[0]) || null;
   const themes = [...new Set(themeText.split(/[,·]/).map((value) => value.trim()).filter(Boolean))];
   const studios = [...new Set(studioText.split(/[,·]/).map((value) => value.trim()).filter(Boolean))].map((name) => ({ name }));
