@@ -45,6 +45,25 @@ describe("external ID metadata enrichment", () => {
     expect(shikimori?.providerScores?.shikimori?.averageScore).toBeUndefined();
   });
 
+  it("prefers WebP poster variants and labels MAL/Shikimori poster provenance", () => {
+    const mal = mapCatalogueMetadataLookupRow("myanimelist", {
+      mal_id: 123,
+      title: "WebP poster",
+      images: {
+        webp: { large_image_url: "https://img.example/poster.webp" },
+        jpg: { large_image_url: "https://img.example/poster.jpg" },
+      },
+    });
+    const shikimori = mapCatalogueMetadataLookupRow("shikimori", {
+      id: 456,
+      name: "Shikimori poster",
+      poster: { original: "https://img.example/shiki.jpg" },
+    });
+
+    expect(mal).toMatchObject({ posterUrl: "https://img.example/poster.webp", posterSource: "MyAnimeList" });
+    expect(shikimori).toMatchObject({ posterUrl: "https://img.example/shiki.jpg", posterSource: "Shikimori" });
+  });
+
   it("omits zero AniList averages from title lookup results", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
       data: { Page: { media: [{
@@ -226,6 +245,7 @@ describe("external ID metadata enrichment", () => {
       sourceMaterial: "MANGA",
       synopsis: "A detailed AniList synopsis.",
       posterUrl: "https://example.test/poster.jpg",
+      posterSource: "AniList",
       bannerUrl: "https://example.test/banner.jpg",
       averageScore: 8.2,
       genres: ["Action", "Drama"],
