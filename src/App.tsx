@@ -2491,6 +2491,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }
       await repository.deleteAnime(id, deletionIntents);
       await refreshLibrary();
+      if (selectedAnime && sharesAnimeIdentity(anime, selectedAnime)) setSelectedAnime(null);
       if (deletionIntents.length > 0) {
         window.alert("Аниме удалено локально. На следующей синхронизации приложение предложит удалить связанные записи на MAL/AniList.");
       }
@@ -3997,6 +3998,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                         >
                           <span aria-hidden="true">{form.favorite ? "★" : "☆"}</span>
                           {form.favorite ? "В избранном" : "Добавить в избранное"}
+                        </button>
+                        <button
+                          type="button"
+                          className="delete-personal-entry"
+                          onClick={() => void handleDelete(selectedLibraryItem.anime.id)}
+                          disabled={saving}
+                        >
+                          Удалить из библиотеки
                         </button>
                       </div>
                       <div className="anime-detail-personal-grid">
