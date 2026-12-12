@@ -113,5 +113,7 @@
   "addToLibrary": "ライブラリに追加",
   "embeddedPlayerFailed": "埋め込みプレーヤーを読み込めませんでした。別ウィンドウで開いてください。",
   "playerFallbackHelp": "埋め込みプレーヤーを禁止しているサイトもあります。その場合は別ウィンドウで開いてください。",
-  "openPlayerSeparately": "プレーヤーを別ウィンドウで開く"
+  "openPlayerSeparately": "プレーヤーを別ウィンドウで開く",
+  "metadataMatchScore": "一致度",
+  "catalogIdLabel": "カタログID"
 }
