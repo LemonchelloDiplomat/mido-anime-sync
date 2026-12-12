@@ -182,7 +182,7 @@
   "animeGoNativeUnavailable": "Нативное подключение AnimeGO недоступно.",
   "animeGoSyncFailed": "Не удалось синхронизировать AnimeGO.",
   "yummyStatusUnsupported": "YummyAnime не поддерживает отдельный список для статуса «Повторно смотрю». Локальное изменение сохранено, но статус не отправлен.",
-  "yummyWriteQueueFailed": "Локальное изменение сохранено, но не удалось поставить обновление YummyAnime в очередь."
+  "yummyWriteQueueFailed": "Локальное изменение сохранено, но не удалось поставить обновление YummyAnime в очередь.",
   "connectionsRefreshFailed": "Не удалось обновить состояние подключений.",
   "syncStatusRefreshFailed": "Не удалось обновить состояние синхронизации.",
   "backupExportCancelled": "Сохранение резервной копии отменено.",
