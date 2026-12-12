@@ -254,7 +254,7 @@ export function parseMyAnimeListXml(
       ...(year != null ? { year } : {}),
       ...(format ? { format } : {}),
       ...(episodes != null ? { episodes } : {}),
-      ...(image ? { posterUrl: image } : {}),
+      ...(image ? { posterUrl: image, posterSource: "MyAnimeList" } : {}),
       ...(globalScore != null && globalScore > 0 && globalScore <= 10
         ? { averageScore: globalScore }
         : {}),
