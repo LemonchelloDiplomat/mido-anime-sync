@@ -375,7 +375,7 @@ export function mapCatalogueMetadataLookupRow(service: "myanimelist" | "shikimor
     ...(ageRating ? { ageRating } : {}),
     ...(releaseStatus ? { releaseStatus } : {}),
     ...(season ? { season } : {}),
-    ...(readNumber(readRecord(row.season).year) != null ? { seasonYear: readNumber(readRecord(row.season).year) } : {}),
+    ...(readNumber(readRecord(row.season).year) ?? Number(rawSeason.match(/(?:19|20)\\d{2}/)?.[0]) || undefined) ? { seasonYear: readNumber(readRecord(row.season).year) ?? Number(rawSeason.match(/(?:19|20)\\d{2}/)?.[0]) } : {},
   };
 }
 
