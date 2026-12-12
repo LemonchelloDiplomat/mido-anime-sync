@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getAnimePosterScore } from "./core/anime-metadata.js";
 import { getAppLocale, saveAppLocale, type AppLocale, t } from "./i18n.js";
 import type { ChangeEvent, FormEvent } from "react";
+import { Home, LibraryBig, Plug, History, Settings, Search } from "lucide-react";
+import { HomeDashboard } from "./components/HomeDashboard.js";
 
 import type {
   AnimeIdentity,
@@ -361,6 +363,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     resolve: (choice: "l" | "r" | "s") => void;
   } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [historyOperations, setHistoryOperations] = useState<SyncOperation[]>([]);
   const [historySessionRecords, setHistorySessionRecords] = useState<SyncSession[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -2542,6 +2545,24 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     }),
     [library, filters],
   );
+  const dashboardSummary = useMemo(() => {
+    const watchingItems = library.filter((item) => item.entry?.status === "WATCHING");
+    return {
+      watching: watchingItems.length,
+      completed: library.filter((item) => item.entry?.status === "COMPLETED").length,
+      planned: library.filter((item) => item.entry?.status === "PLANNING").length,
+      favorites: library.filter((item) => item.entry?.favorite === true).length,
+      recentWatching: watchingItems.slice(0, 4).map(({ anime, entry }) => ({
+        id: anime.id,
+        title: anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? "Без названия",
+        subtitle: anime.titles.romaji ?? "",
+        posterUrl: anime.posterUrl,
+        progress: entry?.sourceMetadata?.progressKnown === false ? null : entry?.progress ?? 0,
+        episodes: anime.episodes,
+      })),
+    };
+  }, [library]);
+
   const selectedManualImportTargets = Object.values(importManualMappings).filter(Boolean);
   const hasDuplicateManualImportTargets = new Set(selectedManualImportTargets).size !== selectedManualImportTargets.length;
   const manualImportMappingCount = selectedManualImportTargets.length;
@@ -2715,24 +2736,24 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
         <div className="menu-label">МЕНЮ</div>
 
-        <nav className="navigation">
-          <button className={"nav-item " + (!historyOpen && !settingsOpen ? "active" : "")} onClick={() => { setHistoryOpen(false); setSettingsOpen(false); }}>
-            ▦ <span>Главная</span>
+        <nav className="navigation" aria-label="Основная навигация">
+          <button className={"nav-item " + (!historyOpen && !settingsOpen && !libraryOpen ? "active" : "")} type="button" onClick={() => { setHistoryOpen(false); setSettingsOpen(false); setLibraryOpen(false); }}>
+            <Home size={18} aria-hidden="true" /> <span>Главная</span>
           </button>
-          <button className="nav-item" onClick={() => { setHistoryOpen(false); setSettingsOpen(false); setFilters((current) => ({ ...current, status: "ALL" })); }}>
-            ▤ <span>Моя библиотека</span>
+          <button className={"nav-item " + (libraryOpen ? "active" : "")} type="button" onClick={() => { setHistoryOpen(false); setSettingsOpen(false); setLibraryOpen(true); setFilters((current) => ({ ...current, status: "ALL" })); }}>
+            <LibraryBig size={18} aria-hidden="true" /> <span>Моя библиотека</span>
           </button>
-          <button className={"nav-item " + (settingsOpen ? "active" : "")} onClick={() => { setHistoryOpen(false); setSettingsOpen((value) => !value); }}>
-            ⇄ <span>Подключения</span>
+          <button className={"nav-item " + (settingsOpen ? "active" : "")} type="button" onClick={() => { setHistoryOpen(false); setLibraryOpen(false); setSettingsOpen((value) => !value); }}>
+            <Plug size={18} aria-hidden="true" /> <span>Подключения</span>
           </button>
-          <button className={"nav-item " + (historyOpen ? "active" : "")} onClick={() => { setSettingsOpen(false); setHistoryOpen(true); }}>
-            ◷ <span>История синхронизации</span>
+          <button className={"nav-item " + (historyOpen ? "active" : "")} type="button" onClick={() => { setSettingsOpen(false); setLibraryOpen(false); setHistoryOpen(true); }}>
+            <History size={18} aria-hidden="true" /> <span>История синхронизации</span>
           </button>
         </nav>
 
         <div className="sidebar-bottom">
           <button className="nav-item" type="button" disabled aria-disabled="true" title="Раздел настроек пока не реализован">
-            ⚙ <span>{appLocale === "ru" ? "Настройки" : appLocale === "ja" ? "設定" : "Settings"}</span>
+            <Settings size={18} aria-hidden="true" /> <span>{appLocale === "ru" ? "Настройки" : appLocale === "ja" ? "設定" : "Settings"}</span>
           </button>
           <div className="version">mido-anime-sync v0.5</div>
         </div>
@@ -2741,7 +2762,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       <main className="main">
         <header className="topbar">
           <div className="breadcrumb">
-            Рабочее пространство <span>/</span> {historyOpen ? "История синхронизации" : settingsOpen ? "Подключения" : "Главная"}
+            Рабочее пространство <span>/</span> {historyOpen ? "История синхронизации" : settingsOpen ? "Подключения" : libraryOpen ? "Моя библиотека" : "Главная"}
           </div>
           <button className="search-launch" onClick={() => setSearchPageOpen(true)} aria-label="Открыть поиск" title="Поиск">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -2751,7 +2772,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           </button>
           <div className="profile">
             <div className="avatar">M</div>
-            <span>Моя библиотека</span>
+            <span>{libraryOpen ? "Моя библиотека" : settingsOpen ? "Подключения" : historyOpen ? "Синхронизация" : "Добро пожаловать"}</span>
           </div>
         </header>
 
@@ -3044,7 +3065,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               </div>
             </section>
           )}
-          {historyOpen ? (
+          {settingsOpen ? null : historyOpen ? (
             <section className="sync-history-page">
               <div className="history-heading">
                 <div>
@@ -3181,19 +3202,16 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 </div>
               )}
             </section>
-          ) : (
+          ) : libraryOpen ? (
             <>
-          <section className="welcome">
+          <section className="library-page-intro">
             <div>
-              <div className="eyebrow">ТВОЯ АНИМЕ-ВСЕЛЕННАЯ</div>
-              <h1>
-                Добро пожаловать! <span>✦</span>
-              </h1>
-              <p>Всё твоё аниме. В одном месте. Без хаоса.</p>
+              <div className="eyebrow">ТВОЯ КОЛЛЕКЦИЯ</div>
+              <h1>Моя библиотека</h1>
+              <p>{loading ? "Загружаем твою коллекцию..." : `${library.length.toLocaleString("ru-RU")} тайтлов в локальной библиотеке`}</p>
             </div>
-
-            <button className="add-button" onClick={openAddModal}>
-              ＋ Добавить аниме
+            <button className="add-button" type="button" onClick={() => setSearchPageOpen(true)}>
+              <Search size={16} /> Добавить из каталога
             </button>
           </section>
 
@@ -3884,6 +3902,20 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             <span>Твоя библиотека. Твои правила.</span>
           </footer>
             </>
+          ) : (
+            <HomeDashboard
+              total={library.length}
+              watching={dashboardSummary.watching}
+              completed={dashboardSummary.completed}
+              planned={dashboardSummary.planned}
+              favorites={dashboardSummary.favorites}
+              loading={loading}
+              recentWatching={dashboardSummary.recentWatching}
+              onOpenLibrary={() => { setLibraryOpen(true); setSettingsOpen(false); setHistoryOpen(false); }}
+              onOpenCatalog={() => setSearchPageOpen(true)}
+              onOpenConnections={() => { setLibraryOpen(false); setHistoryOpen(false); setSettingsOpen(true); }}
+              onOpenHistory={() => { setLibraryOpen(false); setSettingsOpen(false); setHistoryOpen(true); }}
+            />
           )}
         </div>
       </main>
