@@ -540,7 +540,7 @@ export function StreamingAccountManagerPanel({
                     <p>{tr("accountLabel")}: <strong>{anixartListPreview.accountLabel}</strong>. {tr("totalEntries")}: <strong>{anixartListPreview.total}</strong>.</p>
                     <div className="native-account-list-counts">
                       {anixartListPreview.lists.map((list) => (
-                        <span key={list.status}>{tr(({ 1: "statusWatching", 2: "statusPlanning", 3: "statusCompleted", 4: "statusOnHold", 5: "statusDropped" } as Record<number, string>)[list.status])}: {list.items.length}</span>
+                        <span key={list.status}>{tr(({ 1: "statusWatching", 2: "statusPlanning", 3: "statusCompleted", 4: "statusOnHold", 5: "statusDropped" } as Record<number, string>)[list.status] ?? "statusUnknown")}: {list.items.length}</span>
                       ))}
                     </div>
                     <small>{tr("anixartImportSafetyNote")}</small>
