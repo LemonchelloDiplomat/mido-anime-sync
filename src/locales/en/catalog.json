@@ -136,5 +136,6 @@
   "sameWorkWarning": "Confirmation creates only a SAME_WORK relation. Entries, external IDs, ratings, and progress remain separate. Episode count is not used as a match criterion.",
   "saving": "Saving…",
   "sameTitle": "This is the same title",
-  "doNotLink": "Do not link"
+  "doNotLink": "Do not link",
+  "metadataProviderCoverageNote": "Manual ID linking supports MAL, AniList, and Shikimori. Automatic enrichment also uses available AnimeGO and YummyAnime data. Live Anixart metadata lookup is disabled because a supported public endpoint has not been verified. Previously imported Anixart metadata is preserved."
 }
