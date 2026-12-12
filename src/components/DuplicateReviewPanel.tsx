@@ -29,6 +29,10 @@ const serviceLabels: Record<string, string> = {
   local: "Local",
 };
 
+function serviceLabel(locale: AppLocale, service: string): string {
+  return service === "local" ? translate(locale, "sync", "local") : serviceLabel(locale, service);
+}
+
 function animeTitle(anime: AnimeIdentity): string {
   return anime.titles.english || anime.titles.romaji || anime.titles.native || anime.id;
 }
@@ -264,14 +268,14 @@ function EntrySummary({ entry, locale }: { entry: AnimeSourceEntry; locale: AppL
 
   return (
     <div className="duplicate-entry-row">
-      <strong>{serviceLabels[entry.source] ?? entry.source}</strong>
-      <span>Статус: {metadata.statusKnown === false ? "неизвестен" : formatStatus(entry.status)}</span>
-      <span>Прогресс: {progressKnown ? entry.progress : "неизвестен"}</span>
-      <span>Оценка: {scoreKnown ? (entry.score ?? "нет") : "неизвестна"}</span>
-      <span>Избранное: {favoriteKnown ? (entry.favorite ? "да" : "нет") : "неизвестно"}</span>
+      <strong>{serviceLabel(locale, entry.source)}</strong>
+      <span>Статус: {metadata.statusKnown === false ? translate(locale, "sync", "unknown") : formatStatus(locale, entry.status)}</span>
+      <span>Прогресс: {progressKnown ? entry.progress : translate(locale, "sync", "unknown")}</span>
+      <span>Оценка: {scoreKnown ? (entry.score ?? translate(locale, "sync", "none")) : translate(locale, "sync", "unknown")}</span>
+      <span>Избранное: {favoriteKnown ? (entry.favorite ? translate(locale, "sync", "yes") : translate(locale, "sync", "no")) : translate(locale, "sync", "unknown")}</span>
       {(metadata.progressKnown === false || metadata.statusKnown === false ||
         metadata.scoreKnown === false || metadata.favoriteKnown === false) && (
-        <small className="duplicate-unknown-note">Есть поля, которые источник не сообщил. Они не считаются достоверным нулём или пустым значением.</small>
+        <small className="duplicate-unknown-note">{translate(locale, "sync", "unknownFieldsNote")}</small>
       )}
     </div>
   );
@@ -282,14 +286,14 @@ function AnimeFacts({ anime, locale }: { anime: AnimeIdentity; locale: AppLocale
   return (
     <div className="duplicate-anime-facts">
       <strong>{animeTitle(anime)}</strong>
-      <span>Год: {anime.year ?? anime.seasonYear ?? "не указан"}</span>
-      <span>Формат: {anime.format ?? "не указан"}</span>
-      <span>Эпизоды: {anime.episodes ?? "не указано"}</span>
+      <span>{translate(locale, "sync", "yearLabel")}: {anime.year ?? anime.seasonYear ?? translate(locale, "sync", "notSpecified")}</span>
+      <span>{translate(locale, "sync", "formatLabel")}: {anime.format ?? translate(locale, "sync", "notSpecified")}</span>
+      <span>{translate(locale, "sync", "episodesLabel")}: {anime.episodes ?? translate(locale, "sync", "notSpecified")}</span>
       <div className="duplicate-external-ids">
-        <b>Внешние ID</b>
+        <b>{translate(locale, "sync", "externalIds")}</b>
         {externalIds.length
-          ? externalIds.map(([service, value]) => <span key={service}>{serviceLabels[service] ?? service}: {value}</span>)
-          : <span>Нет внешних ID</span>}
+          ? externalIds.map(([service, value]) => <span key={service}>{serviceLabel(locale, service)}: {value}</span>)
+          : <span>{translate(locale, "sync", "noExternalIds")}</span>}
       </div>
     </div>
   );
@@ -311,11 +315,11 @@ function formatLocalFieldValue(value: unknown, locale: AppLocale): string {
 function LocalEntrySummary({ entry, locale }: { entry: AnimeSourceEntry; locale: AppLocale }) {
   return (
     <div className="duplicate-local-entry">
-      <strong>Локальная запись</strong>
-      <span>Статус: {formatStatus(entry.status)}</span>
-      <span>Прогресс: {localProgressLabel(entry)}</span>
-      <span>Оценка: {entry.score ?? "нет"}</span>
-      <span>Избранное: {entry.favorite ? "да" : "нет"}</span>
+      <strong>{translate(locale, "sync", "localEntry")}</strong>
+      <span>{translate(locale, "sync", "statusLabel")}: {formatStatus(locale, entry.status)}</span>
+      <span>{translate(locale, "sync", "progressLabel")}: {localProgressLabel(entry, locale)}</span>
+      <span>{translate(locale, "sync", "scoreLabel")}: {entry.score ?? translate(locale, "sync", "none")}</span>
+      <span>{translate(locale, "sync", "favoriteLabel")}: {entry.favorite ? translate(locale, "sync", "yes") : translate(locale, "sync", "no")}</span>
     </div>
   );
 }
@@ -325,8 +329,8 @@ function EntriesColumn({ title, entries, locale }: { title: string; entries: Ani
     <div className="duplicate-preview-column">
       <h4>{title}</h4>
       {entries.filter((entry) => entry.source !== "local").length === 0
-        ? <p className="duplicate-muted">Нет отдельных записей внешних сервисов</p>
-        : entries.filter((entry) => entry.source !== "local").map((entry, index) => <EntrySummary key={entry.source + "-" + index} entry={entry} />)}
+        ? <p className="duplicate-muted">{translate(locale, "sync", "noServiceEntries")}</p>
+        : entries.filter((entry) => entry.source !== "local").map((entry, index) => <EntrySummary key={entry.source + "-" + index} entry={entry} locale={locale} />)}
     </div>
   );
 }
@@ -1007,7 +1011,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
     const sourceName = animeTitle(preview.sourceAnime);
     const targetName = animeTitle(preview.targetAnime);
     const idsSummary = Object.entries(preview.externalIdsToAdd ?? {})
-      .map(([service, id]) => `${serviceLabels[service] ?? service}: ${id}`)
+      .map(([service, id]) => `${serviceLabel(locale, service)}: ${id}`)
       .join(", ");
     if (!window.confirm(`Объединить «${sourceName}» в «${targetName}»? Исходная карточка будет удалена, а её данные перенесены в выбранную целевую карточку.${idsSummary ? ` Также будут сохранены подтверждённые внешние ID: ${idsSummary}.` : ""}`)) return;
 
@@ -1191,7 +1195,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
                 <details key={record.id} className="duplicate-report-record">
                   <summary>
                     <strong>{record.title}</strong>
-                    <span>{scanStatusLabel(record.status)}</span>
+                    <span>{scanStatusLabel(locale, record.status)}</span>
                     <small>{record.year ?? "год неизвестен"} · ID {record.id}</small>
                   </summary>
                   {record.providersFound.length > 0 && <p>Каталоги подтвердили кандидатов: {record.providersFound.map((provider) => serviceLabels[provider] ?? provider).join(", ")}.</p>}
@@ -1231,9 +1235,9 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
           {candidates.map((candidate) => (
             <article className={selectedKey === candidateKey(candidate) ? "duplicate-candidate is-selected" : "duplicate-candidate"} key={candidateKey(candidate)}>
               <button type="button" className="duplicate-candidate-select" onClick={() => selectCandidate(candidate)}>
-                <span className={"duplicate-classification " + candidate.classification}>{classificationLabel(candidate.classification)}</span>
+                <span className={"duplicate-classification " + candidate.classification}>{classificationLabel(locale, candidate.classification)}</span>
                 <strong>{animeTitle(candidate.first)} <span>↔</span> {animeTitle(candidate.second)}</strong>
-                <small>Уверенность: {candidate.confidence}% · {candidate.sharedServices.length ? candidate.sharedServices.map((service) => serviceLabels[service] ?? service).join(", ") : "Совпадение по названию и метаданным"}</small>
+                <small>Уверенность: {candidate.confidence}% · {candidate.sharedServices.length ? candidate.sharedServices.map((service) => serviceLabel(locale, service)).join(", ") : "Совпадение по названию и метаданным"}</small>
               </button>
               {selectedKey === candidateKey(candidate) && (
                 <div className="duplicate-candidate-details">
@@ -1273,15 +1277,15 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
           <div className="duplicate-preview-grid">
             <div className="duplicate-preview-column">
               <h4>Основная карточка</h4>
-              <AnimeFacts anime={preview.targetAnime} />
-              {preview.targetLocalEntry && <LocalEntrySummary entry={preview.targetLocalEntry} />}
-              <EntriesColumn title="Записи сервисов" entries={preview.targetEntries} />
+              <AnimeFacts anime={preview.targetAnime} locale={locale} />
+              {preview.targetLocalEntry && <LocalEntrySummary entry={preview.targetLocalEntry} locale={locale} />}
+              <EntriesColumn title={translate(locale, "sync", "serviceEntries")} entries={preview.targetEntries} locale={locale} />
             </div>
             <div className="duplicate-preview-column">
               <h4>Переносимая карточка</h4>
-              <AnimeFacts anime={preview.sourceAnime} />
-              {preview.sourceLocalEntry && <LocalEntrySummary entry={preview.sourceLocalEntry} />}
-              <EntriesColumn title="Записи сервисов" entries={preview.sourceEntries} />
+              <AnimeFacts anime={preview.sourceAnime} locale={locale} />
+              {preview.sourceLocalEntry && <LocalEntrySummary entry={preview.sourceLocalEntry} locale={locale} />}
+              <EntriesColumn title={translate(locale, "sync", "serviceEntries")} entries={preview.sourceEntries} locale={locale} />
             </div>
           </div>
           {preview.mergedAnime && (
@@ -1290,12 +1294,12 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
               {Object.entries(preview.mergedAnime.externalIds)
                 .filter(([, id]) => Boolean(id?.trim()))
                 .map(([service, id]) => (
-                  <span key={service}>{serviceLabels[service] ?? service}: {id}</span>
+                  <span key={service}>{serviceLabel(locale, service)}: {id}</span>
                 ))}
               {Object.keys(preview.externalIdsToAdd ?? {}).length > 0 && (
                 <p className="duplicate-preview-note">
                   Будут добавлены подтверждённые каталогами ID: {Object.entries(preview.externalIdsToAdd!)
-                    .map(([service, id]) => `${serviceLabels[service] ?? service} ${id}`)
+                    .map(([service, id]) => `${serviceLabel(locale, service)} ${id}`)
                     .join(", ")}.
                 </p>
               )}
@@ -1325,7 +1329,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
                           checked={localEntryFieldChoices[field.key] === "target"}
                           onChange={() => setLocalEntryFieldChoices((current) => ({ ...current, [field.key]: "target" }))}
                         />
-                        Основная карточка: {formatLocalFieldValue(field.targetValue)}
+                        Основная карточка: {formatLocalFieldValue(field.targetValue, locale)}
                       </label>
                       <label>
                         <input
@@ -1335,7 +1339,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
                           checked={localEntryFieldChoices[field.key] === "source"}
                           onChange={() => setLocalEntryFieldChoices((current) => ({ ...current, [field.key]: "source" }))}
                         />
-                        Переносимая карточка: {formatLocalFieldValue(field.sourceValue)}
+                        Переносимая карточка: {formatLocalFieldValue(field.sourceValue, locale)}
                       </label>
                     </div>
                   ))}
