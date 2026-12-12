@@ -357,13 +357,13 @@ export function StreamingAccountManagerPanel({
       const fields = Object.entries(result.updatedFields)
         .map(([field, count]) => field + ": " + count)
         .join(", ");
-      setMetadataMigrationMessage(
-        "Проверено: " + result.scanned +
-        ". Обновлено карточек: " + result.updated +
-        ". Без изменений: " + (result.scanned - result.updated) +
-        (fields ? ". Заполнены поля: " + fields : "") +
-        (result.errors.length ? ". Ошибок: " + result.errors.length : ""),
-      );
+      setMetadataMigrationMessage(fmt("anixartMetadataMigrationSummary", {
+        scanned: result.scanned,
+        updated: result.updated,
+        unchanged: result.scanned - result.updated,
+        fields: fields ? fmt("fieldsFilled", { fields }) : "",
+        errors: result.errors.length ? fmt("errorsCount", { count: result.errors.length }) : "",
+      }));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : tr("anixartMetadataMigrationFailed"));
     } finally {
@@ -457,7 +457,7 @@ export function StreamingAccountManagerPanel({
                   <h3>{provider.name}</h3>
                   <span className={"integration-state" + (connected ? " connected" : "")}>{stateLabel}</span>
                 </div>
-                <p>{provider.description}</p>
+                <p>{tr(provider.descriptionKey)}</p>
                 <small>{connected && status?.accountLabel ? tr("accountLabel").replace("{{account}}", status.accountLabel) : tr(provider.limitationKey)}</small>
 
                 {provider.id === "animego" && runtime?.platform === "windows-native" && supported && !connected && (
