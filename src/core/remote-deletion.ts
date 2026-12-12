@@ -110,9 +110,8 @@ export async function executeRemoteDeletions(
       update: Partial<SyncOperation>,
     ) => Promise<void>;
   },
-): Promise<{ succeeded: number; deleted: number; failures: string[] }> {
-  let succeeded = 0;
-  let deleted = 0;
+): Promise<{ submitted: number; failures: string[] }> {
+  let submitted = 0;
   const failures: string[] = [];
 
   for (let index = 0; index < candidates.length; index += 1) {
@@ -130,8 +129,7 @@ export async function executeRemoteDeletions(
       });
       // Keep the deletion intent until a fresh complete account-list read confirms absence.
       // The operation remains in_progress during read-back verification.
-      succeeded += 1;
-      deleted += 1;
+      submitted += 1;
     } catch (error) {
       const message = error instanceof Error ? error.message : "ошибка удаления";
       await dependencies.updateSyncOperation(operation.id, {
@@ -147,5 +145,5 @@ export async function executeRemoteDeletions(
     }
   }
 
-  return { succeeded, deleted, failures };
+  return { submitted, failures };
 }
