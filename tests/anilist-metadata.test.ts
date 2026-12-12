@@ -84,6 +84,22 @@ describe("AniList metadata provider", () => {
     });
   });
 
+  it("does not create zero-valued AniList averages when the catalog has no rating", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({
+        data: { anime0: { ...frieren, averageScore: 0, meanScore: 0 } },
+      }), { status: 200, headers: { "Content-Type": "application/json" } }),
+    );
+    let metadata: AnimeIdentity | undefined;
+    await aniListMetadataProvider.enrich([makeAnime("mal:52991", "52991")], {
+      onBatch: (batch) => { metadata = batch.matches[0]?.metadata; },
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(metadata?.averageScore).toBeNull();
+    expect(metadata?.providerScores?.anilist?.averageScore).toBeUndefined();
+    expect(metadata?.providerScores?.anilist?.meanScore).toBeUndefined();
+  });
+
   it("does not search by titles or send malformed MAL IDs", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch");
     const invalid = makeAnime("local:1", "not-a-number");
