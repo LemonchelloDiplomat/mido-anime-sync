@@ -40,5 +40,16 @@
   "configureSync": "Configure sync",
   "fetchLists": "Get lists in Connections",
   "readableUnavailable": "list data unavailable",
-  "writeUnsupported": "writing is not supported"
+  "writeUnsupported": "writing is not supported",
+  "statusField": "status",
+  "progressField": "progress",
+  "scoreField": "rating",
+  "favoriteField": "favorite",
+  "queueRunning": "operations are running now.",
+  "queueIdle": "The AnimeGO queue is idle.",
+  "retryNeeded": "Some operations need to be checked again.",
+  "noQueueErrors": "There are no errors in the AnimeGO queue.",
+  "successCount": "Succeeded:",
+  "errorCount": "Errors:",
+  "waitingCount": "Pending:"
 }
