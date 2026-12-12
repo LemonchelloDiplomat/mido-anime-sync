@@ -107,53 +107,70 @@ function safeUrl(value, base = SITE) {
   } catch { return null; }
 }
 
+function posterWidthFromUrl(value) {
+  try {
+    const url = new URL(value, SITE);
+    const pathSize = url.pathname.match(/(?:^|[\\/_-])(\\d{2,4})x(\\d{2,4})(?=$|[\\/_.-])/i);
+    const queryWidth = Number(url.searchParams.get("w") || url.searchParams.get("width")) || 0;
+    return queryWidth || Number(pathSize?.[1]) || 0;
+  } catch {
+    return 0;
+  }
+}
+
 function posterFromCard(card) {
   const source = String(card || "");
   const candidates = [];
-  const tags = [...source.matchAll(/<[a-z][\w:-]*\b[^>]*>/gi)].map((match) => match[0]);
+  let order = 0;
+  const addCandidate = (value, width = 0, priority = 0) => {
+    if (!value) return;
+    candidates.push({ value, width: Math.max(width, posterWidthFromUrl(value)), priority, order: order++ });
+  };
+  const tags = [...source.matchAll(/<[a-z][\\w:-]*\\b[^>]*>/gi)].map((match) => match[0]);
   const attributes = ["data-original", "data-original-src", "data-lazy-src", "data-src", "data-cfsrc", "data-image", "data-poster", "data-background", "data-bg", "src"];
   for (const tag of tags) {
-    for (const name of attributes) {
-      const value = attr(tag, name);
-      if (value) candidates.push(value);
-    }
+    attributes.forEach((name, index) => addCandidate(attr(tag, name), 0, attributes.length - index));
     for (const name of ["data-srcset", "srcset"]) {
       const value = attr(tag, name);
       if (!value) continue;
       const choices = value.split(",").map((entry) => {
-        const [url, descriptor] = entry.trim().split(/\s+/);
+        const [url, descriptor] = entry.trim().split(/\\s+/);
         const width = Number(descriptor?.replace(/w$/i, "")) || 0;
         return { url, width };
       }).filter((entry) => entry.url);
-      choices.sort((a, b) => b.width - a.width);
-      candidates.push(...choices.map((entry) => entry.url));
+      for (const choice of choices) addCandidate(choice.url, choice.width, 20);
     }
     const style = attr(tag, "style");
-    const background = style.match(/(?:background(?:-image)?|--poster)\s*:\s*url\((['"]?)(.*?)\1\)/i)?.[2];
-    if (background) candidates.push(background);
+    const background = style.match(/(?:background(?:-image)?|--poster)\\s*:\\s*url\\((['"]?)(.*?)\\1\\)/i)?.[2];
+    addCandidate(background, 0, 1);
   }
-  for (const match of source.matchAll(/\bstyle\s*=\s*(?:(['"])(.*?)\1|([^\s>]+))/gi)) {
+  for (const match of source.matchAll(/\\bstyle\\s*=\\s*(?:(['"])(.*?)\\1|([^\\s>]+))/gi)) {
     const style = match[2] ?? match[3] ?? "";
-    const background = style.match(/(?:background(?:-image)?|--poster)\s*:\s*url\((['"]?)(.*?)\1\)/i)?.[2];
-    if (background) candidates.push(background);
+    const background = style.match(/(?:background(?:-image)?|--poster)\\s*:\\s*url\\((['"]?)(.*?)\\1\\)/i)?.[2];
+    addCandidate(background, 0, 1);
   }
+
+  const valid = [];
   for (const candidate of candidates) {
-    const value = decodeHtml(candidate).trim();
+    const value = decodeHtml(candidate.value).trim();
     if (!value || /^(?:data:|blob:|javascript:)/i.test(value) || /(?:placeholder|no[-_]?image|default[-_]?poster)/i.test(value)) continue;
-    const url = safeUrl(value);
-    if (url) {
-      // AnimeGO cards sometimes publish protocol-relative or plain HTTP CDN
-      // URLs. The local poster proxy intentionally accepts HTTPS only.
-      const parsed = new URL(url);
-      // A CDN origin by itself is not a poster. AnimeGO can emit it as a lazy-load placeholder.
-      if (parsed.pathname.length <= 1) continue;
-      const trustedImageHost = ["cdngos.com", "animego.me", "animego.org", "animego.online"]
-        .some((domain) => parsed.hostname === domain || parsed.hostname.endsWith("." + domain));
-      if (trustedImageHost && parsed.protocol === "http:") parsed.protocol = "https:";
-      return parsed.toString();
-    }
+    const safe = safeUrl(value);
+    if (!safe) continue;
+    const parsed = new URL(safe);
+    if (parsed.pathname.length <= 1) continue;
+    const trustedImageHost = ["cdngos.com", "animego.me", "animego.org", "animego.online"]
+      .some((domain) => parsed.hostname === domain || parsed.hostname.endsWith("." + domain));
+    if (trustedImageHost && parsed.protocol === "http:") parsed.protocol = "https:";
+    valid.push({ ...candidate, url: parsed.toString(), width: Math.max(candidate.width, posterWidthFromUrl(parsed.toString())) });
   }
-  return null;
+
+  if (valid.length === 0) return null;
+  // Prefer the largest explicitly advertised variant. If the page exposes no
+  // dimensions, retain the original data-original/data-src preference order.
+  const sized = valid.filter((candidate) => candidate.width > 0);
+  const pool = sized.length > 0 ? sized : valid;
+  pool.sort((a, b) => b.width - a.width || b.priority - a.priority || a.order - b.order);
+  return pool[0]?.url ?? null;
 }
 
 function ratingFromCard(card) {
