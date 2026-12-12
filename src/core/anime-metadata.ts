@@ -81,7 +81,7 @@ const ARRAY_FIELDS = ["genres", "themes", "demographics"] as const;
 const NAMED_FIELDS = ["studios", "producers", "licensors", "staff"] as const;
 const STRUCTURED_FIELDS = new Set([
   "id", "titles", "externalIds", ...ARRAY_FIELDS, "tags", ...NAMED_FIELDS,
-  "providerScores", "providerMetadata",
+  "providerScores", "providerMetadata", "posterUrl", "posterSource",
 ]);
 
 function mergeNonNullRecord<T extends object>(
@@ -114,6 +114,25 @@ export function mergeAnimeMetadata(
   const preferred = preferIncoming ? incoming : existing;
   const fallback = preferIncoming ? existing : incoming;
   const merged = { ...fallback, ...preferred, id: existing.id };
+
+  // Keep the poster URL and its provenance together. If the preferred record
+  // supplies the same URL without provenance, retain provenance from the
+  // matching fallback URL rather than attaching a source to a different image.
+  const preferredPoster = typeof preferred.posterUrl === "string" && preferred.posterUrl.trim()
+    ? preferred.posterUrl
+    : null;
+  const fallbackPoster = typeof fallback.posterUrl === "string" && fallback.posterUrl.trim()
+    ? fallback.posterUrl
+    : null;
+  const posterOwner = preferredPoster ? preferred : fallbackPoster ? fallback : null;
+  const selectedPoster = preferredPoster ?? fallbackPoster;
+  const matchingPosterSource = preferredPoster && fallbackPoster === preferredPoster
+    ? fallback.posterSource
+    : fallbackPoster && preferredPoster === null
+      ? preferred.posterSource
+      : null;
+  merged.posterUrl = selectedPoster;
+  merged.posterSource = posterOwner?.posterSource?.trim() || matchingPosterSource?.trim() || null;
 
   // Null is common in partial catalog responses. Preserve a known scalar value
   // rather than interpreting an unavailable field as an explicit deletion.
