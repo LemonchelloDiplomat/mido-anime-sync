@@ -28,6 +28,7 @@ import { openAnimeRepository } from "./storage/app-repository-factory.js";
 import { resolveLibraryDatabaseName } from "./storage/database-name.js";
 import { validateSnapshot } from "./storage/snapshot-validation.js";
 import { DEFAULT_LIBRARY_FILTERS, filterLibrary, type LibraryFilters } from "./core/library-filter.js";
+import { sharesAnimeIdentity } from "./core/catalog-identity.js";
 import { getAnimeSeasonEvidence } from "./core/matching.js";
 import { aniListMetadataProvider, fetchAniListAnimeDetails, getAniListMetadataCandidates, searchAniListAnime, type AniListAnimeDetails } from "./services/anilist.js";
 import { parseMyAnimeListXml, readMyAnimeListExport } from "./services/myanimelist-import.js";
@@ -636,6 +637,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }
     : animeDetails?.anime ?? selectedAnime;
 
+  const selectedLibraryItem = selectedDisplayAnime
+    ? library.find(({ anime }) => sharesAnimeIdentity(selectedDisplayAnime, anime))
+    : undefined;
+
   async function addCatalogAnime(anime: AnimeIdentity) {
     if (!repository || addingCatalogId) return;
 
@@ -646,15 +651,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     try {
       const currentItems = await repository.getAll();
       const existing = currentItems.find(({ anime: current }) =>
-        current.id === anime.id ||
-        (anime.externalIds.myanimelist != null &&
-          current.externalIds.myanimelist === anime.externalIds.myanimelist) ||
-        (anime.externalIds.anilist != null &&
-          current.externalIds.anilist === anime.externalIds.anilist) ||
-        (anime.externalIds.shikimori != null &&
-          current.externalIds.shikimori === anime.externalIds.shikimori) ||
-        (anime.externalIds.yummyanime != null &&
-          current.externalIds.yummyanime === anime.externalIds.yummyanime)
+        sharesAnimeIdentity(anime, current)
       );
 
       const targetId = existing?.anime.id ?? anime.id;
@@ -2678,9 +2675,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         </div>
       )}
       <AppSidebar
-        activePage={historyOpen ? "history" : settingsOpen ? "connections" : libraryOpen ? "library" : "home"}
+        activePage={searchPageOpen ? "catalog" : historyOpen ? "history" : settingsOpen ? "connections" : libraryOpen ? "library" : "home"}
         settingsLabel={appLocale === "ru" ? "Настройки" : appLocale === "ja" ? "設定" : "Settings"}
         onNavigate={(page: AppPage) => {
+          setSearchPageOpen(page === "catalog");
           setHistoryOpen(page === "history");
           setSettingsOpen(page === "connections");
           setLibraryOpen(page === "library");
@@ -2693,7 +2691,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       <main className="main">
         <header className="topbar">
           <div className="breadcrumb">
-            Рабочее пространство <span>/</span> {historyOpen ? "История синхронизации" : settingsOpen ? "Подключения" : libraryOpen ? "Моя библиотека" : "Главная"}
+            Рабочее пространство <span>/</span> {searchPageOpen ? "Каталог" : historyOpen ? "История синхронизации" : settingsOpen ? "Подключения" : libraryOpen ? "Моя библиотека" : "Главная"}
           </div>
           <button className="search-launch" onClick={() => setSearchPageOpen(true)} aria-label="Открыть поиск" title="Поиск">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -2703,7 +2701,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           </button>
           <div className="profile">
             <div className="avatar">M</div>
-            <span>{libraryOpen ? "Моя библиотека" : settingsOpen ? "Подключения" : historyOpen ? "Синхронизация" : "Добро пожаловать"}</span>
+            <span>{searchPageOpen ? "Каталог" : libraryOpen ? "Моя библиотека" : settingsOpen ? "Подключения" : historyOpen ? "Синхронизация" : "Добро пожаловать"}</span>
           </div>
         </header>
 
@@ -3854,7 +3852,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       {searchPageOpen && (
         <div className="search-page">
           <header className="search-page-header">
-            <h1>Поиск</h1>
+            <div>
+              <span className="catalog-eyebrow">ОБЩИЙ КАТАЛОГ</span>
+              <h1>Каталог аниме</h1>
+            </div>
+            <span className="catalog-source-label">AniList · AnimeGO · Anixart · YummyAnime</span>
           </header>
           <div className="search-page-content">
             <div className="search-input-wrap">
@@ -3862,9 +3864,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 <circle cx="10.8" cy="10.8" r="6.8" />
                 <path d="m16 16 5 5" />
               </svg>
-              <input autoFocus className="search-input" type="search" aria-label="Поиск по моей библиотеке" placeholder="Аниме" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
+              <input autoFocus className="search-input" type="search" aria-label="Поиск аниме в каталоге" placeholder="Название на русском, английском или японском..." value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
             </div>
-            <div className="search-results-heading"><h2>В моей библиотеке</h2><span>{searchResults.length}</span></div>
+            <div className="search-results-heading"><h2>Уже в моей библиотеке</h2><span>{searchResults.length}</span></div>
             {searchQuery.trim().length < 2 ? (
               <div className="catalog-hint">Введи хотя бы 2 символа, чтобы искать в своей библиотеке и общем каталоге AniList.</div>
             ) : searchResults.length === 0 ? (
@@ -3879,7 +3881,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             )}
 
             <div className="catalog-heading-row">
-              <div className="search-results-heading"><h2>В каталоге AniList</h2><span>{catalogResults.filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local }) => local.id === anime.id || (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) || (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist))).length}</span></div>
+              <div className="search-results-heading"><h2>Результаты каталога AniList</h2><span>{catalogResults.filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local }) => local.id === anime.id || (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) || (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist))).length}</span></div>
               <label className="catalog-hide-toggle"><input type="checkbox" checked={hideAnimeInMyLists} onChange={(event) => setHideAnimeInMyLists(event.target.checked)} /> Скрыть аниме из моих списков</label>
             </div>
             {catalogLoading && <p className="catalog-hint">Ищем аниме в AniList...</p>}
@@ -3925,7 +3927,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           <section className="anime-detail-page" role="dialog" aria-modal="true" aria-labelledby="anime-detail-title">
             <header className="anime-detail-header">
               <span>Страница аниме</span>
-              <button type="button" onClick={() => setSelectedAnime(null)} aria-label="Закрыть страницу аниме">×</button>
+              <button type="button" onClick={() => setSelectedAnime(null)} aria-label="Закрыть страницу аниме" title="Назад">←</button>
             </header>
             {detailsLoading && <p className="catalog-hint">Загружаем подробную информацию...</p>}
             {detailsError && <p className="catalog-error" role="alert">{detailsError}</p>}
@@ -3933,7 +3935,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <>
                 {(animeDetails?.bannerImage ?? selectedDisplayAnime.bannerUrl) && <div className="anime-detail-banner" style={{ backgroundImage: `linear-gradient(90deg, #101016 0%, #10101655 100%), url("${animeDetails?.bannerImage ?? selectedDisplayAnime.bannerUrl}")` }} />}
                 <div className="anime-detail-main">
-                  <img className="anime-detail-poster" src={selectedDisplayAnime.posterUrl ?? ""} alt="" />
+                  {selectedDisplayAnime.posterUrl
+                    ? <img className="anime-detail-poster" src={selectedDisplayAnime.posterUrl} alt={selectedDisplayAnime.titles.english ?? selectedDisplayAnime.titles.romaji ?? "Постер аниме"} />
+                    : <div className="anime-detail-poster anime-detail-poster-placeholder" aria-hidden="true">✦</div>}
                   <div className="anime-detail-heading">
                     <h1 id="anime-detail-title">{selectedDisplayAnime.titles.english ?? selectedDisplayAnime.titles.romaji ?? selectedDisplayAnime.titles.native}</h1>
                     <p>{selectedDisplayAnime.titles.romaji ?? ""}</p>
@@ -3947,6 +3951,24 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                     <div className="anime-detail-genres">{(selectedDisplayAnime.genres ?? []).map((genre) => <span key={genre}>{genre}</span>)}</div>
                   </div>
                 </div>
+                <div className="anime-detail-actions">
+                  {selectedLibraryItem?.entry ? (
+                    <button type="button" className="add-button" onClick={() => openEditModal(selectedLibraryItem)}>
+                      <span>✎</span> Изменить мою запись
+                    </button>
+                  ) : (
+                    <button type="button" className="add-button" disabled={addingCatalogId !== null} onClick={() => void addCatalogAnime(selectedDisplayAnime)}>
+                      {addingCatalogId === selectedDisplayAnime.id ? "Добавляем..." : "＋ Добавить в мою библиотеку"}
+                    </button>
+                  )}
+                  {selectedLibraryItem?.entry && (
+                    <span className="anime-detail-personal-status">
+                      {statusLabels[selectedLibraryItem.entry.status]} · {selectedLibraryItem.entry.progress} эп.
+                      {selectedLibraryItem.entry.score !== null ? ` · ${selectedLibraryItem.entry.score}/100` : ""}
+                    </span>
+                  )}
+                  {catalogActionMessage && <span className="catalog-action-inline" role="status">{catalogActionMessage}</span>}
+                </div>
                 <div className="anime-detail-body">
                   <section>
                     <h2>Описание</h2>
@@ -3955,14 +3977,51 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   <section className="anime-detail-facts">
                     <h2>Информация</h2>
                     <dl>
+                      <div><dt>Формат</dt><dd>{selectedDisplayAnime.format ?? "Не указан"}</dd></div>
+                      <div><dt>Год</dt><dd>{selectedDisplayAnime.year ?? "Не указан"}</dd></div>
                       <div><dt>Статус выхода</dt><dd>{selectedDisplayAnime.releaseStatus === "ONGOING" ? "Выходит" : selectedDisplayAnime.releaseStatus === "ANNOUNCED" ? "Анонсировано" : selectedDisplayAnime.releaseStatus === "RELEASED" ? "Вышло" : "Не указан"}</dd></div>
+                      <div><dt>Эпизоды</dt><dd>{selectedDisplayAnime.episodes ?? "Не указано"}{selectedDisplayAnime.episodesAired != null ? ` · ${selectedDisplayAnime.episodesAired} вышло` : ""}</dd></div>
+                      <div><dt>Возрастной рейтинг</dt><dd>{selectedDisplayAnime.ageRating ?? "Не указан"}</dd></div>
+                      <div><dt>Страна</dt><dd>{selectedDisplayAnime.countryOfOrigin ?? "Не указана"}</dd></div>
                       <div><dt>Премьера</dt><dd>{selectedDisplayAnime.startDate ?? "Не указана"}</dd></div>
+                      <div><dt>Завершение</dt><dd>{selectedDisplayAnime.endDate ?? "Не указано"}</dd></div>
                       <div><dt>Сезон</dt><dd>{(animeDetails?.season ?? selectedDisplayAnime.season) ? `${animeDetails?.season ?? selectedDisplayAnime.season} ${animeDetails?.seasonYear ?? selectedDisplayAnime.seasonYear ?? ""}`.trim() : "Не указан"}</dd></div>
                       <div><dt>Длительность эпизода</dt><dd>{(animeDetails?.duration ?? selectedDisplayAnime.durationMinutes) ? `${animeDetails?.duration ?? selectedDisplayAnime.durationMinutes} мин.` : "Не указана"}</dd></div>
                       <div><dt>Первоисточник</dt><dd>{animeDetails?.source ?? selectedDisplayAnime.sourceMaterial ?? "Не указан"}</dd></div>
                       <div><dt>Студия</dt><dd>{(animeDetails?.studios ?? selectedDisplayAnime.studios?.map((studio) => studio.name) ?? []).join(", ") || "Не указана"}</dd></div>
                     </dl>
                   </section>
+                  {Object.entries(selectedDisplayAnime.providerScores ?? {}).some(([, metrics]) => metrics.averageScore || metrics.meanScore) && (
+                    <section className="anime-provider-scores">
+                      <h2>Оценки каталогов</h2>
+                      <div className="anime-provider-score-grid">
+                        {Object.entries(selectedDisplayAnime.providerScores ?? {}).flatMap(([provider, metrics]) => {
+                          const label = ({ myanimelist: "MyAnimeList", anilist: "AniList", shikimori: "Shikimori", animego: "AnimeGO", anixart: "Anixart", yummyanime: "YummyAnime" } as Record<string, string>)[provider] ?? provider;
+                          return [
+                            ...(metrics.averageScore ? [{ kind: "Средняя", value: metrics.averageScore.value, scale: metrics.averageScore.scale, votes: metrics.averageScore.voteCount }] : []),
+                            ...(metrics.meanScore ? [{ kind: "Средняя оценка", value: metrics.meanScore.value, scale: metrics.meanScore.scale, votes: metrics.meanScore.voteCount }] : []),
+                          ].map((score) => (
+                            <div className="anime-provider-score" key={`${provider}-${score.kind}`}>
+                              <span>{label}</span>
+                              <strong>{score.value}/{score.scale}</strong>
+                              <small>{score.kind}{score.votes != null ? ` · ${score.votes.toLocaleString("ru-RU")} голосов` : ""}</small>
+                            </div>
+                          ));
+                        })}
+                      </div>
+                    </section>
+                  )}
+                  {Boolean(selectedDisplayAnime.themes?.length || selectedDisplayAnime.demographics?.length || selectedDisplayAnime.producers?.length || selectedDisplayAnime.licensors?.length || selectedDisplayAnime.tags?.length || selectedDisplayAnime.staff?.length) && (
+                    <section className="anime-production-section">
+                      <h2>Производство и участники</h2>
+                      {selectedDisplayAnime.themes?.length ? <p><strong>Темы:</strong> {selectedDisplayAnime.themes.join(", ")}</p> : null}
+                      {selectedDisplayAnime.demographics?.length ? <p><strong>Демография:</strong> {selectedDisplayAnime.demographics.join(", ")}</p> : null}
+                      {selectedDisplayAnime.producers?.length ? <p><strong>Продюсеры:</strong> {selectedDisplayAnime.producers.map((item) => item.name).join(", ")}</p> : null}
+                      {selectedDisplayAnime.licensors?.length ? <p><strong>Лицензии:</strong> {selectedDisplayAnime.licensors.map((item) => item.name).join(", ")}</p> : null}
+                      {selectedDisplayAnime.tags?.length ? <p><strong>Теги:</strong> {selectedDisplayAnime.tags.slice(0, 12).map((item) => item.name).join(", ")}</p> : null}
+                      {selectedDisplayAnime.staff?.length ? <p><strong>Участники:</strong> {selectedDisplayAnime.staff.slice(0, 8).map((item) => item.name).join(", ")}</p> : null}
+                    </section>
+                  )}
                   <section className="anime-identifiers-section">
                     <div className="anime-identifiers-heading">
                       <div>

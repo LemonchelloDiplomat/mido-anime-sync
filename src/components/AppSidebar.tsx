@@ -1,13 +1,14 @@
 import {
   History,
   Home,
+  Compass,
   LibraryBig,
   Plug,
   Settings,
   type LucideIcon,
 } from "lucide-react";
 
-export type AppPage = "home" | "library" | "connections" | "history";
+export type AppPage = "home" | "library" | "catalog" | "connections" | "history";
 
 type AppSidebarProps = {
   activePage: AppPage;
@@ -18,6 +19,7 @@ type AppSidebarProps = {
 const navigation: Array<{ id: AppPage; label: string; icon: LucideIcon }> = [
   { id: "home", label: "Главная", icon: Home },
   { id: "library", label: "Моя библиотека", icon: LibraryBig },
+  { id: "catalog", label: "Каталог", icon: Compass },
   { id: "connections", label: "Подключения", icon: Plug },
   { id: "history", label: "История синхронизации", icon: History },
 ];
