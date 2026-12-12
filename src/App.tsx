@@ -34,7 +34,7 @@ import { validateSnapshot } from "./storage/snapshot-validation.js";
 import { DEFAULT_LIBRARY_FILTERS, filterLibrary, type LibraryFilters } from "./core/library-filter.js";
 import { sharesAnimeIdentity } from "./core/catalog-identity.js";
 import { getAnimeSeasonEvidence } from "./core/matching.js";
-import { aniListMetadataProvider, fetchAniListAnimeDetails, getAniListMetadataCandidates, searchAniListAnime, type AniListAnimeDetails } from "./services/anilist.js";
+import { aniListMetadataProvider, fetchAniListAnimeDetails, fetchKitsuAnimeHeroImage, getAniListMetadataCandidates, searchAniListAnime, type AniListAnimeDetails } from "./services/anilist.js";
 import { parseMyAnimeListXml, readMyAnimeListExport } from "./services/myanimelist-import.js";
 import { connectIntegration, disconnectIntegration, getIntegrationStatus, fetchAccountList, updateAccountEntry, deleteAccountEntry, type IntegrationStatus } from "./services/integrations-api.js";
 import { parseMyAnimeListApiList } from "./services/myanimelist-account.js";
@@ -321,6 +321,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [catalogActionMessage, setCatalogActionMessage] = useState("");
   const [selectedAnime, setSelectedAnime] = useState<AnimeIdentity | null>(null);
   const [animeDetails, setAnimeDetails] = useState<AniListAnimeDetails | null>(null);
+  const [heroImage, setHeroImage] = useState<string | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState("");
   const [statusDraft, setStatusDraft] = useState(statusLabels.PLANNING);
@@ -599,32 +600,45 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   }, [searchPageOpen, searchQuery]);
 
   useEffect(() => {
-    const externalId = selectedAnime?.externalIds.anilist;
     if (!selectedAnime) {
       setAnimeDetails(null);
-      setDetailsLoading(false);
-      setDetailsError("");
-      return;
-    }
-    if (!externalId) {
-      // Keep the local/provider metadata page available even when AniList has
-      // no linked ID (for example, Anixart-only titles).
-      setAnimeDetails(null);
+      setHeroImage(null);
       setDetailsLoading(false);
       setDetailsError("");
       return;
     }
 
     const controller = new AbortController();
+    const externalId = selectedAnime.externalIds.anilist;
     setDetailsLoading(true);
     setDetailsError("");
     setAnimeDetails(null);
+    setHeroImage(selectedAnime.bannerUrl ?? null);
 
-    void fetchAniListAnimeDetails(Number(externalId), controller.signal)
-      .then(setAnimeDetails)
+    void (async () => {
+      let dedicatedBanner = selectedAnime.bannerUrl ?? null;
+      if (externalId) {
+        try {
+          const details = await fetchAniListAnimeDetails(Number(externalId), controller.signal);
+          if (controller.signal.aborted) return;
+          setAnimeDetails(details);
+          dedicatedBanner = details.bannerImage ?? dedicatedBanner;
+        } catch (err) {
+          if (err instanceof Error && err.name === "AbortError") return;
+          setDetailsError(err instanceof Error ? err.message : "Не удалось загрузить информацию об аниме.");
+        }
+      }
+
+      if (!dedicatedBanner) {
+        const kitsuBanner = await fetchKitsuAnimeHeroImage(selectedAnime, controller.signal);
+        if (controller.signal.aborted) return;
+        dedicatedBanner = kitsuBanner;
+      }
+      if (!controller.signal.aborted) setHeroImage(dedicatedBanner);
+    })()
       .catch((err: unknown) => {
         if (err instanceof Error && err.name === "AbortError") return;
-        setDetailsError(err instanceof Error ? err.message : "Не удалось загрузить информацию об аниме.");
+        setDetailsError((current) => current || (err instanceof Error ? err.message : "Не удалось найти широкую обложку."));
       })
       .finally(() => {
         if (!controller.signal.aborted) setDetailsLoading(false);
@@ -3954,13 +3968,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             {selectedDisplayAnime && (
               <>
                 <div
-                  className={`anime-detail-banner ${animeDetails?.bannerImage || selectedDisplayAnime.bannerUrl ? "" : "anime-detail-banner-fallback"}`}
+                  className={`anime-detail-banner ${heroImage ? "" : "anime-detail-banner-fallback"}`}
                   style={{
                     backgroundImage: [
                       "linear-gradient(90deg, #101016 0%, #10101655 52%, #10101699 100%)",
-                      (animeDetails?.bannerImage ?? selectedDisplayAnime.bannerUrl)
-                        ? `url("${animeDetails?.bannerImage ?? selectedDisplayAnime.bannerUrl}")`
-                        : "none",
+                      heroImage ? `url("${heroImage}")` : "none",
                     ].join(", "),
                   }}
                   aria-hidden="true"
