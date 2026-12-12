@@ -415,16 +415,24 @@ export function parseYummyAccountSnapshot(
     if (!status) continue;
     const timestamp = number(outer?.date ?? raw?.date);
     const updatedAt = timestamp ? new Date(timestamp * 1000).toISOString() : exportedAt;
+    const rawProgress = number(userList.progress ?? userList.watched_episodes);
+    const progressKnown = rawProgress !== null && Number.isSafeInteger(rawProgress) && rawProgress >= 0;
+    const rawScore = number(user.rate);
+    const scoreKnown = rawScore !== null && rawScore >= 0 && rawScore <= 10;
+    const favoriteKnown = typeof userList.is_fav === "boolean";
     const entry: AnimeListEntry = {
       animeId: identity.id,
       status,
-      progress: Math.max(0, number(userList.progress ?? userList.watched_episodes) || 0),
-      score: (number(user.rate) || 0) > 0 ? Math.round((number(user.rate) || 0) * 10) : null,
-      favorite: Boolean(userList.is_fav),
+      progress: progressKnown ? rawProgress : 0,
+      score: scoreKnown && rawScore! > 0 ? Math.round(rawScore! * 10) : null,
+      favorite: favoriteKnown ? userList.is_fav as boolean : false,
       updatedAt,
       source: "yummyanime",
       sourceMetadata: {
         yummyanimeListId: statusId,
+        progressKnown,
+        scoreKnown,
+        favoriteKnown,
         originalScore: user.rate ?? null,
         scoreScale: 10,
       },
