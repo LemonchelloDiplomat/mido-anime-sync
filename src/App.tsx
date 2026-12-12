@@ -4025,7 +4025,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                             disabled={saving}
                           />
                           <datalist id="anime-status-options">
-                            {Object.entries(statusLabels).map(([value, label]) => <option value={label} key={value} />}
+                            {Object.entries(statusLabels).map(([value, label]) => <option value={label} key={value} />)}
                           </datalist>
                         </label>
                         <label>
