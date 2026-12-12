@@ -475,7 +475,18 @@ function filterMirroredLocalEntries(entries: AnimeSourceEntry[]): AnimeSourceEnt
     const hasMatchingProviderBaseline = entries.some((providerEntry) =>
       providerEntry.animeId === entry.animeId &&
       providerEntry.source !== "local" &&
-      providerEntry.updatedAt === entry.updatedAt
+      providerEntry.updatedAt === entry.updatedAt &&
+      (
+        isNeutralPlaceholder ||
+        (
+          providerEntry.source === "anixart" &&
+          providerEntry.sourceMetadata?.progressKnown === false &&
+          providerEntry.status === entry.status &&
+          providerEntry.progress === entry.progress &&
+          providerEntry.score === entry.score &&
+          providerEntry.favorite === entry.favorite
+        )
+      )
     );
     return !hasMatchingProviderBaseline;
   });
