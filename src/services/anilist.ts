@@ -661,9 +661,9 @@ export function isDistinctHeroImage(candidate: string | null | undefined, poster
   const normalize = (value: string) => {
     try {
       const url = new URL(value);
-      return `${url.hostname.toLocaleLowerCase()}${url.pathname.replace(/\\/+$/u, "")}`;
+      return `${url.hostname.toLocaleLowerCase()}${url.pathname.replace(/\/+$/u, "")}`;
     } catch {
-      return value.split(/[?#]/u, 1)[0]?.replace(/\\/+$/u, "") ?? value;
+      return value.split(/[?#]/u, 1)[0]?.replace(/\/+$/u, "") ?? value;
     }
   };
   return normalize(candidate) !== normalize(poster);
