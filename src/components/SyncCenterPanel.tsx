@@ -221,7 +221,7 @@ export function SyncCenterPanel({
         </div>
         <div className="sync-center-footnote">
           {queue.processing > 0 ? queue.processing + " " + translate(locale, "sync", "queueRunning") : translate(locale, "sync", "queueIdle")}
-          {" "}{queue.failed > 0 ? "Есть операции, которые требуют повторной проверки." : "Ошибок в очереди AnimeGO нет."}
+          {" "}{queue.failed > 0 ? translate(locale, "sync", "retryNeeded") : translate(locale, "sync", "noQueueErrors")}
         </div>
       </section>
     </section>
