@@ -3140,6 +3140,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           )}
           {settingsOpen ? null : dataOpen ? (
             <DataManagementPanel
+              locale={appLocale}
               libraryCount={library.length}
               loading={loading}
               repositoryReady={Boolean(repository)}
@@ -3940,6 +3941,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             </>
           ) : (
             <HomeDashboard
+              locale={appLocale}
               total={library.length}
               watching={dashboardSummary.watching}
               completed={dashboardSummary.completed}
