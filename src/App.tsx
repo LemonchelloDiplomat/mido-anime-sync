@@ -158,6 +158,78 @@ const statusLabels: Record<AnimeStatus, string> = {
   REWATCHING: "Пересматриваю",
 };
 
+function PersonalRatingControl({
+  catalogScore,
+  personalScore,
+  disabled,
+  onSave,
+}: {
+  catalogScore: number | null;
+  personalScore: string;
+  disabled: boolean;
+  onSave: (score: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(personalScore === "" ? "0" : String(Number(personalScore) / 10));
+
+  useEffect(() => {
+    setDraft(personalScore === "" ? "0" : String(Number(personalScore) / 10));
+  }, [personalScore]);
+
+  const scoreTone = catalogScore == null ? "" : catalogScore >= 7 ? "score-high" : catalogScore >= 5 ? "score-medium" : "score-low";
+
+  return (
+    <div
+      className="catalog-rating-control"
+      onMouseEnter={() => { if (!disabled) setOpen(true); }}
+      onMouseLeave={() => setOpen(false)}
+      onFocus={() => setOpen(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
+      }}
+    >
+      <button
+        type="button"
+        className={`catalog-rating-trigger ${scoreTone}`}
+        aria-expanded={open}
+        aria-label="Открыть выбор моей оценки"
+        onClick={() => setOpen((current) => !current)}
+        disabled={disabled}
+      >
+        <span aria-hidden="true">★</span>
+        {catalogScore == null ? "Оценить" : catalogScore.toFixed(1)}
+        <span className="catalog-personal-score">
+          {personalScore === "" ? "Моя: —" : `Моя: ${(Number(personalScore) / 10).toFixed(1)}`}
+        </span>
+      </button>
+      {open && (
+        <div className="catalog-rating-popover" role="group" aria-label="Моя оценка от 0 до 10">
+          <div className="catalog-rating-popover-heading">
+            <span>Моя оценка</span>
+            <strong>{Number(draft).toFixed(1)}/10</strong>
+          </div>
+          <div className="catalog-rating-slider">
+            <span>0</span>
+            <input
+              type="range"
+              min="0"
+              max="10"
+              step="0.5"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onPointerUp={() => onSave(String(Math.round(Number(draft) * 10)))}
+              onKeyUp={() => onSave(String(Math.round(Number(draft) * 10)))}
+              disabled={disabled}
+              aria-label="Моя оценка от 0 до 10"
+            />
+            <span>10</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AnimeCover({ url, score, onClick, label }: {
   url?: string | null;
   score?: number | null;
@@ -3989,7 +4061,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       <span>{selectedDisplayAnime.format ?? "Формат не указан"}</span>
                       {selectedDisplayAnime.year && <span>{selectedDisplayAnime.year}</span>}
                       {selectedDisplayAnime.episodes && <span>{selectedDisplayAnime.episodes} эп.</span>}
-                      {getAnimePosterScore(selectedDisplayAnime) != null && <strong>★ {getAnimePosterScore(selectedDisplayAnime)!.toFixed(1)}</strong>}
+                      <PersonalRatingControl catalogScore={getAnimePosterScore(selectedDisplayAnime)} personalScore={form.score} disabled={saving} onSave={(score) => saveInlinePersonal({ score })} />
                     </div>
                     <div className="anime-detail-genres">{(selectedDisplayAnime.genres ?? []).map((genre) => <span key={genre}>{genre}</span>)}</div>
                   </div>
@@ -4057,36 +4129,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                           />
                         </label>
                       </div>
-                      <div className="personal-rating-control">
-                        <div className="personal-rating-heading">
-                          <label htmlFor="anime-personal-score">Моя оценка</label>
-                          <strong>{form.score === "" ? "Не оценено" : `${(Number(form.score) / 10).toFixed(1)}/10`}</strong>
-                        </div>
-                        <div className="personal-rating-slider">
-                          <span aria-hidden="true">0</span>
-                          <input
-                            id="anime-personal-score"
-                            type="range"
-                            min="0"
-                            max="10"
-                            step="0.5"
-                            value={form.score === "" ? 0 : Number(form.score) / 10}
-                            onChange={(event) => {
-                              const value = String(Math.round(Number(event.target.value) * 10));
-                              setForm((current) => ({ ...current, score: value }));
-                            }}
-                            onMouseUp={() => saveInlinePersonal({ score: form.score === "" ? "0" : form.score })}
-                            onTouchEnd={() => saveInlinePersonal({ score: form.score === "" ? "0" : form.score })}
-                            onKeyUp={() => saveInlinePersonal({ score: form.score === "" ? "0" : form.score })}
-                            disabled={saving}
-                          />
-                          <span aria-hidden="true">10</span>
-                        </div>
-                        <div className="personal-rating-source">
-                          <span>★ Оценка каталога: {getAnimePosterScore(selectedDisplayAnime)?.toFixed(1) ?? "Нет данных"}</span>
-                          <span>Моя оценка: {form.score === "" ? "Нет" : (Number(form.score) / 10).toFixed(1)}</span>
-                        </div>
-                      </div>
+
                     </section>
                   ) : (
                     <button type="button" className="add-button" disabled={addingCatalogId !== null} onClick={() => void addCatalogAnime(selectedDisplayAnime)}>
