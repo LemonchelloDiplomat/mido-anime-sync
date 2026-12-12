@@ -4387,3 +4387,12 @@ body {
   .data-management-card { min-height: 0; }
   .preferences-card select { width: 100%; }
 }
+
+
+/* UI-7 accessibility and responsive interaction regression fixes */
+.nav-item:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+.data-file-button:focus-within { outline: 2px solid hsl(var(--ring)); outline-offset: 3px; }
+.data-management-error { margin: 0 0 18px; }
+@media (max-width: 900px) {
+  .nav-item[title] { position: relative; }
+}
