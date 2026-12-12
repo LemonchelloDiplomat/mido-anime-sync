@@ -8,7 +8,11 @@ export function PosterAuditPanel({
   onClear: () => void;
 }) {
   const sourceCounts = new Map<string, number>();
-  for (const row of rows) sourceCounts.set(row.source, (sourceCounts.get(row.source) ?? 0) + 1);
+  const hostCounts = new Map<string, number>();
+  for (const row of rows) {
+    sourceCounts.set(row.source, (sourceCounts.get(row.source) ?? 0) + 1);
+    hostCounts.set(row.host, (hostCounts.get(row.host) ?? 0) + 1);
+  }
 
   return (
     <section className="poster-audit" aria-labelledby="poster-audit-title">
@@ -31,12 +35,16 @@ export function PosterAuditPanel({
             {[...sourceCounts.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([source, count]) => (
               <span key={source}><strong>{source}</strong> {count}</span>
             ))}
+            {[...hostCounts.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([host, count]) => (
+              <span key={host}><strong>{host}</strong> {count}</span>
+            ))}
           </div>
           <div className="poster-audit-table-wrap">
             <table className="poster-audit-table">
               <thead>
                 <tr>
                   <th>Источник</th>
+                  <th>CDN / host</th>
                   <th>Размер</th>
                   <th>Соотношение</th>
                   <th>Загружен</th>
@@ -47,6 +55,7 @@ export function PosterAuditPanel({
                 {rows.map((row) => (
                   <tr key={row.id}>
                     <td>{row.source}</td>
+                    <td>{row.host}</td>
                     <td>{row.naturalWidth} × {row.naturalHeight}</td>
                     <td>{(row.naturalWidth / row.naturalHeight).toFixed(3)}</td>
                     <td>{row.loadedAt}</td>
