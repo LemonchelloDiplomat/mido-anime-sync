@@ -510,7 +510,9 @@ function buildMergedEntries(
   );
 
   const compareRecency = (a: AnimeSourceEntry, b: AnimeSourceEntry): number => {
-    const timeDifference = getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt);
+    const timestamp = (entry: AnimeSourceEntry) =>
+      entry.sourceMetadata?.updatedAtKnown === false ? 0 : getTimestamp(entry.updatedAt);
+    const timeDifference = timestamp(b) - timestamp(a);
     if (timeDifference !== 0) return timeDifference;
     // The local library is canonical when timestamps tie or cannot be ordered.
     if (a.source === "local" && b.source !== "local") return -1;
