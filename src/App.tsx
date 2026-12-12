@@ -2508,9 +2508,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         id: anime.id,
         title: anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? "Без названия",
         subtitle: anime.titles.romaji ?? "",
-        posterUrl: anime.posterUrl,
+        posterUrl: anime.posterUrl ?? null,
         progress: entry?.sourceMetadata?.progressKnown === false ? null : entry?.progress ?? 0,
-        episodes: anime.episodes,
+        episodes: anime.episodes ?? null,
       })),
     };
   }, [library]);
