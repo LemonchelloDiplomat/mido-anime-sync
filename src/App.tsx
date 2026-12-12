@@ -3,7 +3,8 @@ import { getAnimePosterScore } from "./core/anime-metadata.js";
 import { getAppLocale, saveAppLocale, type AppLocale, t } from "./i18n.js";
 import type { ChangeEvent, FormEvent } from "react";
 import { Search } from "lucide-react";
-import { AppSidebar, type AppPage } from "./components/AppSidebar.js";
+import { AppSidebar } from "./components/AppSidebar.js";
+import { getActiveAppPage, getAppNavigationState, type AppPage } from "./core/app-navigation.js";
 import { HomeDashboard } from "./components/HomeDashboard.js";
 import { SyncCenterPanel } from "./components/SyncCenterPanel.js";
 import { DataManagementPanel } from "./components/DataManagementPanel.js";
@@ -2785,16 +2786,17 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         </div>
       )}
       <AppSidebar
-        activePage={preferencesOpen ? "settings" : dataOpen ? "data" : syncCenterOpen ? "sync" : searchPageOpen ? "catalog" : historyOpen ? "history" : settingsOpen ? "connections" : libraryOpen ? "library" : "home"}
+        activePage={getActiveAppPage({ searchPageOpen, syncCenterOpen, historyOpen, settingsOpen, dataOpen, preferencesOpen, libraryOpen })}
         settingsLabel={appLocale === "ru" ? "Настройки" : appLocale === "ja" ? "設定" : "Settings"}
         onNavigate={(page: AppPage) => {
-          setSearchPageOpen(page === "catalog");
-          setSyncCenterOpen(page === "sync");
-          setHistoryOpen(page === "history");
-          setSettingsOpen(page === "connections");
-          setDataOpen(page === "data");
-          setPreferencesOpen(page === "settings");
-          setLibraryOpen(page === "library");
+          const next = getAppNavigationState(page);
+          setSearchPageOpen(next.searchPageOpen);
+          setSyncCenterOpen(next.syncCenterOpen);
+          setHistoryOpen(next.historyOpen);
+          setSettingsOpen(next.settingsOpen);
+          setDataOpen(next.dataOpen);
+          setPreferencesOpen(next.preferencesOpen);
+          setLibraryOpen(next.libraryOpen);
           if (page === "library") {
             setFilters((current) => ({ ...current, status: "ALL" }));
           }

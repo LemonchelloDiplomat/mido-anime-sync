@@ -35,7 +35,7 @@ export function DataManagementPanel({
   onClearLibrary,
   onOpenHistory,
 }: Props) {
-  const disabled = loading || !repositoryReady || busy || importing || restoring || backupExporting;
+  const disabled = loading || !repositoryReady || busy || importing || restoring || backupExporting || deletingLibrary;
   return (
     <section className="data-management-page">
       <header className="data-management-heading">

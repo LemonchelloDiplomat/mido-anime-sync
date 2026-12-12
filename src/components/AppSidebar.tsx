@@ -51,6 +51,8 @@ export function AppSidebar({
             key={id}
             type="button"
             aria-current={activePage === id ? "page" : undefined}
+            aria-label={label}
+            title={label}
             onClick={() => onNavigate(id)}
           >
             <Icon size={18} aria-hidden="true" />
@@ -64,6 +66,8 @@ export function AppSidebar({
           className={`nav-item ${activePage === "settings" ? "active" : ""}`}
           type="button"
           aria-current={activePage === "settings" ? "page" : undefined}
+          aria-label={settingsLabel}
+          title={settingsLabel}
           onClick={() => onNavigate("settings")}
         >
           <Settings size={18} aria-hidden="true" />
