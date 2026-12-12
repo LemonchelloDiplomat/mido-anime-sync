@@ -82,6 +82,8 @@ export interface WebStreamingRuntimeRetryOptions {
   attempts?: number;
   /** Delay between failed health checks. */
   delayMs?: number;
+  /** Per-request timeout for local API calls, including account initialization. */
+  requestTimeoutMs?: number;
 }
 
 export async function createWebStreamingRuntime(
@@ -90,11 +92,12 @@ export async function createWebStreamingRuntime(
 ): Promise<StreamingRuntime | null> {
   const attempts = Math.max(1, Math.floor(retryOptions.attempts ?? 8));
   const delayMs = Math.max(0, retryOptions.delayMs ?? 250);
+  const timedFetch = withRequestTimeout(fetcher, retryOptions.requestTimeoutMs ?? 5_000);
   let isHealthy = false;
 
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
-      const health = await fetcher("/api/health", {
+      const health = await timedFetch("/api/health", {
         method: "GET",
         credentials: "same-origin",
         cache: "no-store",
@@ -119,7 +122,7 @@ export async function createWebStreamingRuntime(
 
   if (!isHealthy) return null;
 
-  const accounts = new WebApiStreamingAccountManager(fetcher);
+  const accounts = new WebApiStreamingAccountManager(timedFetch);
   await accounts.initialize();
 
   return {
@@ -135,6 +138,30 @@ export async function createWebStreamingRuntime(
     registerAccountAdapter() {
       throw new Error("Web provider adapters must be registered in the trusted local API server.");
     },
+  };
+}
+
+function withRequestTimeout(fetcher: typeof fetch, timeoutMs: number): typeof fetch {
+  const boundedTimeout = Math.max(1, timeoutMs);
+
+  return async (input, init = {}) => {
+    const controller = new AbortController();
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timeoutHandle = setTimeout(() => {
+        controller.abort();
+        reject(new Error(`Local API request timed out after ${boundedTimeout}ms.`));
+      }, boundedTimeout);
+    });
+
+    try {
+      return await Promise.race([
+        fetcher(input, { ...init, signal: controller.signal }),
+        timeout,
+      ]);
+    } finally {
+      if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
+    }
   };
 }
 
