@@ -54,7 +54,7 @@ export function StreamingTrackerPanel({ items, onImport, locale }: {
         setMessage(fmt("yummyImportCountSummary", { imported: rows.length, fetched: payload.diagnostics?.fetchedRows??payload.entries.length }));
       }else{
         const diagnostics=payload.diagnostics;
-        const summary=diagnostics?.lists.map(list=>"#"+(list.listId??"?")+" "+(list.label||"без названия")+": "+list.rowCount+(list.skipped?" ("+list.skipped+")":"")+(list.firstRowKeys?.length?" [поля: "+list.firstRowKeys.join(", ")+(list.firstAnimeKeys?.length?"; anime: "+list.firstAnimeKeys.join(", "):"")+(list.firstUserKeys?.length?"; user: "+list.firstUserKeys.join(", "):"")+"]":"")).join("; ");
+        const summary=diagnostics?.lists.map(list=>"#"+(list.listId??"?")+" "+(list.label||tr("untitledList"))+": "+list.rowCount+(list.skipped?" ("+list.skipped+")":"")+(list.firstRowKeys?.length?" [" + tr("fields") + ": "+list.firstRowKeys.join(", ")+(list.firstAnimeKeys?.length?"; " + tr("animeFields") + ": "+list.firstAnimeKeys.join(", "):"")+(list.firstUserKeys?.length?"; " + tr("userFields") + ": "+list.firstUserKeys.join(", "):"")+"]":"")).join("; ");
         setMessage(fmt("yummyImportZeroSummary", { fetched: diagnostics?.fetchedRows??payload.entries.length, lists: diagnostics?.definitionsCount??payload.lists.length, details: summary ? fmt("yummyImportDiagnostics", { summary }) : tr("yummyImportCheckApi") }));
         console.info("[Mido] YummyAnime safe import diagnostics",diagnostics??{listCount:payload.lists.length,entryCount:payload.entries.length});
       }
