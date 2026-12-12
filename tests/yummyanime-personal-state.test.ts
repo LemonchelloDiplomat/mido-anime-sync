@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { updateYummyAnimePersonalState } from "../src/services/yummyanime-api.js";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => vi.restoreAllMocks());
 
 describe("YummyAnime personal-state writes", () => {
   it("writes supported status and favorite fields, then verifies them from a fresh list read", async () => {
@@ -31,7 +31,7 @@ describe("YummyAnime personal-state writes", () => {
         headers: { "Content-Type": "application/json" },
       });
     });
-    vi.stubGlobal("fetch", fetcher);
+    vi.spyOn(globalThis, "fetch").mockImplementation(fetcher);
 
     await expect(updateYummyAnimePersonalState("10001", {
       status: "COMPLETED",
@@ -47,7 +47,7 @@ describe("YummyAnime personal-state writes", () => {
 
   it("refuses to guess a YummyAnime list mapping for rewatching", async () => {
     const fetcher = vi.fn();
-    vi.stubGlobal("fetch", fetcher);
+    vi.spyOn(globalThis, "fetch").mockImplementation(fetcher);
 
     await expect(updateYummyAnimePersonalState("10001", { status: "REWATCHING" }))
       .rejects.toThrow("does not expose a matching list");
@@ -62,7 +62,7 @@ describe("YummyAnime personal-state writes", () => {
         user: { rate: 9, list: { is_fav: true, list: { id: 0 }, progress: 5 } },
       }],
     }), { status: 200, headers: { "Content-Type": "application/json" } }));
-    vi.stubGlobal("fetch", fetcher);
+    vi.spyOn(globalThis, "fetch").mockImplementation(fetcher);
 
     await expect(updateYummyAnimePersonalState("10001", { favorite: false }))
       .rejects.toThrow("did not confirm the updated favorite");
