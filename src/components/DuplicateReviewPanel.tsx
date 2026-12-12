@@ -1017,7 +1017,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
     const idsSummary = Object.entries(preview.externalIdsToAdd ?? {})
       .map(([service, id]) => `${serviceLabel(locale, service)}: ${id}`)
       .join(", ");
-    if (!window.confirm(`Объединить «${sourceName}» в «${targetName}»? Исходная карточка будет удалена, а её данные перенесены в выбранную целевую карточку.${idsSummary ? ` Также будут сохранены подтверждённые внешние ID: ${idsSummary}.` : ""}`)) return;
+    if (!window.confirm(duplicateMessage(locale, "mergeConfirmPrompt", { source: sourceName, target: targetName, ids: idsSummary ? duplicateMessage(locale, "mergeConfirmIds", { ids: idsSummary }) : "" }))) return;
 
     setBusy(true);
     setError("");
@@ -1116,7 +1116,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
             <span>{translate(locale, "sync", "requestsCount")}: <strong>{diagnosticReport.requests}</strong></span>
             <span>{translate(locale, "sync", "successCount")}: <strong>{diagnosticReport.successes}</strong></span>
             <span>{translate(locale, "sync", "errorCount")}: <strong>{diagnosticReport.failures}</strong></span>
-            <span>{translate(locale, "sync", "cardsChecked")}: <strong>{duplicateMessage(locale, "completeCount", { count: diagnosticReport.completeRecords })}</strong> · <strong>{duplicateMessage(locale, "sync", "incompleteCount", { count: diagnosticReport.incompleteRecords })}</strong></span>
+            <span>{translate(locale, "sync", "cardsChecked")}: <strong>{duplicateMessage(locale, "completeCount", { count: diagnosticReport.completeRecords })}</strong> · <strong>{duplicateMessage(locale, "incompleteCount", { count: diagnosticReport.incompleteRecords })}</strong></span>
             <span>{translate(locale, "sync", "skippedUntitled")}: <strong>{diagnosticReport.skippedRecords}</strong></span>
           </div>
           <p className="duplicate-muted">{translate(locale, "sync", "diagnosticTitleQueryNote")}</p>
@@ -1153,7 +1153,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
               {diagnosticReport.errors.map((item, index) => (
                 <details key={`${item.animeId}-${item.provider}-${index}`} className="duplicate-report-record">
                   <summary>
-                    <strong>{serviceLabels[item.provider] ?? item.provider} · {item.errorKind}</strong>
+                    <strong>{serviceLabel(locale, item.provider)} · {item.errorKind}</strong>
                     <small>{item.httpStatus ? `HTTP ${item.httpStatus} · ` : ""}{item.endpoint} · {item.title}</small>
                   </summary>
                   <p className="duplicate-error">{item.message}</p>
@@ -1170,7 +1170,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
           <div className="duplicate-review-heading">
             <div>
               <h4>{translate(locale, "sync", "lastAnixartReport")}</h4>
-              <p>Сохранён локально: {new Date(autoScanReport.createdAt).toLocaleString()} · Проверено записей: {autoScanReport.total}. Отчёт переживает перезапуск приложения и не изменяет библиотеку.</p>
+              <p>{duplicateMessage(locale, "savedLocalAndChecked", { date: new Date(autoScanReport.createdAt).toLocaleString(locale === "ru" ? "ru-RU" : locale === "ja" ? "ja-JP" : "en-US"), total: autoScanReport.total })}</p>
             </div>
             <button type="button" className="secondary-button" onClick={() => setShowScanDetails((value) => !value)}>
               {showScanDetails ? translate(locale, "sync", "hideDetails") : translate(locale, "sync", "showDetails")}
@@ -1188,7 +1188,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
           </div>
           {Object.keys(autoScanReport.providerErrorCounts).length > 0 && (
             <p className="duplicate-muted">{translate(locale, "sync", "cardsWithProviderErrors")}: {Object.entries(autoScanReport.providerErrorCounts)
-              .map(([provider, count]) => `${serviceLabels[provider] ?? provider}: ${count}`).join(" · ")}. Счётчик показывает записи с ошибками, а не число HTTP-запросов.</p>
+              .map(([provider, count]) => `${serviceLabel(locale, provider)}: ${count}`).join(" · ")}. {translate(locale, "sync", "errorRecordCountExplanation")}</p>
           )}
           {autoScanReport.retryAttempts && autoScanReport.retryAttempts.length > 0 && (
             <p className="duplicate-muted">Исходное полное сканирование: {new Date(autoScanReport.originalFullScan?.createdAt ?? autoScanReport.createdAt).toLocaleString()}. Повторные проверки: {autoScanReport.retryAttempts.map((attempt) => `${serviceLabels[attempt.provider] ?? attempt.provider}: ${attempt.checked}, осталось ошибок ${attempt.remainingErrors}`).join(" · ")}. Исходные результаты сохранены.</p>
@@ -1202,14 +1202,14 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
                     <span>{scanStatusLabel(locale, record.status)}</span>
                     <small>{record.year ?? translate(locale, "sync", "yearUnknown")} · ID {record.id}</small>
                   </summary>
-                  {record.providersFound.length > 0 && <p>{translate(locale, "sync", "cataloguesFoundCandidates")}: {record.providersFound.map((provider) => serviceLabels[provider] ?? provider).join(", ")}.</p>}
+                  {record.providersFound.length > 0 && <p>{translate(locale, "sync", "cataloguesFoundCandidates")}: {record.providersFound.map((provider) => serviceLabel(locale, provider)).join(", ")}.</p>}
                   {record.candidates.length > 0 && (
                     <ul>{record.candidates.map((candidate, index) => (
-                      <li key={index}>{candidate.title} · {candidate.score}% · {candidate.providers.map((provider) => serviceLabels[provider] ?? provider).join(", ")}</li>
+                      <li key={index}>{candidate.title} · {candidate.score}% · {candidate.providers.map((provider) => serviceLabel(locale, provider)).join(", ")}</li>
                     ))}</ul>
                   )}
                   {record.providerErrors.map((item, index) => (
-                    <p className="duplicate-error" key={index}>{serviceLabels[item.provider] ?? item.provider}: {item.message}</p>
+                    <p className="duplicate-error" key={index}>{serviceLabel(locale, item.provider)}: {item.message}</p>
                   ))}
                   {record.candidates.length === 0 && record.providerErrors.length === 0 && <p className="duplicate-muted">{translate(locale, "sync", "allCataloguesNoCandidates")}</p>}
                   {record.candidates.length === 0 && record.providerErrors.length > 0 && <p className="duplicate-muted">{translate(locale, "sync", "incompleteSearchWarning")}</p>}
