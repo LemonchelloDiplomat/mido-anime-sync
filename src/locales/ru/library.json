@@ -230,5 +230,15 @@
   "formatOna": "ONA",
   "formatCommercial": "Реклама",
   "formatPromo": "Промо",
-  "formatMusic": "Музыкальное"
+  "formatMusic": "Музыкальное",
+  "foundCount": "Найдено: {{visible}} из {{total}}",
+  "importTitles": "Импортировать {{count}} аниме",
+  "metadataProgressSummary": "Источник: {{provider}}. Найдено: {{matched}}. Не найдено: {{missing}}.",
+  "metadataProgressComplete": "Обогащение завершено. Личные статусы, оценки и прогресс сохранены.",
+  "retry": "Повторить",
+  "votesCount": "голосов: {{count}}",
+  "progressNotProvided": "Прогресс просмотра не предоставлен{{total}}",
+  "totalEpisodesShort": "всего",
+  "episodeProgress": "Эпизод {{progress}} из {{total}}",
+  "episodesWatched": "Просмотрено {{count}} эпизодов"
 }

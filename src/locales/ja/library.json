@@ -224,5 +224,15 @@
   "formatOna": "ONA",
   "formatCommercial": "CM",
   "formatPromo": "PV",
-  "formatMusic": "音楽"
+  "formatMusic": "音楽",
+  "foundCount": "{{visible}}件 / {{total}}件",
+  "importTitles": "アニメを{{count}}件インポート",
+  "metadataProgressSummary": "ソース: {{provider}}。一致: {{matched}}件。未一致: {{missing}}件。",
+  "metadataProgressComplete": "メタデータの補完が完了しました。個人ステータス、評価、進捗は保持されています。",
+  "retry": "再試行",
+  "votesCount": "投票数: {{count}}",
+  "progressNotProvided": "視聴進捗は提供されていません{{total}}",
+  "totalEpisodesShort": "全",
+  "episodeProgress": "{{total}}話中{{progress}}話",
+  "episodesWatched": "{{count}}話視聴済み"
 }

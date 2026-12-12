@@ -226,5 +226,15 @@
   "formatOna": "ONA",
   "formatCommercial": "Commercial",
   "formatPromo": "Promo",
-  "formatMusic": "Music"
+  "formatMusic": "Music",
+  "foundCount": "Found: {{visible}} of {{total}}",
+  "importTitles": "Import {{count}} anime",
+  "metadataProgressSummary": "Source: {{provider}}. Found: {{matched}}. Missing: {{missing}}.",
+  "metadataProgressComplete": "Enrichment completed. Personal statuses, ratings, and progress were preserved.",
+  "retry": "Retry",
+  "votesCount": "{{count}} votes",
+  "progressNotProvided": "Watch progress not provided{{total}}",
+  "totalEpisodesShort": "total",
+  "episodeProgress": "Episode {{progress}} of {{total}}",
+  "episodesWatched": "{{count}} episodes watched"
 }

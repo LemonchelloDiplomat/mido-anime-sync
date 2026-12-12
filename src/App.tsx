@@ -3676,7 +3676,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       importIdentityDiagnostics.matchedInLibrary === 0)
                   }
                 >
-                  {importing ? translate(appLocale, "library", "importing") : `Импортировать ${importSnapshot.anime.length} аниме`}
+                  {importing ? translate(appLocale, "library", "importing") : translate(appLocale, "library", "importTitles").replace("{{count}}", String(importSnapshot.anime.length))}
                 </button>
               </div>
             </section>
@@ -3689,7 +3689,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 <p>
                   {loading
                     ? translate(appLocale, "library", "loadingData")
-                    : `Найдено: ${filteredLibrary.length} из ${library.length}`}
+                     : translate(appLocale, "library", "foundCount").replace("{{visible}}", String(filteredLibrary.length)).replace("{{total}}", String(library.length))}
                 </p>
               </div>
             </div>
@@ -3765,19 +3765,19 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   <>
                     <progress value={metadataProgress.completed} max={metadataProgress.total || 1} />
                     <p>
-                      Источник: {metadataProgress.provider}. Найдено: {metadataProgress.matched}.
-                      Не найдено: {metadataProgress.missing}.
+                      {translate(appLocale, "library", "metadataProgressSummary").replace("{{provider}}", metadataProgress.provider).replace("{{matched}}", String(metadataProgress.matched)).replace("{{missing}}", String(metadataProgress.missing))}
+                      
                     </p>
                   </>
                 )}
                 {metadataEnrichmentError && <p className="metadata-progress-error">{metadataEnrichmentError}</p>}
                 {!metadataEnriching && metadataEnrichmentError && (
                   <button className="small-action" onClick={() => void runMetadataEnrichment()}>
-                    Повторить
+                    {translate(appLocale, "library", "retry")}
                   </button>
                 )}
                 {!metadataEnriching && !metadataEnrichmentError && metadataProgress && metadataProgress.completed === metadataProgress.total && (
-                  <p className="metadata-progress-success">Обогащение завершено. Личные статусы, оценки и прогресс сохранены.</p>
+                  <p className="metadata-progress-success">{translate(appLocale, "library", "metadataProgressComplete")}</p>
                 )}
               </div>
             )}
@@ -3891,8 +3891,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                             {Object.entries(anime.providerScores ?? {}).flatMap(([provider, metrics]) => {
                               const label = ({ myanimelist: "MAL", anilist: "AniList", shikimori: "Shikimori", animego: "AnimeGO", anixart: "AnixART", yummyanime: "YummyAnime" } as Record<string, string>)[provider] ?? provider;
                               return [
-                                ...(metrics.averageScore ? [`${label} avg: ${metrics.averageScore.value} / ${metrics.averageScore.scale}${metrics.averageScore.voteCount != null ? ` (голосов: ${metrics.averageScore.voteCount})` : ""}`] : []),
-                                ...(metrics.meanScore ? [`${label} mean: ${metrics.meanScore.value} / ${metrics.meanScore.scale}${metrics.meanScore.voteCount != null ? ` (голосов: ${metrics.meanScore.voteCount})` : ""}`] : []),
+                                ...(metrics.averageScore ? [`${label} ${translate(appLocale, "library", "averageScoreKind")}: ${metrics.averageScore.value} / ${metrics.averageScore.scale}${metrics.averageScore.voteCount != null ? ` (${translate(appLocale, "library", "votesCount").replace("{{count}}", String(metrics.averageScore.voteCount))})` : ""}`] : []),
+                                ...(metrics.meanScore ? [`${label} ${translate(appLocale, "library", "meanScoreKind")}: ${metrics.meanScore.value} / ${metrics.meanScore.scale}${metrics.meanScore.voteCount != null ? ` (${translate(appLocale, "library", "votesCount").replace("{{count}}", String(metrics.meanScore.voteCount))})` : ""}`] : []),
                               ];
                             }).join(" · ")}
                           </div>
@@ -3924,10 +3924,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                             <div className="progress-info">
                               <span>
                                 {progress === null
-                                  ? `Прогресс просмотра не предоставлен${typeof totalEpisodes === "number" ? ` · всего ${totalEpisodes} эп.` : ""}`
+                                  ? translate(appLocale, "library", "progressNotProvided").replace("{{total}}", typeof totalEpisodes === "number" ? ` · ${translate(appLocale, "library", "totalEpisodesShort")} ${totalEpisodes} ${translate(appLocale, "library", "episodesShort")}` : "")
                                   : typeof totalEpisodes === "number" && totalEpisodes > 0
-                                    ? `Эпизод ${progress} из ${totalEpisodes}`
-                                    : `Просмотрено ${progress} эпизодов`}
+                                    ? translate(appLocale, "library", "episodeProgress").replace("{{progress}}", String(progress)).replace("{{total}}", String(totalEpisodes))
+                                    : translate(appLocale, "library", "episodesWatched").replace("{{count}}", String(progress))}
                               </span>
 
                               <span>
