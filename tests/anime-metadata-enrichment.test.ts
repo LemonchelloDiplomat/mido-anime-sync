@@ -139,7 +139,10 @@ describe("external ID metadata enrichment", () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const request = JSON.parse(String(init?.body ?? "{}")) as { query?: string; variables?: Record<string, unknown> };
       expect(request.query).toContain("idMal");
-      expect(request.query).not.toContain("staff");
+      expect(request.query).toContain("staff");
+      expect(request.query).toContain("tags");
+      expect(request.query).toContain("meanScore");
+      expect(request.query).toContain("bannerImage");
       expect(request.variables).toEqual({ search: "Example Anime" });
       return new Response(JSON.stringify({ data: { Page: { media: [{
         id: 456,
@@ -147,9 +150,29 @@ describe("external ID metadata enrichment", () => {
         title: { romaji: "Example Anime", english: "Example Anime", native: "例" },
         synonyms: ["Example"],
         format: "TV",
+        status: "FINISHED",
         episodes: 12,
         seasonYear: 2013,
-        startDate: { year: 2013 },
+        startDate: { year: 2013, month: 4, day: 5 },
+        endDate: { year: 2013, month: 6, day: 28 },
+        averageScore: 82,
+        meanScore: 79,
+        description: "A detailed AniList synopsis.",
+        season: "SPRING",
+        duration: 24,
+        countryOfOrigin: "JP",
+        source: "MANGA",
+        bannerImage: "https://example.test/banner.jpg",
+        favourites: 321,
+        popularity: 654,
+        genres: ["Action", "Drama"],
+        tags: [
+          { name: "Revenge", category: "Theme", rank: 80, isGeneralSpoiler: false, isAdultSpoiler: false },
+          { name: "Shounen", category: "Demographic", rank: 90, isGeneralSpoiler: false, isAdultSpoiler: false },
+        ],
+        studios: { nodes: [{ id: 7, name: "Studio Example", isAnimationStudio: true }] },
+        staff: { edges: [{ role: "Director", node: { id: 8, name: { full: "Example Director" } } }] },
+        coverImage: { extraLarge: "https://example.test/poster.jpg", large: "https://example.test/poster-small.jpg" },
       }] } } }), { status: 200 });
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -161,6 +184,30 @@ describe("external ID metadata enrichment", () => {
       year: 2013,
       format: "TV",
       episodes: 12,
+      startDate: "2013-04-05",
+      endDate: "2013-06-28",
+      season: "SPRING",
+      seasonYear: 2013,
+      durationMinutes: 24,
+      countryOfOrigin: "JP",
+      sourceMaterial: "MANGA",
+      synopsis: "A detailed AniList synopsis.",
+      posterUrl: "https://example.test/poster.jpg",
+      bannerUrl: "https://example.test/banner.jpg",
+      averageScore: 8.2,
+      genres: ["Action", "Drama"],
+      themes: ["Revenge"],
+      demographics: ["Shounen"],
+      studios: [{ name: "Studio Example", externalId: "7" }],
+      staff: [{ name: "Example Director", externalId: "8", role: "Director" }],
+      providerScores: {
+        anilist: {
+          averageScore: { value: 82, scale: 100, normalizedValue: 82, kind: "average" },
+          meanScore: { value: 79, scale: 100, normalizedValue: 79, kind: "mean" },
+          popularity: 654,
+          favorites: 321,
+        },
+      },
     });
   });
 
