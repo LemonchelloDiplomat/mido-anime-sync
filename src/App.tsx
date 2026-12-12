@@ -4000,19 +4000,19 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <div className="search-results-list">
                 {searchResults.map(({ anime, entry }) => <article className="search-result-card" key={anime.id}>
                   <div className="search-result-poster">{anime.posterUrl ? <img src={anime.posterUrl} alt="" loading="lazy" /> : <span>✦</span>}{anime.averageScore != null && <b className={`poster-score ${anime.averageScore >= 8 ? "excellent" : anime.averageScore >= 7 ? "good" : anime.averageScore >= 5 ? "average" : "poor"}`}>{anime.averageScore.toFixed(1)}</b>}</div>
-                  <div className="search-result-details"><button className="detail-title-button" disabled={!anime.externalIds.anilist} title={!anime.externalIds.anilist ? "Подробная страница пока недоступна для этого источника" : "Открыть подробную страницу"} onClick={() => openAnimeDetails(anime)}>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? "Без названия"}</button><p>{anime.titles.romaji ?? anime.titles.native ?? ""}</p><div>{anime.format ?? "Формат не указан"}{anime.year ? ` · ${anime.year}` : ""}</div><small>{(anime.genres ?? []).join(" · ") || "Жанры пока не добавлены"}</small>{entry && <span className="status-label">{getStatusLabel(appLocale, entry.status)}</span>}</div>
+                  <div className="search-result-details"><button className="detail-title-button" disabled={!anime.externalIds.anilist} title={!anime.externalIds.anilist ? translate(appLocale, "library", "detailUnavailable") : translate(appLocale, "library", "openDetail")} onClick={() => openAnimeDetails(anime)}>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? "Без названия"}</button><p>{anime.titles.romaji ?? anime.titles.native ?? ""}</p><div>{anime.format ?? "Формат не указан"}{anime.year ? ` · ${anime.year}` : ""}</div><small>{(anime.genres ?? []).join(" · ") || "Жанры пока не добавлены"}</small>{entry && <span className="status-label">{getStatusLabel(appLocale, entry.status)}</span>}</div>
                 </article>)}
               </div>
             )}
 
             <div className="catalog-heading-row">
-              <div className="search-results-heading"><h2>Результаты каталога AniList</h2><span>{catalogResults.filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local }) => local.id === anime.id || (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) || (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist))).length}</span></div>
-              <label className="catalog-hide-toggle"><input type="checkbox" checked={hideAnimeInMyLists} onChange={(event) => setHideAnimeInMyLists(event.target.checked)} /> Скрыть аниме из моих списков</label>
+              <div className="search-results-heading"><h2>{translate(appLocale, "library", "anilistResults")}</h2><span>{catalogResults.filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local }) => local.id === anime.id || (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) || (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist))).length}</span></div>
+              <label className="catalog-hide-toggle"><input type="checkbox" checked={hideAnimeInMyLists} onChange={(event) => setHideAnimeInMyLists(event.target.checked)} /> {translate(appLocale, "library", "hideInMyLists")}</label>
             </div>
-            {catalogLoading && <p className="catalog-hint">Ищем аниме в AniList...</p>}
+            {catalogLoading && <p className="catalog-hint">{translate(appLocale, "library", "searchAniList")}</p>}
             {catalogError && <p className="catalog-error" role="alert">{catalogError}</p>}
             {catalogActionMessage && <p className="catalog-success" role="status">{catalogActionMessage}</p>}
-            {searchQuery.trim().length >= 2 && !catalogLoading && !catalogError && catalogResults.length === 0 && <p className="catalog-hint">В каталоге AniList ничего не найдено.</p>}
+            {searchQuery.trim().length >= 2 && !catalogLoading && !catalogError && catalogResults.length === 0 && <p className="catalog-hint">{translate(appLocale, "library", "anilistNoResults")}</p>}
             {catalogResults.length > 0 && (
               <div className="search-results-list">
                 {catalogResults
@@ -4233,7 +4233,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                         {(animeDetails?.relations ?? []).map(({ relationType, anime }) => (
                           <button type="button" className="anime-relation-card" key={`${relationType}-${anime.id}`} onClick={() => openAnimeDetails(anime)}>
                             {anime.posterUrl ? <img src={anime.posterUrl} alt="" loading="lazy" /> : <span className="anime-relation-placeholder">✦</span>}
-                            <span><small>{relationType.replaceAll("_", " ")}</small><strong>{getAnimeTitleForLocale(anime, appLocale)}</strong><small>{anime.format ?? "Аниме"}{anime.year ? ` · ${anime.year}` : ""}</small></span>
+                            <span><small>{relationType.replaceAll("_", " ")}</small><strong>{getAnimeTitleForLocale(anime, appLocale)}</strong><small>{anime.format ?? translate(appLocale, "library", "anime")}{anime.year ? ` · ${anime.year}` : ""}</small></span>
                           </button>
                         ))}
                       </div>
