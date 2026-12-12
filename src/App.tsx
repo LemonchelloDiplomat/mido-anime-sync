@@ -53,7 +53,7 @@ import { reconcileStreamingAccountSnapshot } from "./services/streaming-account-
 import { mergeAnimeGoTitleMetadata, normalizeAnimeGoAccountList, normalizeAnimeGoFetchedAt, type AnimeGoAccountListPayload } from "./services/animego-account-import.js";
 import { AnimeGoCatalogProvider } from "./services/animego.js";
 import { animeGoProviderWriteQueue, yummyAnimeProviderWriteQueue, ProviderWriteQueueRunner } from "./services/durable-provider-write-queue.js";
-import { commitAnimeGoWrite, listAnimeGoConflicts, reconcileAnimeGoEntry, resolveAnimeGoConflict, saveAnimeGoBaseline, type AnimeGoConflictChoice } from "./services/animego-sync-state.js";
+import { commitAnimeGoWrite, getAnimeGoBaseline, listAnimeGoConflicts, reconcileAnimeGoEntry, resolveAnimeGoConflict, resolveAnimeGoRemoteValues, saveAnimeGoBaseline, type AnimeGoConflictChoice } from "./services/animego-sync-state.js";
 import { parseAnixartBookmarkExport } from "./services/anixart-export-import.js";
 import { normalizeAnixartAccountList } from "./services/anixart-account-import.js";
 import { migrateStoredAnixartMetadata } from "./services/anixart-metadata-migration.js";
@@ -1081,11 +1081,19 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         progress: localEntry.progress,
         score: localEntry.score,
       } : null;
-      const remoteValues = {
-        status: row.entry.status,
-        progress: row.entry.progress,
-        score: row.entry.score,
-      };
+      const remoteValues = resolveAnimeGoRemoteValues({
+        remote: {
+          status: row.entry.status,
+          progress: row.entry.progress,
+          score: row.entry.score,
+        },
+        known: {
+          progress: row.entry.sourceMetadata?.progressKnown === true,
+          score: row.entry.sourceMetadata?.scoreKnown === true,
+        },
+        baseline: await getAnimeGoBaseline(externalId),
+        local: localValues,
+      });
       const result = await reconcileAnimeGoEntry({
         externalId,
         animeId: localItem?.anime.id ?? row.anime.id,
