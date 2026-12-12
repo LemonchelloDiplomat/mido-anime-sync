@@ -79,5 +79,6 @@
   "yes": "はい",
   "no": "いいえ",
   "operations": "件の操作",
-  "unchanged": "変更なし"
+  "unchanged": "変更なし",
+  "attempts": "試行回数"
 }
