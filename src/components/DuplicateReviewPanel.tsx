@@ -275,10 +275,10 @@ function EntrySummary({ entry, locale }: { entry: AnimeSourceEntry; locale: AppL
   return (
     <div className="duplicate-entry-row">
       <strong>{serviceLabel(locale, entry.source)}</strong>
-      <span>Статус: {metadata.statusKnown === false ? translate(locale, "sync", "unknown") : formatStatus(locale, entry.status)}</span>
-      <span>Прогресс: {progressKnown ? entry.progress : translate(locale, "sync", "unknown")}</span>
-      <span>Оценка: {scoreKnown ? (entry.score ?? translate(locale, "sync", "none")) : translate(locale, "sync", "unknown")}</span>
-      <span>Избранное: {favoriteKnown ? (entry.favorite ? translate(locale, "sync", "yes") : translate(locale, "sync", "no")) : translate(locale, "sync", "unknown")}</span>
+      <span>{translate(locale, "sync", "statusLabel")}: {metadata.statusKnown === false ? translate(locale, "sync", "unknown") : formatStatus(locale, entry.status)}</span>
+      <span>{translate(locale, "sync", "progressLabel")}: {progressKnown ? entry.progress : translate(locale, "sync", "unknown")}</span>
+      <span>{translate(locale, "sync", "scoreLabel")}: {scoreKnown ? (entry.score ?? translate(locale, "sync", "none")) : translate(locale, "sync", "unknown")}</span>
+      <span>{translate(locale, "sync", "favoriteLabel")}: {favoriteKnown ? (entry.favorite ? translate(locale, "sync", "yes") : translate(locale, "sync", "no")) : translate(locale, "sync", "unknown")}</span>
       {(metadata.progressKnown === false || metadata.statusKnown === false ||
         metadata.scoreKnown === false || metadata.favoriteKnown === false) && (
         <small className="duplicate-unknown-note">{translate(locale, "sync", "unknownFieldsNote")}</small>
@@ -1157,7 +1157,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
                     <small>{item.httpStatus ? `HTTP ${item.httpStatus} · ` : ""}{item.endpoint} · {item.title}</small>
                   </summary>
                   <p className="duplicate-error">{item.message}</p>
-                  <small>ID карточки: {item.animeId}</small>
+                  <small>{translate(locale, "sync", "cardId")}: {item.animeId}</small>
                 </details>
               ))}
             </div>
@@ -1166,28 +1166,28 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
       )}
 
       {autoScanReport && (
-        <section className="duplicate-scan-report" aria-label="Отчёт последней проверки каталога">
+        <section className="duplicate-scan-report" aria-label={translate(locale, "sync", "lastCatalogCheckReport")}>
           <div className="duplicate-review-heading">
             <div>
-              <h4>Отчёт последней проверки Anixart</h4>
+              <h4>{translate(locale, "sync", "lastAnixartReport")}</h4>
               <p>Сохранён локально: {new Date(autoScanReport.createdAt).toLocaleString()} · Проверено записей: {autoScanReport.total}. Отчёт переживает перезапуск приложения и не изменяет библиотеку.</p>
             </div>
             <button type="button" className="secondary-button" onClick={() => setShowScanDetails((value) => !value)}>
-              {showScanDetails ? "Скрыть детали" : "Показать детали"}
+              {showScanDetails ? translate(locale, "sync", "hideDetails") : translate(locale, "sync", "showDetails")}
             </button>
           </div>
           <div className="duplicate-report-stats">
-            <span>Безопасные: <strong>{autoScanReport.safeMatches}</strong></span>
-            <span>Нет кандидатов (полный поиск): <strong>{autoScanReport.noCandidates}</strong></span>
-            <span>Неполный поиск без кандидатов: <strong>{autoScanReport.records.filter((record) => record.status === "incomplete-no-candidates").length}</strong></span>
-            <span>Неполный поиск с кандидатами: <strong>{autoScanReport.records.filter((record) => record.status === "incomplete-insufficient-evidence").length}</strong></span>
-            <span>Недостаточно подтверждений: <strong>{autoScanReport.insufficientEvidence}</strong></span>
-            <span>Неоднозначные: <strong>{autoScanReport.ambiguous}</strong></span>
-            <span>Полные сбои: <strong>{autoScanReport.fullFailures}</strong></span>
-            <span>Карточки с ошибками: <strong>{autoScanReport.partialErrorRecords}</strong></span>
+            <span>{translate(locale, "sync", "safeMatches")}: <strong>{autoScanReport.safeMatches}</strong></span>
+            <span>{translate(locale, "sync", "noCandidatesFullSearch")}: <strong>{autoScanReport.noCandidates}</strong></span>
+            <span>{translate(locale, "sync", "incompleteNoCandidates")}: <strong>{autoScanReport.records.filter((record) => record.status === "incomplete-no-candidates").length}</strong></span>
+            <span>{translate(locale, "sync", "incompleteWithCandidates")}: <strong>{autoScanReport.records.filter((record) => record.status === "incomplete-insufficient-evidence").length}</strong></span>
+            <span>{translate(locale, "sync", "insufficientEvidence")}: <strong>{autoScanReport.insufficientEvidence}</strong></span>
+            <span>{translate(locale, "sync", "ambiguousCandidates")}: <strong>{autoScanReport.ambiguous}</strong></span>
+            <span>{translate(locale, "sync", "fullFailures")}: <strong>{autoScanReport.fullFailures}</strong></span>
+            <span>{translate(locale, "sync", "cardsWithErrors")}: <strong>{autoScanReport.partialErrorRecords}</strong></span>
           </div>
           {Object.keys(autoScanReport.providerErrorCounts).length > 0 && (
-            <p className="duplicate-muted">Карточки с ошибками по каталогам: {Object.entries(autoScanReport.providerErrorCounts)
+            <p className="duplicate-muted">{translate(locale, "sync", "cardsWithProviderErrors")}: {Object.entries(autoScanReport.providerErrorCounts)
               .map(([provider, count]) => `${serviceLabels[provider] ?? provider}: ${count}`).join(" · ")}. Счётчик показывает записи с ошибками, а не число HTTP-запросов.</p>
           )}
           {autoScanReport.retryAttempts && autoScanReport.retryAttempts.length > 0 && (
@@ -1202,7 +1202,7 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
                     <span>{scanStatusLabel(locale, record.status)}</span>
                     <small>{record.year ?? translate(locale, "sync", "yearUnknown")} · ID {record.id}</small>
                   </summary>
-                  {record.providersFound.length > 0 && <p>Каталоги подтвердили кандидатов: {record.providersFound.map((provider) => serviceLabels[provider] ?? provider).join(", ")}.</p>}
+                  {record.providersFound.length > 0 && <p>{translate(locale, "sync", "cataloguesFoundCandidates")}: {record.providersFound.map((provider) => serviceLabels[provider] ?? provider).join(", ")}.</p>}
                   {record.candidates.length > 0 && (
                     <ul>{record.candidates.map((candidate, index) => (
                       <li key={index}>{candidate.title} · {candidate.score}% · {candidate.providers.map((provider) => serviceLabels[provider] ?? provider).join(", ")}</li>
@@ -1211,8 +1211,8 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
                   {record.providerErrors.map((item, index) => (
                     <p className="duplicate-error" key={index}>{serviceLabels[item.provider] ?? item.provider}: {item.message}</p>
                   ))}
-                  {record.candidates.length === 0 && record.providerErrors.length === 0 && <p className="duplicate-muted">Все проверенные каталоги успешно ответили и не вернули подходящих кандидатов.</p>}
-                  {record.candidates.length === 0 && record.providerErrors.length > 0 && <p className="duplicate-muted">Это не подтверждение отсутствия совпадения: поиск неполный из-за ошибок каталогов.</p>}
+                  {record.candidates.length === 0 && record.providerErrors.length === 0 && <p className="duplicate-muted">{translate(locale, "sync", "allCataloguesNoCandidates")}</p>}
+                  {record.candidates.length === 0 && record.providerErrors.length > 0 && <p className="duplicate-muted">{translate(locale, "sync", "incompleteSearchWarning")}</p>}
                 </details>
               ))}
             </div>
