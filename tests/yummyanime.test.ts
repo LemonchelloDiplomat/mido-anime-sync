@@ -224,7 +224,7 @@ describe("YummyAnime adapter", () => {
       progress: 0,
       score: null,
       favorite: false,
-      sourceMetadata: { progressKnown: false, scoreKnown: false, favoriteKnown: false },
+      sourceMetadata: { progressKnown: false, scoreKnown: false, favoriteKnown: false, updatedAtKnown: false },
     });
   });
 
@@ -241,6 +241,13 @@ describe("YummyAnime adapter", () => {
       source: "yummyanime",
       status: "WATCHING",
       progress: 5,
+    });
+    expect(snapshot.entries[0]?.sourceMetadata).toMatchObject({
+      statusKnown: false,
+      progressKnown: true,
+      scoreKnown: false,
+      favoriteKnown: false,
+      updatedAtKnown: true,
     });
     expect(snapshot.entries[0]?.sourceMetadata?.videoIds).toEqual(["50002", "50005"]);
   });
