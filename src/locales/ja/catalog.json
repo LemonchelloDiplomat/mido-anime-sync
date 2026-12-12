@@ -137,5 +137,5 @@
   "saving": "保存中…",
   "sameTitle": "同じ作品です",
   "doNotLink": "紐付けない",
-  "metadataProviderCoverageNote": "手動ID紐付けはMAL、AniList、Shikimoriに対応しています。自動メタデータ補完では利用可能なAnimeGOとYummyAnimeのデータも使用します。対応が確認された公開エンドポイントがないため、Anixartのリアルタイム検索は無効です。既にインポートされたAnixartメタデータは保持されます。"
+  "metadataProviderCoverageNote": "手動ID紐付けとメタデータ検索はMAL、AniList、Shikimori、AnimeGO、YummyAnimeに対応しています。対応が確認された公開エンドポイントがないため、Anixartのリアルタイム検索は無効です。既にインポートされたAnixartメタデータは保持されます。"
 }
