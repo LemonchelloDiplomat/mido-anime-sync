@@ -150,7 +150,7 @@ export function mergeAnimeMetadata(
       merged.providerScores[provider] = mergeProviderScoreMetrics(
         fallbackMetrics as Record<string, unknown> | undefined,
         preferredMetrics as Record<string, unknown> | undefined,
-      ) as typeof merged.providerScores[typeof provider];
+      ) as NonNullable<AnimeIdentity["providerScores"]>[ServiceId];
     }
   }
 
