@@ -605,7 +605,7 @@ function titleSimilarity(first: string, second: string): number {
 function catalogueTitles(anime: AnimeIdentity): string[] {
   const seen = new Set<string>();
   const titles: string[] = [];
-  for (const value of [anime.titles.english, anime.titles.romaji, anime.titles.native, ...anime.titles.synonyms]) {
+  for (const value of [anime.titles.english, anime.titles.romaji, anime.titles.native, anime.titles.russian, ...anime.titles.synonyms]) {
     const title = value?.trim();
     if (!title) continue;
     const normalized = normalizeAnimeTitle(title);
