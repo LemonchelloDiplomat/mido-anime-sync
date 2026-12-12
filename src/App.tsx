@@ -3054,6 +3054,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               repositoryReady={Boolean(repository)}
               backupExporting={backupExporting}
               backupExportStatus={backupExportStatus}
+              error={error}
               importing={importing}
               restoring={restoring}
               deletingLibrary={deletingLibrary}
