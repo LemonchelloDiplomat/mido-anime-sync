@@ -866,7 +866,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   }
 
   async function importStreamingAccountSnapshot(snapshot: AnimeSnapshotV4, provider: "animego" | "yummyanime" | "anixart") {
-    if (!repository) throw new Error("Локальная библиотека ещё не готова.");
+    if (!repository) throw new Error(translate(appLocale, "library", "libraryNotReady"));
     const currentItems = await repository.getAll();
     const reconciled = reconcileStreamingAccountSnapshot(
       snapshot,
@@ -1185,7 +1185,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   }
 
   async function prepareAnixartExportImport(file: File): Promise<{ imported: number; skipped: number }> {
-    if (!repository) throw new Error("Локальная библиотека ещё не готова.");
+    if (!repository) throw new Error(translate(appLocale, "library", "libraryNotReady"));
     if (file.size > 25 * 1024 * 1024) throw new Error("Файл Anixart слишком большой. Максимум 25 МБ.");
     const result = parseAnixartBookmarkExport(await file.text(), file.name);
     const localAnime = library.map((item) => item.anime);
@@ -3082,7 +3082,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 onImportAnimeGoList={async (payload) => { await importAnimeGoAccountLists(payload); }}
                 onImportAnixartList={importAnixartAccountList}
                 onMigrateAnixartMetadata={async () => {
-                  if (!repository) throw new Error("Локальная библиотека ещё не готова.");
+                  if (!repository) throw new Error(translate(appLocale, "library", "libraryNotReady"));
                   const current = await repository.getAll();
                   const result = await migrateStoredAnixartMetadata(
                     current.map((item) => item.anime),
@@ -3094,7 +3094,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 onGetAnimeGoConflicts={listAnimeGoConflicts}
                 onResolveAnimeGoConflict={async (conflictId, choice) => {
                   const conflict = await resolveAnimeGoConflict(conflictId, choice);
-                  if (!repository) throw new Error("Локальная библиотека ещё не готова.");
+                  if (!repository) throw new Error(translate(appLocale, "library", "libraryNotReady"));
                   const sourceEntries = await repository.getSourceEntries(conflict.animeId);
                   const sourceEntry = sourceEntries.find((entry) => entry.source === "animego");
                   if (!sourceEntry) throw new Error("Запись AnimeGO не найдена в локальной библиотеке.");
@@ -3431,11 +3431,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
               <div className="restore-collections">
                 {([
-                  ["Аниме", restorePreview.collections.anime],
-                  ["Записи сервисов", restorePreview.collections.sourceEntries],
-                  ["Решения конфликтов", restorePreview.collections.conflictResolutions],
-                  ["Связи аниме", restorePreview.collections.animeRelations],
-                  ["Ожидающие удаления", restorePreview.collections.deletionIntents],
+                  [translate(appLocale, "library", "anime"), restorePreview.collections.anime],
+                  [translate(appLocale, "library", "sourceEntries"), restorePreview.collections.sourceEntries],
+                  [translate(appLocale, "library", "conflictResolutions"), restorePreview.collections.conflictResolutions],
+                  [translate(appLocale, "library", "animeRelations"), restorePreview.collections.animeRelations],
+                  [translate(appLocale, "library", "pendingDeletions"), restorePreview.collections.deletionIntents],
                 ] as const).map(([label, counts]) => (
                   <div className="restore-collection-row" key={label}>
                     <strong>{label}</strong>
@@ -3474,7 +3474,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   onClick={() => void handleConfirmRestore()}
                   disabled={restoring || accountSyncing !== null || metadataEnriching || importing || saving || addingCatalogId !== null}
                 >
-                  {restoring ? "Восстановление..." : "Восстановить библиотеку"}
+                  {restoring ? translate(appLocale, "library", "restoring") : translate(appLocale, "library", "restoreLibrary")}
                 </button>
               </div>
             </section>
@@ -3488,8 +3488,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   <h2>Предварительный просмотр импорта</h2>
                   <p>
                     {importFormat === "Anixart export"
-                      ? "Совпадения по точным ID объединяются автоматически. Похожие названия показаны только как подсказки и объединяются лишь после твоего выбора."
-                      : "Новые тайтлы будут добавлены автоматически. Совпадения определяются только по точным ID, а похожие названия не объединяются."}
+                      ? translate(appLocale, "library", "anixartImportPolicy")
+                      : translate(appLocale, "library", "strictIdImportPolicy")}
                   </p>
                 </div>
 
@@ -3556,7 +3556,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                               disabled={Object.entries(importManualMappings).some(([otherId, targetId]) => otherId !== importedId && targetId === suggestion.anime.id) || importAnalysis.items.some((item) => item.imported.id !== importedId && item.matchedAnime?.id === suggestion.anime.id)}
                             >
                               {suggestion.anime.titles.english ?? suggestion.anime.titles.romaji ?? suggestion.anime.id}
-                              {" · "}{suggestion.matchKind === "exact-title" ? "точное название" : "похожее название"}
+                              {" · "}{suggestion.matchKind === "exact-title" ? translate(appLocale, "library", "exactTitle") : translate(appLocale, "library", "similarTitle")}
                               {" · "}{Math.round(suggestion.score * 100)}%
                               {suggestion.anime.year ? ` · ${suggestion.anime.year}` : ""}
                               {suggestion.anime.episodes != null ? ` · ${suggestion.anime.episodes} сер.` : ""}
@@ -3596,7 +3596,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                         if (imported) void runCatalogueMatchForImport(imported);
                       }}
                     >
-                      {catalogueMatchingId ? "Ищем в каталогах..." : "Проверить каталожные связи"}
+                      {catalogueMatchingId ? translate(appLocale, "library", "catalogSearchLoading") : translate(appLocale, "library", "checkCatalogLinks")}
                     </button>
                   </div>
                   {catalogueMatchError && <p className="metadata-progress-error" role="status">{catalogueMatchError}</p>}
@@ -3670,7 +3670,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       importIdentityDiagnostics.matchedInLibrary === 0)
                   }
                 >
-                  {importing ? "Импорт..." : `Импортировать ${importSnapshot.anime.length} аниме`}
+                  {importing ? translate(appLocale, "library", "importing") : `Импортировать ${importSnapshot.anime.length} аниме`}
                 </button>
               </div>
             </section>
@@ -3682,7 +3682,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 <h2>Моя библиотека</h2>
                 <p>
                   {loading
-                    ? "Загружаем данные..."
+                    ? translate(appLocale, "library", "loadingData")
                     : `Найдено: ${filteredLibrary.length} из ${library.length}`}
                 </p>
               </div>
@@ -3699,7 +3699,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             <MetadataEnrichmentPanel
               library={library.map((item) => item.anime)}
               onApply={async (target, externalIds) => {
-                if (!repository) throw new Error("Локальная библиотека ещё не готова.");
+                if (!repository) throw new Error(translate(appLocale, "library", "libraryNotReady"));
                 await repository.updateAnimeExternalIds(target.id, externalIds);
                 await refreshLibrary();
               }}
@@ -3717,22 +3717,22 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               library={library.map((item) => item.anime)}
               relations={animeRelations}
               onApprove={async (relation) => {
-                if (!repository) throw new Error("Локальная библиотека ещё не готова.");
+                if (!repository) throw new Error(translate(appLocale, "library", "libraryNotReady"));
                 const source = await repository.getAnime(relation.sourceAnimeId);
                 const target = await repository.getAnime(relation.targetAnimeId);
-                if (!source || !target) throw new Error("Одна из карточек больше не существует. Обнови библиотеку и повтори поиск.");
+                if (!source || !target) throw new Error(translate(appLocale, "library", "staleCard"));
                 const seasonEvidence = getAnimeSeasonEvidence(source, target);
                 if (seasonEvidence.conflict || seasonEvidence.ambiguous) {
-                  throw new Error("Сезонная идентичность неоднозначна или противоречива. Связь не сохранена.");
+                  throw new Error(translate(appLocale, "library", "seasonAmbiguous"));
                 }
                 if (!relation.identityEvidence?.length) {
-                  throw new Error("Для SAME_WORK требуется подтверждение общим ID каталога.");
+                  throw new Error(translate(appLocale, "library", "sameWorkNeedsId"));
                 }
                 const existing = await repository.getAnimeRelations(source.id);
                 if (existing.some((item) => item.type === "SAME_WORK" &&
                   ((item.sourceAnimeId === source.id && item.targetAnimeId === target.id) ||
                    (item.sourceAnimeId === target.id && item.targetAnimeId === source.id)))) {
-                  throw new Error("Эта пара уже связана как один тайтл.");
+                  throw new Error(translate(appLocale, "library", "alreadyLinked"));
                 }
                 await repository.saveAnimeRelation(relation);
                 await refreshLibrary();
@@ -3745,14 +3745,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 onClick={() => void runMetadataEnrichment()}
                 disabled={metadataEnriching}
               >
-                {metadataEnriching ? "Обновляем данные..." : "↻ Обновить данные каталога"}
+                {metadataEnriching ? translate(appLocale, "library", "catalogUpdating") : translate(appLocale, "library", "refreshCatalog")}
               </button>
             )}
 
             {(metadataProgress || metadataEnrichmentError) && (
               <div className="metadata-progress" role="status">
                 <div className="metadata-progress-heading">
-                  <strong>{metadataEnriching ? "Обогащаем библиотеку" : "Обновление каталожных данных"}</strong>
+                  <strong>{metadataEnriching ? translate(appLocale, "library", "enrichLibrary") : translate(appLocale, "library", "metadataUpdating")}</strong>
                   {metadataProgress && <span>{metadataProgress.completed} / {metadataProgress.total}</span>}
                 </div>
                 {metadataProgress && (
