@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getAnimePosterScore, getAnimeTitleForLocale } from "./core/anime-metadata.js";
-import { getAppLocale, saveAppLocale, type AppLocale, t } from "./i18n.js";
+import { getAppLocale, saveAppLocale, translate, type AppLocale, t } from "./i18n.js";
 import type { ChangeEvent, FormEvent } from "react";
 import { Search } from "lucide-react";
 import { AppSidebar } from "./components/AppSidebar.js";
@@ -2875,7 +2875,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       )}
       <AppSidebar
         activePage={getActiveAppPage({ searchPageOpen, syncCenterOpen, historyOpen, settingsOpen, dataOpen, preferencesOpen, libraryOpen })}
-        settingsLabel={appLocale === "ru" ? "Настройки" : appLocale === "ja" ? "設定" : "Settings"}
+        settingsLabel={translate(appLocale, "common", "settings")}
         onNavigate={(page: AppPage) => {
           const next = getAppNavigationState(page);
           setSearchPageOpen(next.searchPageOpen);
