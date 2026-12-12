@@ -3307,8 +3307,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                                 <span className="history-operation-title">
                                   <strong>{historyAnimeTitle(operation)}</strong>
                                   <small>
-                                    {operation.direction === "remote" ? "Отправка в сервис" : "Запись в библиотеку"}
-                                    {" · "}{operation.kind === "create" ? "Создание" : operation.kind === "delete" ? "Удаление" : "Обновление"}
+                                    {operation.direction === "remote" ? translate(appLocale, "sync", "sendingToService") : translate(appLocale, "sync", "writingToLibrary")}
+                                    {" · "}{operation.kind === "create" ? translate(appLocale, "sync", "create") : operation.kind === "delete" ? translate(appLocale, "sync", "delete") : translate(appLocale, "sync", "update")}
                                     {" · "}{getProviderLabel(operation.provider)}
                                   </small>
                                 </span>
@@ -3316,12 +3316,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                                 <span className="history-operation-time">{formatHistoryDate(operation.updatedAt)}</span>
                               </summary>
                               <div className="history-operation-details">
-                                <div><span>{translate(appLocale, "library", "status")}</span><strong>{operation.entry?.status ? getStatusLabel(appLocale, operation.entry.status) ?? translate(appLocale, "library", "unknownStatus") : "Нет данных"}</strong></div>
-                                <div><span>Прогресс</span><strong>{operation.entry?.progress ?? "—"}{operation.entry?.progress != null ? " эп." : ""}</strong></div>
-                                <div><span>Оценка</span><strong>{operation.entry?.score == null || operation.entry.score === 0 ? "Не оценено" : operation.entry.score + " / 100"}</strong></div>
-                                {operation.provider === "anilist" && <div><span>{translate(appLocale, "library", "favorite")}</span><strong>{operation.entry?.favorite == null ? "Нет данных" : operation.entry.favorite ? translate(appLocale, "sync", "yes") : translate(appLocale, "sync", "no")}</strong></div>}
-                                {operation.externalId && <div><span>Внешний ID</span><strong>{operation.externalId}</strong></div>}
-                                <div><span>Попыток</span><strong>{operation.attempts ?? 0}</strong></div>
+                                <div><span>{translate(appLocale, "library", "status")}</span><strong>{operation.entry?.status ? getStatusLabel(appLocale, operation.entry.status) ?? translate(appLocale, "library", "unknownStatus") : translate(appLocale, "sync", "noData")}</strong></div>
+                                <div><span>{translate(appLocale, "library", "progress")}</span><strong>{operation.entry?.progress ?? "—"}{operation.entry?.progress != null ? " " + translate(appLocale, "library", "episodesShort") : ""}</strong></div>
+                                <div><span>{translate(appLocale, "library", "personalScore")}</span><strong>{operation.entry?.score == null || operation.entry.score === 0 ? translate(appLocale, "library", "notRated") : operation.entry.score + " / 100"}</strong></div>
+                                {operation.provider === "anilist" && <div><span>{translate(appLocale, "library", "favorite")}</span><strong>{operation.entry?.favorite == null ? translate(appLocale, "sync", "noData") : operation.entry.favorite ? translate(appLocale, "sync", "yes") : translate(appLocale, "sync", "no")}</strong></div>}
+                                {operation.externalId && <div><span>{translate(appLocale, "library", "externalId")}</span><strong>{operation.externalId}</strong></div>}
+                                <div><span>{translate(appLocale, "sync", "attempts")}</span><strong>{operation.attempts ?? 0}</strong></div>
                                 {operation.error && <div className="history-operation-error"><span>{translate(appLocale, "sync", "failed")}</span><strong>{operation.error}</strong></div>}
                               </div>
                             </details>
