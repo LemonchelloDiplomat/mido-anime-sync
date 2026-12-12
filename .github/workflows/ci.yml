@@ -45,6 +45,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install JavaScript dependencies
+        run: npm ci
+      - name: Install NSIS bundler
+        run: choco install nsis -y --no-progress
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
       - name: Cache Rust dependencies
@@ -53,3 +62,5 @@ jobs:
           workspaces: src-tauri -> target
       - name: Check Windows Tauri native shell
         run: cargo check --manifest-path src-tauri/Cargo.toml
+      - name: Build Windows Tauri installer
+        run: npm run tauri:build
