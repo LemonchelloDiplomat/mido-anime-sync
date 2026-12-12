@@ -51,5 +51,7 @@
   "noQueueErrors": "AnimeGOキューにエラーはありません。",
   "successCount": "成功:",
   "errorCount": "エラー:",
-  "waitingCount": "待機中:"
+  "waitingCount": "待機中:",
+  "listAvailable": "個人リストを読み取れます。",
+  "listUnavailable": "個人リストを利用できません。"
 }
