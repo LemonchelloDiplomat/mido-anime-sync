@@ -173,6 +173,13 @@ function getSeasonLabel(locale: AppLocale, season: string): string {
   return key ? translate(locale, "library", key) : season;
 }
 
+function getRatingTier(score: number | null): "low" | "medium" | "high" | "none" {
+  if (score == null || !Number.isFinite(score) || score < 1) return "none";
+  if (score <= 4) return "low";
+  if (score <= 6) return "medium";
+  return "high";
+}
+
 function PersonalRatingControl({
   locale,
   personalScore,
@@ -188,10 +195,11 @@ function PersonalRatingControl({
   const [preview, setPreview] = useState<number | null>(null);
   const currentScore = personalScore === "" ? null : Number(personalScore) / 10;
   const visibleScore = preview ?? (currentScore == null ? 0 : Math.round(currentScore));
+  const ratingTier = getRatingTier(preview ?? currentScore);
 
   return (
     <div
-      className={`personal-rating-control${open ? " is-open" : ""}`}
+      className={`personal-rating-control rating-tier-${ratingTier}${open ? " is-open" : ""}`}
       onMouseEnter={() => { if (!disabled) setOpen(true); }}
       onMouseLeave={() => { setOpen(false); setPreview(null); }}
       onFocus={() => { if (!disabled) setOpen(true); }}
@@ -230,6 +238,7 @@ function PersonalRatingControl({
               onFocus={() => setPreview(score)}
               onClick={() => {
                 onSave(String(score * 10));
+                setOpen(false);
                 setPreview(null);
               }}
               disabled={disabled}
@@ -239,6 +248,19 @@ function PersonalRatingControl({
           );
         })}
       </div>
+    </div>
+  );
+}
+
+function AnimeFact({ label, value }: {
+  label: string;
+  value: string | number | null | undefined;
+}) {
+  if (value == null || value === "") return null;
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
     </div>
   );
 }
@@ -4316,15 +4338,19 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                             <input
                               type="number"
                               min="0"
-                              max={selectedDisplayAnime.episodes ?? undefined}
+                              max={typeof selectedDisplayAnime.episodes === "number" && selectedDisplayAnime.episodes > 0 ? selectedDisplayAnime.episodes : undefined}
+                              step="1"
+                              inputMode="numeric"
                               value={form.progress}
+                              aria-label={translate(appLocale, "library", "episodeProgress").replace("{{progress}}", form.progress || "0").replace("{{total}}", String(selectedDisplayAnime.episodes ?? "—"))}
                               onChange={(event) => setForm((current) => ({ ...current, progress: event.target.value }))}
                               onBlur={() => saveInlinePersonal({ progress: form.progress })}
                               disabled={saving}
                             />
-                            <strong aria-label={translate(appLocale, "library", "episodeProgress").replace("{{progress}}", form.progress || "0").replace("{{total}}", String(selectedDisplayAnime.episodes ?? "—"))}>
-                              {form.progress || "0"} / {typeof selectedDisplayAnime.episodes === "number" && selectedDisplayAnime.episodes > 0 ? selectedDisplayAnime.episodes : "—"}
-                            </strong>
+                            <span className="anime-detail-progress-divider" aria-hidden="true">/</span>
+                            <span className="anime-detail-progress-total">
+                              {typeof selectedDisplayAnime.episodes === "number" && selectedDisplayAnime.episodes > 0 ? selectedDisplayAnime.episodes : "—"}
+                            </span>
                           </div>
                         </label>
                         <button
@@ -4364,18 +4390,39 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   <section className="anime-detail-facts">
                     <h2>{translate(appLocale, "library", "information")}</h2>
                     <dl>
-                      <div><dt>{translate(appLocale, "library", "format")}</dt><dd>{selectedDisplayAnime.format ?? translate(appLocale, "library", "notSpecified")}</dd></div>
-                      <div><dt>{translate(appLocale, "library", "year")}</dt><dd>{selectedDisplayAnime.year ?? translate(appLocale, "library", "notSpecified")}</dd></div>
-                      <div><dt>{translate(appLocale, "library", "releaseStatus")}</dt><dd>{selectedDisplayAnime.releaseStatus === "ONGOING" ? translate(appLocale, "library", "releaseOngoing") : selectedDisplayAnime.releaseStatus === "ANNOUNCED" ? translate(appLocale, "library", "releaseAnnounced") : selectedDisplayAnime.releaseStatus === "RELEASED" ? translate(appLocale, "library", "releaseReleased") : translate(appLocale, "library", "notSpecified")}</dd></div>
-                      <div><dt>{translate(appLocale, "library", "episodes")}</dt><dd>{selectedDisplayAnime.episodes ?? translate(appLocale, "library", "notSpecified")}{selectedDisplayAnime.episodesAired != null ? ` · ${selectedDisplayAnime.episodesAired} ${translate(appLocale, "library", "aired")}` : ""}</dd></div>
-                      <div><dt>{translate(appLocale, "library", "ageRating")}</dt><dd>{selectedDisplayAnime.ageRating ?? translate(appLocale, "library", "notSpecified")}</dd></div>
-                      <div><dt>{translate(appLocale, "library", "country")}</dt><dd>{selectedDisplayAnime.countryOfOrigin ?? translate(appLocale, "library", "notSpecified")}</dd></div>
-                      <div><dt>{translate(appLocale, "library", "premiere")}</dt><dd>{selectedDisplayAnime.startDate ?? translate(appLocale, "library", "notSpecified")}</dd></div>
-                      <div><dt>{translate(appLocale, "library", "completion")}</dt><dd>{selectedDisplayAnime.endDate ?? translate(appLocale, "library", "notSpecified")}</dd></div>
-                      <div><dt>{translate(appLocale, "library", "season")}</dt><dd>{(animeDetails?.season ?? selectedDisplayAnime.season) ? `${getSeasonLabel(appLocale, animeDetails?.season ?? selectedDisplayAnime.season!)} ${animeDetails?.seasonYear ?? selectedDisplayAnime.seasonYear ?? ""}`.trim() : translate(appLocale, "library", "notSpecified")}</dd></div>
-                      <div><dt>{translate(appLocale, "library", "episodeDuration")}</dt><dd>{(animeDetails?.duration ?? selectedDisplayAnime.durationMinutes) ? `${animeDetails?.duration ?? selectedDisplayAnime.durationMinutes} ${translate(appLocale, "library", "minutes")}` : translate(appLocale, "library", "notSpecified")}</dd></div>
-                      <div><dt>{translate(appLocale, "library", "sourceMaterial")}</dt><dd>{animeDetails?.source ?? selectedDisplayAnime.sourceMaterial ?? translate(appLocale, "library", "notSpecified")}</dd></div>
-                      <div><dt>{translate(appLocale, "library", "studio")}</dt><dd>{(animeDetails?.studios ?? selectedDisplayAnime.studios?.map((studio) => studio.name) ?? []).join(", ") || translate(appLocale, "library", "notSpecified")}</dd></div>
+                      <AnimeFact label={translate(appLocale, "library", "format")} value={selectedDisplayAnime.format} />
+                      <AnimeFact label={translate(appLocale, "library", "year")} value={selectedDisplayAnime.year} />
+                      <AnimeFact
+                        label={translate(appLocale, "library", "releaseStatus")}
+                        value={selectedDisplayAnime.releaseStatus === "ONGOING" ? translate(appLocale, "library", "releaseOngoing") : selectedDisplayAnime.releaseStatus === "ANNOUNCED" ? translate(appLocale, "library", "releaseAnnounced") : selectedDisplayAnime.releaseStatus === "RELEASED" ? translate(appLocale, "library", "releaseReleased") : null}
+                      />
+                      <AnimeFact
+                        label={translate(appLocale, "library", "episodes")}
+                        value={selectedDisplayAnime.episodes != null || selectedDisplayAnime.episodesAired != null
+                          ? [selectedDisplayAnime.episodes != null ? String(selectedDisplayAnime.episodes) : null, selectedDisplayAnime.episodesAired != null ? `${selectedDisplayAnime.episodesAired} ${translate(appLocale, "library", "aired")}` : null].filter(Boolean).join(" · ")
+                          : null}
+                      />
+                      <AnimeFact label={translate(appLocale, "library", "ageRating")} value={selectedDisplayAnime.ageRating} />
+                      <AnimeFact label={translate(appLocale, "library", "country")} value={selectedDisplayAnime.countryOfOrigin} />
+                      <AnimeFact label={translate(appLocale, "library", "premiere")} value={selectedDisplayAnime.startDate} />
+                      <AnimeFact label={translate(appLocale, "library", "completion")} value={selectedDisplayAnime.endDate} />
+                      <AnimeFact
+                        label={translate(appLocale, "library", "season")}
+                        value={(animeDetails?.season ?? selectedDisplayAnime.season)
+                          ? `${getSeasonLabel(appLocale, animeDetails?.season ?? selectedDisplayAnime.season!)} ${animeDetails?.seasonYear ?? selectedDisplayAnime.seasonYear ?? ""}`.trim()
+                          : null}
+                      />
+                      <AnimeFact
+                        label={translate(appLocale, "library", "episodeDuration")}
+                        value={(animeDetails?.duration ?? selectedDisplayAnime.durationMinutes)
+                          ? `${animeDetails?.duration ?? selectedDisplayAnime.durationMinutes} ${translate(appLocale, "library", "minutes")}`
+                          : null}
+                      />
+                      <AnimeFact label={translate(appLocale, "library", "sourceMaterial")} value={animeDetails?.source ?? selectedDisplayAnime.sourceMaterial} />
+                      <AnimeFact
+                        label={translate(appLocale, "library", "studio")}
+                        value={(animeDetails?.studios ?? selectedDisplayAnime.studios?.map((studio) => studio.name) ?? []).join(", ") || null}
+                      />
                     </dl>
                   </section>
                   {Object.entries(selectedDisplayAnime.providerScores ?? {}).some(([, metrics]) => metrics.averageScore || metrics.meanScore) && (
@@ -4425,8 +4472,17 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                         return (
                           <div className={`anime-identifier-card ${externalId ? "linked" : "unlinked"}`} key={id}>
                             <span className="anime-identifier-service">{label}</span>
-                            <strong className="anime-identifier-value">{externalId || translate(appLocale, "library", "notLinked")}</strong>
-                            <span className="anime-identifier-status">{externalId ? translate(appLocale, "library", "idSaved") : translate(appLocale, "library", "notLinked")}</span>
+                            {externalId ? (
+                              <>
+                                <strong className="anime-identifier-value">{externalId}</strong>
+                                <span className="anime-identifier-status">{translate(appLocale, "library", "idSaved")}</span>
+                              </>
+                            ) : (
+                              <span className="anime-identifier-status">
+                                <span className="anime-identifier-status-dot" aria-hidden="true" />
+                                {translate(appLocale, "library", "notLinked")}
+                              </span>
+                            )}
                           </div>
                         );
                       })}
