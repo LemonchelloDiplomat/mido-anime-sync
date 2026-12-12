@@ -116,5 +116,7 @@
   "catalogUpdating": "データを更新中...",
   "refreshCatalog": "↻ カタログデータを更新",
   "enrichLibrary": "ライブラリを充実",
-  "metadataUpdating": "カタログメタデータを更新中"
+  "metadataUpdating": "カタログメタデータを更新中",
+  "findInCatalog": "カタログでアニメを探す",
+  "genresMissing": "ジャンル情報はありません"
 }
