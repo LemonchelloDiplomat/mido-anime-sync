@@ -116,6 +116,18 @@ describe("AnimeGO title detail metadata", () => {
   });
 });
 
+  it("does not create a zero AnimeGO average score when a title is unrated", () => {
+    const html = `
+      <link rel="canonical" href="https://animego.me/anime/unrated-9004">
+      <h1>Unrated title</h1>
+      <script type="application/ld+json">{"aggregateRating":{"ratingValue":0}}</script>
+      <div class="rating__value">0</div>
+    `;
+    const result = parseAnimeGoDetail(html, "https://animego.me/anime/unrated-9004");
+    expect(result.identity.averageScore).toBeNull();
+    expect(result.identity.providerScores?.animego?.averageScore).toBeUndefined();
+  });
+
   it("rejects invalid calendar dates from AnimeGO JSON-LD", () => {
     const html = `
       <link rel="canonical" href="https://animego.me/anime/invalid-date-9002">
