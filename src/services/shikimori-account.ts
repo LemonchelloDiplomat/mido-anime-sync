@@ -184,9 +184,8 @@ export function parseShikimoriAccountList(
 
     const id = "shikimori:" + animeData.id;
     const airedOn = safeDate(animeData.aired_on);
-    const updatedAt = raw.updated_at && Number.isFinite(Date.parse(raw.updated_at))
-      ? new Date(raw.updated_at).toISOString()
-      : exportedAt;
+    const updatedAtKnown = Boolean(raw.updated_at && Number.isFinite(Date.parse(raw.updated_at)));
+    const updatedAt = updatedAtKnown ? new Date(raw.updated_at!).toISOString() : exportedAt;
     const rawAverageScore = finiteNumber(animeData.score);
     const averageScore = rawAverageScore !== null && rawAverageScore > 0 && rawAverageScore <= 10 ? rawAverageScore : null;
     const myanimelistId = normalizeMyAnimeListId(
@@ -274,6 +273,7 @@ export function parseShikimoriAccountList(
         progressKnown,
         scoreKnown,
         favoriteKnown: false,
+        updatedAtKnown,
 
         shikimoriRateId: raw.id,
         originalScore: raw.score ?? 0,
