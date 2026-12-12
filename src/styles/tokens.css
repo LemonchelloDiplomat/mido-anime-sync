@@ -30,8 +30,8 @@
   --ring: 258 72% 66%;
 
   --radius: 0.75rem;
-  --radius-sm: 0.5rem;
-  --radius-lg: 1rem;
+  --ui-radius-sm: 0.5rem;
+  --ui-radius-lg: 1rem;
 
   --sidebar-background: 240 18% 10%;
   --sidebar-foreground: 240 9% 68%;
@@ -46,9 +46,9 @@
   --shadow-soft: 0 8px 28px rgb(0 0 0 / 18%);
   --shadow-overlay: 0 20px 80px rgb(0 0 0 / 60%);
 
-  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+  --ui-font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
     "Segoe UI", sans-serif;
-  --font-mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  --ui-font-mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 
   --motion-fast: 120ms;
   --motion-normal: 180ms;
@@ -77,10 +77,10 @@
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
-  --radius-sm: var(--radius-sm);
+  --radius-sm: var(--ui-radius-sm);
   --radius-md: var(--radius);
-  --radius-lg: var(--radius-lg);
-  --font-sans: var(--font-sans);
+  --radius-lg: var(--ui-radius-lg);
+  --font-sans: var(--ui-font-sans);
 }
 
 /* shadcn/ui configuration is dark by default. A light theme can be enabled
