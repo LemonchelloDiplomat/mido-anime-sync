@@ -38,6 +38,7 @@ describe("AniList account list importer", () => {
       episodes: 28,
       averageScore: 9.3,
       posterUrl: "https://example.com/frieren.jpg",
+      posterSource: "AniList",
     });
     expect(snapshot.entries[0]).toMatchObject({
       animeId: "anilist:154587",
