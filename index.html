@@ -4,11 +4,89 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#101018" />
+    <link rel="preload" href="/mascot-splash.svg" as="image" fetchpriority="high" />
     <link rel="icon" type="image/png" href="/browser-extension/icons/icon128.png" />
     <link rel="apple-touch-icon" href="/browser-extension/icons/icon128.png" />
     <title>mido-anime-sync v0.5</title>
+    <style>
+      html, body { margin: 0; min-width: 320px; min-height: 100%; background: #101018; }
+      #root { min-height: 100vh; }
+      #boot-splash {
+        position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center;
+        overflow: hidden; padding: 32px; color: #f4f1ff; background: #101018;
+        opacity: 1; visibility: visible; transition: opacity 240ms ease, visibility 240ms ease;
+        contain: layout paint;
+      }
+      #boot-splash::before, #boot-splash::after {
+        position: absolute; content: ""; pointer-events: none; border-radius: 50%;
+      }
+      #boot-splash::before {
+        width: 560px; height: 560px; right: -210px; top: -260px;
+        background: radial-gradient(circle, rgb(132 91 220 / 15%), transparent 68%);
+      }
+      #boot-splash::after {
+        width: 520px; height: 520px; left: -260px; bottom: -300px;
+        background: radial-gradient(circle, rgb(77 112 190 / 12%), transparent 70%);
+      }
+      #boot-splash.is-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+      .boot-splash__content {
+        position: relative; z-index: 1; display: flex; align-items: center; justify-content: center;
+        gap: clamp(28px, 6vw, 88px); width: min(920px, 100%);
+      }
+      .boot-splash__art {
+        flex: 0 1 320px; width: min(320px, 38vw); overflow: hidden; border-radius: 24px;
+        border: 1px solid rgb(190 170 255 / 20%); background: #1a1925;
+        box-shadow: 0 24px 70px rgb(0 0 0 / 30%);
+      }
+      .boot-splash__art img { display: block; width: 100%; height: auto; }
+      .boot-splash__brand { min-width: 230px; }
+      .boot-splash__eyebrow {
+        margin-bottom: 10px; color: #a99acb; font: 600 10px/1.4 system-ui, sans-serif;
+        letter-spacing: .28em; text-transform: uppercase;
+      }
+      .boot-splash__title { color: #f4f1ff; font: 800 clamp(42px, 6vw, 66px)/.95 system-ui, sans-serif; letter-spacing: .08em; }
+      .boot-splash__subtitle { margin-top: 10px; color: #aa8df2; font: 600 14px/1.2 system-ui, sans-serif; letter-spacing: .32em; }
+      .boot-splash__loading { display: flex; align-items: center; gap: 12px; margin-top: 42px; color: #b8b4c8; font: 500 13px/1.5 system-ui, sans-serif; }
+      .boot-splash__spinner {
+        width: 17px; height: 17px; flex: 0 0 17px; border: 2px solid rgb(173 145 240 / 24%);
+        border-top-color: #b69aff; border-radius: 50%; animation: boot-spin 900ms linear infinite;
+      }
+      .boot-splash__progress { width: min(260px, 100%); height: 3px; overflow: hidden; margin-top: 15px; border-radius: 4px; background: #282536; }
+      .boot-splash__progress span { display: block; width: 38%; height: 100%; border-radius: inherit; background: #a98af1; animation: boot-progress 1.8s ease-in-out infinite; }
+      .boot-splash__footer { position: absolute; z-index: 1; bottom: 24px; color: #625d73; font: 600 9px/1.4 system-ui, sans-serif; letter-spacing: .2em; }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+      @keyframes boot-progress { 0% { transform: translateX(-110%); } 100% { transform: translateX(370%); } }
+      @media (max-width: 680px) {
+        #boot-splash { padding: 24px; }
+        .boot-splash__content { flex-direction: column; gap: 22px; text-align: center; }
+        .boot-splash__art { flex-basis: auto; width: min(210px, 52vw); }
+        .boot-splash__eyebrow { margin-bottom: 7px; }
+        .boot-splash__title { font-size: 38px; }
+        .boot-splash__subtitle { font-size: 11px; }
+        .boot-splash__loading { justify-content: center; margin-top: 22px; }
+        .boot-splash__progress { margin-right: auto; margin-left: auto; }
+        .boot-splash__footer { bottom: 12px; font-size: 8px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-splash__spinner, .boot-splash__progress span { animation: none; }
+        #boot-splash { transition: none; }
+      }
+    </style>
   </head>
   <body>
+    <div id="boot-splash" role="status" aria-live="polite" aria-label="Загрузка Mido Anime Sync">
+      <div class="boot-splash__content">
+        <div class="boot-splash__art"><img src="/mascot-splash.svg" alt="" width="320" height="400" fetchpriority="high" /></div>
+        <div class="boot-splash__brand">
+          <div class="boot-splash__eyebrow">YOUR ANIME JOURNEY</div>
+          <div class="boot-splash__title">MIDO</div>
+          <div class="boot-splash__subtitle">ANIME SYNC</div>
+          <div class="boot-splash__loading"><span class="boot-splash__spinner" aria-hidden="true"></span><span>Открываем локальную библиотеку…</span></div>
+          <div class="boot-splash__progress" aria-hidden="true"><span></span></div>
+        </div>
+      </div>
+      <div class="boot-splash__footer">LOCAL-FIRST · YOUR COLLECTION STAYS YOURS</div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
