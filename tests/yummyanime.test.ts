@@ -108,6 +108,9 @@ describe("YummyAnime adapter", () => {
       tags: [{ name: "Found family", category: "Theme" }],
       themes: ["Time travel"],
       demographics: ["Seinen"],
+      tags: [{ name: "Found family", category: "Theme" }],
+      themes: ["Time travel"],
+      demographics: ["Seinen"],
       studios: [{ name: "Studio Example", externalId: "7", role: "studio" }],
       producers: [{ name: "Producer Example", externalId: "8", role: "producer" }],
       providerScores: {
