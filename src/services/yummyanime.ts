@@ -107,6 +107,81 @@ function mapFormat(value: unknown): AnimeIdentity["format"] {
   }
 }
 
+function mapSeason(value: unknown): AnimeIdentity["season"] {
+  const normalized = text(value).toLowerCase();
+  if (normalized.includes("winter") || normalized.includes("зим")) return "WINTER";
+  if (normalized.includes("spring") || normalized.includes("вес")) return "SPRING";
+  if (normalized.includes("summer") || normalized.includes("лет")) return "SUMMER";
+  if (normalized.includes("fall") || normalized.includes("autumn") || normalized.includes("осен")) return "FALL";
+  return null;
+}
+
+function mapAgeRating(value: unknown): AnimeIdentity["ageRating"] {
+  const normalized = text(value).toUpperCase().replace(/[^A-Z0-9+]/g, "");
+  if (normalized === "G") return "G";
+  if (normalized === "PG") return "PG";
+  if (normalized === "PG13") return "PG13";
+  if (normalized === "R17" || normalized === "R17+") return "R17";
+  if (normalized === "R+") return "R+";
+  if (normalized === "RX") return "RX";
+  return null;
+}
+
+function mapCompanies(value: unknown, defaultRole?: string) {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => {
+    const row = record(item);
+    const name = text(row?.name ?? row?.title ?? item);
+    if (!name) return null;
+    const id = row?.id ?? row?.company_id;
+    return {
+      name,
+      ...(id !== undefined && id !== null && String(id).trim() ? { externalId: String(id) } : {}),
+      ...(text(row?.role) || defaultRole ? { role: text(row?.role) || defaultRole } : {}),
+    };
+  }).filter((item): item is NonNullable<typeof item> => item !== null);
+}
+
+function mapTags(value: unknown, category?: string) {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => {
+    const row = record(item);
+    const name = text(row?.title ?? row?.name ?? item);
+    if (!name) return null;
+    return {
+      name,
+      ...(text(row?.category) || category ? { category: text(row?.category) || category } : {}),
+      ...(typeof row?.rank === "number" ? { rank: row.rank } : {}),
+      ...(typeof row?.is_spoiler === "boolean" ? { isSpoiler: row.is_spoiler } : {}),
+      ...(typeof row?.is_adult === "boolean" ? { isAdult: row.is_adult } : {}),
+    };
+  }).filter((item): item is NonNullable<typeof item> => item !== null);
+}
+
+function mapStaff(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => {
+    const row = record(item);
+    const name = text(row?.name ?? row?.title ?? item);
+    if (!name) return null;
+    const id = row?.id ?? row?.staff_id;
+    return {
+      name,
+      ...(id !== undefined && id !== null && String(id).trim() ? { externalId: String(id) } : {}),
+      ...(text(row?.role) ? { role: text(row?.role) } : {}),
+      ...(text(row?.language) ? { language: text(row?.language) } : {}),
+    };
+  }).filter((item): item is NonNullable<typeof item> => item !== null);
+}
+
+function dateValue(...values: unknown[]): string | null {
+  for (const value of values) {
+    const candidate = text(value);
+    if (candidate && /^\\d{4}(?:-\\d{2}(?:-\\d{2})?)?$/.test(candidate)) return candidate;
+  }
+  return null;
+}
+
 function mapStatus(value: unknown): AnimeIdentity["releaseStatus"] {
   switch (text(value).toLowerCase()) {
     case "ongoing": return "ONGOING";
@@ -122,14 +197,38 @@ function identityFrom(rawValue: unknown): AnimeIdentity | null {
   if (!raw || !title) return null;
   const ids = record(raw.remote_ids) || {};
   const genres = Array.isArray(raw.genres)
-    ? raw.genres.map((item) => text(record(item)?.title)).filter(Boolean)
+    ? raw.genres.map((item) => text(record(item)?.title ?? record(item)?.name ?? item)).filter(Boolean)
     : [];
   const rating = number(record(raw.rating)?.average ?? raw.rating);
+  const episodes = record(raw.episodes);
+  const seasonRaw = raw.season ?? raw.season_name;
+  const season = mapSeason(seasonRaw);
+  const seasonYear = number(raw.season_year) ?? Number(text(seasonRaw).match(/\\d{4}/)?.[0]) || null;
+  const startDate = dateValue(raw.start_date, raw.aired_on, raw.first_air_date);
+  const endDate = dateValue(raw.end_date, raw.released_on, raw.last_air_date);
+  const durationRaw = raw.duration_minutes ?? raw.duration;
+  const durationText = text(durationRaw);
+  const durationMinutes = number(durationRaw) ?? Number(durationText.match(/\\d+/)?.[0]) || null;
+  const english = text(raw.title_english ?? raw.english_title ?? raw.english) || undefined;
+  const russian = text(raw.title_russian ?? raw.russian_title ?? raw.russian) || undefined;
+  const native = text(raw.japanese ?? raw.native_title ?? raw.original_title) || undefined;
+  const studios = mapCompanies(raw.studios, "studio");
+  const producers = mapCompanies(raw.producers, "producer");
+  const licensors = mapCompanies(raw.licensors, "licensor");
+  const staff = mapStaff(raw.staff ?? raw.people);
+  const tags = [
+    ...mapTags(raw.tags, "tag"),
+    ...mapTags(raw.themes, "theme"),
+    ...mapTags(raw.demographics, "demographic"),
+  ];
+  const ageRating = mapAgeRating(raw.age_rating ?? raw.rating_age ?? raw.content_rating);
   return {
     id: "yummyanime:" + title.externalId,
     titles: {
       romaji: title.title,
-      ...(text(raw.original_title) ? { native: text(raw.original_title) } : {}),
+      ...(english ? { english } : {}),
+      ...(native ? { native } : {}),
+      ...(russian ? { russian } : {}),
       synonyms: title.alternativeTitles,
     },
     externalIds: {
@@ -140,8 +239,24 @@ function identityFrom(rawValue: unknown): AnimeIdentity | null {
     year: title.year ?? null,
     ...(mapFormat(raw.type) ? { format: mapFormat(raw.type)! } : {}),
     episodes: title.episodeCount ?? null,
+    ...(number(episodes?.aired ?? raw.episodes_aired) !== null ? { episodesAired: number(episodes?.aired ?? raw.episodes_aired)! } : {}),
+    ...(durationMinutes ? { durationMinutes } : {}),
+    ...(startDate ? { startDate } : {}),
+    ...(endDate ? { endDate } : {}),
+    ...(season ? { season } : {}),
+    ...(seasonYear ? { seasonYear } : {}),
     genres,
+    ...(tags.length ? { tags, themes: mapTags(raw.themes), demographics: mapTags(raw.demographics) } : {}),
+    ...(studios.length ? { studios } : {}),
+    ...(producers.length ? { producers } : {}),
+    ...(licensors.length ? { licensors } : {}),
+    ...(staff.length ? { staff } : {}),
+    ...(ageRating ? { ageRating } : {}),
     synopsis: title.description ?? null,
+    ...(text(raw.background) ? { background: text(raw.background) } : {}),
+    ...(text(raw.banner ?? raw.banner_url) ? { bannerUrl: text(raw.banner ?? raw.banner_url) } : {}),
+    ...(text(raw.source) ? { sourceMaterial: text(raw.source) } : {}),
+    ...(text(raw.country ?? raw.country_of_origin) ? { countryOfOrigin: text(raw.country ?? raw.country_of_origin) } : {}),
     posterUrl: title.posterUrl ?? null,
     averageScore: rating,
     ...(rating !== null ? { providerScores: { yummyanime: {
@@ -153,6 +268,8 @@ function identityFrom(rawValue: unknown): AnimeIdentity | null {
         animeStatus: record(raw.anime_status)?.alias ?? null,
         remoteIds: ids,
         rawRating: record(raw.rating)?.average ?? raw.rating ?? null,
+        season: seasonRaw ?? null,
+        ageRating: raw.age_rating ?? raw.rating_age ?? raw.content_rating ?? null,
       },
     },
     ...(mapStatus(record(raw.anime_status)?.alias) ? { releaseStatus: mapStatus(record(raw.anime_status)?.alias)! } : {}),
