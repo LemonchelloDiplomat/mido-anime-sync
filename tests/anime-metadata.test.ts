@@ -71,6 +71,23 @@ describe("provider-aware anime metadata", () => {
     expect(getAnimePosterScore(base)).toBeNull();
   });
 
+  it("treats zero catalogue averages as missing and recovers a positive fallback score", () => {
+    expect(getAnimePosterScore({ ...base, averageScore: 0 })).toBeNull();
+    expect(getAnimePosterScore({
+      ...base,
+      providerScores: { myanimelist: { averageScore: createAnimeProviderScore(0, 10) } },
+    })).toBeNull();
+
+    const merged = mergeAnimeMetadata(
+      { ...base, averageScore: 0, providerScores: { myanimelist: { averageScore: createAnimeProviderScore(0, 10) } } },
+      { ...base, averageScore: 8.6, providerScores: { myanimelist: { averageScore: createAnimeProviderScore(8.6, 10) } } },
+      { preferIncoming: false },
+    );
+    expect(merged.averageScore).toBe(8.6);
+    expect(merged.providerScores?.myanimelist?.averageScore?.value).toBe(8.6);
+    expect(getAnimePosterScore(merged)).toBe(8.6);
+  });
+
   it("merges metadata from different providers without overwriting their scores", () => {
     const merged = mergeAnimeMetadata(
       {
