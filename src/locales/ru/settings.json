@@ -129,5 +129,6 @@
   "skipped": "пропущено",
   "fields": "поля",
   "animeFields": "поля аниме",
-  "userFields": "поля пользователя"
+  "userFields": "поля пользователя",
+  "statusUnknown": "Неизвестный статус"
 }
