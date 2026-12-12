@@ -488,7 +488,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       if (data?.source !== "mido-anime-extension" ||
           data?.type !== "ANIMEGO_IMPORT_RESULT" || data.importId !== importId) return;
       if (!data.result?.ok || !data.result.payload) {
-        setError(data.result?.error || "Не удалось получить список AnimeGO из расширения.");
+        setError(data.result?.error || translate(appLocale, "common", "animeGoExtensionListFailed"));
         return;
       }
       void importAnimeGoAccountList(data.result.payload as AnimeGoAccountListPayload)
@@ -501,7 +501,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           setPendingAnimeGoImportId("");
         })
         .catch((error: unknown) => {
-          setError(error instanceof Error ? error.message : "Не удалось импортировать список AnimeGO.");
+          setError(error instanceof Error ? error.message : translate(appLocale, "common", "animeGoImportFailed"));
         });
     };
     window.addEventListener("message", handleMessage);
@@ -526,7 +526,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         window.location.pathname + (query ? "?" + query : "") + window.location.hash,
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось прочитать событие просмотра.");
+      setError(err instanceof Error ? err.message : translate(appLocale, "common", "watchEventReadFailed"));
     }
   }, []);
 
@@ -630,7 +630,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     void getIntegrationStatus()
       .then((status) => { if (active) setIntegrationStatus(status); })
       .catch((err: unknown) => {
-        if (active) setIntegrationStatusError(err instanceof Error ? err.message : "Не удалось получить состояние подключений.");
+        if (active) setIntegrationStatusError(err instanceof Error ? err.message : translate(appLocale, "common", "connectionsStatusFailed"));
       })
       .finally(() => { if (active) setIntegrationStatusLoading(false); });
     return () => { active = false; };
@@ -672,7 +672,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         })
         .catch((err: unknown) => {
           if (err instanceof Error && err.name === "AbortError") return;
-          setCatalogError(err instanceof Error ? err.message : "Не удалось выполнить поиск в AniList.");
+          setCatalogError(err instanceof Error ? err.message : translate(appLocale, "common", "aniListSearchFailed"));
           setCatalogResults([]);
         })
         .finally(() => {
@@ -823,7 +823,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           : "Аниме добавлено в список «В планах».");
       }
     } catch (err) {
-      setCatalogError(err instanceof Error ? err.message : "Не удалось добавить аниме.");
+      setCatalogError(err instanceof Error ? err.message : translate(appLocale, "common", "addAnimeFailed"));
     } finally {
       setAddingCatalogId(null);
     }
@@ -846,7 +846,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     if (!repository || !pendingWatchEvent || !watchEventTargetId || watchEventSaving) return;
     const target = library.find((item) => item.anime.id === watchEventTargetId);
     if (!target) {
-      setError("Выбранный тайтл больше не найден в библиотеке.");
+      setError(translate(appLocale, "common", "selectedTitleMissing"));
       return;
     }
     setWatchEventSaving(true);
@@ -859,7 +859,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       await refreshLibrary();
       acknowledgePendingWatchEvent();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось обновить прогресс просмотра.");
+      setError(err instanceof Error ? err.message : translate(appLocale, "common", "progressUpdateFailed"));
     } finally {
       setWatchEventSaving(false);
     }
@@ -1186,7 +1186,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
   async function prepareAnixartExportImport(file: File): Promise<{ imported: number; skipped: number }> {
     if (!repository) throw new Error(translate(appLocale, "library", "libraryNotReady"));
-    if (file.size > 25 * 1024 * 1024) throw new Error("Файл Anixart слишком большой. Максимум 25 МБ.");
+    if (file.size > 25 * 1024 * 1024) throw new Error(translate(appLocale, "common", "anixartFileTooLarge"));
     const result = parseAnixartBookmarkExport(await file.text(), file.name);
     const localAnime = library.map((item) => item.anime);
     const analysis = createImportPreview(result.snapshot.anime, localAnime);
@@ -1378,10 +1378,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       setError("");
       setBackupExportStatus(
         result === null
-          ? "Сохранение резервной копии отменено."
+          ? translate(appLocale, "common", "backupExportCancelled")
           : result === "browser-download"
-            ? "Резервная копия подготовлена для скачивания."
-            : "Резервная копия сохранена: " + result,
+            ? translate(appLocale, "common", "backupExportReady")
+            : translate(appLocale, "common", "backupExportSaved").replace("{{path}}", result),
       );
     } catch (err) {
       setBackupExportStatus("");
@@ -1392,7 +1392,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           : err && typeof err === "object" && "message" in err
             ? String((err as { message?: unknown }).message ?? "")
             : String(err ?? "");
-      setError(message || "Не удалось создать резервную копию.");
+      setError(message || translate(appLocale, "common", "backupCreateFailed"));
     } finally {
       setBackupExporting(false);
     }
@@ -1408,7 +1408,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
     try {
       if (file.size > 25 * 1024 * 1024) {
-        throw new Error("Файл слишком большой. Максимальный размер: 25 МБ.");
+        throw new Error(translate(appLocale, "common", "fileTooLarge"));
       }
 
       const isMyAnimeListXml = /\.xml(?:\.gz)?$/i.test(file.name);
@@ -1456,15 +1456,15 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     if (!file) return;
 
     try {
-      if (!repository) throw new Error("Библиотека ещё не готова.");
+      if (!repository) throw new Error(translate(appLocale, "common", "libraryNotReadyRuntime"));
       if (syncInProgressRef.current || accountSyncing) {
-        throw new Error("Дождись завершения синхронизации перед восстановлением.");
+        throw new Error(translate(appLocale, "common", "waitSyncBeforeRestore"));
       }
       if (restoreInProgressRef.current || metadataEnriching || importing || restoring || saving || addingCatalogId) {
-        throw new Error("Сейчас выполняется другая операция с библиотекой. Попробуй позже.");
+        throw new Error(translate(appLocale, "common", "libraryBusyRuntime"));
       }
       if (file.size > 25 * 1024 * 1024) {
-        throw new Error("Файл слишком большой. Максимальный размер: 25 МБ.");
+        throw new Error(translate(appLocale, "common", "fileTooLarge"));
       }
 
       const parsed: unknown = JSON.parse(await file.text());
@@ -1482,7 +1482,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       setRestoreBackup(null);
       setRestorePreview(null);
       setRestoreFormat("");
-      setError(err instanceof Error ? err.message : "Не удалось прочитать резервную копию.");
+      setError(err instanceof Error ? err.message : translate(appLocale, "common", "backupReadFailed"));
     } finally {
       input.value = "";
     }
@@ -1491,7 +1491,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   async function handleConfirmRestore() {
     if (!repository || !restoreBackup || !restorePreview || restoring || restoreInProgressRef.current) return;
     if (syncInProgressRef.current || accountSyncing || metadataEnriching || importing || saving || addingCatalogId) {
-      setError("Перед восстановлением дождись завершения синхронизации и других операций с библиотекой.");
+      setError(translate(appLocale, "common", "waitOperationsBeforeRestore"));
       return;
     }
 
@@ -1506,7 +1506,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       const freshPreview = createRestorePreview(restoreBackup, current);
       if (JSON.stringify(freshPreview) !== JSON.stringify(restorePreview)) {
         setRestorePreview(freshPreview);
-        throw new Error("Библиотека изменилась после предварительного просмотра. Проверь обновлённые изменения и подтверди восстановление ещё раз.");
+        throw new Error(translate(appLocale, "common", "restorePreviewStale"));
       }
 
       // The current library is downloaded as a safety backup before any write.
@@ -1523,9 +1523,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       setRestoreBackup(null);
       setRestorePreview(null);
       setRestoreFormat("");
-      window.alert("Восстановление завершено. Перед заменой библиотеки скачана её предыдущая резервная копия.");
+      window.alert(translate(appLocale, "common", "restoreComplete"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось восстановить резервную копию.");
+      setError(err instanceof Error ? err.message : translate(appLocale, "common", "restoreFailed"));
     } finally {
       restoreInProgressRef.current = false;
       setRestoring(false);
@@ -1536,25 +1536,28 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     if (!repository || deletingLibrary) return;
     const activeRepository = repository;
     if (syncInProgressRef.current || accountSyncing || restoreInProgressRef.current || metadataEnriching || importing || restoring || saving || addingCatalogId) {
-      setError("Сначала дождись завершения всех операций с библиотекой и синхронизации.");
+      setError(translate(appLocale, "common", "waitOperationsBeforeClear"));
       return;
     }
 
     const count = library.length;
     const confirmed = window.confirm(
-      `Удалить всю локальную библиотеку? Будет удалено аниме и все локальные записи (${count} тайтлов), исходные записи сервисов, связи, решения конфликтов и ожидающие удаления. Данные на MyAnimeList и AniList НЕ изменятся. История синхронизации и подключения аккаунтов сохранятся. Перед очисткой приложение скачает резервную копию.`,
+      translate(appLocale, "common", "clearLibraryConfirm").replace("{{count}}", String(count)),
     );
     if (!confirmed) return;
 
-    const phrase = window.prompt('Это действие нельзя отменить. Введи УДАЛИТЬ для подтверждения:');
-    if (phrase !== "УДАЛИТЬ") return;
+    const confirmWord = translate(appLocale, "common", "deleteConfirmWord");
+    const phrase = window.prompt(
+      translate(appLocale, "common", "clearLibraryPrompt").replace("{{word}}", confirmWord),
+    );
+    if (phrase !== confirmWord) return;
 
     setDeletingLibrary(true);
     setError("");
 
     const clear = async () => {
       if (syncInProgressRef.current || accountSyncing || restoreInProgressRef.current || metadataEnriching || importing || restoring || saving || addingCatalogId) {
-        throw new Error("Появилась другая операция с библиотекой. Очистка отменена.");
+        throw new Error(translate(appLocale, "common", "clearLibraryRace"));
       }
       const backup = await activeRepository.snapshot();
       downloadSnapshot(backup);
@@ -1573,7 +1576,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       setRestoreBackup(null);
       setRestorePreview(null);
       setRestoreFormat("");
-      window.alert("Локальная библиотека очищена. Резервная копия скачана. Данные на MAL и AniList не затронуты.");
+      window.alert(translate(appLocale, "common", "clearLibraryComplete"));
     };
 
     try {
@@ -1583,7 +1586,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           { mode: "exclusive", ifAvailable: true },
           async (lock) => {
             if (!lock) {
-              throw new Error("Синхронизация выполняется в другой вкладке. Дождись её завершения и повтори очистку.");
+              throw new Error(translate(appLocale, "common", "clearLibraryOtherTab"));
             }
             await clear();
           },
@@ -1592,7 +1595,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         await clear();
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось очистить локальную библиотеку.");
+      setError(err instanceof Error ? err.message : translate(appLocale, "common", "clearLibraryFailed"));
     } finally {
       setDeletingLibrary(false);
     }
@@ -1659,7 +1662,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }
       setSettingsOpen(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось получить список из аккаунта.");
+      setError(err instanceof Error ? err.message : translate(appLocale, "common", "accountListFailed"));
     } finally {
       setImporting(false);
     }
@@ -1682,7 +1685,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         { mode: "exclusive", ifAvailable: true },
         async (lock) => {
           if (!lock) {
-            setIntegrationStatusError("Синхронизация уже выполняется в другой вкладке. Дождись её завершения.");
+            setIntegrationStatusError(translate(appLocale, "common", "syncAlreadyRunning"));
             return;
           }
           await runSyncToAccount(provider, true);
@@ -1727,14 +1730,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           ? parseAniListAccountList(payload.data, payload.scoreFormat as AniListScoreFormat)
           : parseShikimoriAccountList(payload.data);
       if (payload.count !== remoteSnapshot.entries.length) {
-        throw new Error("Количество записей в ответе сервиса не совпадает с разобранным списком. Синхронизация и удаления заблокированы.");
+        throw new Error(translate(appLocale, "common", "remoteRecordCountMismatch"));
       }
       if (provider === "anilist" && payload.count >= 11000) {
-        throw new Error("AniList ограничивает полный MediaListCollection 11 000 записями. Нельзя безопасно определять удаления на таком размере списка.");
+        throw new Error(translate(appLocale, "common", "aniListListLimit"));
       }
       const pendingDeletionIntents = await activeRepository.getDeletionIntents(provider);
       if (pendingDeletionIntents.length > 0 && remoteSnapshot.entries.length === 0) {
-        throw new Error("Удалённый сервис вернул пустой список при наличии ожидающих удалений. Запросы на удаление сохранены, синхронизация остановлена.");
+        throw new Error(translate(appLocale, "common", "remoteEmptyWithPendingDeletes"));
       }
 
       // Reconcile unfinished journal records against the freshly fetched provider
@@ -2125,7 +2128,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             : undefined;
           if (provider === "shikimori" && existingRemoteAnime &&
               (!Number.isSafeInteger(shikimoriRateId) || shikimoriRateId! <= 0)) {
-            throw new Error("Не удалось определить Shikimori rate ID для обновления записи. Синхронизация не создаст дубликат.");
+            throw new Error(translate(appLocale, "common", "shikimoriRateIdMissing"));
           }
           await updateAccountEntry(provider, {
             externalId: change.externalId,
@@ -2220,10 +2223,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               ? parseAniListAccountList(refreshedPayload.data, refreshedPayload.scoreFormat as AniListScoreFormat)
               : parseShikimoriAccountList(refreshedPayload.data);
           if (refreshedPayload.count !== refreshedSnapshot.entries.length) {
-            throw new Error("Количество записей в повторном ответе сервиса не совпадает с разобранным списком.");
+            throw new Error(translate(appLocale, "common", "repeatRemoteCountMismatch"));
           }
           if (provider === "anilist" && refreshedPayload.count >= 11000) {
-            throw new Error("AniList достиг лимита полного списка в 11 000 записей.");
+            throw new Error(translate(appLocale, "common", "aniListFullListLimit"));
           }
           await saveProviderBaseline(
             refreshedSnapshot,
@@ -2300,7 +2303,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       importIdentityDiagnostics?.provider === "shikimori" &&
       importIdentityDiagnostics.matchedInLibrary === 0
     ) {
-      setError("Импорт Shikimori заблокирован: ни один MAL ID не совпал с локальной библиотекой. Сначала проверь сопоставление идентификаторов.");
+      setError(translate(appLocale, "common", "shikimoriImportBlocked"));
       return;
     }
 
@@ -2326,7 +2329,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           ? currentLibrary.find((candidate) => candidate.anime.id === selectedTargetId)?.anime
           : null;
         if (selectedTargetId && !selectedTarget) {
-          throw new Error("Выбранная запись для ручного сопоставления больше не существует.");
+          throw new Error(translate(appLocale, "common", "manualMappingMissing"));
         }
         const match = item.matchedAnime ?? selectedTarget;
         if (!match || match.id === item.imported.id) continue;
@@ -2334,7 +2337,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         for (const [service, externalId] of Object.entries(item.imported.externalIds)) {
           const existingExternalId = match.externalIds[service as keyof AnimeIdentity["externalIds"]];
           if (existingExternalId && externalId && existingExternalId !== externalId) {
-            throw new Error("Нельзя объединить записи: внешний ID " + service + " различается.");
+            throw new Error(translate(appLocale, "common", "externalIdMismatch").replace("{{service}}", service));
           }
         }
         if (mappedTargets.has(match.id)) {
@@ -2408,7 +2411,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
     const previous = library.find((item) => item.anime.id === targetId);
     if (!previous?.entry) {
-      setError("Личная запись больше не найдена. Обнови библиотеку и повтори попытку.");
+      setError(translate(appLocale, "common", "personalEntryMissing"));
       return;
     }
 
@@ -2422,7 +2425,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       (totalEpisodes !== null && progress > totalEpisodes) ||
       (score !== null && (!Number.isFinite(score) || score < 0 || score > 100))
     ) {
-      setError("Проверь прогресс просмотра и оценку.");
+      setError(translate(appLocale, "common", "invalidProgressOrScore"));
       return;
     }
 
@@ -2465,16 +2468,16 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 job.provider === "animego" && job.externalId === animeGoExternalId && job.kind === "rating"
               );
               if (queued) {
-                setError("Локальная оценка сохранена. AnimeGO пока не подтвердил запись, она останется в очереди и будет повторена автоматически.");
+                setError(translate(appLocale, "common", "animeGoRatingQueuedRetry"));
               }
             } else {
-              setError("Локальная оценка сохранена. Запись в AnimeGO сохранена в очереди до подключения аккаунта.");
+              setError(translate(appLocale, "common", "animeGoRatingQueuedOffline"));
             }
           } catch {
-            setError("Локальная оценка сохранена, но не удалось поставить запись AnimeGO в очередь.");
+            setError(translate(appLocale, "common", "animeGoRatingQueueFailed"));
           }
         } else {
-          setError("Локальная оценка сохранена, но AnimeGO принимает оценки только от 1 до 10. Значение не отправлено.");
+          setError(translate(appLocale, "common", "animeGoRatingOutOfRange"));
         }
       }
 
@@ -2490,7 +2493,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           });
           await animeGoQueueRunnerRef.current?.wake();
         } catch {
-          setError("Локальный статус сохранён, но не удалось поставить изменение AnimeGO в очередь.");
+          setError(translate(appLocale, "common", "animeGoStatusQueueFailed"));
         }
       }
 
@@ -2510,20 +2513,20 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               job.provider === "animego" && job.externalId === animeGoExternalId && job.kind === "progress"
             );
             if (queued) {
-              setError("Локальный прогресс сохранён. AnimeGO пока не подтвердил запись, она останется в очереди.");
+              setError(translate(appLocale, "common", "animeGoProgressQueuedRetry"));
             }
           } else {
-            setError("Локальный прогресс сохранён. Запись в AnimeGO сохранена в очереди до подключения аккаунта.");
+            setError(translate(appLocale, "common", "animeGoProgressQueuedOffline"));
           }
         } catch {
-          setError("Локальный прогресс сохранён, но не удалось поставить запись AnimeGO в очередь.");
+          setError(translate(appLocale, "common", "animeGoProgressQueueFailed"));
         }
       }
 
       await refreshLibrary();
 
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось сохранить личную запись.");
+      setError(err instanceof Error ? err.message : translate(appLocale, "common", "personalEntrySaveFailed"));
     } finally {
       setSaving(false);
     }
@@ -2545,7 +2548,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   async function handleDelete(id: string) {
     if (!repository) return;
     if (syncInProgressRef.current || restoreInProgressRef.current || accountSyncing) {
-      setError("Нельзя удалять аниме во время синхронизации или восстановления.");
+      setError(translate(appLocale, "common", "deleteAnimeBusy"));
       return;
     }
 
@@ -2556,7 +2559,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
     try {
       const anime = await repository.getAnime(id);
-      if (!anime) throw new Error("Аниме уже отсутствует в библиотеке.");
+      if (!anime) throw new Error(translate(appLocale, "common", "animeAlreadyMissing"));
       const sourceEntries = await repository.getSourceEntries(id);
       const animeGoTitleUrl = anime.providerMetadata?.animego?.titleUrl;
       const animeGoExternalId = anime.externalIds.animego;
@@ -2594,7 +2597,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       await refreshLibrary();
       if (selectedAnime && sharesAnimeIdentity(anime, selectedAnime)) setSelectedAnime(null);
       if (deletionIntents.length > 0) {
-        window.alert("Аниме удалено локально. На следующей синхронизации приложение предложит удалить связанные записи на MAL/AniList.");
+        window.alert(translate(appLocale, "common", "animeRemovedLocally"));
       }
     } catch (err) {
       setError(
@@ -2771,7 +2774,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
   async function syncAnimeGoAccount() {
     const accounts = activeStreamingRuntime?.accounts;
-    if (!accounts?.fetchList) throw new Error("Нативное подключение AnimeGO недоступно.");
+    if (!accounts?.fetchList) throw new Error(translate(appLocale, "common", "animeGoNativeUnavailable"));
     const payload = await accounts.fetchList("animego") as AnimeGoAccountListResponse;
     const currentItems = repository ? await repository.getAll() : [];
     const remoteIds = new Set(payload.items.map((item) => item.animeId).filter((id): id is string => Boolean(id)));
@@ -2810,7 +2813,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     try {
       await syncAnimeGoAccount();
     } catch (cause) {
-      setIntegrationStatusError(cause instanceof Error ? cause.message : "Не удалось синхронизировать AnimeGO.");
+      setIntegrationStatusError(cause instanceof Error ? cause.message : translate(appLocale, "common", "animeGoSyncFailed"));
     } finally {
       setAnimeGoSyncing(false);
       await refreshSyncCenter();
@@ -2845,10 +2848,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         setIntegrationStatus(await getIntegrationStatus());
         setIntegrationStatusError("");
       } catch (cause) {
-        setIntegrationStatusError(cause instanceof Error ? cause.message : "Не удалось обновить состояние подключений.");
+        setIntegrationStatusError(cause instanceof Error ? cause.message : translate(appLocale, "common", "connectionsRefreshFailed"));
       }
     } catch (cause) {
-      setIntegrationStatusError(cause instanceof Error ? cause.message : "Не удалось обновить состояние синхронизации.");
+      setIntegrationStatusError(cause instanceof Error ? cause.message : translate(appLocale, "common", "syncStatusRefreshFailed"));
     } finally {
       setSyncCenterLoading(false);
     }
