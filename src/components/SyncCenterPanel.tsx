@@ -1,12 +1,8 @@
-import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { translate, type AppLocale } from "../i18n.js";
 import { ADAPTER_CAPABILITIES_V2 } from "../core/adapter-capabilities-v2.js";
 import type { ServiceId, SyncOperation, SyncProvider, SyncSession } from "../core/types.js";
 import type { IntegrationStatus } from "../services/integrations-api.js";
-import type { StreamingRuntime } from "../services/platform/streaming-runtime.js";
-import type { StreamingAccountStatus } from "../services/streaming-account-manager.js";
-import { yummyTrackerApi, type YummyAccountStatus } from "../services/streaming-tracker-api.js";
 
 type QueueSummary = { pending: number; processing: number; failed: number; conflicts: number };
 
@@ -15,9 +11,7 @@ type Props = {
   libraryCount: number;
   integrationStatus: IntegrationStatus | null;
   integrationStatusError: string;
-  runtime: StreamingRuntime | null;
   accountSyncing: SyncProvider | null;
-  animeGoSyncing: boolean;
   sessions: SyncSession[];
   operations: SyncOperation[];
   queue: QueueSummary;
@@ -36,34 +30,24 @@ const PROVIDERS: Array<{
   id: ServiceId;
   label: string;
   syncProvider?: SyncProvider;
-  family: "catalog-account" | "streaming-account";
 }> = [
-  { id: "myanimelist", label: "MyAnimeList", syncProvider: "mal", family: "catalog-account" },
-  { id: "anilist", label: "AniList", syncProvider: "anilist", family: "catalog-account" },
-  { id: "shikimori", label: "Shikimori", syncProvider: "shikimori", family: "catalog-account" },
+  { id: "myanimelist", label: "MyAnimeList", syncProvider: "mal" },
+  { id: "anilist", label: "AniList", syncProvider: "anilist" },
+  { id: "shikimori", label: "Shikimori", syncProvider: "shikimori" },
 ];
 
-function providerConnectionLabel(
-  id: ServiceId,
-  integration: IntegrationStatus | null,
-  streaming: Partial<Record<"animego" | "anixart", StreamingAccountStatus>>,
-  yummy: YummyAccountStatus | null,
-  locale: AppLocale,
-) {
+function providerConnectionLabel(id: ServiceId, integration: IntegrationStatus | null, locale: AppLocale) {
   const label = (key: string) => translate(locale, "sync", key);
-  const catalogStatus = (status: { connected: boolean; configured: boolean } | undefined) =>
-    !status ? label("notChecked") : status.connected ? label("connected") : status.configured ? label("notConnected") : label("notConfigured");
-  if (id === "myanimelist") return catalogStatus(integration?.myanimelist);
-  if (id === "anilist") return catalogStatus(integration?.anilist);
-  if (id === "shikimori") return catalogStatus(integration?.shikimori);
-  if (id === "yummyanime") return !yummy ? label("notChecked") : yummy.connected ? label("connected") : yummy.configured ? label("notConnected") : label("notConfigured");
-  const status = streaming[id];
+  const status = id === "myanimelist"
+    ? integration?.myanimelist
+    : id === "anilist"
+      ? integration?.anilist
+      : id === "shikimori"
+        ? integration?.shikimori
+        : undefined;
   if (!status) return label("notChecked");
-  if (status.state === "connected" && status.connected) return label("connected");
-  if (status.state === "expired") return label("expired");
-  if (status.state === "error") return label("connectionError");
-  if (status.state === "unsupported") return label("unsupported");
-  return label("notConnected");
+  if (status.connected) return label("connected");
+  return status.configured ? label("notConnected") : label("notConfigured");
 }
 
 function capabilitySummary(id: ServiceId, locale: AppLocale) {
@@ -92,9 +76,7 @@ export function SyncCenterPanel({
   libraryCount,
   integrationStatus,
   integrationStatusError,
-  runtime,
   accountSyncing,
-  animeGoSyncing,
   sessions,
   operations,
   queue,
@@ -108,35 +90,6 @@ export function SyncCenterPanel({
   onOpenConnections,
   onOpenHistory,
 }: Props) {
-  const [streamingStatuses, setStreamingStatuses] = useState<Partial<Record<"animego" | "anixart", StreamingAccountStatus>>>({});
-  const [yummyStatus, setYummyStatus] = useState<YummyAccountStatus | null>(null);
-  const [streamingLoading, setStreamingLoading] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    setStreamingLoading(true);
-    const loadStreaming = async () => {
-      const next: Partial<Record<"animego" | "anixart", StreamingAccountStatus>> = {};
-      if (runtime) {
-        for (const id of ["animego", "anixart"] as const) {
-          try {
-            next[id] = runtime.accounts.hasAdapter(id)
-              ? await runtime.accounts.restore(id)
-              : runtime.accounts.getStatus(id);
-          } catch {
-            next[id] = runtime.accounts.getStatus(id);
-          }
-        }
-      }
-      const [yummy] = await Promise.allSettled([yummyTrackerApi.status()]);
-      if (!active) return;
-      setStreamingStatuses(next);
-      if (yummy.status === "fulfilled") setYummyStatus(yummy.value);
-      setStreamingLoading(false);
-    };
-    void loadStreaming();
-    return () => { active = false; };
-  }, [runtime]);
 
   const latestSession = sessions.slice().sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
   const failedOperations = operations.filter((operation) => operation.status === "failed").length;
@@ -150,8 +103,8 @@ export function SyncCenterPanel({
           <h1>{translate(locale, "sync", "title")}</h1>
           <p>{translate(locale, "sync", "description")}</p>
         </div>
-        <button className="secondary-button" type="button" onClick={onRefresh} disabled={queueLoading || streamingLoading}>
-          {queueLoading || streamingLoading ? translate(locale, "sync", "refreshing") : translate(locale, "sync", "refresh")}
+        <button className="secondary-button" type="button" onClick={onRefresh} disabled={queueLoading}>
+          {queueLoading ? translate(locale, "sync", "refreshing") : translate(locale, "sync", "refresh")}
         </button>
       </header>
 
@@ -172,10 +125,9 @@ export function SyncCenterPanel({
         <div className="sync-provider-grid">
           {PROVIDERS.map((provider) => {
             const capability = capabilitySummary(provider.id, locale);
-            const statusLabel = providerConnectionLabel(provider.id, integrationStatus, streamingStatuses, yummyStatus, locale);
+            const statusLabel = providerConnectionLabel(provider.id, integrationStatus, locale);
             const connected = statusLabel === translate(locale, "sync", "connected");
-            const busy = Boolean(provider.syncProvider && accountSyncing === provider.syncProvider) ||
-              (provider.id === "animego" && animeGoSyncing);
+            const busy = Boolean(provider.syncProvider && accountSyncing === provider.syncProvider);
             const syncSupported = Boolean(provider.syncProvider) || provider.id === "animego";
             const buttonLabel = !connected
               ? translate(locale, "sync", "connectAccount")
@@ -187,7 +139,7 @@ export function SyncCenterPanel({
               <article className="sync-provider-card" key={provider.id}>
                 <div className="sync-provider-card-top">
                   <div className={"sync-provider-mark sync-provider-mark--" + provider.id}>{provider.label.slice(0, 2).toUpperCase()}</div>
-                  <span className={"sync-provider-state" + (connected ? " is-connected" : "")}>{streamingLoading && provider.family === "streaming-account" ? translate(locale, "sync", "checking") : statusLabel}</span>
+                  <span className={"sync-provider-state" + (connected ? " is-connected" : "")}>{statusLabel}</span>
                 </div>
                 <h3>{provider.label}</h3>
                 <p className="sync-provider-capability"><span>{translate(locale, "sync", "receive")}</span> {capability.readable}</p>
