@@ -5561,3 +5561,9 @@ body {
     justify-content: flex-start;
   }
 }
+
+
+/* Flatten the auth-only wrapper so all six providers share one visual list. */
+.native-account-manager--connections {
+  display: contents;
+}
