@@ -19,6 +19,20 @@ describe("sharesAnimeIdentity", () => {
     },
   );
 
+  it("recognizes a legacy provider ID stored only in the primary key", () => {
+    expect(sharesAnimeIdentity(
+      { id: "mido:canonical", externalIds: { animego: "162" } },
+      { id: "animego:162", externalIds: {} },
+    )).toBe(true);
+  });
+
+  it("does not infer provider IDs from unknown ID prefixes", () => {
+    expect(sharesAnimeIdentity(
+      { id: "mido:162", externalIds: { animego: "162" } },
+      { id: "custom:162", externalIds: {} },
+    )).toBe(false);
+  });
+
   it("does not compare IDs belonging to different providers", () => {
     expect(sharesAnimeIdentity(
       { id: "candidate", externalIds: { anilist: "12345" } },
