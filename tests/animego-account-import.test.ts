@@ -116,19 +116,21 @@ describe("AnimeGO account-list import", () => {
     });
   });
 
-  it("skips malformed and duplicate rows rather than inventing identities", () => {
+  it("merges duplicate AnimeGO IDs and keeps metadata and personal fields from the richer row", () => {
     const result = normalizeAnimeGoAccountList({
       listType: 5,
       sourceUrl: "https://animego.me/profile/test?type=5",
       entries: [
-        { animeId: "1", title: "First" },
-        { animeId: "1", title: "Duplicate" },
+        { animeId: "1", title: "First", episodesWatched: null },
+        { animeId: "1", title: "First", originalTitle: "First Original", score: 8, episodesWatched: 4, episodesTotal: 12, posterUrl: "https://img.example/first.jpg" },
         { animeId: "bad", title: "Invalid ID" },
         { animeId: "2", title: "" },
       ],
     });
     expect(result.rows).toHaveLength(1);
-    expect(result.skipped).toBe(3);
+    expect(result.skipped).toBe(2);
+    expect(result.rows[0]?.anime).toMatchObject({ externalIds: { animego: "1" }, titles: { synonyms: ["First Original"] }, episodes: 12, posterUrl: "https://img.example/first.jpg", posterSource: "AnimeGO" });
+    expect(result.rows[0]?.entry).toMatchObject({ progress: 4, score: 80, sourceMetadata: { progressKnown: true, scoreKnown: true, episodesTotal: 12 } });
   });
 
   it("rejects untrusted pages and unsupported list types", () => {
