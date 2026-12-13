@@ -3463,7 +3463,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <StreamingAccountManagerPanel
                 view="connections"
                 locale={appLocale}
-                  initialStatuses={streamingAccountStatuses}
+                runtime={activeStreamingRuntime}
+                initialStatuses={streamingAccountStatuses}
                 onRetryRuntime={retryStreamingRuntime}
                 runtimeRefreshing={runtimeRefreshing}
                 runtimeRefreshError={runtimeRefreshError}
@@ -3527,6 +3528,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 <StreamingAccountManagerPanel
                 view="actions"
                 locale={appLocale}
+                onOpenConnections={() => { setSyncCenterOpen(false); setSettingsOpen(true); }}
                 onOpenConnections={() => { setSyncCenterOpen(false); setSettingsOpen(true); }}
                 runtime={activeStreamingRuntime}
                 initialStatuses={streamingAccountStatuses}
