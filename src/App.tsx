@@ -3526,6 +3526,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 <StreamingAccountManagerPanel
                 view="actions"
                 locale={appLocale}
+                onOpenConnections={() => { setSyncCenterOpen(false); setSettingsOpen(true); }}
                 runtime={activeStreamingRuntime}
                 initialStatuses={streamingAccountStatuses}
                 onRetryRuntime={retryStreamingRuntime}
