@@ -337,7 +337,7 @@ export function StreamingAccountManagerPanel({
   }
 
   useEffect(() => {
-    if (!showActions || !onSyncAnimeGo || !statuses.animego?.connected) return;
+    if (!onSyncAnimeGo || !statuses.animego?.connected) return;
     let disposed = false;
     let timer: ReturnType<typeof setInterval> | null = null;
     const run = () => {
@@ -361,7 +361,7 @@ export function StreamingAccountManagerPanel({
       window.removeEventListener("online", run);
       document.removeEventListener("visibilitychange", run);
     };
-  }, [showActions, Boolean(onSyncAnimeGo), statuses.animego?.connected, onGetAnimeGoConflicts]);
+  }, [Boolean(onSyncAnimeGo), statuses.animego?.connected, onGetAnimeGoConflicts]);
 
   async function migrateAnixartMetadata() {
     if (!onMigrateAnixartMetadata || metadataMigrationLoading) return;
