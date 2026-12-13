@@ -616,7 +616,7 @@ function assertExternalIdsDoNotConflict(
     if (!externalId) continue;
 
     const conflict = existingAnime.find((candidate) => {
-      if (candidate.id === anime.id || sharesAnimeIdentity(anime, candidate)) return false;
+      if (candidate.id === anime.id) return false;
       const candidateId = getIdentityExternalIds(candidate)[service as ServiceId]?.trim();
       return candidateId === externalId;
     });
