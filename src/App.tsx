@@ -71,7 +71,7 @@ import { mergeAnimeMetadata } from "./core/anime-metadata.js";
 import { createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "./services/anime-metadata-enrichment.js";
 import { getProviderLabel, getProviderServiceId } from "./core/provider-capabilities.js";
 import { createWatchSourceEntry, findExactAnimeTitleMatches, validateWatchEvent, type WatchEvent } from "./core/watch-events.js";
-import { getYummyAnimeStatus, updateYummyAnimePersonalState, type YummyAnimeConnectionStatus } from "./services/yummyanime-api.js";
+import { getYummyAnimeStatus, updateYummyAnimePersonalState } from "./services/yummyanime-api.js";
 import { restoreProviderConnections } from "./services/provider-connection-bootstrap.js";
 import type { StreamingAccountStatus } from "./services/streaming-account-manager.js";
 
@@ -539,7 +539,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [syncQueueSummary, setSyncQueueSummary] = useState({ pending: 0, processing: 0, failed: 0, conflicts: 0 });
   const [appLocale, setAppLocale] = useState<AppLocale>(() => getAppLocale());
   const [integrationStatus, setIntegrationStatus] = useState<IntegrationStatus | null>(null);
-  const [yummyAnimeConnectionStatus, setYummyAnimeConnectionStatus] = useState<YummyAnimeConnectionStatus | null>(null);
   const [streamingAccountStatuses, setStreamingAccountStatuses] = useState<Partial<Record<"animego" | "anixart", StreamingAccountStatus>>>({});
   const [integrationStatusLoading, setIntegrationStatusLoading] = useState(false);
   const [integrationStatusError, setIntegrationStatusError] = useState("");
@@ -763,7 +762,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       .then((result) => {
         if (!active) return;
         if (result.integrations) setIntegrationStatus(result.integrations);
-        if (result.yummyAnime) setYummyAnimeConnectionStatus(result.yummyAnime);
         setStreamingAccountStatuses(result.streamingAccounts);
         setIntegrationStatusError(result.errors.integrations ?? "");
       })
