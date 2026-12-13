@@ -103,16 +103,16 @@ function mapStatus(value: string): AnimeStatus {
   }
 }
 
-function parseUpdatedAt(value: string, fallback: string): string {
+function parseUpdatedAtValue(value: string): string | null {
   const raw = value.trim();
-  if (!raw) return fallback;
+  if (!raw) return null;
 
   const numeric = Number(raw);
   const date = Number.isFinite(numeric)
     ? new Date(numeric < 1_000_000_000_000 ? numeric * 1000 : numeric)
     : new Date(raw);
 
-  return Number.isNaN(date.getTime()) ? fallback : date.toISOString();
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
 function parseYear(value: string): number | null {
@@ -237,9 +237,14 @@ export function parseMyAnimeListXml(
     ]));
     const globalScore = readDecimal(readTag(block, "series_score"));
     const personalScore = readInteger(readTag(block, "my_score"));
-    const progress = readInteger(readTag(block, "my_watched_episodes")) ?? 0;
+    const rawProgress = readInteger(readTag(block, "my_watched_episodes"));
+    const progressKnown = rawProgress !== null;
+    const progress = rawProgress ?? 0;
     const status = mapStatus(readTag(block, "my_status"));
-    const updatedAt = parseUpdatedAt(readTag(block, "my_last_updated"), exportedAt);
+    const parsedUpdatedAt = parseUpdatedAtValue(readTag(block, "my_last_updated"));
+    const updatedAtKnown = parsedUpdatedAt !== null;
+    const updatedAt = parsedUpdatedAt ?? exportedAt;
+    const scoreKnown = personalScore !== null && personalScore > 0 && personalScore <= 10;
     const timesWatched = readInteger(readTag(block, "my_times_watched")) ?? 0;
 
     const identity: AnimeIdentity = {
@@ -264,13 +269,16 @@ export function parseMyAnimeListXml(
       animeId: identity.id,
       status,
       progress,
-      score: personalScore != null && personalScore > 0 && personalScore <= 10
-        ? personalScore * 10
-        : null,
+      score: scoreKnown ? personalScore! * 10 : null,
       favorite: false,
       updatedAt,
       source: "myanimelist",
       sourceMetadata: {
+        statusKnown: true,
+        progressKnown,
+        scoreKnown,
+        favoriteKnown: false,
+        updatedAtKnown,
         originalStatus: readTag(block, "my_status"),
         originalScore: readTag(block, "my_score"),
         timesWatched,
