@@ -224,5 +224,15 @@
   "loadingSyncCenter": "Loading sync center…",
   "loadingPosterAudit": "Loading poster audit…",
   "loadingHome": "Loading home page…",
-  "loadingCatalog": "Loading catalog…"
+  "loadingCatalog": "Loading catalog…",
+  "posterAuditTitle": "Poster resolution audit",
+  "posterAuditDescription": "Actual dimensions of images loaded in library cards. Each URL is counted once per source.",
+  "posterAuditImages": "images",
+  "posterAuditEmpty": "Wait for library posters to load to collect image dimensions.",
+  "posterAuditHost": "CDN / host",
+  "posterAuditDimensions": "Dimensions",
+  "posterAuditRatio": "Aspect ratio",
+  "posterAuditLoaded": "Loaded",
+  "clear": "Clear",
+  "open": "Open"
 }
