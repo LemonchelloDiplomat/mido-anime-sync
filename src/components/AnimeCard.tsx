@@ -24,6 +24,7 @@ export interface AnimeCardProps {
   formatLabel?: string;
   year?: number | null;
   userStatus?: AnimeCardStatus;
+  statusLabel?: string;
   userScore?: number | null;
   progress?: AnimeCardProgress | null;
   onClick?: () => void;
@@ -53,6 +54,7 @@ export function AnimeCard({
   formatLabel,
   year,
   userStatus = null,
+  statusLabel,
   userScore = null,
   progress = null,
   onClick,
@@ -124,8 +126,8 @@ export function AnimeCard({
       {status && (
         <span
           className={`mido-anime-card__status mido-anime-card__status--${status.className}`}
-          title={status.label}
-          aria-label={status.label}
+          title={statusLabel ?? status.label}
+          aria-label={statusLabel ?? status.label}
         >
           <status.Icon size={14} strokeWidth={2.4} aria-hidden="true" />
         </span>
