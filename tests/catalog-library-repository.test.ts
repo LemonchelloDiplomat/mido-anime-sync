@@ -412,6 +412,14 @@ describe("CatalogLibraryRepository", () => {
         status: "COMPLETED", progress: 12, score: 90, favorite: true,
       });
 
+
+      const otherProviderEntries = [
+        { animeId: anime.id, source: "anilist" as const, status: "COMPLETED" as const, progress: 24, score: 92, favorite: true, updatedAt: "2026-12-08T09:30:00.000Z", sourceMetadata: { externalId: "201" } },
+        { animeId: anime.id, source: "shikimori" as const, status: "ON_HOLD" as const, progress: 8, score: null, favorite: false, updatedAt: "2026-12-08T09:31:00.000Z", sourceMetadata: { externalId: "202" } },
+        { animeId: anime.id, source: "anixart" as const, status: "PLANNING" as const, progress: 0, score: 75, favorite: false, updatedAt: "2026-12-08T09:32:00.000Z", sourceMetadata: { externalId: "203" } },
+        { animeId: anime.id, source: "animego" as const, status: "WATCHING" as const, progress: 6, score: 80, favorite: false, updatedAt: "2026-12-08T09:33:00.000Z", sourceMetadata: { externalId: "204" } },
+        { animeId: anime.id, source: "yummyanime" as const, status: "DROPPED" as const, progress: 3, score: 65, favorite: true, updatedAt: "2026-12-08T09:34:00.000Z", sourceMetadata: { externalId: "205" } },
+      ];
       const operation = {
         id: "adapter-operation", sessionId: "adapter-session", provider: "mal" as const,
         direction: "local" as const, kind: "update" as const, animeId: catalogId,
@@ -622,7 +630,7 @@ describe("CatalogLibraryRepository", () => {
         exportedAt: "2026-12-08T10:00:00.000Z",
         anime: [anime],
         entries: [localEntry],
-        sourceEntries: [localEntry, providerEntry],
+        sourceEntries: [localEntry, providerEntry, ...otherProviderEntries],
         conflictResolutions: [{
           animeId: anime.id, status: "WATCHING", fingerprint: "source-fingerprint",
           resolvedAt: "2026-12-08T10:00:00.000Z",
@@ -680,10 +688,17 @@ describe("CatalogLibraryRepository", () => {
       expect(await adapter.getEntry(anime.id)).toMatchObject({
         status: "WATCHING", progress: 5, score: 90, favorite: true,
       });
-      expect(await adapter.getSourceEntries(anime.id)).toHaveLength(2);
-      expect(await storage.listProviderEntries({ catalogAnimeId: anime.id })).toMatchObject([
-        { externalId: "200", providerEntryId: 987, progress: 4, score: 8 },
-      ]);
+      expect(await adapter.getSourceEntries(anime.id)).toHaveLength(7);
+      const restoredProviders = await storage.listProviderEntries({ catalogAnimeId: anime.id });
+      expect(restoredProviders).toHaveLength(6);
+      expect(restoredProviders).toEqual(expect.arrayContaining([
+        expect.objectContaining({ provider: "myanimelist", externalId: "200", providerEntryId: 987, progress: 4, score: 8 }),
+        expect.objectContaining({ provider: "anilist", externalId: "201", progress: 24, score: 92 }),
+        expect.objectContaining({ provider: "shikimori", externalId: "202", progress: 8 }),
+        expect.objectContaining({ provider: "anixart", externalId: "203", progress: 0, score: 75 }),
+        expect.objectContaining({ provider: "animego", externalId: "204", progress: 6, score: 80 }),
+        expect.objectContaining({ provider: "yummyanime", externalId: "205", progress: 3, score: 65 }),
+      ]));
       expect(await adapter.getConflictResolution(anime.id)).toMatchObject({
         animeId: anime.id, status: "WATCHING", fingerprint: "source-fingerprint",
       });
