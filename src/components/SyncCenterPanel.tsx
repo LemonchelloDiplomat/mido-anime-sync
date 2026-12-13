@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ServiceCard } from "./ServiceCard.js";
 import { translate, type AppLocale } from "../i18n.js";
 import { ADAPTER_CAPABILITIES_V2 } from "../core/adapter-capabilities-v2.js";
 import type { ServiceId, SyncOperation, SyncProvider, SyncSession } from "../core/types.js";
@@ -133,32 +134,38 @@ export function SyncCenterPanel({
                 : translate(locale, "sync", "syncNow");
             const importing = Boolean(provider.syncProvider && providerImporting === provider.syncProvider);
             return (
-              <article className="sync-provider-card" key={provider.id}>
-                <div className="sync-provider-card-top">
-                  <div className={"sync-provider-mark sync-provider-mark--" + provider.id}>{provider.label.slice(0, 2).toUpperCase()}</div>
-                  <span className={"sync-provider-state" + (connected ? " is-connected" : "")}>{statusLabel}</span>
-                </div>
-                <h3>{provider.label}</h3>
-                <p className="sync-provider-capability"><span>{translate(locale, "sync", "receive")}</span> {capability.readable}</p>
-                <p className="sync-provider-capability"><span>{translate(locale, "sync", "send")}</span> {capability.writable}</p>
-                <p className="sync-provider-note">{capability.limitations[0] ?? (capability.listRead ? translate(locale, "sync", "listAvailable") : translate(locale, "sync", "listUnavailable"))}</p>
-                <div className="sync-provider-actions">
-                  {provider.syncProvider && connected ? (
-                    <>
-                      <button className="secondary-button" type="button" disabled={importing || accountSyncing !== null} onClick={() => onImportProvider(provider.syncProvider!)}>
-                        {importing ? translate(locale, "common", "loading") : translate(locale, "common", "importList")}
+              <ServiceCard
+                key={provider.id}
+                className={"sync-provider-card sync-provider-card--" + provider.id}
+                logo={<div className={"sync-provider-mark sync-provider-mark--" + provider.id}>{provider.label.slice(0, 2).toUpperCase()}</div>}
+                name={provider.label}
+                status={<span className={"sync-provider-state" + (connected ? " is-connected" : "")}>{statusLabel}</span>}
+                description={
+                  <>
+                    <p className="sync-provider-capability"><span>{translate(locale, "sync", "receive")}</span> {capability.readable}</p>
+                    <p className="sync-provider-capability"><span>{translate(locale, "sync", "send")}</span> {capability.writable}</p>
+                    <p className="sync-provider-note">{capability.limitations[0] ?? (capability.listRead ? translate(locale, "sync", "listAvailable") : translate(locale, "sync", "listUnavailable"))}</p>
+                  </>
+                }
+                actions={
+                  <>
+                    {provider.syncProvider && connected ? (
+                      <>
+                        <button className="secondary-button" type="button" disabled={importing || accountSyncing !== null} onClick={() => onImportProvider(provider.syncProvider!)}>
+                          {importing ? translate(locale, "common", "loading") : translate(locale, "common", "importList")}
+                        </button>
+                        <button className="primary-button" type="button" disabled={busy || accountSyncing !== null} onClick={() => onSyncProvider(provider.syncProvider!)}>
+                          {buttonLabel}
+                        </button>
+                      </>
+                    ) : (
+                      <button className="secondary-button" type="button" onClick={onOpenConnections}>
+                        {connected ? translate(locale, "sync", "manageAccounts") : buttonLabel}
                       </button>
-                      <button className="primary-button" type="button" disabled={busy || accountSyncing !== null} onClick={() => onSyncProvider(provider.syncProvider!)}>
-                        {buttonLabel}
-                      </button>
-                    </>
-                  ) : (
-                    <button className="secondary-button" type="button" onClick={onOpenConnections}>
-                      {connected ? translate(locale, "sync", "manageAccounts") : buttonLabel}
-                    </button>
-                  )}
-                </div>
-              </article>
+                    )}
+                  </>
+                }
+              />
             );
           })}
           {children}
