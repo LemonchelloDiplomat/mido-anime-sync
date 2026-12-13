@@ -501,6 +501,43 @@ export function isSafeAutomaticAnixartMergeMatch(
   return true;
 }
 
+/**
+ * Generic catalogue-backed automatic merge gate for all supported providers.
+ * It requires an exact shared provider ID and strong title evidence from that
+ * same provider, plus compatible release metadata and no conflicting IDs.
+ */
+export function isSafeAutomaticCatalogueMergeMatch(
+  source: AnimeIdentity,
+  candidate: AnimeIdentity,
+  match: VerifiedCatalogueMergeEvidence,
+): boolean {
+  const confirmedEvidence = match.sharedExternalIds.filter((item) =>
+    match.providers.includes(item.service) && Boolean(item.id.trim()),
+  );
+  if (match.score < 75 || confirmedEvidence.length === 0) return false;
+  const strongEvidenceProviders = match.strongEvidenceProviders ?? [];
+  if (!confirmedEvidence.some((item) => strongEvidenceProviders.includes(item.service))) return false;
+
+  const sourceYear = source.year ?? source.seasonYear ?? null;
+  const candidateYear = candidate.year ?? candidate.seasonYear ?? null;
+  if (sourceYear != null && candidateYear != null && sourceYear !== candidateYear) return false;
+  if (source.format && source.format !== "UNKNOWN" && candidate.format &&
+      candidate.format !== "UNKNOWN" && source.format !== candidate.format) return false;
+
+  const season = getAnimeSeasonEvidence(source, candidate);
+  if (season.conflict || season.ambiguous) return false;
+
+  const sourceIds = getIdentityExternalIds(source);
+  const candidateIds = getIdentityExternalIds(candidate);
+  const services = new Set([...Object.keys(sourceIds), ...Object.keys(candidateIds)] as ServiceId[]);
+  for (const service of services) {
+    const sourceId = sourceIds[service]?.trim();
+    const candidateId = candidateIds[service]?.trim();
+    if (sourceId && candidateId && sourceId !== candidateId) return false;
+  }
+  return true;
+}
+
 export type AutomaticLocalMergeChoice = "source" | "target" | "none" | "conflict";
 
 /**
