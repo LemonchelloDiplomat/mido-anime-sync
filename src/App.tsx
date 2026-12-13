@@ -2430,7 +2430,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           remoteDeleted += deletionVerification.deleted;
           failures.push(...deletionVerification.failures);
         } catch (error) {
-          const message = "Не удалось проверить результат записи на сервисе: " +
+          const message = translate(appLocale, "common", "verifyRemoteWriteFailed") + " " +
             (error instanceof Error ? error.message : translate(appLocale, "common", "unknownError"));
           const operationsAfterWrites = await activeRepository.getSyncOperations();
           for (const operation of [...remoteJournalOperations, ...remoteDeletionJournalOperations]) {
