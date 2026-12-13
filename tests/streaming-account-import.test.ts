@@ -358,4 +358,46 @@ describe("streaming account import reconciliation", () => {
     expect(result.anime.map((anime) => anime.id)).toEqual(["anixart:9101"]);
   });
 
+
+  it("keeps complete metadata when multiple imported rows converge on one local ID", () => {
+    const sameId = identity("local:1");
+    sameId.externalIds = {};
+    sameId.genres = ["Drama"];
+    sameId.providerMetadata = { myanimelist: { imported: true } };
+
+    const linked = identity("anixart:9101", { animego: "91", anixart: "9101" });
+    linked.genres = ["Mystery"];
+    linked.staff = [{ name: "Aoi Director", role: "Director" }];
+    linked.tags = [{ name: "Psychological", category: "Theme" }];
+    linked.providerScores = {
+      anixart: { averageScore: { value: 4.2, scale: 5, normalizedValue: 84, kind: "average", voteCount: 1200 } },
+    };
+    linked.providerMetadata = { anixart: { category: "TV", statusId: 2 } };
+
+    const imported = snapshot(sameId);
+    const linkedSnapshot = snapshot(linked);
+    imported.anime.push(...linkedSnapshot.anime);
+    imported.entries.push(...linkedSnapshot.entries);
+    imported.sourceEntries.push(...linkedSnapshot.sourceEntries);
+    imported.sourceEntries[1] = { ...imported.sourceEntries[1]!, source: "anixart" };
+
+    const local = identity("local:1", { animego: "91" });
+    local.genres = ["Action"];
+    const result = reconcileStreamingAccountSnapshot(imported, [local]);
+
+    expect(result.anime).toHaveLength(1);
+    const merged = result.anime[0]!;
+    expect(merged.id).toBe("local:1");
+    expect(merged.externalIds).toMatchObject({ animego: "91", anixart: "9101" });
+    expect(merged.genres).toEqual(expect.arrayContaining(["Action", "Drama", "Mystery"]));
+    expect(merged.staff).toEqual([{ name: "Aoi Director", role: "Director" }]);
+    expect(merged.tags).toEqual([{ name: "Psychological", category: "Theme" }]);
+    expect(merged.providerScores?.anixart?.averageScore).toMatchObject({ value: 4.2, scale: 5 });
+    expect(merged.providerMetadata).toMatchObject({
+      myanimelist: { imported: true },
+      anixart: { category: "TV", statusId: 2 },
+    });
+    expect(result.entries.map((entry) => entry.animeId)).toEqual(["local:1", "local:1"]);
+    expect(result.sourceEntries.map((entry) => entry.animeId)).toEqual(["local:1", "local:1"]);
+  });
 });
