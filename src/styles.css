@@ -5372,3 +5372,785 @@ body {
   }
 }
 
+
+
+/* Unified account cards: the connections page is authentication-only. */
+.integration-settings {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.integration-settings > .integration-provider,
+.native-account-manager .native-account-card {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 15px;
+  border: 1px solid #302d3b;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #1c1b27, #181720);
+}
+.integration-settings > .integration-provider:hover,
+.native-account-manager .native-account-card:hover {
+  border-color: rgba(151, 111, 237, .3);
+}
+.integration-settings .integration-provider-info,
+.native-account-manager .native-account-info {
+  min-width: 0;
+  width: 100%;
+}
+.integration-settings .integration-provider-info h3,
+.native-account-manager .native-account-title-row h3 {
+  margin: 0;
+  color: #eeeaf7;
+  font-size: 14px;
+}
+.integration-settings .integration-provider-info p,
+.native-account-manager .native-account-info p {
+  margin: 5px 0 0;
+  color: #aaa5b8;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.integration-settings .integration-state,
+.native-account-manager .integration-state {
+  justify-self: end;
+  white-space: nowrap;
+}
+.native-account-manager--connections .section-heading,
+.native-account-manager--connections .native-account-runtime-note {
+  display: none;
+}
+.native-account-manager--connections {
+  margin: 0;
+  padding: 0;
+}
+.native-account-card--yummyanime {
+  grid-template-columns: 44px minmax(0, 1fr) !important;
+}
+.native-account-card--yummyanime .native-account-info {
+  grid-column: 2;
+}
+.native-account-card--yummyanime .native-account-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.native-account-card--yummyanime .native-account-connect-form {
+  max-width: 620px;
+  margin-top: 12px;
+}
+.native-account-card--yummyanime .native-account-connect-form > button {
+  justify-self: start;
+}
+.native-account-card--yummyanime .connection-error {
+  color: #ef929b;
+}
+.native-account-card--yummyanime .connection-success {
+  color: #75d8a7;
+}
+.native-account-logo--yummyanime {
+  background: linear-gradient(145deg, #e47a9b, #93436d);
+}
+.native-account-manager--actions {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.native-account-manager--actions .native-account-list {
+  display: grid;
+  gap: 10px;
+}
+.native-account-manager--actions .native-account-card {
+  grid-template-columns: 44px minmax(0, 1fr);
+}
+.native-account-manager--actions .native-account-actions {
+  grid-column: 2;
+  justify-content: flex-start;
+}
+.native-account-manager--actions .native-account-list-preview {
+  grid-column: 2 / -1;
+  width: 100%;
+  margin: 4px 0 0;
+}
+.native-account-manager--actions .native-account-info {
+  grid-column: 2;
+}
+.sync-center-extra-actions {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  margin-top: 18px;
+}
+.sync-center-extra-actions > * {
+  min-width: 0;
+}
+.streaming-provider-list {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.streaming-tracker-provider {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid #302d3b;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #1c1b27, #181720);
+}
+.streaming-tracker-provider .integration-provider-info {
+  min-width: 0;
+}
+.streaming-tracker-provider .integration-provider-info h3 {
+  margin: 0;
+  color: #eeeaf7;
+  font-size: 14px;
+}
+.streaming-tracker-provider .integration-provider-info p {
+  margin: 5px 0 0;
+  color: #aaa5b8;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.streaming-tracker-provider .streaming-provider-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.streaming-provider-expanded {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #302d3b;
+  border-radius: 10px;
+  background: #191822;
+}
+.native-account-connect-form,
+.connection-login-form {
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .integration-settings > .integration-provider,
+  .native-account-manager .native-account-card,
+  .streaming-tracker-provider {
+    grid-template-columns: 40px minmax(0, 1fr);
+    align-items: start;
+  }
+  .integration-settings .integration-state,
+  .native-account-manager .integration-state {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .native-account-manager--actions .native-account-actions,
+  .native-account-manager--actions .native-account-list-preview,
+  .streaming-tracker-provider .streaming-provider-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+}
+
+
+.integration-settings > .integration-provider {
+  grid-template-columns: 44px minmax(0, 1fr) auto auto;
+}
+@media (max-width: 760px) {
+  .integration-settings > .integration-provider {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+  .integration-settings .integration-state,
+  .integration-settings .integration-provider > button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+/* Streaming provider components return fragments, so their cards are direct grid items. */
+.integration-settings > .integration-security-note {
+  grid-column: 1 / -1;
+}
+@media (max-width: 760px) {
+  .native-account-manager--connections .native-account-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+}
+.streaming-tracker-provider {
+  grid-template-columns: 44px minmax(0, 1fr) auto auto;
+}
+.streaming-tracker-provider .integration-state {
+  justify-self: end;
+}
+@media (max-width: 760px) {
+  .streaming-tracker-provider .integration-state,
+  .streaming-tracker-provider .streaming-provider-actions {
+    grid-column: 2;
+    justify-self: start;
+    justify-content: flex-start;
+  }
+}
+
+/* Shared six-provider card layout. Every provider is a direct child of one grid. */
+.sync-provider-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+}
+.sync-provider-grid > * { min-width: 0; }
+
+.service-card {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 17px;
+  gap: 12px;
+  border: 1px solid #302d3c;
+  border-radius: 13px;
+  background: #191821;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.service-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  flex-shrink: 0;
+}
+.service-card__identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.service-card__logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+}
+.service-card__title {
+  min-width: 0;
+  margin: 0;
+  color: #eeeaf7;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.service-card__status {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 46%;
+  color: #a39caf;
+  font-size: 10px;
+  line-height: 1.4;
+  text-align: right;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.service-card__status.connected,
+.service-card__status.is-connected { color: #8bc6a6; }
+.service-card__description {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: #aaa5b8;
+  font-size: 11px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.service-card__description p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.service-card__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.service-card__actions > button,
+.service-card__actions > a {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 36px;
+  white-space: normal;
+  line-height: 1.35;
+  text-align: center;
+}
+.sync-provider-card .service-card__description { color: #b0aabb; }
+.sync-provider-card .sync-provider-capability {
+  margin: 0 0 6px;
+  font-size: 10px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.sync-provider-card .sync-provider-note {
+  min-height: 0;
+  margin: 8px 0 0;
+  color: #858093;
+  font-size: 9px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.sync-provider-card .sync-provider-mark {
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+}
+
+/* Native account cards use the same header/body/footer contract. */
+.native-account-card {
+  display: flex;
+  flex-direction: column;
+  grid-template-columns: none;
+  align-items: stretch;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 17px;
+  gap: 12px;
+  border: 1px solid #302d3c;
+  border-radius: 13px;
+  background: #191821;
+  overflow-wrap: break-word;
+}
+.native-account-card .service-card__logo {
+  border-radius: 10px;
+  color: #eeeaf7;
+  font-size: 12px;
+  font-weight: 800;
+}
+.native-account-logo--animego { background: linear-gradient(145deg, #c45c68, #713b4d); }
+.native-account-logo--anixart { background: linear-gradient(145deg, #398d80, #245b5c); }
+.native-account-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  gap: 6px;
+}
+.native-account-info > p {
+  margin: 0;
+  color: #aaa5b8;
+  font-size: 11px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.native-account-info > small,
+.native-account-card > small {
+  color: #858093;
+  font-size: 9px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.native-account-card .integration-state {
+  min-width: 0;
+  max-width: 46%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.native-account-card .native-account-connect-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  margin-top: 8px;
+}
+.native-account-card .native-account-connect-form label,
+.native-account-card .native-account-connect-form input { width: 100%; min-width: 0; }
+.native-account-card .native-account-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.native-account-card .native-account-actions > button {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.native-account-card .native-account-list-preview,
+.native-account-card .animego-sync-conflicts {
+  width: 100%;
+  min-width: 0;
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.sync-provider-grid-wide {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+}
+.sync-provider-grid-message { grid-column: 1 / -1; min-width: 0; }
+
+/* YummyAnime shares the same card anatomy; connection state stays in the header. */
+.streaming-tracker-provider {
+  display: flex;
+  flex-direction: column;
+  grid-template-columns: none;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 17px;
+  gap: 12px;
+}
+.streaming-tracker-provider .integration-provider-mark {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #e47a9b, #93436d);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+}
+.streaming-tracker-provider .integration-provider-info {
+  min-width: 0;
+  width: 100%;
+}
+.streaming-tracker-provider .integration-provider-info p {
+  margin: 0;
+  color: #aaa5b8;
+  font-size: 11px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.streaming-tracker-provider .integration-state {
+  min-width: 0;
+  max-width: 46%;
+  white-space: normal;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.streaming-tracker-provider .streaming-provider-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.streaming-tracker-provider .streaming-provider-actions > button {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.streaming-provider-expanded {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+}
+.streaming-provider-expanded,
+.streaming-provider-feedback { overflow-wrap: anywhere; }
+
+@media (max-width: 1100px) {
+  .sync-provider-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .sync-provider-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .service-card,
+  .native-account-card,
+  .streaming-tracker-provider { padding: 14px; }
+}
+@media (max-width: 520px) {
+  .sync-provider-grid { grid-template-columns: minmax(0, 1fr); }
+  .sync-provider-grid-wide { grid-column: 1; }
+}
+
+/* Keep legacy provider-title rules from reintroducing vertical spacing in the shared header. */
+.service-card .service-card__title { margin: 0; }
+.service-card .sync-provider-state {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The YummyAnime sign-in card on Connections keeps its compact logo/content row. */
+.integration-settings > .native-account-card--yummyanime {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+.integration-settings > .native-account-card--yummyanime > .native-account-logo {
+  grid-column: 1;
+  grid-row: 1;
+}
+.integration-settings > .native-account-card--yummyanime > .native-account-info {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.streaming-tracker-provider .service-card__description p {
+  margin: 0;
+}
+
+.sync-provider-grid .native-account-card .native-account-logo {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  flex: 0 0 38px;
+  border-radius: 10px;
+}
+
+
+/* Sync Center: aligned provider cards, unified purple actions and hover help. */
+.sync-provider-grid {
+  align-items: stretch;
+  grid-auto-rows: 1fr;
+  min-width: 0;
+}
+
+.sync-provider-grid > .service-card {
+  height: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.sync-provider-grid .streaming-tracker-provider {
+  margin: 0;
+}
+
+.service-card__status,
+.service-card__status > *,
+.native-account-card .integration-state,
+.streaming-tracker-provider .integration-state,
+.sync-provider-card .sync-provider-state {
+  flex: 0 0 auto;
+  min-width: max-content;
+  max-width: none;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.service-card__info {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+}
+
+.service-card__info:hover,
+.service-card__info:focus-within {
+  z-index: 60;
+}
+
+.service-card__info::after {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  width: 100%;
+  height: 10px;
+  content: "";
+}
+
+.service-card__info-trigger {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid rgba(174, 143, 235, .55);
+  border-radius: 50%;
+  background: rgba(112, 78, 169, .22);
+  color: #d8c4ff;
+  font: 700 12px/1 sans-serif;
+  cursor: help;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+
+.service-card__info-trigger:hover,
+.service-card__info-trigger:focus-visible {
+  border-color: #b99af4;
+  background: rgba(139, 99, 205, .42);
+  outline: none;
+  transform: translateY(-1px);
+}
+
+.service-card__info-trigger:focus-visible {
+  box-shadow: 0 0 0 3px rgba(166, 127, 232, .22);
+}
+
+.service-card__info-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  left: auto;
+  z-index: 70;
+  box-sizing: border-box;
+  width: min(300px, calc(100vw - 40px));
+  max-height: min(360px, 55vh);
+  overflow: auto;
+  padding: 13px 14px;
+  border: 1px solid rgba(160, 128, 215, .42);
+  border-radius: 12px;
+  background: linear-gradient(145deg, #252032, #191722);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .42), 0 0 0 1px rgba(151, 116, 207, .08);
+  color: #c8c1d5;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.55;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition: opacity .14s ease, transform .14s ease, visibility .14s ease;
+}
+
+.service-card__info:hover .service-card__info-panel,
+.service-card__info:focus-within .service-card__info-panel {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.service-card__info-panel p {
+  margin: 0 0 8px;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  overflow-wrap: anywhere;
+}
+
+.service-card__info-panel p:last-child {
+  margin-bottom: 0;
+}
+
+.service-card__info-panel .sync-provider-capability {
+  margin: 0 0 8px;
+  color: #c8c1d5;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.service-card__info-panel .sync-provider-capability span {
+  color: #eee7fb;
+  font-weight: 700;
+}
+
+.service-card__info-panel .sync-provider-note {
+  margin: 0;
+  color: #a49bb5;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+/* Secondary actions stay purple, while the main action gets the stronger accent. */
+.sync-provider-grid .service-card__actions button.secondary-button {
+  min-height: 38px;
+  border: 1px solid rgba(151, 116, 207, .58);
+  border-radius: 9px;
+  background: linear-gradient(145deg, rgba(91, 67, 130, .62), rgba(57, 43, 82, .9));
+  color: #e0d1ff;
+  font-size: 11px;
+  font-weight: 650;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+
+.sync-provider-grid .service-card__actions button.secondary-button:hover:not(:disabled) {
+  border-color: rgba(190, 160, 246, .8);
+  background: linear-gradient(145deg, rgba(117, 84, 166, .78), rgba(75, 54, 112, .96));
+  transform: translateY(-1px);
+}
+
+.sync-provider-grid .service-card__actions button.primary-button,
+.sync-provider-grid .service-card__actions button.add-button {
+  min-height: 38px;
+  border: 1px solid rgba(190, 164, 255, .34);
+  border-radius: 9px;
+  background: linear-gradient(135deg, #9871ed, #7954d1);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(101, 67, 166, .18);
+  transition: filter .16s ease, transform .16s ease;
+}
+
+.sync-provider-grid .service-card__actions button.primary-button:hover:not(:disabled),
+.sync-provider-grid .service-card__actions button.add-button:hover:not(:disabled) {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+
+.sync-provider-grid .service-card__actions button:disabled {
+  opacity: .48;
+  cursor: not-allowed;
+  filter: saturate(.55);
+  transform: none;
+}
+
+.anixart-metadata-migration .secondary-button {
+  border: 1px solid rgba(151, 116, 207, .58);
+  background: linear-gradient(145deg, rgba(91, 67, 130, .62), rgba(57, 43, 82, .9));
+  color: #e0d1ff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .service-card__info-trigger,
+  .service-card__info-panel,
+  .sync-provider-grid .service-card__actions button {
+    transition: none;
+  }
+}

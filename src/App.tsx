@@ -71,7 +71,7 @@ import { mergeAnimeMetadata } from "./core/anime-metadata.js";
 import { createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "./services/anime-metadata-enrichment.js";
 import { getProviderLabel, getProviderServiceId } from "./core/provider-capabilities.js";
 import { createWatchSourceEntry, findExactAnimeTitleMatches, validateWatchEvent, type WatchEvent } from "./core/watch-events.js";
-import { getYummyAnimeStatus, updateYummyAnimePersonalState, type YummyAnimeConnectionStatus } from "./services/yummyanime-api.js";
+import { getYummyAnimeStatus, updateYummyAnimePersonalState } from "./services/yummyanime-api.js";
 import { restoreProviderConnections } from "./services/provider-connection-bootstrap.js";
 import type { StreamingAccountStatus } from "./services/streaming-account-manager.js";
 
@@ -92,6 +92,7 @@ const PosterAuditPanel = lazy(() => import("./components/PosterAuditPanel.js").t
 const StreamingCatalogPanel = lazy(() => import("./components/StreamingCatalogPanel.js").then((module) => ({ default: module.StreamingCatalogPanel })));
 const StreamingTrackerPanel = lazy(() => import("./components/StreamingTrackerPanel.js").then((module) => ({ default: module.StreamingTrackerPanel })));
 const StreamingAccountManagerPanel = lazy(() => import("./components/StreamingAccountManagerPanel.js").then((module) => ({ default: module.StreamingAccountManagerPanel })));
+const AnixartMetadataMigrationPanel = lazy(() => import("./components/AnixartMetadataMigrationPanel.js").then((module) => ({ default: module.AnixartMetadataMigrationPanel })));
 
 const appModuleStartedAt = performance.now();
 
@@ -534,16 +535,15 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [dataOpen, setDataOpen] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [syncCenterOpen, setSyncCenterOpen] = useState(false);
-  const [animeGoSyncing, setAnimeGoSyncing] = useState(false);
   const [syncCenterLoading, setSyncCenterLoading] = useState(false);
   const [syncQueueSummary, setSyncQueueSummary] = useState({ pending: 0, processing: 0, failed: 0, conflicts: 0 });
   const [appLocale, setAppLocale] = useState<AppLocale>(() => getAppLocale());
   const [integrationStatus, setIntegrationStatus] = useState<IntegrationStatus | null>(null);
-  const [yummyAnimeConnectionStatus, setYummyAnimeConnectionStatus] = useState<YummyAnimeConnectionStatus | null>(null);
   const [streamingAccountStatuses, setStreamingAccountStatuses] = useState<Partial<Record<"animego" | "anixart", StreamingAccountStatus>>>({});
   const [integrationStatusLoading, setIntegrationStatusLoading] = useState(false);
   const [integrationStatusError, setIntegrationStatusError] = useState("");
   const [accountSyncing, setAccountSyncing] = useState<SyncProvider | null>(null);
+  const [providerImporting, setProviderImporting] = useState<SyncProvider | null>(null);
   const [syncConflictDialog, setSyncConflictDialog] = useState<{
     title: string;
     fields: string;
@@ -762,7 +762,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       .then((result) => {
         if (!active) return;
         if (result.integrations) setIntegrationStatus(result.integrations);
-        if (result.yummyAnime) setYummyAnimeConnectionStatus(result.yummyAnime);
         setStreamingAccountStatuses(result.streamingAccounts);
         setIntegrationStatusError(result.errors.integrations ?? "");
       })
@@ -780,7 +779,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       .then((result) => {
         if (!active) return;
         if (result.integrations) setIntegrationStatus(result.integrations);
-        if (result.yummyAnime) setYummyAnimeConnectionStatus(result.yummyAnime);
         setIntegrationStatusError(result.errors.integrations ?? "");
       })
       .finally(() => { if (active) setIntegrationStatusLoading(false); });
@@ -1793,6 +1791,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       ));
       setSettingsOpen(false);
       setDataOpen(false);
+      setSyncCenterOpen(false);
       setLibraryOpen(true);
 
       if (provider === "shikimori") {
@@ -3198,19 +3197,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     return { imported: summary.imported, queued, deleted: missingAnimeGoEntries.length, conflicts };
   }
 
-  async function syncAnimeGoFromCenter() {
-    if (animeGoSyncing || accountSyncing) return;
-    setAnimeGoSyncing(true);
-    setIntegrationStatusError("");
-    try {
-      await syncAnimeGoAccount();
-    } catch (cause) {
-      setIntegrationStatusError(cause instanceof Error ? cause.message : translate(appLocale, "common", "animeGoSyncFailed"));
-    } finally {
-      setAnimeGoSyncing(false);
-      await refreshSyncCenter();
-    }
-  }
 
   async function refreshSyncCenter() {
     if (!repository) return;
@@ -3252,6 +3238,17 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   async function syncProviderFromCenter(provider: SyncProvider) {
     await handleSyncToAccount(provider);
     await refreshSyncCenter();
+  }
+
+  async function importProviderFromCenter(provider: SyncProvider) {
+    if (providerImporting !== null) return;
+    setProviderImporting(provider);
+    try {
+      await handleImportFromAccount(provider);
+    } finally {
+      setProviderImporting(null);
+      await refreshSyncCenter();
+    }
   }
 
   function refreshHistory() {
@@ -3447,20 +3444,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       {status?.connected ? translate(appLocale, "common", "connected") : status?.configured ? translate(appLocale, "common", "notConnected") : translate(appLocale, "common", "notConfigured")}
                     </div>
                     {status?.connected ? (
-                      <>
-                        <button className="add-button" disabled={importing} onClick={() => void handleImportFromAccount(routeProvider)}>
-                          {importing ? translate(appLocale, "common", "loading") : translate(appLocale, "common", "importList")}
-                        </button>
-                        <button className="secondary-button" disabled={accountSyncing !== null} onClick={() => void handleSyncToAccount(routeProvider)}>
-                          {accountSyncing === routeProvider ? translate(appLocale, "common", "syncing") : translate(appLocale, "common", "synchronize")}
-                        </button>
-                        <button className="secondary-button" onClick={() => {
-                          void disconnectIntegration(routeProvider)
-                            .then(() => getIntegrationStatus())
-                            .then(setIntegrationStatus)
-                            .catch((err: unknown) => setIntegrationStatusError(err instanceof Error ? err.message : translate(appLocale, "common", "accountDisconnectFailed")));
-                        }}>{translate(appLocale, "common", "disconnect")}</button>
-                      </>
+                      <button className="secondary-button" onClick={() => {
+                        void disconnectIntegration(routeProvider)
+                          .then(() => getIntegrationStatus())
+                          .then(setIntegrationStatus)
+                          .catch((err: unknown) => setIntegrationStatusError(err instanceof Error ? err.message : translate(appLocale, "common", "accountDisconnectFailed")));
+                      }}>
+                        {translate(appLocale, "common", "disconnect")}
+                      </button>
                     ) : (
                       <button className="add-button" disabled={!status?.configured || integrationStatusLoading} onClick={() => connectIntegration(routeProvider)}>
                         {translate(appLocale, "common", "connectAccount")}
@@ -3471,83 +3462,16 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               })}
               <Suspense fallback={<div className="empty-state">{translate(appLocale, "common", "loadingConnections")}</div>}>
               <StreamingAccountManagerPanel
+                view="connections"
                 locale={appLocale}
                 runtime={activeStreamingRuntime}
                 initialStatuses={streamingAccountStatuses}
                 onRetryRuntime={retryStreamingRuntime}
                 runtimeRefreshing={runtimeRefreshing}
                 runtimeRefreshError={runtimeRefreshError}
-                onImportAnimeGoList={async (payload) => { await importAnimeGoAccountLists(payload); }}
-                onImportAnixartList={importAnixartAccountList}
-                onMigrateAnixartMetadata={async () => {
-                  if (!repository) throw new Error(translate(appLocale, "library", "libraryNotReady"));
-                  const current = await repository.getAll();
-                  const result = await migrateStoredAnixartMetadata(
-                    current.map((item) => item.anime),
-                    (animeId, metadata) => repository!.updateAnimeMetadata(animeId, metadata),
-                  );
-                  await refreshLibrary();
-                  return result;
-                }}
-                onGetAnimeGoConflicts={listAnimeGoConflicts}
-                onResolveAnimeGoConflict={async (conflictId, choice) => {
-                  const conflict = await resolveAnimeGoConflict(conflictId, choice);
-                  if (!repository) throw new Error(translate(appLocale, "library", "libraryNotReady"));
-                  const sourceEntries = await repository.getSourceEntries(conflict.animeId);
-                  const sourceEntry = sourceEntries.find((entry) => entry.source === "animego");
-                  if (!sourceEntry) throw new Error(translate(appLocale, "common", "animeGoSourceEntryMissing"));
-                  if (choice === "remote") {
-                    const timestamp = new Date().toISOString();
-                    const localEntry = await repository.getEntry(conflict.animeId);
-                    if (!localEntry) throw new Error(translate(appLocale, "common", "localAnimeEntryMissing"));
-                    if (conflict.field === "status") {
-                      sourceEntry.status = conflict.remoteValue as AnimeStatus;
-                      localEntry.status = conflict.remoteValue as AnimeStatus;
-                    } else if (conflict.field === "progress") {
-                      sourceEntry.progress = Number(conflict.remoteValue);
-                      localEntry.progress = Number(conflict.remoteValue);
-                    } else {
-                      sourceEntry.score = conflict.remoteValue == null ? null : Number(conflict.remoteValue);
-                      localEntry.score = conflict.remoteValue == null ? null : Number(conflict.remoteValue);
-                    }
-                    sourceEntry.updatedAt = timestamp;
-                    localEntry.updatedAt = timestamp;
-                    await repository.saveSourceEntry(sourceEntry);
-                    await repository.saveEntry(localEntry);
-                  } else {
-                    if (!conflict.titleUrl) throw new Error(translate(appLocale, "common", "animeGoTitleLinkMissing"));
-                    if (conflict.field === "status") {
-                      await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "status", externalId: conflict.externalId, titleUrl: conflict.titleUrl, payload: { status: conflict.localValue as AnimeStatus } });
-                    } else if (conflict.field === "progress") {
-                      await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "progress", externalId: conflict.externalId, titleUrl: conflict.titleUrl, payload: { progress: Number(conflict.localValue) } });
-                    } else if (typeof conflict.localValue === "number" && conflict.localValue > 0) {
-                      await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "rating", externalId: conflict.externalId, titleUrl: conflict.titleUrl, payload: { rating: Math.max(1, Math.min(10, Math.round(conflict.localValue / 10))) } });
-                    }
-                    await animeGoQueueRunnerRef.current?.wake();
-                  }
-                  await refreshLibrary();
-                  return listAnimeGoConflicts();
-                }}
                 onSyncAnimeGo={syncAnimeGoAccount}
-              >
-                <StreamingTrackerPanel
-                  locale={appLocale}
-                  items={library}
-                  onImportAnixart={prepareAnixartExportImport}
-                  onImport={async (rows) => {
-                    const snapshot: AnimeSnapshotV4 = {
-                      schemaVersion: 4,
-                      exportedAt: new Date().toISOString(),
-                      anime: rows.map((row) => row.anime),
-                      entries: [],
-                      sourceEntries: rows.map((row) => row.entry),
-                      conflictResolutions: [],
-                      animeRelations: [],
-                    };
-                    await importYummyAnimeSnapshot(snapshot);
-                  }}
-                />
-              </StreamingAccountManagerPanel>
+                onGetAnimeGoConflicts={listAnimeGoConflicts}
+              />
               </Suspense>
               <div className="integration-security-note">
                 <strong>{translate(appLocale, "common", "accountSecurity")}</strong> {translate(appLocale, "common", "accountSecurityDescription")}
@@ -3589,19 +3513,103 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               libraryCount={library.length}
               integrationStatus={integrationStatus}
               integrationStatusError={integrationStatusError}
-              runtime={activeStreamingRuntime}
               accountSyncing={accountSyncing}
-              animeGoSyncing={animeGoSyncing}
               sessions={historySessionRecords}
               operations={historyOperations}
               queue={syncQueueSummary}
               queueLoading={syncCenterLoading}
+              providerImporting={providerImporting}
+              onImportProvider={(provider) => void importProviderFromCenter(provider)}
               onSyncProvider={(provider) => void syncProviderFromCenter(provider)}
-              onSyncAnimeGo={() => void syncAnimeGoFromCenter()}
               onRefresh={() => void refreshSyncCenter()}
               onOpenConnections={() => { setSyncCenterOpen(false); setSettingsOpen(true); }}
               onOpenHistory={() => { setSyncCenterOpen(false); setHistoryOpen(true); }}
-            />
+            >
+              <>
+                <StreamingAccountManagerPanel
+                view="actions"
+                locale={appLocale}
+                onOpenConnections={() => { setSyncCenterOpen(false); setSettingsOpen(true); }}
+                runtime={activeStreamingRuntime}
+                initialStatuses={streamingAccountStatuses}
+                onRetryRuntime={retryStreamingRuntime}
+                runtimeRefreshing={runtimeRefreshing}
+                runtimeRefreshError={runtimeRefreshError}
+                onImportAnimeGoList={async (payload) => { await importAnimeGoAccountLists(payload); }}
+                onImportAnixartList={importAnixartAccountList}
+                onGetAnimeGoConflicts={listAnimeGoConflicts}
+                onResolveAnimeGoConflict={async (conflictId, choice) => {
+                  const conflict = await resolveAnimeGoConflict(conflictId, choice);
+                  if (!repository) throw new Error(translate(appLocale, "library", "libraryNotReady"));
+                  const sourceEntries = await repository.getSourceEntries(conflict.animeId);
+                  const sourceEntry = sourceEntries.find((entry) => entry.source === "animego");
+                  if (!sourceEntry) throw new Error(translate(appLocale, "common", "animeGoSourceEntryMissing"));
+                  if (choice === "remote") {
+                    const timestamp = new Date().toISOString();
+                    const localEntry = await repository.getEntry(conflict.animeId);
+                    if (!localEntry) throw new Error(translate(appLocale, "common", "localAnimeEntryMissing"));
+                    if (conflict.field === "status") {
+                      sourceEntry.status = conflict.remoteValue as AnimeStatus;
+                      localEntry.status = conflict.remoteValue as AnimeStatus;
+                    } else if (conflict.field === "progress") {
+                      sourceEntry.progress = Number(conflict.remoteValue);
+                      localEntry.progress = Number(conflict.remoteValue);
+                    } else {
+                      sourceEntry.score = conflict.remoteValue == null ? null : Number(conflict.remoteValue);
+                      localEntry.score = conflict.remoteValue == null ? null : Number(conflict.remoteValue);
+                    }
+                    sourceEntry.updatedAt = timestamp;
+                    localEntry.updatedAt = timestamp;
+                    await repository.saveSourceEntry(sourceEntry);
+                    await repository.saveEntry(localEntry);
+                  } else {
+                    if (!conflict.titleUrl) throw new Error(translate(appLocale, "common", "animeGoTitleLinkMissing"));
+                    if (conflict.field === "status") {
+                      await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "status", externalId: conflict.externalId, titleUrl: conflict.titleUrl, payload: { status: conflict.localValue as AnimeStatus } });
+                    } else if (conflict.field === "progress") {
+                      await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "progress", externalId: conflict.externalId, titleUrl: conflict.titleUrl, payload: { progress: Number(conflict.localValue) } });
+                    } else if (typeof conflict.localValue === "number" && conflict.localValue > 0) {
+                      await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "rating", externalId: conflict.externalId, titleUrl: conflict.titleUrl, payload: { rating: Math.max(1, Math.min(10, Math.round(conflict.localValue / 10))) } });
+                    }
+                    await animeGoQueueRunnerRef.current?.wake();
+                  }
+                  await refreshLibrary();
+                  return listAnimeGoConflicts();
+                }}
+                onSyncAnimeGo={syncAnimeGoAccount}
+/>
+                <StreamingTrackerPanel
+                  locale={appLocale}
+                  items={library}
+                  onOpenConnections={() => { setSyncCenterOpen(false); setSettingsOpen(true); }}
+                  onImport={async (rows) => {
+                    const snapshot: AnimeSnapshotV4 = {
+                      schemaVersion: 4,
+                      exportedAt: new Date().toISOString(),
+                      anime: rows.map((row) => row.anime),
+                      entries: [],
+                      sourceEntries: rows.map((row) => row.entry),
+                      conflictResolutions: [],
+                      animeRelations: [],
+                    };
+                    await importYummyAnimeSnapshot(snapshot);
+                  }}
+                />
+                <AnixartMetadataMigrationPanel
+                  locale={appLocale}
+                  onMigrate={async () => {
+                    if (!repository) throw new Error(translate(appLocale, "library", "libraryNotReady"));
+                    const current = await repository.getAll();
+                    const result = await migrateStoredAnixartMetadata(
+                      current.map((item) => item.anime),
+                      (animeId, metadata) => repository!.updateAnimeMetadata(animeId, metadata),
+                    );
+                    await refreshLibrary();
+                    return result;
+                  }}
+                />
+              </>
+            </SyncCenterPanel>
             </Suspense>
           ) : historyOpen ? (
             <section className="sync-history-page">
@@ -4365,7 +4373,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               </div>
             )}
             <Suspense fallback={<div className="empty-state">{translate(appLocale, "common", "loadingCatalog")}</div>}>
-              <StreamingCatalogPanel query={searchQuery} onImport={addCatalogAnime} onImportSnapshot={importYummyAnimeSnapshot} locale={appLocale} accountManager={activeStreamingRuntime?.accounts ?? null} initialAccountStatus={yummyAnimeConnectionStatus} />
+              <StreamingCatalogPanel query={searchQuery} onImport={addCatalogAnime} locale={appLocale} accountManager={activeStreamingRuntime?.accounts ?? null} />
             </Suspense>
           </div>
         </div>

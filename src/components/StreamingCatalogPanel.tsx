@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { normalizeCatalogQuery, t, type AppLocale } from "../i18n.js";
-import type { FormEvent } from "react";
-import type { AnimeIdentity, AnimeSnapshotV4 } from "../core/types.js";
-import { parseYummyAccountSnapshot } from "../services/yummyanime.js";
-import { fetchYummyAnimeHistory, fetchYummyAnimeLists, getYummyAnimeStatus, loginYummyAnime, logoutYummyAnime, type YummyAnimeConnectionStatus } from "../services/yummyanime-api.js";
+import type { AnimeIdentity } from "../core/types.js";
 import { AnimeGoCatalogProvider } from "../services/animego.js";
 import { getYummyAnimeTitle, searchYummyAnime } from "../services/yummyanime-api.js";
 import type {
@@ -20,10 +17,8 @@ import type { StreamingAccountManagerPort } from "../services/streaming-account-
 type Props = {
   query: string;
   onImport: (anime: AnimeIdentity) => Promise<void>;
-  onImportSnapshot: (snapshot: AnimeSnapshotV4) => Promise<void>;
   locale?: AppLocale;
   accountManager?: StreamingAccountManagerPort | null;
-  initialAccountStatus?: YummyAnimeConnectionStatus | null;
 };
 
 const animeGo = new AnimeGoCatalogProvider();
@@ -55,7 +50,7 @@ async function loadDetails(provider: StreamingCatalogProviderId, title: Streamin
   return animeGo.getTitle(title.externalId, signal);
 }
 
-export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, locale = "ru", accountManager, initialAccountStatus }: Props) {
+export function StreamingCatalogPanel({ query, onImport, locale = "ru", accountManager }: Props) {
   const [provider, setProvider] = useState<StreamingCatalogProviderId>("yummyanime");
   const [sort, setSort] = useState<StreamingCatalogSort>("source");
   const [results, setResults] = useState<StreamingTitle[]>([]);
@@ -75,11 +70,6 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
   const [playerLoaded, setPlayerLoaded] = useState(false);
   const [error, setError] = useState("");
   const [importing, setImporting] = useState(false);
-  const [accountStatus, setAccountStatus] = useState<YummyAnimeConnectionStatus | null>(initialAccountStatus ?? null);
-  const [accountLogin, setAccountLogin] = useState("");
-  const [accountPassword, setAccountPassword] = useState("");
-  const [accountBusy, setAccountBusy] = useState(false);
-  const [accountMessage, setAccountMessage] = useState("");
   const [animeGoRating, setAnimeGoRating] = useState("8");
   const [animeGoRatingBusy, setAnimeGoRatingBusy] = useState(false);
   const [animeGoRatingMessage, setAnimeGoRatingMessage] = useState("");
@@ -94,16 +84,6 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
     }, 15000);
     return () => window.clearTimeout(timer);
   }, [activePlayer, locale, playerLoaded, playerError]);
-
-  useEffect(() => {
-    if (initialAccountStatus) setAccountStatus(initialAccountStatus);
-  }, [initialAccountStatus]);
-
-  useEffect(() => {
-    let active = true;
-    void getYummyAnimeStatus().then((status) => { if (active) setAccountStatus(status); }).catch(() => { if (active) setAccountStatus(null); });
-    return () => { active = false; };
-  }, []);
 
   useEffect(() => {
     if (normalizedQuery.length < 2) {
@@ -164,66 +144,6 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
       });
     return () => controller.abort();
   }, [detailsAttempt, locale, provider, selected]);
-
-  async function connectYummyAnime(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (accountBusy) return;
-    setAccountBusy(true);
-    setAccountMessage("");
-    try {
-      await loginYummyAnime(accountLogin, accountPassword);
-      setAccountPassword("");
-      setAccountStatus(await getYummyAnimeStatus());
-      setAccountMessage(t(locale, "yummyAccountConnected"));
-    } catch (reason) {
-      const captchaRequired = Boolean(reason && typeof reason === "object" && "captchaRequired" in reason && reason.captchaRequired);
-      setAccountMessage(captchaRequired ? t(locale, "yummyCaptchaRequired") : reason instanceof Error ? reason.message : t(locale, "accountConnectFailed"));
-    } finally { setAccountBusy(false); }
-  }
-
-  async function disconnectYummyAnime() {
-    setAccountBusy(true);
-    setAccountMessage("");
-    try { await logoutYummyAnime(); setAccountStatus(await getYummyAnimeStatus()); setAccountMessage(t(locale, "accountDisconnected")); }
-    catch (reason) { setAccountMessage(reason instanceof Error ? reason.message : t(locale, "accountDisconnectFailed")); }
-    finally { setAccountBusy(false); }
-  }
-
-  async function importYummyAnimeAccount() {
-    if (accountBusy) return;
-    setAccountBusy(true);
-    setAccountMessage("");
-    try {
-      const lists = await fetchYummyAnimeLists();
-      const listSnapshot = parseYummyAccountSnapshot({ response: lists.entries });
-      const historySnapshot = await fetchYummyAnimeHistory(500, 0);
-      const animeById = new Map(listSnapshot.anime.map((anime) => [anime.id, anime]));
-      historySnapshot.anime.forEach((anime) => { if (!animeById.has(anime.id)) animeById.set(anime.id, anime); });
-      const entriesById = new Map(listSnapshot.entries.map((entry) => [entry.animeId, entry]));
-      historySnapshot.entries.forEach((entry) => {
-        const previous = entriesById.get(entry.animeId);
-        if (!previous) entriesById.set(entry.animeId, entry);
-        else entriesById.set(entry.animeId, {
-          ...previous,
-          progress: Math.max(previous.progress, entry.progress),
-          updatedAt: Date.parse(entry.updatedAt) > Date.parse(previous.updatedAt) ? entry.updatedAt : previous.updatedAt,
-          sourceMetadata: { ...previous.sourceMetadata, ...entry.sourceMetadata },
-        });
-      });
-      const entries = [...entriesById.values()];
-      const snapshot: AnimeSnapshotV4 = {
-        ...listSnapshot,
-        exportedAt: new Date().toISOString(),
-        anime: [...animeById.values()],
-        entries,
-        sourceEntries: entries,
-      };
-      await onImportSnapshot(snapshot);
-      setAccountMessage(t(locale, "yummyImportedCount").replace("{{count}}", String(entries.length)));
-    } catch (reason) {
-      setAccountMessage(reason instanceof Error ? reason.message : t(locale, "accountImportFailed"));
-    } finally { setAccountBusy(false); }
-  }
 
   async function toggleEpisode(episodeKey: string, episodeId: string, hasPreloadedTracks = false) {
     if (expandedEpisode === episodeKey) {
@@ -302,17 +222,6 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
         </select>
       </div>
       <p className="streaming-provider-note">{t(locale, providerNoteKeys[provider])}</p>
-      {provider === "yummyanime" && (
-        <div className="streaming-account-panel">
-          <div className="streaming-account-heading"><strong>{t(locale, "account")}</strong><span>{accountStatus?.connected ? t(locale, "connectedAs").replace("{{username}}", String(accountStatus.username ?? "")) : accountStatus?.configured ? t(locale, "notConnected") : t(locale, "xApplicationTokenRequired")}</span></div>
-          {!accountStatus?.configured ? <p className="streaming-limitation">{t(locale, "yummyTokenSetupHelp")}</p> : accountStatus.connected ? (
-            <div className="streaming-account-actions"><button type="button" disabled={accountBusy} onClick={() => void importYummyAnimeAccount()}>{accountBusy ? t(locale, "loading") : t(locale, "importMyListsAndHistory")}</button><button type="button" className="secondary" disabled={accountBusy} onClick={() => void disconnectYummyAnime()}>{t(locale, "disconnect")}</button></div>
-          ) : (
-            <form className="streaming-login-form" onSubmit={(event) => void connectYummyAnime(event)}><input required autoComplete="username" placeholder={t(locale, "loginOrEmail")} value={accountLogin} onChange={(event) => setAccountLogin(event.target.value)} /><input required type="password" autoComplete="current-password" placeholder={t(locale, "yummyPassword")} value={accountPassword} onChange={(event) => setAccountPassword(event.target.value)} /><button type="submit" disabled={accountBusy || !accountLogin.trim() || !accountPassword}>{accountBusy ? t(locale, "connecting") : t(locale, "connectAccount")}</button></form>
-          )}
-          {accountMessage && <p className="streaming-account-message" role="status">{accountMessage}</p>}
-        </div>
-      )}
       {normalizedQuery.length < 2 ? (
         <p className="catalog-hint">{t(locale, "minQuery")}</p>
       ) : loading ? (
