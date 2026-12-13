@@ -10,6 +10,14 @@ const PROVIDER_ID_PREFIXES: Record<string, ServiceId> = {
   yummyanime: "yummyanime",
 };
 
+/** Returns true when the primary key itself is a recognized provider ID. */
+export function isProviderKeyedIdentity(
+  anime: Pick<AnimeIdentity, "id">,
+): boolean {
+  const match = /^([a-z]+):(.+)$/.exec(anime.id.trim());
+  return Boolean(match?.[1] && PROVIDER_ID_PREFIXES[match[1]] && match[2]?.trim());
+}
+
 /**
  * Legacy imports sometimes used "provider:id" as the primary key instead of
  * storing that identifier in externalIds. Treat that prefix as an external ID
