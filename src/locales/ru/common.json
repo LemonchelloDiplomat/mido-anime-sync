@@ -217,5 +217,12 @@
   "importCompleteSummary": "Импорт завершён! Новых тайтлов добавлено: {{imported}}. Совпадений объединено: {{matched}} (включая ручные сопоставления). Резервная копия скачана.",
   "libraryImportFailed": "Не удалось импортировать библиотеку.",
   "deleteAnimeFailed": "Не удалось удалить аниме.",
-  "openAnimePage": "Открыть страницу аниме"
+  "openAnimePage": "Открыть страницу аниме",
+  "loadingConnections": "Загружаем центр подключений…",
+  "loadingDataManagement": "Загружаем управление данными…",
+  "loadingSettings": "Загружаем настройки…",
+  "loadingSyncCenter": "Загружаем центр синхронизации…",
+  "loadingPosterAudit": "Загружаем аудит постеров…",
+  "loadingHome": "Загружаем главную страницу…",
+  "loadingCatalog": "Загружаем каталог…"
 }
