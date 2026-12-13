@@ -413,6 +413,9 @@ export function parseYummyAccountSnapshot(
       : statusId === 3 ? "DROPPED"
       : statusId === 5 ? "ON_HOLD"
       : null;
+    if (statusId !== null && !status) {
+      throw new Error("YummyAnime вернул неизвестный статус списка: " + statusId);
+    }
     if (!status) continue;
     const timestamp = number(outer?.date ?? raw?.date);
     const updatedAtKnown = timestamp !== null && timestamp > 0;
