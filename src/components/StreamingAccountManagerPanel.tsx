@@ -608,7 +608,7 @@ export function StreamingAccountManagerPanel({
             </article>
           );
         })}
-        <YummyAnimeConnectionCard locale={locale} />
+        {showConnections && <YummyAnimeConnectionCard locale={locale} />}
       </div>
       {showActions && children}
     </section>
