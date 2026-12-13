@@ -5353,3 +5353,6 @@ body {
   .anime-catalog-meta { font-size: 9px; }
   .progress-info { font-size: 9px; }
 }
+
+.duplicate-report-stat--warning { border-color: rgba(233,183,106,.2); background: rgba(233,183,106,.055); }
+.duplicate-report-stat--warning > strong { color: #e9bd70; }
