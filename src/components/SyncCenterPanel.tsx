@@ -126,7 +126,6 @@ export function SyncCenterPanel({
             const statusLabel = providerConnectionLabel(provider.id, integrationStatus, locale);
             const connected = statusLabel === translate(locale, "sync", "connected");
             const busy = Boolean(provider.syncProvider && accountSyncing === provider.syncProvider);
-            const syncSupported = Boolean(provider.syncProvider) || provider.id === "animego";
             const buttonLabel = !connected
               ? translate(locale, "sync", "connectAccount")
               : busy
@@ -153,8 +152,6 @@ export function SyncCenterPanel({
                         {buttonLabel}
                       </button>
                     </>
-                  ) : provider.id === "animego" && connected ? (
-                    <button className="primary-button" type="button" disabled={busy || accountSyncing !== null} onClick={onSyncAnimeGo}>{buttonLabel}</button>
                   ) : (
                     <button className="secondary-button" type="button" onClick={onOpenConnections}>
                       {connected ? translate(locale, "sync", "manageAccounts") : buttonLabel}
