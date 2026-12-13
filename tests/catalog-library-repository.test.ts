@@ -889,10 +889,12 @@ describe("CatalogLibraryRepository", () => {
         animeRelations: [],
         deletionIntents: [],
       });
+      const existingAnime = await adapter.getAnime(catalogId);
+      expect(existingAnime).toBeDefined();
       await adapter.mergeSnapshot({
         schemaVersion: 4,
         exportedAt: "2026-12-10T12:00:00.000Z",
-        anime: [],
+        anime: [existingAnime!],
         entries: [],
         sourceEntries: [{
           animeId: catalogId,
