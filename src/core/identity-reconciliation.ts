@@ -126,6 +126,48 @@ export function isSafeAutomaticExactTitleMatch(
 }
 
 /**
+ * Automatic title-based merge gate. An exact normalized title overlap must be
+ * be corroborated by either the same known year and format or an equal
+ * positive episode total. Known contradictions and season/part ambiguity
+ * always block the merge.
+ */
+export function isSafeAutomaticExactTitleOrEpisodeMatch(
+  first: AnimeIdentity,
+  second: AnimeIdentity,
+): boolean {
+  if (first.id === second.id) return false;
+  const titleSet = (anime: AnimeIdentity) => new Set([
+    anime.titles.english,
+    anime.titles.romaji,
+    anime.titles.native,
+    anime.titles.russian,
+    ...anime.titles.synonyms,
+  ].filter((value): value is string => Boolean(value?.trim()))
+    .map(normalizeAnimeTitle)
+    .filter(Boolean));
+  const firstTitles = titleSet(first);
+  if (![...titleSet(second)].some((title) => firstTitles.has(title))) return false;
+  if (getExactIdentityDuplicateConflicts(first, second).length > 0) return false;
+  const season = getAnimeSeasonEvidence(first, second);
+  if (season.conflict || season.ambiguous) return false;
+
+  const firstYear = first.year ?? first.seasonYear ?? null;
+  const secondYear = second.year ?? second.seasonYear ?? null;
+  const firstKnownFormat = Boolean(first.format && first.format !== "UNKNOWN");
+  const secondKnownFormat = Boolean(second.format && second.format !== "UNKNOWN");
+  const sameKnownYearAndFormat = firstYear !== null &&
+    secondYear !== null &&
+    firstYear === secondYear &&
+    firstKnownFormat &&
+    secondKnownFormat &&
+    first.format === second.format;
+  const samePositiveEpisodeTotal = first.episodes != null &&
+    first.episodes > 0 &&
+    second.episodes === first.episodes;
+  return sameKnownYearAndFormat || samePositiveEpisodeTotal;
+}
+
+/**
  * Finds pairs that share an exact external identifier from the same service.
  * Similar titles are deliberately ignored: seasons, movies and specials may
  * have similar names while representing different works.
