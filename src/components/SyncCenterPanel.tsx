@@ -140,7 +140,8 @@ export function SyncCenterPanel({
                 logo={<div className={"sync-provider-mark sync-provider-mark--" + provider.id}>{provider.label.slice(0, 2).toUpperCase()}</div>}
                 name={provider.label}
                 status={<span className={"sync-provider-state" + (connected ? " is-connected" : "")}>{statusLabel}</span>}
-                description={
+                description={null}
+                info={
                   <>
                     <p className="sync-provider-capability"><span>{translate(locale, "sync", "receive")}</span> {capability.readable}</p>
                     <p className="sync-provider-capability"><span>{translate(locale, "sync", "send")}</span> {capability.writable}</p>
