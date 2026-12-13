@@ -278,7 +278,7 @@ export function parseShikimoriAccountList(
         updatedAtKnown,
 
         shikimoriRateId: raw.id,
-        originalScore: raw.score ?? 0,
+        originalScore: raw.score ?? null,
         scoreScale: 10,
         rewatches: raw.rewatches ?? 0,
         text: raw.text ?? "",
