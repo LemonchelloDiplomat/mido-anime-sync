@@ -3,6 +3,7 @@ import { translate, type AppLocale } from "../i18n.js";
 import type { AnimeIdentity, AnimeListEntry, AnimeStatus } from "../core/types.js";
 import { normalizeYummyLists, yummyTrackerApi, type YummyAccountStatus } from "../services/streaming-tracker-api.js";
 import { ProviderWriteQueueRunner, yummyAnimeProviderWriteQueue } from "../services/durable-provider-write-queue.js";
+import { ServiceCard } from "./ServiceCard.js";
 
 type LibraryRow = { anime: AnimeIdentity; entry: AnimeListEntry | undefined };
 type NormalizedRow = { anime: AnimeIdentity; entry: AnimeListEntry };
@@ -281,32 +282,31 @@ export function StreamingTrackerPanel({ items, onImport, onOpenConnections, loca
   }
 
   return <>
-    <article className="service-card streaming-tracker-provider" data-provider="yummyanime">
-      <header className="service-card__header">
-        <div className="service-card__identity">
-          <div className="service-card__logo integration-provider-mark integration-provider-mark--yummyanime" aria-hidden="true"><span>YA</span></div>
-          <h3 className="service-card__title">YummyAnime</h3>
-        </div>
-        <div className={"service-card__status integration-state " + (status?.connected ? "connected" : "")}>
+    <ServiceCard
+      className="streaming-tracker-provider"
+      logo={<div className="integration-provider-mark integration-provider-mark--yummyanime" aria-hidden="true"><span>YA</span></div>}
+      name="YummyAnime"
+      status={
+        <span className={"integration-state " + (status?.connected ? "connected" : "")}>
           {!status ? tr("checking") : status.connected ? tr("connected") : status.configured ? tr("notConnected") : tr("notConfigured")}
-        </div>
-      </header>
-      <div className="service-card__description integration-provider-info">
+        </span>
+      }
+      description={
         <p>{status?.connected
           ? fmt("connectedAccount", { username: status.username || tr("user") })
           : tr("yummyApiAuthorization")}{!status?.configured ? " " + tr("yummyTokenMissing") : ""}</p>
-      </div>
-      <div className="service-card__actions streaming-provider-actions">
-        {status?.connected ? <>
+      }
+      actions={
+        status?.connected ? <>
           <button className="add-button" disabled={busy} onClick={() => void importList()}>{busy ? tr("pleaseWait") : tr("importList")}</button>
           <button className="secondary-button" disabled={busy || options.length === 0} onClick={() => void syncStatuses()}>{tr("syncNow")}</button>
         </> : (
           <button className="secondary-button" type="button" onClick={onOpenConnections}>
             {locale === "ru" ? "Подключить" : tr("connect")}
           </button>
-        )}
-      </div>
-    </article>
+        )
+      }
+    />
     {status?.connected && <div className="streaming-provider-expanded sync-provider-grid-wide">
       <p>{fmt("yummyImportProgressNote", { count: importCount ?? tr("notChecked") })}</p>
       <div className="streaming-tracker-mapping">
