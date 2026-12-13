@@ -137,6 +137,50 @@ function mergeProviderMetadata(
   return result;
 }
 
+function mergeProviderSourceEntry(
+  existing: AnimeSourceEntry,
+  incoming: AnimeSourceEntry,
+): AnimeSourceEntry {
+  const existingMetadata = existing.sourceMetadata ?? {};
+  const incomingMetadata = incoming.sourceMetadata ?? {};
+  const known = (field: "status" | "progress" | "score" | "favorite") => ({
+    existing: existingMetadata[`${field}Known`] !== false,
+    incoming: incomingMetadata[`${field}Known`] !== false,
+  });
+  const statusKnown = known("status");
+  const progressKnown = known("progress");
+  const scoreKnown = known("score");
+  const favoriteKnown = known("favorite");
+  const incomingTimeKnown = incomingMetadata.updatedAtKnown !== false;
+  const existingTimeKnown = existingMetadata.updatedAtKnown !== false;
+  const incomingTime = Date.parse(incoming.updatedAt);
+  const existingTime = Date.parse(existing.updatedAt);
+  const useIncomingTime = incomingTimeKnown &&
+    (!existingTimeKnown || !Number.isFinite(existingTime) ||
+      (Number.isFinite(incomingTime) && incomingTime >= existingTime));
+  const sourceMetadata = mergeProviderMetadata(
+    existingMetadata as Record<string, unknown>,
+    incomingMetadata as Record<string, unknown>,
+  );
+  Object.assign(sourceMetadata, {
+    statusKnown: statusKnown.existing || statusKnown.incoming,
+    progressKnown: progressKnown.existing || progressKnown.incoming,
+    scoreKnown: scoreKnown.existing || scoreKnown.incoming,
+    favoriteKnown: favoriteKnown.existing || favoriteKnown.incoming,
+    updatedAtKnown: existingTimeKnown || incomingTimeKnown,
+  });
+  return {
+    ...structuredClone(existing),
+    ...structuredClone(incoming),
+    status: statusKnown.incoming ? incoming.status : existing.status,
+    progress: progressKnown.incoming ? incoming.progress : existing.progress,
+    score: scoreKnown.incoming ? incoming.score : existing.score,
+    favorite: favoriteKnown.incoming ? incoming.favorite : existing.favorite,
+    updatedAt: useIncomingTime ? incoming.updatedAt : existing.updatedAt,
+    sourceMetadata,
+  };
+}
+
 function mergeAnimeForAdapter(
   target: AnimeIdentity,
   source: AnimeIdentity,
@@ -880,8 +924,14 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     for (const entry of incoming.sourceEntries) {
       const key = JSON.stringify([entry.animeId, entry.source]);
       const existing = sourceByKey.get(key);
-      if (!existing || getTimestamp(entry.updatedAt) >= getTimestamp(existing.updatedAt)) {
+      if (!existing) {
         sourceByKey.set(key, structuredClone(entry));
+      } else if (entry.source === "local" || existing.source === "local") {
+        if (getTimestamp(entry.updatedAt) >= getTimestamp(existing.updatedAt)) {
+          sourceByKey.set(key, structuredClone(entry));
+        }
+      } else {
+        sourceByKey.set(key, mergeProviderSourceEntry(existing, entry));
       }
     }
     const sourceEntries = [...sourceByKey.values()];
