@@ -5599,3 +5599,28 @@ body {
 .streaming-provider-expanded {
   grid-column: 1 / -1;
 }
+
+
+.integration-settings > .integration-security-note {
+  grid-column: 1 / -1;
+}
+@media (max-width: 760px) {
+  .native-account-manager--connections .native-account-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+}
+.streaming-tracker-provider {
+  grid-template-columns: 44px minmax(0, 1fr) auto auto;
+}
+.streaming-tracker-provider .integration-state {
+  justify-self: end;
+}
+@media (max-width: 760px) {
+  .streaming-tracker-provider .integration-state,
+  .streaming-tracker-provider .streaming-provider-actions {
+    grid-column: 2;
+    justify-self: start;
+    justify-content: flex-start;
+  }
+}
