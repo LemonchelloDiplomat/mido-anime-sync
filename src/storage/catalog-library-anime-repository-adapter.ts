@@ -327,19 +327,20 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     const incomingMetadata = structuredClone(entry.sourceMetadata ?? {});
     const previousMetadata = structuredClone(existing?.providerMetadata ?? {});
     const metadata = mergeProviderMetadata(previousMetadata, incomingMetadata);
-    const fieldKnowledge = {} as ProviderLibraryEntry["fieldKnowledge"];
-    const values = {} as Pick<ProviderLibraryEntry, "status" | "progress" | "score" | "favorite">;
+    const fieldKnowledge: ProviderLibraryEntry["fieldKnowledge"] = {
+      status: incomingMetadata.statusKnown !== false || existing?.fieldKnowledge.status === true,
+      progress: incomingMetadata.progressKnown !== false || existing?.fieldKnowledge.progress === true,
+      score: incomingMetadata.scoreKnown !== false || existing?.fieldKnowledge.score === true,
+      favorite: incomingMetadata.favoriteKnown !== false || existing?.fieldKnowledge.favorite === true,
+    };
+    const values: Pick<ProviderLibraryEntry, "status" | "progress" | "score" | "favorite"> = {
+      status: incomingMetadata.statusKnown !== false ? entry.status : fieldKnowledge.status ? existing?.status ?? null : null,
+      progress: incomingMetadata.progressKnown !== false ? entry.progress : fieldKnowledge.progress ? existing?.progress ?? null : null,
+      score: incomingMetadata.scoreKnown !== false ? entry.score : fieldKnowledge.score ? existing?.score ?? null : null,
+      favorite: incomingMetadata.favoriteKnown !== false ? entry.favorite : fieldKnowledge.favorite ? existing?.favorite ?? null : null,
+    };
     for (const field of ["status", "progress", "score", "favorite"] as const) {
-      const incomingKnown = incomingMetadata[`${field}Known`] !== false;
-      const existingKnown = existing?.fieldKnowledge[field] === true;
-      const known = incomingKnown || existingKnown;
-      fieldKnowledge[field] = known;
-      values[field] = incomingKnown
-        ? entry[field]
-        : existingKnown && existing
-          ? existing[field]
-          : null;
-      metadata[`${field}Known`] = known;
+      metadata[`${field}Known`] = fieldKnowledge[field];
     }
     const incomingUpdatedAtKnown = incomingMetadata.updatedAtKnown !== false;
     const updatedAt = incomingUpdatedAtKnown
