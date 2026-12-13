@@ -269,5 +269,7 @@
   "remainingErrors": "残りのエラー",
   "originalFullScan": "最初の全件スキャン",
   "retryChecks": "再試行",
-  "originalResultsSaved": "最初の結果は保持されています"
+  "originalResultsSaved": "最初の結果は保持されています",
+  "historyEyebrow": "同期アクティビティ",
+  "copySessionId": "セッション ID をコピー"
 }
