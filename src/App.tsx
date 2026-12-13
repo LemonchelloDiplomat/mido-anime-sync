@@ -3510,7 +3510,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               libraryCount={library.length}
               integrationStatus={integrationStatus}
               integrationStatusError={integrationStatusError}
-              runtime={activeStreamingRuntime}
               accountSyncing={accountSyncing}
               sessions={historySessionRecords}
               operations={historyOperations}
