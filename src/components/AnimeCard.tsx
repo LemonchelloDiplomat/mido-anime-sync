@@ -68,16 +68,20 @@ export function AnimeCard({
   }, [posterUrl]);
 
   const status = userStatus ? statusConfig[userStatus] : null;
-  const validProgress =
+  const safeProgress =
     userStatus === "watching" &&
     progress !== null &&
     Number.isFinite(progress.current) &&
     Number.isFinite(progress.total) &&
-    progress.total > 0;
-  const progressPercent = validProgress
-    ? Math.min(100, Math.max(0, (progress.current / progress.total) * 100))
+    progress.total > 0
+      ? progress
+      : null;
+  const progressPercent = safeProgress
+    ? Math.min(100, Math.max(0, (safeProgress.current / safeProgress.total) * 100))
     : 0;
-  const showScore = userScore !== null && Number.isFinite(userScore) && userScore > 0;
+  const scoreLabel = userScore !== null && Number.isFinite(userScore) && userScore > 0
+    ? userScore.toFixed(1)
+    : null;
   const normalizedAltTitle = altTitle?.trim();
   const showAltTitle = Boolean(
     normalizedAltTitle &&
@@ -110,10 +114,10 @@ export function AnimeCard({
         </span>
       )}
 
-      {showScore && (
-        <span className="mido-anime-card__score" aria-label={`Моя оценка: ${userScore.toFixed(1)} из 10`}>
+      {scoreLabel !== null && (
+        <span className="mido-anime-card__score" aria-label={`Моя оценка: ${scoreLabel} из 10`}>
           <span aria-hidden="true">★</span>
-          {userScore.toFixed(1)}
+          {scoreLabel}
         </span>
       )}
 
@@ -127,14 +131,14 @@ export function AnimeCard({
         </span>
       )}
 
-      {validProgress && (
+      {safeProgress && (
         <span
           className="mido-anime-card__progress"
           role="progressbar"
-          aria-label={`Просмотрено ${progress.current} из ${progress.total}`}
+          aria-label={`Просмотрено ${safeProgress.current} из ${safeProgress.total}`}
           aria-valuemin={0}
-          aria-valuemax={progress.total}
-          aria-valuenow={Math.min(progress.total, Math.max(0, progress.current))}
+          aria-valuemax={safeProgress.total}
+          aria-valuenow={Math.min(safeProgress.total, Math.max(0, safeProgress.current))}
         >
           <span
             className="mido-anime-card__progress-fill"
