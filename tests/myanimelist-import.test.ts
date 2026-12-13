@@ -81,6 +81,7 @@ describe("MyAnimeList XML importer", () => {
       status: "COMPLETED",
       progress: 26,
       score: null,
+      sourceMetadata: { scoreKnown: true },
     });
     expect(snapshot.sourceEntries).toEqual(snapshot.entries);
   });
