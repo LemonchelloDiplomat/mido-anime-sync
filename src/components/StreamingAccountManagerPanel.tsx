@@ -37,6 +37,7 @@ interface Props {
   runtime: StreamingRuntime | null;
   initialStatuses?: Partial<Record<"animego" | "anixart", StreamingAccountStatus>>;
   onRetryRuntime?: () => void | Promise<void>;
+  onOpenConnections?: () => void;
   runtimeRefreshing?: boolean;
   runtimeRefreshError?: string;
   onImportAnimeGoList?: (result: AnimeGoAccountListResponse) => Promise<void>;
@@ -52,6 +53,7 @@ export function StreamingAccountManagerPanel({
   runtime,
   initialStatuses,
   onRetryRuntime,
+  onOpenConnections,
   runtimeRefreshing = false,
   runtimeRefreshError = "",
   onImportAnimeGoList,
@@ -605,6 +607,13 @@ export function StreamingAccountManagerPanel({
                 )}
                 </>
               ) : null}
+              {showActions && !connected && (
+                <div className="native-account-actions">
+                  <button className="secondary-button" type="button" onClick={onOpenConnections} disabled={!onOpenConnections}>
+                    {tr("connect")}
+                  </button>
+                </div>
+              )}
               {connected && runtime && showConnections && (
                 <div className="native-account-actions">
                   <button className="secondary-button" type="button" onClick={() => void disconnect(provider.id)} disabled={disconnecting !== null}>
