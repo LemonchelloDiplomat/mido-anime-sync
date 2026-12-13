@@ -14,8 +14,9 @@ const ROOT = process.cwd();
 const DATA_DIR = path.join(ROOT, ".local-data");
 const TOKEN_FILE = path.join(DATA_DIR, "tokens.enc.json");
 const KEY_FILE = path.join(DATA_DIR, "local.key");
-const PORT = Number(process.env.PORT || 3001);
-const HOST = process.env.HOST || "127.0.0.1";
+let PORT;
+let HOST;
+let localEnvFileLoaded = false;
 const MAL_API = "https://api.myanimelist.net/v2";
 const MAL_OAUTH = "https://myanimelist.net/v1/oauth2";
 const ANILIST_GRAPHQL = "https://graphql.anilist.co";
@@ -341,6 +342,8 @@ async function handleRequest(request, response) {
     const tokens = await readTokens();
     return sendJson(response, 200, {
       server: { ok: true, mode: "local" },
+      configuration: { envFileLoaded: localEnvFileLoaded },
+      yummyanime: { configured: Boolean(process.env.YUMMY_APPLICATION_TOKEN) },
       myanimelist: {
         configured: Boolean(process.env.MAL_CLIENT_ID),
         connected: Boolean(tokens.mal?.refreshToken || tokens.mal?.accessToken),
@@ -900,6 +903,9 @@ async function handleRequest(request, response) {
 }
 
 await loadLocalEnv();
+localEnvFileLoaded = true;
+PORT = Number(process.env.PORT || 3001);
+HOST = process.env.HOST || "127.0.0.1";
 const server = createServer((request, response) => {
   void handleRequest(request, response).catch((error) => {
     console.error("[api]", error);
@@ -911,6 +917,9 @@ server.listen(PORT, HOST, () => {
   console.log("mido-anime-sync API: http://" + HOST + ":" + PORT);
   console.log("MyAnimeList: " + (process.env.MAL_CLIENT_ID ? "configured" : "not configured"));
   console.log("AniList: " + (process.env.ANILIST_CLIENT_ID ? "configured" : "not configured"));
+  console.log("Shikimori: " + (process.env.SHIKIMORI_CLIENT_ID && process.env.SHIKIMORI_CLIENT_SECRET ? "configured" : "not configured"));
+  console.log("YummyAnime: " + (process.env.YUMMY_APPLICATION_TOKEN ? "configured" : "not configured"));
+  console.log("Local env file: " + (localEnvFileLoaded ? "loaded" : "not found"));
 });
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => server.close(() => process.exit(0)));
