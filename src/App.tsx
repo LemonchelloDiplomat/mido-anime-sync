@@ -187,6 +187,18 @@ function getAnimeCardStatus(status: AnimeStatus | undefined): AnimeCardStatus {
   return "dropped";
 }
 
+function getAnimeCardStatusLabel(locale: AppLocale, status: AnimeCardStatus): string | undefined {
+  if (!status) return undefined;
+  const sourceStatus: Record<Exclude<AnimeCardStatus, null>, AnimeStatus> = {
+    watching: "WATCHING",
+    completed: "COMPLETED",
+    planned: "PLANNING",
+    "on-hold": "ON_HOLD",
+    dropped: "DROPPED",
+  };
+  return getStatusLabel(locale, sourceStatus[status]);
+}
+
 function getAnimeCardProgress(
   entry: AnimeListEntry | undefined,
   totalEpisodes: number | null | undefined,
@@ -4215,6 +4227,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       formatLabel={translate(appLocale, "library", anime.format === "MOVIE" ? "formatMovie" : "formatTv")}
                       year={anime.year ?? null}
                       userStatus={status}
+                      statusLabel={getAnimeCardStatusLabel(appLocale, status)}
                       userScore={entry?.score == null ? null : entry.score / 10}
                       progress={getAnimeCardProgress(entry, anime.episodes)}
                       priority={index === 0}
@@ -4294,6 +4307,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       formatLabel={translate(appLocale, "library", anime.format === "MOVIE" ? "formatMovie" : "formatTv")}
                       year={anime.year}
                       userStatus={entry?.sourceMetadata?.statusKnown === false ? null : getAnimeCardStatus(entry?.status)}
+                      statusLabel={getAnimeCardStatusLabel(appLocale, entry?.sourceMetadata?.statusKnown === false ? null : getAnimeCardStatus(entry?.status))}
                       userScore={entry?.score == null ? null : entry.score / 10}
                       progress={getAnimeCardProgress(entry, anime.episodes)}
                       onClick={anime.externalIds.anilist ? () => openAnimeDetails(anime) : undefined}
@@ -4336,6 +4350,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                         formatLabel={translate(appLocale, "library", anime.format === "MOVIE" ? "formatMovie" : "formatTv")}
                         year={anime.year}
                         userStatus={existing?.entry?.sourceMetadata?.statusKnown === false ? null : getAnimeCardStatus(existing?.entry?.status)}
+                        statusLabel={getAnimeCardStatusLabel(appLocale, existing?.entry?.sourceMetadata?.statusKnown === false ? null : getAnimeCardStatus(existing?.entry?.status))}
                         userScore={existing?.entry?.score == null ? null : existing.entry.score / 10}
                         progress={getAnimeCardProgress(existing?.entry, anime.episodes)}
                         onClick={() => openAnimeDetails(anime)}
