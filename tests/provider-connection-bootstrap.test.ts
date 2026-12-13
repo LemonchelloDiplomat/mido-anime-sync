@@ -83,6 +83,7 @@ describe("startup provider connection restoration", () => {
     const result = await restoreProviderConnections(runtime, {
       getIntegrationStatus: async () => integrations,
       getYummyAnimeStatus: async () => { throw new Error("YummyAnime unavailable"); },
+      statusRetryAttempts: 1,
     });
 
     expect(result.integrations).toEqual(integrations);
@@ -109,6 +110,30 @@ describe("startup provider connection restoration", () => {
     expect(result.integrations).toEqual(integrations);
     expect(result.yummyAnime).toEqual(yummyAnime);
     expect(result.streamingAccounts).toEqual({});
+  });
+
+
+  it("retries local status checks while the Node sidecar is starting", async () => {
+    const getIntegrationStatus = vi.fn()
+      .mockRejectedValueOnce(new Error("API not ready"))
+      .mockResolvedValue(integrations);
+    const getYummyAnimeStatus = vi.fn()
+      .mockRejectedValueOnce(new Error("API not ready"))
+      .mockRejectedValueOnce(new Error("API not ready"))
+      .mockResolvedValue(yummyAnime);
+
+    const result = await restoreProviderConnections(null, {
+      getIntegrationStatus,
+      getYummyAnimeStatus,
+      statusRetryAttempts: 3,
+      statusRetryDelayMs: 0,
+    });
+
+    expect(getIntegrationStatus).toHaveBeenCalledTimes(2);
+    expect(getYummyAnimeStatus).toHaveBeenCalledTimes(3);
+    expect(result.integrations).toEqual(integrations);
+    expect(result.yummyAnime).toEqual(yummyAnime);
+    expect(result.errors).toEqual({});
   });
 
   it("reports missing native adapters without attempting unsupported restores", async () => {
