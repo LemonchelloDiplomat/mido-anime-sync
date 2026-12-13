@@ -47,6 +47,7 @@ function isAnixartOnly(anime: AnimeIdentity): boolean {
 
 function isProviderStub(anime: AnimeIdentity): boolean {
   if (isProviderKeyedIdentity(anime) || isAnixartOnly(anime)) return true;
+  if (anime.id.startsWith("mido:")) return false;
   const hasProviderId = Object.values(getIdentityExternalIds(anime)).some((value) => Boolean(value?.trim()));
   return hasProviderId &&
     !anime.posterUrl?.trim() &&
