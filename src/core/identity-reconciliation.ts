@@ -127,7 +127,7 @@ export function isSafeAutomaticExactTitleMatch(
 
 /**
  * Automatic title-based merge gate. An exact normalized title overlap must be
- * be corroborated by either the same known year and format or an equal
+ * corroborated by either the same known year and format or an equal
  * positive episode total. Known contradictions and season/part ambiguity
  * always block the merge.
  */
