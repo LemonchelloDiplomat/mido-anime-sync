@@ -556,9 +556,21 @@ describe("CatalogLibraryRepository", () => {
     const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
     try {
       await storage.replaceSidecarCollection("otherStore:appMetadata", [{ key: "theme", value: "dark", updatedAt: "old" }]);
-      await storage.replaceSidecarCollection("otherStore:syncOperations", [
-        { id: "old-pending", sessionId: "old-session", provider: "mal", status: "pending", createdAt: "old", updatedAt: "old" },
-      ]);
+      await adapter.saveSyncOperations([{
+        id: "old-pending", sessionId: "old-session", provider: "mal", direction: "local",
+        kind: "update", animeId: catalogId,
+        entry: {
+          animeId: catalogId, source: "local", status: "WATCHING", progress: 3,
+          score: null, favorite: false, updatedAt: "2026-12-08T09:00:00.000Z",
+        },
+        status: "pending", attempts: 0,
+        createdAt: "2026-12-08T09:00:00.000Z", updatedAt: "2026-12-08T09:00:00.000Z",
+      }]);
+      await adapter.saveSyncSession({
+        sessionId: "old-session", provider: "mal", status: "running",
+        startedAt: "2026-12-08T09:00:00.000Z", operationCount: 1, succeededCount: 0,
+        failedCount: 0, pendingCount: 1, unchangedCount: 0, conflictCount: 0, recoveredCount: 0,
+      });
       const anime = {
         id: "mido:restored" as CatalogAnimeId,
         titles: { english: "Restored anime", synonyms: ["Alias"] },
@@ -675,12 +687,14 @@ describe("CatalogLibraryRepository", () => {
       expect(await adapter.getConflictResolution(anime.id)).toMatchObject({
         animeId: anime.id, status: "WATCHING", fingerprint: "source-fingerprint",
       });
-      expect(await adapter.getSyncOperations()).toMatchObject([
-        { id: "restored-op", status: "cancelled" },
-      ]);
-      expect(await adapter.getSyncSessions()).toMatchObject([
-        { sessionId: "restored-session", status: "cancelled", pendingCount: 0 },
-      ]);
+      expect(await adapter.getSyncOperations()).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: "old-pending", status: "cancelled" }),
+        expect.objectContaining({ id: "restored-op", status: "cancelled" }),
+      ]));
+      expect(await adapter.getSyncSessions()).toEqual(expect.arrayContaining([
+        expect.objectContaining({ sessionId: "old-session", status: "cancelled", pendingCount: 0 }),
+        expect.objectContaining({ sessionId: "restored-session", status: "cancelled", pendingCount: 0 }),
+      ]));
       expect(await storage.getSidecarCollection("otherStore:appMetadata"))
         .toEqual([{ key: "theme", value: "dark", updatedAt: "old" }]);
     } finally {
