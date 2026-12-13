@@ -237,7 +237,7 @@ export function LibraryReconciliationPanel({ library, repository, onReconciled }
       }
 
       const plans = [...proposed.values()].filter((plan) => !ambiguousSourceIds.has(plan.source.id));
-      const previews = [];
+      const mergeablePlans: MergePlan[] = [];
       let blocked = 0;
       const blockedReasons: string[] = [];
       for (const plan of plans) {
@@ -251,7 +251,7 @@ export function LibraryReconciliationPanel({ library, repository, onReconciled }
             blockedReasons.push(titleOf(plan.source) + ': ' + (preview.conflicts.join('; ') || 'Merge preview blocked.'));
             continue;
           }
-          previews.push(preview);
+          mergeablePlans.push(plan);
         } catch (cause) {
           blocked += 1;
           blockedReasons.push(titleOf(plan.source) + ': ' + (cause instanceof Error ? cause.message : String(cause)));
@@ -259,16 +259,27 @@ export function LibraryReconciliationPanel({ library, repository, onReconciled }
       }
 
       let merged = 0;
-      if (previews.length > 0) {
+      if (mergeablePlans.length > 0) {
         const backupSaved = await saveAutomaticBackup(repository);
         if (!backupSaved) throw new Error("Не удалось сохранить резервную копию. Библиотека не изменена.");
-        for (const preview of previews) {
+        for (const plan of mergeablePlans) {
           try {
-            await repository.confirmAnimeMerge(preview);
+            // Merge fingerprints cover the whole repository snapshot. Rebuild
+            // the preview after every preceding merge so it cannot go stale.
+            const freshPreview = await repository.previewAnimeMerge(plan.source.id, plan.target.id, {
+              localEntryFieldChoices: {},
+              externalIdsToAdd: plan.externalIdsToAdd,
+            });
+            if (!freshPreview.canMerge) {
+              blocked += 1;
+              blockedReasons.push(titleOf(plan.source) + ': ' + (freshPreview.conflicts.join('; ') || 'Merge preview became blocked.'));
+              continue;
+            }
+            await repository.confirmAnimeMerge(freshPreview);
             merged += 1;
           } catch (cause) {
             blocked += 1;
-            blockedReasons.push(titleOf(preview.sourceAnime) + ': ' + (cause instanceof Error ? cause.message : String(cause)));
+            blockedReasons.push(titleOf(plan.source) + ': ' + (cause instanceof Error ? cause.message : String(cause)));
           }
         }
       }
