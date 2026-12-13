@@ -3615,17 +3615,28 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                           <div>
                             <span className="history-session-date">{formatHistoryDate(session.createdAt)}</span>
                             <h2>{getProviderLabel(session.provider)}</h2>
-                            <small>{session.sessionId}</small>
+                            <div className="history-session-id-row">
+                              <small className="history-session-id" title={session.sessionId}>{session.sessionId}</small>
+                              <button
+                                className="history-copy-id"
+                                type="button"
+                                title={appLocale === "ru" ? "Скопировать ID сессии" : appLocale === "ja" ? "セッション ID をコピー" : "Copy session ID"}
+                                aria-label={appLocale === "ru" ? "Скопировать ID сессии" : appLocale === "ja" ? "セッション ID をコピー" : "Copy session ID"}
+                                onClick={() => { void navigator.clipboard?.writeText(session.sessionId); }}
+                              >
+                                <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8" height="9" rx="1.5" /><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" /></svg>
+                              </button>
+                            </div>
                             <span className={"history-session-status " + session.status}>
                               {session.status === "running" ? translate(appLocale, "sync", "running") : session.status === "succeeded" ? translate(appLocale, "sync", "success") : session.status === "failed" ? translate(appLocale, "sync", "failed") : translate(appLocale, "sync", "cancelled")}
                             </span>
                           </div>
                           <div className="history-session-summary">
-                            <span className="history-count-success">✓ {succeeded}</span>
-                            {pending > 0 && <span className="history-count-pending">◷ {pending}</span>}
-                            {failed > 0 && <span className="history-count-failed">! {failed}</span>}
-                            <span>{session.operationCount} {translate(appLocale, "sync", "operations")}</span>
-                            {session.unchangedCount > 0 && <span>{session.unchangedCount} {translate(appLocale, "sync", "unchanged")}</span>}
+                            <span className="history-stat-badge history-stat-badge--success" title={translate(appLocale, "sync", "successCount")}>✓ {succeeded} {translate(appLocale, "sync", "successCount")}</span>
+                            {pending > 0 && <span className="history-stat-badge history-stat-badge--pending">◷ {pending} {translate(appLocale, "sync", "pending")}</span>}
+                            {failed > 0 && <span className="history-stat-badge history-stat-badge--failed">! {failed} {translate(appLocale, "sync", "errorCount")}</span>}
+                            <span className="history-stat-badge history-stat-badge--neutral">↻ {session.operationCount} {translate(appLocale, "sync", "operations")}</span>
+                            <span className="history-stat-badge history-stat-badge--muted">· {session.unchangedCount} {translate(appLocale, "sync", "unchanged")}</span>
                             {hasUnfinished && (
                               <button
                                 className="secondary-button"
