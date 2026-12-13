@@ -34,7 +34,6 @@ const PROVIDERS: ProviderCard[] = [
 interface Props {
   locale: AppLocale;
   view?: "connections" | "actions";
-  onMigrateAnixartMetadata?: () => Promise<{ scanned: number; eligible: number; updated: number; skipped: number; updatedFields: Record<string, number>; errors: Array<{ animeId: string; message: string }> }>;
   runtime: StreamingRuntime | null;
   initialStatuses?: Partial<Record<"animego" | "anixart", StreamingAccountStatus>>;
   onRetryRuntime?: () => void | Promise<void>;
@@ -62,7 +61,6 @@ export function StreamingAccountManagerPanel({
   onGetAnimeGoConflicts,
   onResolveAnimeGoConflict,
   onImportAnixartList,
-  onMigrateAnixartMetadata,
 }: Props) {
   const showConnections = view === "connections";
   const showActions = view === "actions";
@@ -94,8 +92,6 @@ export function StreamingAccountManagerPanel({
   const [anixartImporting, setAnixartImporting] = useState(false);
   const [anixartImportMessage, setAnixartImportMessage] = useState("");
   const [error, setError] = useState("");
-  const [metadataMigrationLoading, setMetadataMigrationLoading] = useState(false);
-  const [metadataMigrationMessage, setMetadataMigrationMessage] = useState("");
 
   const refresh = useCallback(async () => {
     if (!runtime) {
@@ -363,30 +359,6 @@ export function StreamingAccountManagerPanel({
     };
   }, [Boolean(onSyncAnimeGo), statuses.animego?.connected, onGetAnimeGoConflicts]);
 
-  async function migrateAnixartMetadata() {
-    if (!onMigrateAnixartMetadata || metadataMigrationLoading) return;
-    setMetadataMigrationLoading(true);
-    setMetadataMigrationMessage("");
-    setError("");
-    try {
-      const result = await onMigrateAnixartMetadata();
-      const fields = Object.entries(result.updatedFields)
-        .map(([field, count]) => field + ": " + count)
-        .join(", ");
-      setMetadataMigrationMessage(fmt("anixartMetadataMigrationSummary", {
-        scanned: result.scanned,
-        updated: result.updated,
-        unchanged: result.scanned - result.updated,
-        fields: fields ? fmt("fieldsFilled", { fields }) : "",
-        errors: result.errors.length ? fmt("errorsCount", { count: result.errors.length }) : "",
-      }));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : tr("anixartMetadataMigrationFailed"));
-    } finally {
-      setMetadataMigrationLoading(false);
-    }
-  }
-
   async function importAnimeGoList() {
     if (!listPreview || !onImportAnimeGoList) return;
     setListImporting(true);
@@ -406,18 +378,6 @@ export function StreamingAccountManagerPanel({
     <>
       {error && <div className="error-message sync-provider-grid-message" role="alert">{error}</div>}
 
-      {showActions && onMigrateAnixartMetadata && (
-        <div className="native-account-list-preview sync-provider-grid-wide">
-          <h4>{tr("anixartMetadataTitle")}</h4>
-          <p>{tr("anixartMetadataDescription")}</p>
-          <button className="secondary-button" type="button" onClick={() => void migrateAnixartMetadata()} disabled={metadataMigrationLoading}>
-            {metadataMigrationLoading ? tr("updatingMetadata") : tr("enrichExistingLibrary")}
-          </button>
-          {metadataMigrationMessage && <p role="status">{metadataMigrationMessage}</p>}
-        </div>
-      )}
-
-      
         {PROVIDERS.map((provider) => {
           const supported = runtime?.accounts.hasAdapter(provider.id) ?? false;
           const status = statuses[provider.id];
@@ -447,9 +407,17 @@ export function StreamingAccountManagerPanel({
               }
               name={provider.name}
               status={<span className={"integration-state" + (connected ? " connected" : "")}>{stateLabel}</span>}
-              description={
+              info={showActions ? (
+                <>
+                  <p>{tr(provider.descriptionKey)}</p>
+                  <p>{connected && status?.accountLabel ? tr("accountLabel").replace("{{account}}", status.accountLabel) : tr(provider.limitationKey)}</p>
+                  {provider.id === "animego" && runtime?.platform === "windows-native" && (
+                    <p>{tr("autoSyncScheduleNote")}</p>
+                  )}
+                </>
+              ) : undefined}
+              description={showActions ? null : (
                 <div className="native-account-info">
-
                 <p>{tr(provider.descriptionKey)}</p>
                 <small>{connected && status?.accountLabel ? tr("accountLabel").replace("{{account}}", status.accountLabel) : tr(provider.limitationKey)}</small>
 
@@ -496,7 +464,7 @@ export function StreamingAccountManagerPanel({
                   </div>
                 )}
                 </div>
-              }
+              )}
               actions={
                 <>
 {connected && runtime && showActions ? (
@@ -581,9 +549,6 @@ export function StreamingAccountManagerPanel({
                       </article>
                     ))}
                   </div>
-                )}
-                {provider.id === "animego" && runtime.platform === "windows-native" && (
-                  <small>{tr("autoSyncScheduleNote")}</small>
                 )}
                 </>
               ) : null}
