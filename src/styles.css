@@ -5429,9 +5429,6 @@ body {
   margin: 0;
   padding: 0;
 }
-.native-account-manager--connections .native-account-list {
-  display: contents;
-}
 .native-account-card--yummyanime {
   grid-template-columns: 44px minmax(0, 1fr) !important;
 }
