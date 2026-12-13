@@ -1,10 +1,13 @@
 import type { PosterAuditRow } from "../hooks/usePosterAudit.js";
+import { translate, type AppLocale } from "../i18n.js";
 
 export function PosterAuditPanel({
   rows,
+  locale,
   onClear,
 }: {
   rows: PosterAuditRow[];
+  locale: AppLocale;
   onClear: () => void;
 }) {
   const sourceCounts = new Map<string, number>();
@@ -18,17 +21,17 @@ export function PosterAuditPanel({
     <section className="poster-audit" aria-labelledby="poster-audit-title">
       <header className="poster-audit-header">
         <div>
-          <h3 id="poster-audit-title">Аудит разрешения постеров</h3>
-          <p>Фактические размеры загруженных изображений в карточках библиотеки. Один URL учитывается один раз для каждого источника.</p>
+          <h3 id="poster-audit-title">{translate(locale, "common", "posterAuditTitle")}</h3>
+          <p>{translate(locale, "common", "posterAuditDescription")}</p>
         </div>
         <div className="poster-audit-actions">
-          <strong>{rows.length} изображений</strong>
-          <button type="button" className="small-action" onClick={onClear} disabled={rows.length === 0}>Очистить</button>
+          <strong>{rows.length} {translate(locale, "common", "posterAuditImages")}</strong>
+          <button type="button" className="small-action" onClick={onClear} disabled={rows.length === 0}>{translate(locale, "common", "clear")}</button>
         </div>
       </header>
 
       {rows.length === 0 ? (
-        <p className="poster-audit-empty">Дождитесь загрузки постеров в библиотеке, чтобы собрать размеры изображений.</p>
+        <p className="poster-audit-empty">{translate(locale, "common", "posterAuditEmpty")}</p>
       ) : (
         <>
           <div className="poster-audit-sources">
@@ -43,11 +46,11 @@ export function PosterAuditPanel({
             <table className="poster-audit-table">
               <thead>
                 <tr>
-                  <th>Источник</th>
-                  <th>CDN / host</th>
-                  <th>Размер</th>
-                  <th>Соотношение</th>
-                  <th>Загружен</th>
+                  <th>{translate(locale, "common", "source")}</th>
+                  <th>{translate(locale, "common", "posterAuditHost")}</th>
+                  <th>{translate(locale, "common", "posterAuditDimensions")}</th>
+                  <th>{translate(locale, "common", "posterAuditRatio")}</th>
+                  <th>{translate(locale, "common", "posterAuditLoaded")}</th>
                   <th>URL</th>
                 </tr>
               </thead>
@@ -59,7 +62,7 @@ export function PosterAuditPanel({
                     <td>{row.naturalWidth} × {row.naturalHeight}</td>
                     <td>{(row.naturalWidth / row.naturalHeight).toFixed(3)}</td>
                     <td>{row.loadedAt}</td>
-                    <td><a href={row.url} target="_blank" rel="noreferrer">Открыть</a></td>
+                    <td><a href={row.url} target="_blank" rel="noreferrer">{translate(locale, "common", "open")}</a></td>
                   </tr>
                 ))}
               </tbody>
