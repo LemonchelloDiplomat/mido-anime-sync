@@ -578,10 +578,7 @@ export function StreamingAccountManagerPanel({
                             {resolvingConflict === conflict.id ? tr("saving") : tr("acceptAnimeGo")}
                           </button>
                         </div>
-                      
-                </>
-              }
-            />
+                      </article>
                     ))}
                   </div>
                 )}
@@ -604,7 +601,10 @@ export function StreamingAccountManagerPanel({
                   </button>
                 </div>
               )}
-            </article>
+            
+                </>
+              }
+            />
           );
         })}
         {showConnections && <YummyAnimeConnectionCard locale={locale} />}
