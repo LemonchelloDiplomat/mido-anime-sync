@@ -1790,6 +1790,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       ));
       setSettingsOpen(false);
       setDataOpen(false);
+      setSyncCenterOpen(false);
       setLibraryOpen(true);
 
       if (provider === "shikimori") {
