@@ -779,7 +779,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       .then((result) => {
         if (!active) return;
         if (result.integrations) setIntegrationStatus(result.integrations);
-        if (result.yummyAnime) setYummyAnimeConnectionStatus(result.yummyAnime);
         setIntegrationStatusError(result.errors.integrations ?? "");
       })
       .finally(() => { if (active) setIntegrationStatusLoading(false); });
@@ -3482,6 +3481,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 onRetryRuntime={retryStreamingRuntime}
                 runtimeRefreshing={runtimeRefreshing}
                 runtimeRefreshError={runtimeRefreshError}
+                onSyncAnimeGo={syncAnimeGoAccount}
+                onGetAnimeGoConflicts={listAnimeGoConflicts}
               />
               </Suspense>
               <div className="integration-security-note">
