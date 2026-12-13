@@ -115,7 +115,7 @@ export function normalizeAnimeGoAccountList(
   }
 
   const rows: NormalizedAnimeGoAccountList["rows"] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, number>();
   let skipped = 0;
   for (const value of payload.entries) {
     if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -125,11 +125,10 @@ export function normalizeAnimeGoAccountList(
     const raw = value as Partial<AnimeGoAccountRawEntry>;
     const animeId = String(raw.animeId ?? "").trim();
     const title = String(raw.title ?? "").trim();
-    if (!/^\d+$/.test(animeId) || !title || title.length > 300 || seen.has(animeId)) {
+    if (!/^\d+$/.test(animeId) || !title || title.length > 300) {
       skipped += 1;
       continue;
     }
-    seen.add(animeId);
     const originalTitle = typeof raw.originalTitle === "string" ? raw.originalTitle.trim().slice(0, 300) : "";
     const scoreValue = raw.score == null || raw.score === "" ? null : Number(raw.score);
     const scoreKnown = scoreValue !== null && Number.isFinite(scoreValue) && scoreValue >= 1 && scoreValue <= 10;
@@ -171,6 +170,34 @@ export function normalizeAnimeGoAccountList(
         favoriteKnown: false,
       },
     };
+    const existingIndex = seen.get(animeId);
+    if (existingIndex !== undefined) {
+      const existing = rows[existingIndex]!;
+      const existingMetadata = existing.entry.sourceMetadata ?? {};
+      const incomingMetadata = entry.sourceMetadata ?? {};
+      const existingProgressKnown = existingMetadata.progressKnown === true;
+      const incomingProgressKnown = incomingMetadata.progressKnown === true;
+      const existingScoreKnown = existingMetadata.scoreKnown === true;
+      const incomingScoreKnown = incomingMetadata.scoreKnown === true;
+      rows[existingIndex] = {
+        anime: mergeAnimeGoTitleMetadata(existing.anime, anime),
+        entry: {
+          ...existing.entry,
+          progress: existingProgressKnown ? existing.entry.progress : incomingProgressKnown ? entry.progress : existing.entry.progress,
+          score: existingScoreKnown ? existing.entry.score : incomingScoreKnown ? entry.score : existing.entry.score,
+          sourceMetadata: {
+            ...existingMetadata,
+            ...incomingMetadata,
+            progressKnown: existingProgressKnown || incomingProgressKnown,
+            scoreKnown: existingScoreKnown || incomingScoreKnown,
+            episodesTotal: existingMetadata.episodesTotal ?? incomingMetadata.episodesTotal ?? null,
+            originalScore: incomingScoreKnown ? incomingMetadata.originalScore : existingMetadata.originalScore ?? incomingMetadata.originalScore ?? null,
+          },
+        },
+      };
+      continue;
+    }
+    seen.set(animeId, rows.length);
     rows.push({ anime, entry });
   }
   return { status, rows, skipped };
