@@ -234,5 +234,6 @@
   "posterAuditRatio": "縦横比",
   "posterAuditLoaded": "読み込み時刻",
   "clear": "クリア",
-  "open": "開く"
+  "open": "開く",
+  "verifyRemoteWriteFailed": "リモート書き込みの結果を確認できませんでした:"
 }
