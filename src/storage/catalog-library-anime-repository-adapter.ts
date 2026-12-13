@@ -137,46 +137,56 @@ function mergeProviderMetadata(
   return result;
 }
 
+function isIncomingEntryNewer(
+  incoming: Pick<AnimeSourceEntry, "updatedAt">,
+  existing: Pick<AnimeSourceEntry, "updatedAt">,
+): boolean {
+  const incomingTime = Date.parse(incoming.updatedAt);
+  const existingTime = Date.parse(existing.updatedAt);
+  return Number.isFinite(incomingTime) &&
+    (!Number.isFinite(existingTime) || incomingTime >= existingTime);
+}
+
 function mergeProviderSourceEntry(
   existing: AnimeSourceEntry,
   incoming: AnimeSourceEntry,
 ): AnimeSourceEntry {
   const existingMetadata = existing.sourceMetadata ?? {};
   const incomingMetadata = incoming.sourceMetadata ?? {};
-  const known = (field: "status" | "progress" | "score" | "favorite") => ({
+  const incomingIsNewer = isIncomingEntryNewer(incoming, existing);
+  const knowledge = (field: "status" | "progress" | "score" | "favorite") => ({
     existing: existingMetadata[`${field}Known`] !== false,
     incoming: incomingMetadata[`${field}Known`] !== false,
   });
-  const statusKnown = known("status");
-  const progressKnown = known("progress");
-  const scoreKnown = known("score");
-  const favoriteKnown = known("favorite");
-  const incomingTimeKnown = incomingMetadata.updatedAtKnown !== false;
-  const existingTimeKnown = existingMetadata.updatedAtKnown !== false;
-  const incomingTime = Date.parse(incoming.updatedAt);
-  const existingTime = Date.parse(existing.updatedAt);
-  const useIncomingTime = incomingTimeKnown &&
-    (!existingTimeKnown || !Number.isFinite(existingTime) ||
-      (Number.isFinite(incomingTime) && incomingTime >= existingTime));
-  const sourceMetadata = mergeProviderMetadata(
-    existingMetadata as Record<string, unknown>,
-    incomingMetadata as Record<string, unknown>,
-  );
+  const statusKnown = knowledge("status");
+  const progressKnown = knowledge("progress");
+  const scoreKnown = knowledge("score");
+  const favoriteKnown = knowledge("favorite");
+  const sourceMetadata = incomingIsNewer
+    ? mergeProviderMetadata(existingMetadata as Record<string, unknown>, incomingMetadata as Record<string, unknown>)
+    : mergeProviderMetadata(incomingMetadata as Record<string, unknown>, existingMetadata as Record<string, unknown>);
   Object.assign(sourceMetadata, {
     statusKnown: statusKnown.existing || statusKnown.incoming,
     progressKnown: progressKnown.existing || progressKnown.incoming,
     scoreKnown: scoreKnown.existing || scoreKnown.incoming,
     favoriteKnown: favoriteKnown.existing || favoriteKnown.incoming,
-    updatedAtKnown: existingTimeKnown || incomingTimeKnown,
+    updatedAtKnown: incomingIsNewer
+      ? incomingMetadata.updatedAtKnown !== false
+      : existingMetadata.updatedAtKnown !== false,
   });
+  const select = <T,>(field: "status" | "progress" | "score" | "favorite", values: {
+    existing: T; incoming: T; existingKnown: boolean; incomingKnown: boolean;
+  }): T => values.incomingKnown && (incomingIsNewer || !values.existingKnown)
+    ? values.incoming
+    : values.existingKnown ? values.existing : values.incoming;
   return {
     ...structuredClone(existing),
     ...structuredClone(incoming),
-    status: statusKnown.incoming ? incoming.status : existing.status,
-    progress: progressKnown.incoming ? incoming.progress : existing.progress,
-    score: scoreKnown.incoming ? incoming.score : existing.score,
-    favorite: favoriteKnown.incoming ? incoming.favorite : existing.favorite,
-    updatedAt: useIncomingTime ? incoming.updatedAt : existing.updatedAt,
+    status: select("status", { existing: existing.status, incoming: incoming.status, ...statusKnown }),
+    progress: select("progress", { existing: existing.progress, incoming: incoming.progress, ...progressKnown }),
+    score: select("score", { existing: existing.score, incoming: incoming.score, ...scoreKnown }),
+    favorite: select("favorite", { existing: existing.favorite, incoming: incoming.favorite, ...favoriteKnown }),
+    updatedAt: incomingIsNewer ? incoming.updatedAt : existing.updatedAt,
     sourceMetadata,
   };
 }
@@ -370,26 +380,43 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     const existing = await this.repository.getProviderEntryByExternalId(entry.source, externalId, ownerId);
     const incomingMetadata = structuredClone(entry.sourceMetadata ?? {});
     const previousMetadata = structuredClone(existing?.providerMetadata ?? {});
-    const metadata = mergeProviderMetadata(previousMetadata, incomingMetadata);
+    const incomingIsNewer = !existing || isIncomingEntryNewer(entry, {
+      updatedAt: existing.updatedAt ?? existing.fetchedAt ?? new Date(0).toISOString(),
+    });
+    const metadata = incomingIsNewer
+      ? mergeProviderMetadata(previousMetadata, incomingMetadata)
+      : mergeProviderMetadata(incomingMetadata, previousMetadata);
+    const incomingKnowledge = {
+      status: incomingMetadata.statusKnown !== false,
+      progress: incomingMetadata.progressKnown !== false,
+      score: incomingMetadata.scoreKnown !== false,
+      favorite: incomingMetadata.favoriteKnown !== false,
+    };
     const fieldKnowledge: ProviderLibraryEntry["fieldKnowledge"] = {
-      status: incomingMetadata.statusKnown !== false || existing?.fieldKnowledge.status === true,
-      progress: incomingMetadata.progressKnown !== false || existing?.fieldKnowledge.progress === true,
-      score: incomingMetadata.scoreKnown !== false || existing?.fieldKnowledge.score === true,
-      favorite: incomingMetadata.favoriteKnown !== false || existing?.fieldKnowledge.favorite === true,
+      status: incomingKnowledge.status || existing?.fieldKnowledge.status === true,
+      progress: incomingKnowledge.progress || existing?.fieldKnowledge.progress === true,
+      score: incomingKnowledge.score || existing?.fieldKnowledge.score === true,
+      favorite: incomingKnowledge.favorite || existing?.fieldKnowledge.favorite === true,
+    };
+    const select = <T,>(field: "status" | "progress" | "score" | "favorite", incomingValue: T, existingValue: T | null | undefined): T | null => {
+      if (incomingKnowledge[field] && (incomingIsNewer || !existing?.fieldKnowledge[field])) return incomingValue;
+      return existing?.fieldKnowledge[field] ? existingValue ?? null : incomingValue;
     };
     const values: Pick<ProviderLibraryEntry, "status" | "progress" | "score" | "favorite"> = {
-      status: incomingMetadata.statusKnown !== false ? entry.status : fieldKnowledge.status ? existing?.status ?? null : null,
-      progress: incomingMetadata.progressKnown !== false ? entry.progress : fieldKnowledge.progress ? existing?.progress ?? null : null,
-      score: incomingMetadata.scoreKnown !== false ? entry.score : fieldKnowledge.score ? existing?.score ?? null : null,
-      favorite: incomingMetadata.favoriteKnown !== false ? entry.favorite : fieldKnowledge.favorite ? existing?.favorite ?? null : null,
+      status: select("status", entry.status, existing?.status),
+      progress: select("progress", entry.progress, existing?.progress),
+      score: select("score", entry.score, existing?.score),
+      favorite: select("favorite", entry.favorite, existing?.favorite),
     };
     for (const field of ["status", "progress", "score", "favorite"] as const) {
       metadata[`${field}Known`] = fieldKnowledge[field];
     }
-    const incomingUpdatedAtKnown = incomingMetadata.updatedAtKnown !== false;
-    const updatedAt = incomingUpdatedAtKnown
-      ? entry.updatedAt || null
-      : existing?.updatedAt ?? null;
+    metadata.updatedAtKnown = incomingIsNewer
+      ? incomingMetadata.updatedAtKnown !== false
+      : previousMetadata.updatedAtKnown !== false;
+    const updatedAt = incomingIsNewer
+      ? entry.updatedAt || existing?.updatedAt || null
+      : existing?.updatedAt ?? entry.updatedAt ?? null;
     return {
       id: existing?.id ?? (`provider-entry:${entry.source}:${externalId}` as ProviderEntryId),
       userId: ownerId,
