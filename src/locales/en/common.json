@@ -217,5 +217,12 @@
   "importCompleteSummary": "Import completed! New titles added: {{imported}}. Matches merged: {{matched}} (including manual mappings). Backup downloaded.",
   "libraryImportFailed": "Could not import the library.",
   "deleteAnimeFailed": "Could not remove the anime.",
-  "openAnimePage": "Open anime page"
+  "openAnimePage": "Open anime page",
+  "loadingConnections": "Loading connections…",
+  "loadingDataManagement": "Loading data management…",
+  "loadingSettings": "Loading settings…",
+  "loadingSyncCenter": "Loading sync center…",
+  "loadingPosterAudit": "Loading poster audit…",
+  "loadingHome": "Loading home page…",
+  "loadingCatalog": "Loading catalog…"
 }
