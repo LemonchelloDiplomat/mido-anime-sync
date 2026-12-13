@@ -788,11 +788,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     void refreshSyncCenter();
   }, [syncCenterOpen, repository]);
 
-  // Restore every saved provider connection after the library is visible.
-  // Each provider is isolated so an unavailable site cannot block the others.
-  // This validates authentication only: it never imports or synchronizes lists.
+  // Restore every saved provider connection once the optional runtime is
+  // ready. This runs after the library is visible and never starts a sync.
   useEffect(() => {
-    if (!activeStreamingRuntime && !settingsOpen && !syncCenterOpen) return;
+    if (!activeStreamingRuntime) return;
     let active = true;
     setIntegrationStatusLoading(true);
     setIntegrationStatusError("");
@@ -806,7 +805,22 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       })
       .finally(() => { if (active) setIntegrationStatusLoading(false); });
     return () => { active = false; };
-  }, [activeStreamingRuntime, settingsOpen, syncCenterOpen]);
+  }, [activeStreamingRuntime]);
+
+  // Keep OAuth status fresh when the user opens Connections or Sync Center,
+  // without repeating native session restoration or YummyAnime startup checks.
+  useEffect(() => {
+    if (!settingsOpen && !syncCenterOpen) return;
+    let active = true;
+    setIntegrationStatusLoading(true);
+    void getIntegrationStatus()
+      .then((status) => { if (active) setIntegrationStatus(status); })
+      .catch((error: unknown) => {
+        if (active) setIntegrationStatusError(error instanceof Error ? error.message : translate(appLocale, "common", "connectionsStatusFailed"));
+      })
+      .finally(() => { if (active) setIntegrationStatusLoading(false); });
+    return () => { active = false; };
+  }, [settingsOpen, syncCenterOpen]);
 
   useEffect(() => {
     if (!searchPageOpen && !selectedAnime) return;
