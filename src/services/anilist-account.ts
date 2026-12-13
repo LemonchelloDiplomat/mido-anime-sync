@@ -57,6 +57,10 @@ function mapStatus(value: string): AnimeStatus {
 
 function normalizeScore(score: number, format: AniListScoreFormat): number | null {
   if (!Number.isFinite(score) || score <= 0) return null;
+  const maximum = format === "POINT_100" ? 100
+    : format === "POINT_10" || format === "POINT_10_DECIMAL" ? 10
+      : format === "POINT_5" ? 5 : 3;
+  if (score > maximum) return null;
   switch (format) {
     case "POINT_100": return score;
     case "POINT_10":
@@ -203,7 +207,10 @@ export function parseAniListAccountList(
       ...(mapReleaseStatus(media.status) ? { releaseStatus: mapReleaseStatus(media.status)! } : {}),
     };
     const progressKnown = Number.isSafeInteger(raw.progress) && raw.progress >= 0;
-    const scoreKnown = Number.isFinite(raw.score) && raw.score >= 0;
+    const scoreMaximum = scoreFormat === "POINT_100" ? 100
+      : scoreFormat === "POINT_10" || scoreFormat === "POINT_10_DECIMAL" ? 10
+        : scoreFormat === "POINT_5" ? 5 : 3;
+    const scoreKnown = Number.isFinite(raw.score) && raw.score >= 0 && raw.score <= scoreMaximum;
     const favoriteKnown = typeof media.isFavourite === "boolean";
     const entry: AnimeListEntry = {
       animeId: id,
