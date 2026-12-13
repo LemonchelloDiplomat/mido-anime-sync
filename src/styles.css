@@ -5920,3 +5920,19 @@ body {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* The YummyAnime sign-in card on Connections keeps its compact logo/content row. */
+.integration-settings > .native-account-card--yummyanime {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+.integration-settings > .native-account-card--yummyanime > .native-account-logo {
+  grid-column: 1;
+  grid-row: 1;
+}
+.integration-settings > .native-account-card--yummyanime > .native-account-info {
+  grid-column: 2;
+  min-width: 0;
+}
