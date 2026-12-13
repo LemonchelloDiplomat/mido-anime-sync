@@ -5945,3 +5945,212 @@ body {
   flex: 0 0 38px;
   border-radius: 10px;
 }
+
+
+/* Sync Center: aligned provider cards, unified purple actions and hover help. */
+.sync-provider-grid {
+  align-items: stretch;
+  grid-auto-rows: 1fr;
+  min-width: 0;
+}
+
+.sync-provider-grid > .service-card {
+  height: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.sync-provider-grid .streaming-tracker-provider {
+  margin: 0;
+}
+
+.service-card__status,
+.service-card__status > *,
+.native-account-card .integration-state,
+.streaming-tracker-provider .integration-state,
+.sync-provider-card .sync-provider-state {
+  flex: 0 0 auto;
+  min-width: max-content;
+  max-width: none;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.service-card__info {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+}
+
+.service-card__info:hover,
+.service-card__info:focus-within {
+  z-index: 60;
+}
+
+.service-card__info::after {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  width: 100%;
+  height: 10px;
+  content: "";
+}
+
+.service-card__info-trigger {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid rgba(174, 143, 235, .55);
+  border-radius: 50%;
+  background: rgba(112, 78, 169, .22);
+  color: #d8c4ff;
+  font: 700 12px/1 sans-serif;
+  cursor: help;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+
+.service-card__info-trigger:hover,
+.service-card__info-trigger:focus-visible {
+  border-color: #b99af4;
+  background: rgba(139, 99, 205, .42);
+  outline: none;
+  transform: translateY(-1px);
+}
+
+.service-card__info-trigger:focus-visible {
+  box-shadow: 0 0 0 3px rgba(166, 127, 232, .22);
+}
+
+.service-card__info-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  left: auto;
+  z-index: 70;
+  box-sizing: border-box;
+  width: min(300px, calc(100vw - 40px));
+  max-height: min(360px, 55vh);
+  overflow: auto;
+  padding: 13px 14px;
+  border: 1px solid rgba(160, 128, 215, .42);
+  border-radius: 12px;
+  background: linear-gradient(145deg, #252032, #191722);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .42), 0 0 0 1px rgba(151, 116, 207, .08);
+  color: #c8c1d5;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.55;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition: opacity .14s ease, transform .14s ease, visibility .14s ease;
+}
+
+.service-card__info:hover .service-card__info-panel,
+.service-card__info:focus-within .service-card__info-panel {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.service-card__info-panel p {
+  margin: 0 0 8px;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  overflow-wrap: anywhere;
+}
+
+.service-card__info-panel p:last-child {
+  margin-bottom: 0;
+}
+
+.service-card__info-panel .sync-provider-capability {
+  margin: 0 0 8px;
+  color: #c8c1d5;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.service-card__info-panel .sync-provider-capability span {
+  color: #eee7fb;
+  font-weight: 700;
+}
+
+.service-card__info-panel .sync-provider-note {
+  margin: 0;
+  color: #a49bb5;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+/* Secondary actions stay purple, while the main action gets the stronger accent. */
+.sync-provider-grid .service-card__actions button.secondary-button {
+  min-height: 38px;
+  border: 1px solid rgba(151, 116, 207, .58);
+  border-radius: 9px;
+  background: linear-gradient(145deg, rgba(91, 67, 130, .62), rgba(57, 43, 82, .9));
+  color: #e0d1ff;
+  font-size: 11px;
+  font-weight: 650;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+
+.sync-provider-grid .service-card__actions button.secondary-button:hover:not(:disabled) {
+  border-color: rgba(190, 160, 246, .8);
+  background: linear-gradient(145deg, rgba(117, 84, 166, .78), rgba(75, 54, 112, .96));
+  transform: translateY(-1px);
+}
+
+.sync-provider-grid .service-card__actions button.primary-button,
+.sync-provider-grid .service-card__actions button.add-button {
+  min-height: 38px;
+  border: 1px solid rgba(190, 164, 255, .34);
+  border-radius: 9px;
+  background: linear-gradient(135deg, #9871ed, #7954d1);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(101, 67, 166, .18);
+  transition: filter .16s ease, transform .16s ease;
+}
+
+.sync-provider-grid .service-card__actions button.primary-button:hover:not(:disabled),
+.sync-provider-grid .service-card__actions button.add-button:hover:not(:disabled) {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+
+.sync-provider-grid .service-card__actions button:disabled {
+  opacity: .48;
+  cursor: not-allowed;
+  filter: saturate(.55);
+  transform: none;
+}
+
+.anixart-metadata-migration .secondary-button {
+  border: 1px solid rgba(151, 116, 207, .58);
+  background: linear-gradient(145deg, rgba(91, 67, 130, .62), rgba(57, 43, 82, .9));
+  color: #e0d1ff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .service-card__info-trigger,
+  .service-card__info-panel,
+  .sync-provider-grid .service-card__actions button {
+    transition: none;
+  }
+}
