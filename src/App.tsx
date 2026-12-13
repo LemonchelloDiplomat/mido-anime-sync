@@ -784,8 +784,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     void refreshSyncCenter();
   }, [syncCenterOpen, repository]);
 
+  // Restore OAuth-provider connection state as soon as the optional runtime
+  // is ready, rather than waiting for the user to open Connections. Keep the
+  // screen-entry triggers as retries for browser/API startup races.
   useEffect(() => {
-    if (!settingsOpen) return;
+    if (!activeStreamingRuntime && !settingsOpen && !syncCenterOpen) return;
     let active = true;
     setIntegrationStatusLoading(true);
     setIntegrationStatusError("");
@@ -796,7 +799,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       })
       .finally(() => { if (active) setIntegrationStatusLoading(false); });
     return () => { active = false; };
-  }, [settingsOpen]);
+  }, [activeStreamingRuntime, settingsOpen, syncCenterOpen]);
 
   useEffect(() => {
     if (!searchPageOpen && !selectedAnime) return;
