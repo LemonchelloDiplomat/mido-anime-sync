@@ -108,6 +108,40 @@ afterEach(async () => {
 });
 
 describe("CatalogLibraryRepository", () => {
+  it("enriches an existing catalog record instead of replacing it with a partial save", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      await adapter.saveAnime({
+        id: catalogId,
+        titles: { english: "Test anime", romaji: "Test anime", synonyms: ["Localized title"] },
+        externalIds: { anilist: "200" },
+        genres: ["Drama"],
+        synopsis: "Enriched synopsis",
+        posterUrl: "https://images.example.test/anime/100.jpg",
+        posterSource: "AniList",
+        providerScores: {
+          anilist: { averageScore: { value: 82, scale: 100, normalizedValue: 82, kind: "average", voteCount: 900 } },
+        },
+      });
+      const saved = await storage.getCatalogAnime(catalogId);
+      expect(saved?.identity).toMatchObject({
+        titles: { english: "Test anime", synonyms: ["Localized title"] },
+        externalIds: { myanimelist: "100", anilist: "200" },
+        episodes: 12,
+        genres: ["Drama"],
+        synopsis: "Enriched synopsis",
+        posterUrl: "https://images.example.test/anime/100.jpg",
+        posterSource: "AniList",
+        providerScores: { anilist: { averageScore: { value: 82, voteCount: 900 } } },
+      });
+    } finally {
+      adapter.close();
+    }
+  });
+
+
   it("opens only an existing v1 migration sandbox and reads migrated records", async () => {
     const name = await createSandbox();
     const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
