@@ -244,7 +244,7 @@ export function parseMyAnimeListXml(
     const parsedUpdatedAt = parseUpdatedAtValue(readTag(block, "my_last_updated"));
     const updatedAtKnown = parsedUpdatedAt !== null;
     const updatedAt = parsedUpdatedAt ?? exportedAt;
-    const scoreKnown = personalScore !== null && personalScore > 0 && personalScore <= 10;
+    const scoreKnown = personalScore !== null && personalScore <= 10;
     const timesWatched = readInteger(readTag(block, "my_times_watched")) ?? 0;
 
     const identity: AnimeIdentity = {
