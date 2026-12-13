@@ -126,6 +126,48 @@ export function isSafeAutomaticExactTitleMatch(
 }
 
 /**
+ * Automatic title-based merge gate. An exact normalized title overlap must be
+ * corroborated by either the same known year and format or an equal
+ * positive episode total. Known contradictions and season/part ambiguity
+ * always block the merge.
+ */
+export function isSafeAutomaticExactTitleOrEpisodeMatch(
+  first: AnimeIdentity,
+  second: AnimeIdentity,
+): boolean {
+  if (first.id === second.id) return false;
+  const titleSet = (anime: AnimeIdentity) => new Set([
+    anime.titles.english,
+    anime.titles.romaji,
+    anime.titles.native,
+    anime.titles.russian,
+    ...anime.titles.synonyms,
+  ].filter((value): value is string => Boolean(value?.trim()))
+    .map(normalizeAnimeTitle)
+    .filter(Boolean));
+  const firstTitles = titleSet(first);
+  if (![...titleSet(second)].some((title) => firstTitles.has(title))) return false;
+  if (getExactIdentityDuplicateConflicts(first, second).length > 0) return false;
+  const season = getAnimeSeasonEvidence(first, second);
+  if (season.conflict || season.ambiguous) return false;
+
+  const firstYear = first.year ?? first.seasonYear ?? null;
+  const secondYear = second.year ?? second.seasonYear ?? null;
+  const firstKnownFormat = Boolean(first.format && first.format !== "UNKNOWN");
+  const secondKnownFormat = Boolean(second.format && second.format !== "UNKNOWN");
+  const sameKnownYearAndFormat = firstYear !== null &&
+    secondYear !== null &&
+    firstYear === secondYear &&
+    firstKnownFormat &&
+    secondKnownFormat &&
+    first.format === second.format;
+  const samePositiveEpisodeTotal = first.episodes != null &&
+    first.episodes > 0 &&
+    second.episodes === first.episodes;
+  return sameKnownYearAndFormat || samePositiveEpisodeTotal;
+}
+
+/**
  * Finds pairs that share an exact external identifier from the same service.
  * Similar titles are deliberately ignored: seasons, movies and specials may
  * have similar names while representing different works.
@@ -456,6 +498,43 @@ export function isSafeAutomaticAnixartMergeMatch(
     if (sourceId && candidateId && sourceId !== candidateId) return false;
   }
 
+  return true;
+}
+
+/**
+ * Generic catalogue-backed automatic merge gate for all supported providers.
+ * It requires an exact shared provider ID and strong title evidence from that
+ * same provider, plus compatible release metadata and no conflicting IDs.
+ */
+export function isSafeAutomaticCatalogueMergeMatch(
+  source: AnimeIdentity,
+  candidate: AnimeIdentity,
+  match: VerifiedCatalogueMergeEvidence,
+): boolean {
+  const confirmedEvidence = match.sharedExternalIds.filter((item) =>
+    match.providers.includes(item.service) && Boolean(item.id.trim()),
+  );
+  if (match.score < 75 || confirmedEvidence.length === 0) return false;
+  const strongEvidenceProviders = match.strongEvidenceProviders ?? [];
+  if (!confirmedEvidence.some((item) => strongEvidenceProviders.includes(item.service))) return false;
+
+  const sourceYear = source.year ?? source.seasonYear ?? null;
+  const candidateYear = candidate.year ?? candidate.seasonYear ?? null;
+  if (sourceYear != null && candidateYear != null && sourceYear !== candidateYear) return false;
+  if (source.format && source.format !== "UNKNOWN" && candidate.format &&
+      candidate.format !== "UNKNOWN" && source.format !== candidate.format) return false;
+
+  const season = getAnimeSeasonEvidence(source, candidate);
+  if (season.conflict || season.ambiguous) return false;
+
+  const sourceIds = getIdentityExternalIds(source);
+  const candidateIds = getIdentityExternalIds(candidate);
+  const services = new Set([...Object.keys(sourceIds), ...Object.keys(candidateIds)] as ServiceId[]);
+  for (const service of services) {
+    const sourceId = sourceIds[service]?.trim();
+    const candidateId = candidateIds[service]?.trim();
+    if (sourceId && candidateId && sourceId !== candidateId) return false;
+  }
   return true;
 }
 

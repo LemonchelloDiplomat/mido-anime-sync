@@ -28,6 +28,24 @@ export interface MetadataEnrichmentReport {
   errors: Array<{ provider: ServiceId; message: string }>;
 }
 
+/** Preserve native bridge errors, which may reject strings or structured objects instead of Error instances. */
+export function getCatalogueProviderErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === "string") return error;
+  if (error && typeof error === "object") {
+    const record = error as Record<string, unknown>;
+    for (const key of ["message", "error", "reason", "detail"]) {
+      if (typeof record[key] === "string" && record[key].trim()) return record[key].trim();
+    }
+    try {
+      return JSON.stringify(error);
+    } catch {
+      return Object.prototype.toString.call(error);
+    }
+  }
+  return error == null ? "Неизвестная ошибка" : String(error);
+}
+
 function titleSet(anime: AnimeIdentity): Set<string> {
   return new Set([
     anime.titles.english,
@@ -163,7 +181,7 @@ export async function discoverExternalIdEnrichment(
       } catch (error) {
         errors.push({
           provider: provider.service,
-          message: error instanceof Error ? error.message : "Неизвестная ошибка поиска",
+          message: getCatalogueProviderErrorMessage(error),
         });
         break;
       }
@@ -516,7 +534,7 @@ const ANILIST_IDENTITY_SEARCH_QUERY = `
         favourites
         popularity
         genres
-        tags { name category rank isGeneralSpoiler isAdultSpoiler }
+        tags { name category rank isGeneralSpoiler isMediaSpoiler isAdult }
         studios { nodes { id name isAnimationStudio } }
         staff { edges { role node { id name { full } } } }
         coverImage { extraLarge large }
@@ -596,9 +614,10 @@ function mapAniListLookupRow(row: Record<string, unknown>): AnimeIdentity | null
       name,
       ...(readString(tag.category) ? { category: readString(tag.category)! } : {}),
       ...(readNumber(tag.rank) !== undefined ? { rank: readNumber(tag.rank)! } : {}),
-      ...(typeof tag.isGeneralSpoiler === "boolean" || typeof tag.isAdultSpoiler === "boolean"
-        ? { isSpoiler: Boolean(tag.isGeneralSpoiler), isAdult: Boolean(tag.isAdultSpoiler) }
+      ...(typeof tag.isGeneralSpoiler === "boolean" || typeof tag.isMediaSpoiler === "boolean"
+        ? { isSpoiler: Boolean(tag.isGeneralSpoiler || tag.isMediaSpoiler) }
         : {}),
+      ...(typeof tag.isAdult === "boolean" ? { isAdult: tag.isAdult } : {}),
     }];
   });
   const genres = readNames(row.genres);
@@ -986,7 +1005,7 @@ export async function discoverSharedCatalogueMatches(
         successfulProviderQueries += 1;
         return rows;
       } catch (error) {
-        const message = error instanceof Error ? error.message : "Неизвестная ошибка поиска";
+        const message = getCatalogueProviderErrorMessage(error);
         providerErrors.push({ provider: provider.service, message });
         options.onProviderError?.(provider.service, message);
         return [];

@@ -63,6 +63,9 @@ describe("AniList metadata provider", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const request = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
     expect(request.query).toContain("Media(idMal: $malId0, type: ANIME)");
+    expect(request.query).toContain("isMediaSpoiler");
+    expect(request.query).toContain("isAdult");
+    expect(request.query).not.toContain("isAdultSpoiler");
     expect(request.variables).toEqual({ malId0: 52991, malId1: 99999 });
 
     expect(batches).toHaveLength(1);

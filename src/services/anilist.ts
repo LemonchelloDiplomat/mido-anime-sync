@@ -39,7 +39,7 @@ const SEARCH_QUERY = `
         meanScore
         popularity
         favourites
-        tags { name rank isGeneralSpoiler isAdultSpoiler category }
+        tags { name rank isGeneralSpoiler isMediaSpoiler isAdult category }
         studios { nodes { id name isAnimationStudio } }
         staff { edges { role node { id name { full } } } }
         genres
@@ -81,7 +81,7 @@ interface AniListMedia {
   countryOfOrigin?: string | null;
   source?: string | null;
   bannerImage?: string | null;
-  tags?: Array<{ name: string; rank: number; isGeneralSpoiler: boolean; isAdultSpoiler: boolean; category: string }>;
+  tags?: Array<{ name: string; rank: number; isGeneralSpoiler: boolean; isMediaSpoiler: boolean; isAdult: boolean; category: string }>;
   studios?: { nodes?: Array<{ id: number; name: string; isAnimationStudio: boolean }> };
   staff?: { edges?: Array<{ role: string; node: { id: number; name: { full: string } } }> };
   genres: string[];
@@ -228,8 +228,8 @@ function mapMedia(media: AniListMedia): AnimeIdentity {
       name: tag.name,
       category: tag.category,
       rank: tag.rank,
-      isSpoiler: Boolean(tag.isGeneralSpoiler || tag.isAdultSpoiler),
-      isAdult: Boolean(tag.isAdultSpoiler),
+      isSpoiler: Boolean(tag.isGeneralSpoiler || tag.isMediaSpoiler),
+      isAdult: Boolean(tag.isAdult),
     })),
     studios: (media.studios?.nodes ?? []).map((studio) => ({
       name: studio.name,
@@ -361,7 +361,7 @@ const MAL_METADATA_FRAGMENT = `
     meanScore
     popularity
     favourites
-    tags { name rank isGeneralSpoiler isAdultSpoiler category }
+    tags { name rank isGeneralSpoiler isMediaSpoiler isAdult category }
     studios { nodes { id name isAnimationStudio } }
     staff { edges { role node { id name { full } } } }
     genres
