@@ -83,77 +83,84 @@ export function AnimeCard({
     normalizedAltTitle &&
     normalizedAltTitle.toLocaleLowerCase() !== title.trim().toLocaleLowerCase()
   );
-  const PosterWrapper = onClick ? "button" : "div";
+  const posterContent = (
+    <>
+      {posterUrl && !imageError ? (
+        <img
+          className="mido-anime-card__image"
+          src={posterUrl}
+          alt={title}
+          width={300}
+          height={400}
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : "auto"}
+          decoding="async"
+          onLoad={(event) => onPosterLoad?.({
+            source: posterSource?.trim() || "Unknown",
+            url: posterUrl,
+            naturalWidth: event.currentTarget.naturalWidth,
+            naturalHeight: event.currentTarget.naturalHeight,
+          })}
+          onError={() => setImageError(true)}
+        />
+      ) : (
+        <span className="mido-anime-card__placeholder" aria-label="Постер отсутствует">
+          <span className="mido-anime-card__placeholder-symbol" aria-hidden="true">✦</span>
+          <span>Нет постера</span>
+        </span>
+      )}
+
+      {showScore && (
+        <span className="mido-anime-card__score" aria-label={`Моя оценка: ${userScore.toFixed(1)} из 10`}>
+          <span aria-hidden="true">★</span>
+          {userScore.toFixed(1)}
+        </span>
+      )}
+
+      {status && (
+        <span
+          className={`mido-anime-card__status mido-anime-card__status--${status.className}`}
+          title={status.label}
+          aria-label={status.label}
+        >
+          <status.Icon size={14} strokeWidth={2.4} aria-hidden="true" />
+        </span>
+      )}
+
+      {validProgress && (
+        <span
+          className="mido-anime-card__progress"
+          role="progressbar"
+          aria-label={`Просмотрено ${progress.current} из ${progress.total}`}
+          aria-valuemin={0}
+          aria-valuemax={progress.total}
+          aria-valuenow={Math.min(progress.total, Math.max(0, progress.current))}
+        >
+          <span
+            className="mido-anime-card__progress-fill"
+            style={{ width: `${progressPercent}%` }}
+          />
+        </span>
+      )}
+    </>
+  );
+
+  const poster = onClick ? (
+    <button
+      type="button"
+      className="mido-anime-card__poster mido-anime-card__poster--interactive"
+      onClick={onClick}
+      aria-label={`Открыть тайтл: ${title}`}
+    >
+      {posterContent}
+    </button>
+  ) : (
+    <div className="mido-anime-card__poster">{posterContent}</div>
+  );
 
   return (
     <article className="mido-anime-card">
-      <PosterWrapper
-        className={`mido-anime-card__poster${onClick ? " mido-anime-card__poster--interactive" : ""}`}
-        {...(onClick ? {
-          type: "button" as const,
-          onClick,
-          "aria-label": `Открыть тайтл: ${title}`,
-        } : {})}
-      >
-        {posterUrl && !imageError ? (
-          <img
-            className="mido-anime-card__image"
-            src={posterUrl}
-            alt={title}
-            width={300}
-            height={400}
-            loading={priority ? "eager" : "lazy"}
-            fetchPriority={priority ? "high" : "auto"}
-            decoding="async"
-            onLoad={(event) => onPosterLoad?.({
-              source: posterSource?.trim() || "Unknown",
-              url: posterUrl,
-              naturalWidth: event.currentTarget.naturalWidth,
-              naturalHeight: event.currentTarget.naturalHeight,
-            })}
-            onError={() => setImageError(true)}
-          />
-        ) : (
-          <span className="mido-anime-card__placeholder" aria-label="Постер отсутствует">
-            <span className="mido-anime-card__placeholder-symbol" aria-hidden="true">✦</span>
-            <span>Нет постера</span>
-          </span>
-        )}
-
-        {showScore && (
-          <span className="mido-anime-card__score" aria-label={`Моя оценка: ${userScore.toFixed(1)} из 10`}>
-            <span aria-hidden="true">★</span>
-            {userScore.toFixed(1)}
-          </span>
-        )}
-
-        {status && (
-          <span
-            className={`mido-anime-card__status mido-anime-card__status--${status.className}`}
-            title={status.label}
-            aria-label={status.label}
-          >
-            <status.Icon size={14} strokeWidth={2.4} aria-hidden="true" />
-          </span>
-        )}
-
-        {validProgress && (
-          <span
-            className="mido-anime-card__progress"
-            role="progressbar"
-            aria-label={`Просмотрено ${progress.current} из ${progress.total}`}
-            aria-valuemin={0}
-            aria-valuemax={progress.total}
-            aria-valuenow={Math.min(progress.total, Math.max(0, progress.current))}
-          >
-            <span
-              className="mido-anime-card__progress-fill"
-              style={{ width: `${progressPercent}%` }}
-            />
-          </span>
-        )}
-      </PosterWrapper>
-
+      {poster}
       <div className="mido-anime-card__info">
         {onClick ? (
           <button type="button" className="mido-anime-card__title" onClick={onClick} title={title}>
