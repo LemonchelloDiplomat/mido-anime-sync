@@ -5582,3 +5582,20 @@ body {
     justify-self: start;
   }
 }
+
+/* The three streaming-provider cards join the main Sync Center grid. */
+.native-account-manager--actions {
+  display: contents;
+}
+.native-account-manager--actions .section-heading {
+  display: none;
+}
+.native-account-manager--actions .native-account-list {
+  display: contents;
+}
+.streaming-provider-list {
+  display: contents;
+}
+.streaming-provider-expanded {
+  grid-column: 1 / -1;
+}
