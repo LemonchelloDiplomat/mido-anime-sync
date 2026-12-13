@@ -84,18 +84,33 @@ const STRUCTURED_FIELDS = new Set([
   "providerScores", "providerMetadata", "posterUrl", "posterSource",
 ]);
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
 function mergeNonNullRecord<T extends object>(
   fallback: T | undefined,
   preferred: T | undefined,
 ): T {
   const fallbackRecord = (fallback ?? {}) as Record<string, unknown>;
-  const result: Record<string, unknown> = { ...fallbackRecord, ...((preferred ?? {}) as Record<string, unknown>) };
-  for (const [key, value] of Object.entries(result)) {
+  const preferredRecord = (preferred ?? {}) as Record<string, unknown>;
+  const result: Record<string, unknown> = { ...fallbackRecord };
+
+  for (const [key, value] of Object.entries(preferredRecord)) {
+    const fallbackValue = fallbackRecord[key];
     if (value === null || value === undefined) {
-      const fallbackValue = fallbackRecord[key];
-      if (fallbackValue !== null && fallbackValue !== undefined) result[key] = fallbackValue;
+      if (fallbackValue === null || fallbackValue === undefined) result[key] = value;
+      continue;
     }
+    // Provider payloads can contain nested objects. A partial refresh must not
+    // discard sibling fields from the same provider's previously stored data.
+    result[key] = isPlainRecord(value) && isPlainRecord(fallbackValue)
+      ? mergeNonNullRecord(fallbackValue, value)
+      : value;
   }
+
   return result as T;
 }
 
