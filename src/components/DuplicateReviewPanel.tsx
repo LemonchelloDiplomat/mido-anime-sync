@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { translate, type AppLocale } from "../i18n.js";
 import type { AnimeIdentity, AnimeSourceEntry, ServiceId } from "../core/types.js";
-import { findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, isSafeAutomaticAnixartMergeMatch, isSafeAutomaticExactTitleMatch, type DuplicateCandidate } from "../core/identity-reconciliation.js";
+import { findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, findPotentialDuplicates, isSafeAutomaticAnixartMergeMatch, isSafeAutomaticExactTitleMatch, type DuplicateCandidate } from "../core/identity-reconciliation.js";
 import type { AnimeMergePreview } from "../storage/browser-repository.js";
 import type { AnimeRepositoryPort } from "../storage/anime-repository-port.js";
 import { createCatalogueLookupSession, createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "../services/anime-metadata-enrichment.js";
@@ -508,9 +508,19 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
     // Let React paint the busy state before starting the CPU-heavy matcher.
     window.setTimeout(() => {
       try {
-        setCandidates(mode === "anixart-only"
-          ? findAnixartOnlyDuplicateCandidates(library)
-          : findDuplicateCandidates(library));
+        if (mode === "anixart-only") {
+          setCandidates(findAnixartOnlyDuplicateCandidates(library));
+        } else {
+          // Keep the existing broad review queue, then let strict identity
+          // matches override pair ordering so canonical Mido records appear first.
+          const combined = new Map(
+            findDuplicateCandidates(library).map((candidate) => [candidateKey(candidate), candidate]),
+          );
+          for (const candidate of findPotentialDuplicates(library)) {
+            combined.set(candidateKey(candidate), candidate);
+          }
+          setCandidates([...combined.values()]);
+        }
         setScanned(true);
       } catch (err) {
         setError(err instanceof Error ? err.message : translate(locale, "sync", "duplicateScanFailed"));
