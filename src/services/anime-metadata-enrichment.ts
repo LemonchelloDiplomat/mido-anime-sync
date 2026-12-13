@@ -534,7 +534,7 @@ const ANILIST_IDENTITY_SEARCH_QUERY = `
         favourites
         popularity
         genres
-        tags { name category rank isGeneralSpoiler isAdultSpoiler }
+        tags { name category rank isGeneralSpoiler isMediaSpoiler }
         studios { nodes { id name isAnimationStudio } }
         staff { edges { role node { id name { full } } } }
         coverImage { extraLarge large }
@@ -614,9 +614,10 @@ function mapAniListLookupRow(row: Record<string, unknown>): AnimeIdentity | null
       name,
       ...(readString(tag.category) ? { category: readString(tag.category)! } : {}),
       ...(readNumber(tag.rank) !== undefined ? { rank: readNumber(tag.rank)! } : {}),
-      ...(typeof tag.isGeneralSpoiler === "boolean" || typeof tag.isAdultSpoiler === "boolean"
-        ? { isSpoiler: Boolean(tag.isGeneralSpoiler), isAdult: Boolean(tag.isAdultSpoiler) }
+      ...(typeof tag.isGeneralSpoiler === "boolean" || typeof tag.isMediaSpoiler === "boolean"
+        ? { isSpoiler: Boolean(tag.isGeneralSpoiler || tag.isMediaSpoiler) }
         : {}),
+      ...(typeof tag.isAdult === "boolean" ? { isAdult: tag.isAdult } : {}),
     }];
   });
   const genres = readNames(row.genres);
