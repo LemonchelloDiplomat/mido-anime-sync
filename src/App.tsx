@@ -3476,8 +3476,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <StreamingAccountManagerPanel
                 view="connections"
                 locale={appLocale}
-                runtime={activeStreamingRuntime}
-                initialStatuses={streamingAccountStatuses}
+                  initialStatuses={streamingAccountStatuses}
                 onRetryRuntime={retryStreamingRuntime}
                 runtimeRefreshing={runtimeRefreshing}
                 runtimeRefreshError={runtimeRefreshError}
@@ -3527,7 +3526,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               integrationStatusError={integrationStatusError}
               runtime={activeStreamingRuntime}
               accountSyncing={accountSyncing}
-              animeGoSyncing={animeGoSyncing}
               sessions={historySessionRecords}
               operations={historyOperations}
               queue={syncQueueSummary}
