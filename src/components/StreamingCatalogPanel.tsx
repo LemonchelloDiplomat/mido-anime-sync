@@ -96,14 +96,14 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
   }, [activePlayer, locale, playerLoaded, playerError]);
 
   useEffect(() => {
-    if (initialAccountStatus) {
-      setAccountStatus(initialAccountStatus);
-      return;
-    }
+    if (initialAccountStatus) setAccountStatus(initialAccountStatus);
+  }, [initialAccountStatus]);
+
+  useEffect(() => {
     let active = true;
     void getYummyAnimeStatus().then((status) => { if (active) setAccountStatus(status); }).catch(() => { if (active) setAccountStatus(null); });
     return () => { active = false; };
-  }, [initialAccountStatus]);
+  }, []);
 
   useEffect(() => {
     if (normalizedQuery.length < 2) {
