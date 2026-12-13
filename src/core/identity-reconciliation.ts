@@ -163,6 +163,104 @@ export function findExactIdentityDuplicatePairs(
 }
 
 /**
+ * Strict duplicate discovery API for data cleanup and import preflight.
+ * Exact provider IDs are accepted even when they are encoded only in a legacy
+ * primary key such as "animego:162". Title-only candidates require >=95%
+ * normalized similarity and the same known release year. This function never
+ * performs a merge.
+ */
+export function findPotentialDuplicates(
+  animeList: AnimeIdentity[],
+): DuplicateCandidate[] {
+  const candidates: DuplicateCandidate[] = [];
+  const exactPairs = findExactIdentityDuplicatePairs(animeList);
+  const exactKeys = new Set(exactPairs.map(({ first, second }) => pairKey(first.id, second.id)));
+
+  for (const pair of exactPairs) {
+    const conflicts = getExactIdentityDuplicateConflicts(pair.first, pair.second);
+    candidates.push({
+      first: pair.first,
+      second: pair.second,
+      classification: conflicts.length > 0 ? "manual_review" : "confirmed",
+      confidence: conflicts.length > 0 ? 70 : 100,
+      sharedServices: pair.sharedServices,
+      evidence: [
+        `Совпадает внешний ID: ${pair.sharedServices.join(", ")}`,
+        ...conflicts,
+        "Требуется подтверждение перед объединением",
+      ],
+    });
+  }
+
+  for (let firstIndex = 0; firstIndex < animeList.length; firstIndex += 1) {
+    const first = animeList[firstIndex];
+    if (!first) continue;
+
+    for (let secondIndex = firstIndex + 1; secondIndex < animeList.length; secondIndex += 1) {
+      const second = animeList[secondIndex];
+      if (!second || exactKeys.has(pairKey(first.id, second.id))) continue;
+
+      const firstYear = first.year ?? first.seasonYear ?? null;
+      const secondYear = second.year ?? second.seasonYear ?? null;
+      if (firstYear === null || secondYear === null || firstYear !== secondYear) continue;
+
+      const firstIds = getIdentityExternalIds(first);
+      const secondIds = getIdentityExternalIds(second);
+      const conflictingIds = Object.keys({ ...firstIds, ...secondIds }).some((service) => {
+        const left = firstIds[service as ServiceId]?.trim();
+        const right = secondIds[service as ServiceId]?.trim();
+        return Boolean(left && right && left !== right);
+      });
+      if (conflictingIds) continue;
+
+      if (
+        first.format && first.format !== "UNKNOWN" &&
+        second.format && second.format !== "UNKNOWN" &&
+        first.format !== second.format
+      ) continue;
+
+      const season = getAnimeSeasonEvidence(first, second);
+      if (season.conflict || season.ambiguous) continue;
+
+      const similarity = getAnimeTitleSimilarity(first, second);
+      if (similarity < 0.95) continue;
+
+      const midoFirst = first.id.startsWith("mido:");
+      const midoSecond = second.id.startsWith("mido:");
+      const [primary, secondary] = midoSecond && !midoFirst
+        ? [second, first]
+        : [first, second];
+
+      candidates.push({
+        first: primary,
+        second: secondary,
+        classification: "manual_review",
+        confidence: Math.round(similarity * 100),
+        sharedServices: [],
+        evidence: [
+          `Сходство названий: ${Math.round(similarity * 100)}%`,
+          `Совпадает год выхода: ${firstYear}`,
+          "Внешний ID не найден у обеих записей",
+          "Требуется ручная проверка перед объединением",
+        ],
+      });
+    }
+  }
+
+  const rank: Record<DuplicateCandidateClass, number> = {
+    confirmed: 0,
+    likely: 1,
+    manual_review: 2,
+  };
+  return candidates.sort((a, b) =>
+    rank[a.classification] - rank[b.classification] ||
+    b.confidence - a.confidence ||
+    a.first.id.localeCompare(b.first.id) ||
+    a.second.id.localeCompare(b.second.id),
+  );
+}
+
+/**
  * Builds a read-only duplicate review queue.
  *
  * Exact provider-ID collisions are surfaced first. Title-based candidates are
