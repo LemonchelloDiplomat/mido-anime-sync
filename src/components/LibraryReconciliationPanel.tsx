@@ -5,7 +5,7 @@ import {
   findPotentialDuplicates,
   getExactIdentityDuplicateConflicts,
   isSafeAutomaticAnixartMergeMatch,
-  isSafeAutomaticExactTitleMatch,
+  isSafeAutomaticExactTitleOrEpisodeMatch,
 } from "../core/identity-reconciliation.js";
 import type { AnimeRepositoryPort } from "../storage/anime-repository-port.js";
 import {
@@ -51,10 +51,6 @@ function isProviderStub(anime: AnimeIdentity): boolean {
     !anime.posterUrl?.trim() &&
     (anime.year ?? anime.seasonYear ?? null) === null &&
     !anime.synopsis?.trim();
-}
-
-function pairKey(first: string, second: string): string {
-  return [first, second].sort().join("\u0000");
 }
 
 function chooseCanonicalPair(first: AnimeIdentity, second: AnimeIdentity): { source: AnimeIdentity; target: AnimeIdentity } {
@@ -123,7 +119,7 @@ export function LibraryReconciliationPanel({ library, repository, onReconciled }
     const sourceMap = new Map(library.filter(isProviderStub).map((item) => [item.id, item]));
     for (const candidate of localPairs) {
       const exactId = candidate.sharedServices.length > 0 && candidate.classification === "confirmed";
-      const exactTitle = isSafeAutomaticExactTitleMatch(
+      const exactTitle = isSafeAutomaticExactTitleOrEpisodeMatch(
         { ...candidate.first, externalIds: getIdentityExternalIds(candidate.first) },
         { ...candidate.second, externalIds: getIdentityExternalIds(candidate.second) },
       );
