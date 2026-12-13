@@ -230,6 +230,17 @@ describe("YummyAnime adapter", () => {
     });
   });
 
+
+  it("rejects unknown YummyAnime list statuses instead of silently dropping account rows", () => {
+    expect(() => parseYummyAccountSnapshot({
+      response: [{
+        anime_id: 10004,
+        title: "Unknown list status",
+        user: { list: { list: { id: 4, title: "Unrecognized" }, progress: 3 } },
+      }],
+    })).toThrow("неизвестный статус списка: 4");
+  });
+
   it("groups remote watch history by title and keeps the furthest episode", () => {
     const snapshot = parseYummyWatchHistory({
       response: [
