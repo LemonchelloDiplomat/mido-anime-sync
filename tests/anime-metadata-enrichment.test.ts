@@ -9,6 +9,7 @@ import {
   myAnimeListTitleLookupProvider,
   mapCatalogueMetadataLookupRow,
   createDefaultMetadataLookupProviders,
+  getCatalogueProviderErrorMessage,
 } from "../src/services/anime-metadata-enrichment.js";
 
 afterEach(() => {
@@ -28,6 +29,11 @@ function anime(id: string, service: ServiceId, externalId: string, overrides: Pa
 }
 
 describe("external ID metadata enrichment", () => {
+  it("preserves string and structured native HTTP errors instead of replacing them with a generic message", () => {
+    expect(getCatalogueProviderErrorMessage("HTTP 403; host=shikimori.io")).toBe("HTTP 403; host=shikimori.io");
+    expect(getCatalogueProviderErrorMessage({ message: "HTTP 429; retry-after=60" })).toBe("HTTP 429; retry-after=60");
+  });
+
   it("treats zero MAL and Shikimori catalogue scores as unavailable", () => {
     const mal = mapCatalogueMetadataLookupRow("myanimelist", {
       mal_id: 123,
@@ -195,6 +201,9 @@ describe("external ID metadata enrichment", () => {
       expect(request.query).toContain("tags");
       expect(request.query).toContain("meanScore");
       expect(request.query).toContain("bannerImage");
+      expect(request.query).toContain("isMediaSpoiler");
+      expect(request.query).toContain("isAdult");
+      expect(request.query).not.toContain("isAdultSpoiler");
       expect(request.variables).toEqual({ search: "Example Anime" });
       return new Response(JSON.stringify({ data: { Page: { media: [{
         id: 456,
@@ -219,8 +228,8 @@ describe("external ID metadata enrichment", () => {
         popularity: 654,
         genres: ["Action", "Drama"],
         tags: [
-          { name: "Revenge", category: "Theme", rank: 80, isGeneralSpoiler: false, isAdultSpoiler: false },
-          { name: "Shounen", category: "Demographic", rank: 90, isGeneralSpoiler: false, isAdultSpoiler: false },
+          { name: "Revenge", category: "Theme", rank: 80, isGeneralSpoiler: false, isMediaSpoiler: false, isAdult: false },
+          { name: "Shounen", category: "Demographic", rank: 90, isGeneralSpoiler: false, isMediaSpoiler: false, isAdult: false },
         ],
         studios: { nodes: [{ id: 7, name: "Studio Example", isAnimationStudio: true }] },
         staff: { edges: [{ role: "Director", node: { id: 8, name: { full: "Example Director" } } }] },
