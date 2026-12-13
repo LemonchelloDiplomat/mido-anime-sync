@@ -3,7 +3,7 @@ import { detectMaxProgressStatusConflicts } from "../core/conflicts.js";
 import { getProviderServiceId } from "../core/provider-capabilities.js";
 import { findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts, isSafeAutomaticExactTitleMatch } from "../core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
-import { getIdentityExternalIds, sharesAnimeIdentity } from "../core/catalog-identity.js";
+import { getIdentityExternalIds, isProviderKeyedIdentity, sharesAnimeIdentity } from "../core/catalog-identity.js";
 import { mergeLocalAnimeEntries, type LocalEntryFieldChoices, type LocalEntryMergeResult } from "../core/local-entry-merge.js";
 
 import type {
@@ -907,6 +907,8 @@ export class BrowserAnimeRepository {
 
     // Resolve a legacy provider-keyed stub before inserting a new catalogue ID.
     const identityMatches = existingAnime.filter((candidate) =>
+      candidate.id !== anime.id &&
+      (isProviderKeyedIdentity(candidate) || isProviderKeyedIdentity(anime)) &&
       sharesAnimeIdentity(anime, candidate),
     );
     if (identityMatches.length > 1) {
