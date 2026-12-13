@@ -92,6 +92,7 @@ const PosterAuditPanel = lazy(() => import("./components/PosterAuditPanel.js").t
 const StreamingCatalogPanel = lazy(() => import("./components/StreamingCatalogPanel.js").then((module) => ({ default: module.StreamingCatalogPanel })));
 const StreamingTrackerPanel = lazy(() => import("./components/StreamingTrackerPanel.js").then((module) => ({ default: module.StreamingTrackerPanel })));
 const StreamingAccountManagerPanel = lazy(() => import("./components/StreamingAccountManagerPanel.js").then((module) => ({ default: module.StreamingAccountManagerPanel })));
+const AnixartMetadataMigrationPanel = lazy(() => import("./components/AnixartMetadataMigrationPanel.js").then((module) => ({ default: module.AnixartMetadataMigrationPanel })));
 
 const appModuleStartedAt = performance.now();
 
@@ -3536,16 +3537,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                 runtimeRefreshError={runtimeRefreshError}
                 onImportAnimeGoList={async (payload) => { await importAnimeGoAccountLists(payload); }}
                 onImportAnixartList={importAnixartAccountList}
-                onMigrateAnixartMetadata={async () => {
-                  if (!repository) throw new Error(translate(appLocale, "library", "libraryNotReady"));
-                  const current = await repository.getAll();
-                  const result = await migrateStoredAnixartMetadata(
-                    current.map((item) => item.anime),
-                    (animeId, metadata) => repository!.updateAnimeMetadata(animeId, metadata),
-                  );
-                  await refreshLibrary();
-                  return result;
-                }}
                 onGetAnimeGoConflicts={listAnimeGoConflicts}
                 onResolveAnimeGoConflict={async (conflictId, choice) => {
                   const conflict = await resolveAnimeGoConflict(conflictId, choice);
@@ -3602,6 +3593,19 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       animeRelations: [],
                     };
                     await importYummyAnimeSnapshot(snapshot);
+                  }}
+                />
+                <AnixartMetadataMigrationPanel
+                  locale={appLocale}
+                  onMigrate={async () => {
+                    if (!repository) throw new Error(translate(appLocale, "library", "libraryNotReady"));
+                    const current = await repository.getAll();
+                    const result = await migrateStoredAnixartMetadata(
+                      current.map((item) => item.anime),
+                      (animeId, metadata) => repository!.updateAnimeMetadata(animeId, metadata),
+                    );
+                    await refreshLibrary();
+                    return result;
                   }}
                 />
               </>
