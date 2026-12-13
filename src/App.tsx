@@ -3542,7 +3542,67 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               onOpenHistory={() => { setSyncCenterOpen(false); setHistoryOpen(true); }}
             >
               <>
-                {managerForActions}
+                <StreamingAccountManagerPanel
+                view="actions"
+                locale={appLocale}
+                runtime={activeStreamingRuntime}
+                initialStatuses={streamingAccountStatuses}
+                onRetryRuntime={retryStreamingRuntime}
+                runtimeRefreshing={runtimeRefreshing}
+                runtimeRefreshError={runtimeRefreshError}
+                onImportAnimeGoList={async (payload) => { await importAnimeGoAccountLists(payload); }}
+                onImportAnixartList={importAnixartAccountList}
+                onMigrateAnixartMetadata={async () => {
+                  if (!repository) throw new Error(translate(appLocale, "library", "libraryNotReady"));
+                  const current = await repository.getAll();
+                  const result = await migrateStoredAnixartMetadata(
+                    current.map((item) => item.anime),
+                    (animeId, metadata) => repository!.updateAnimeMetadata(animeId, metadata),
+                  );
+                  await refreshLibrary();
+                  return result;
+                }}
+                onGetAnimeGoConflicts={listAnimeGoConflicts}
+                onResolveAnimeGoConflict={async (conflictId, choice) => {
+                  const conflict = await resolveAnimeGoConflict(conflictId, choice);
+                  if (!repository) throw new Error(translate(appLocale, "library", "libraryNotReady"));
+                  const sourceEntries = await repository.getSourceEntries(conflict.animeId);
+                  const sourceEntry = sourceEntries.find((entry) => entry.source === "animego");
+                  if (!sourceEntry) throw new Error(translate(appLocale, "common", "animeGoSourceEntryMissing"));
+                  if (choice === "remote") {
+                    const timestamp = new Date().toISOString();
+                    const localEntry = await repository.getEntry(conflict.animeId);
+                    if (!localEntry) throw new Error(translate(appLocale, "common", "localAnimeEntryMissing"));
+                    if (conflict.field === "status") {
+                      sourceEntry.status = conflict.remoteValue as AnimeStatus;
+                      localEntry.status = conflict.remoteValue as AnimeStatus;
+                    } else if (conflict.field === "progress") {
+                      sourceEntry.progress = Number(conflict.remoteValue);
+                      localEntry.progress = Number(conflict.remoteValue);
+                    } else {
+                      sourceEntry.score = conflict.remoteValue == null ? null : Number(conflict.remoteValue);
+                      localEntry.score = conflict.remoteValue == null ? null : Number(conflict.remoteValue);
+                    }
+                    sourceEntry.updatedAt = timestamp;
+                    localEntry.updatedAt = timestamp;
+                    await repository.saveSourceEntry(sourceEntry);
+                    await repository.saveEntry(localEntry);
+                  } else {
+                    if (!conflict.titleUrl) throw new Error(translate(appLocale, "common", "animeGoTitleLinkMissing"));
+                    if (conflict.field === "status") {
+                      await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "status", externalId: conflict.externalId, titleUrl: conflict.titleUrl, payload: { status: conflict.localValue as AnimeStatus } });
+                    } else if (conflict.field === "progress") {
+                      await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "progress", externalId: conflict.externalId, titleUrl: conflict.titleUrl, payload: { progress: Number(conflict.localValue) } });
+                    } else if (typeof conflict.localValue === "number" && conflict.localValue > 0) {
+                      await animeGoProviderWriteQueue.enqueue({ provider: "animego", kind: "rating", externalId: conflict.externalId, titleUrl: conflict.titleUrl, payload: { rating: Math.max(1, Math.min(10, Math.round(conflict.localValue / 10))) } });
+                    }
+                    await animeGoQueueRunnerRef.current?.wake();
+                  }
+                  await refreshLibrary();
+                  return listAnimeGoConflicts();
+                }}
+                onSyncAnimeGo={syncAnimeGoAccount}
+/>
                 <StreamingTrackerPanel
                   locale={appLocale}
                   items={library}
