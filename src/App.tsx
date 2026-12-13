@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { getAnimePosterScore, getAnimeTitleForLocale } from "./core/anime-metadata.js";
+import { getAnimeTitleForLocale } from "./core/anime-metadata.js";
 import { getAppLocale, saveAppLocale, translate, translateCount, type AppLocale, t } from "./i18n.js";
-import type { ChangeEvent, FormEvent, SyntheticEvent } from "react";
+import type { ChangeEvent, FormEvent } from "react";
 import { Search, Star } from "lucide-react";
 import { WatchStatusSelect } from "./components/WatchStatusSelect.js";
+import { AnimeCard, type AnimeCardStatus } from "./components/AnimeCard.js";
 import { AppSidebar } from "./components/AppSidebar.js";
 import { getActiveAppPage, getAppNavigationState, type AppPage } from "./core/app-navigation.js";
 
@@ -11,7 +12,7 @@ import { getActiveAppPage, getAppNavigationState, type AppPage } from "./core/ap
 
 
 
-import { usePosterAudit, type PosterLoadInfo } from "./hooks/usePosterAudit.js";
+import { usePosterAudit } from "./hooks/usePosterAudit.js";
 
 import type {
   AnimeIdentity,
@@ -176,6 +177,36 @@ const statusLabelKeys: Record<AnimeStatus, string> = {
 function getStatusLabel(locale: AppLocale, status: AnimeStatus): string {
   return translate(locale, "library", statusLabelKeys[status]);
 }
+
+function getAnimeCardStatus(status: AnimeStatus | undefined): AnimeCardStatus {
+  if (!status) return null;
+  if (status === "WATCHING" || status === "REWATCHING") return "watching";
+  if (status === "COMPLETED") return "completed";
+  if (status === "PLANNING") return "planned";
+  if (status === "ON_HOLD") return "on-hold";
+  return "dropped";
+}
+
+function getAnimeCardStatusLabel(locale: AppLocale, status: AnimeCardStatus): string | undefined {
+  if (!status) return undefined;
+  const sourceStatus: Record<Exclude<AnimeCardStatus, null>, AnimeStatus> = {
+    watching: "WATCHING",
+    completed: "COMPLETED",
+    planned: "PLANNING",
+    "on-hold": "ON_HOLD",
+    dropped: "DROPPED",
+  };
+  return getStatusLabel(locale, sourceStatus[status]);
+}
+
+function getAnimeCardProgress(
+  entry: AnimeListEntry | undefined,
+  totalEpisodes: number | null | undefined,
+): { current: number; total: number } | null {
+  if (!entry || (entry.status !== "WATCHING" && entry.status !== "REWATCHING")) return null;
+  if (entry.sourceMetadata?.progressKnown === false || typeof totalEpisodes !== "number" || !Number.isFinite(totalEpisodes) || totalEpisodes <= 0) return null;
+  return { current: entry.progress ?? 0, total: totalEpisodes };
+}
 function getSeasonLabel(locale: AppLocale, season: string): string {
   const normalized = season.toUpperCase();
   const key = normalized === "WINTER" ? "seasonWinter"
@@ -193,13 +224,6 @@ function getRatingTier(score: number | null): "low" | "medium" | "high" | "none"
   return "high";
 }
 
-/** Returns the visual tier class for a catalogue rating on the 1–10 scale. */
-function getRatingBadgeColor(rating: number | null | undefined): "poster-score--low" | "poster-score--medium" | "poster-score--high" | null {
-  if (rating == null || !Number.isFinite(rating) || rating < 1 || rating > 10) return null;
-  if (rating < 5) return "poster-score--low";
-  if (rating < 7) return "poster-score--medium";
-  return "poster-score--high";
-}
 
 function PersonalRatingControl({
   locale,
@@ -283,67 +307,6 @@ function AnimeFact({ label, value }: {
       <dt>{label}</dt>
       <dd>{value}</dd>
     </div>
-  );
-}
-
-function AnimeCover({ url, score, onClick, label, locale, source, priority, onPosterLoad }: {
-  url?: string | null;
-  locale: AppLocale;
-  score?: number | null;
-  onClick?: () => void;
-  label?: string;
-  source?: string | null;
-  priority?: boolean;
-  onPosterLoad?: (info: PosterLoadInfo) => void;
-}) {
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    setFailed(false);
-  }, [url]);
-
-  // Ignore missing or out-of-range values so the poster never shows a misleading badge.
-  const ratingBadgeColor = getRatingBadgeColor(score);
-
-  const content = (
-    <>
-      {url && !failed ? (
-        <img
-          src={url}
-          alt=""
-          width={300}
-          height={400}
-          loading={priority ? "eager" : "lazy"}
-          fetchPriority={priority ? "high" : "auto"}
-          decoding="async"
-          onLoad={(event: SyntheticEvent<HTMLImageElement>) => onPosterLoad?.({
-            source: source?.trim() || "Unknown",
-            url,
-            naturalWidth: event.currentTarget.naturalWidth,
-            naturalHeight: event.currentTarget.naturalHeight,
-          })}
-          onError={() => setFailed(true)}
-        />
-      ) : (
-        <>
-          <span>✦</span>
-          <small>ANIME</small>
-        </>
-      )}
-      {ratingBadgeColor && score != null && (
-        <span className={`poster-score ${ratingBadgeColor}`} aria-label={`Rating ${score.toFixed(1)} out of 10`}>
-          {score.toFixed(1)}
-        </span>
-      )}
-    </>
-  );
-
-  return onClick ? (
-    <button type="button" className="anime-cover anime-cover-button purple" onClick={onClick} aria-label={label ?? translate(locale, "common", "openAnimePage")}>
-      {content}
-    </button>
-  ) : (
-    <div className="anime-cover purple">{content}</div>
   );
 }
 
@@ -4248,106 +4211,29 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <div className="anime-list">
                 {filteredLibrary.map(({ anime, entry }, index) => {
                   const title = getAnimeTitleForLocale(anime, appLocale);
-
-                  const totalEpisodes = anime.episodes;
-                  const progressKnown = entry?.sourceMetadata?.progressKnown !== false;
-                  const progress = progressKnown ? entry?.progress ?? 0 : null;
-
-                  const percent =
-                    progress !== null && typeof totalEpisodes === "number" && totalEpisodes > 0
-                      ? Math.min(100, Math.round((progress / totalEpisodes) * 100))
-                      : 0;
-                  const releaseStatusLabel = anime.releaseStatus === "ONGOING"
-                    ? translate(appLocale, "library", "releaseOngoing")
-                    : anime.releaseStatus === "ANNOUNCED"
-                      ? translate(appLocale, "library", "releaseAnnounced")
-                      : anime.releaseStatus === "RELEASED"
-                        ? translate(appLocale, "library", "releaseReleased")
-                        : null;
+                  const status = entry?.sourceMetadata?.statusKnown === false
+                    ? null
+                    : getAnimeCardStatus(entry?.status);
+                  const format = anime.format === "MOVIE" ? "Movie" : "TV";
 
                   return (
-                    <article className="anime-card" key={anime.id}>
-                      <AnimeCover
-                        locale={appLocale}
-                        url={anime.posterUrl ?? null}
-                        source={anime.posterSource ?? null}
-                        score={getAnimePosterScore(anime)}
-                        priority={index === 0}
-                        onPosterLoad={recordPosterLoad}
-                        onClick={() => openAnimeDetails(anime)}
-                        label={translate(appLocale, "library", "openAnimePage").replace("{{title}}", title)}
-                      />
-
-                      <div className="anime-details">
-                        <h3><button type="button" className="library-detail-title" onClick={() => openAnimeDetails(anime)}>{title}</button></h3>
-                        <p className="anime-subtitle">{anime.titles.romaji ?? " "}</p>
-                        <div className="anime-catalog-meta">
-                          {[getLocalizedAnimeFormat(appLocale, anime.format), anime.year, anime.season ? `${getSeasonLabel(appLocale, anime.season)} ${anime.seasonYear ?? ""}`.trim() : null, anime.ageRating, anime.startDate, anime.endDate, releaseStatusLabel, anime.episodes != null ? `${anime.episodes} ${translate(appLocale, "library", "episodesShort")}` : null, anime.episodesAired != null ? `${anime.episodesAired} ${translate(appLocale, "library", "aired")}` : null, anime.durationMinutes != null ? `${anime.durationMinutes} ${translate(appLocale, "library", "minutes")}` : null, anime.countryOfOrigin, anime.sourceMaterial, ...(anime.genres ?? [])].filter(Boolean).join(" · ") || translate(appLocale, "library", "noMetadataYet")}
-                        </div>
-                        {Object.entries(anime.providerScores ?? {}).some(([, metrics]) => metrics.averageScore || metrics.meanScore) && (
-                          <div className="anime-catalog-meta">
-                            {Object.entries(anime.providerScores ?? {}).flatMap(([provider, metrics]) => {
-                              const label = ({ myanimelist: "MAL", anilist: "AniList", shikimori: "Shikimori", animego: "AnimeGO", anixart: "AnixART", yummyanime: "YummyAnime" } as Record<string, string>)[provider] ?? provider;
-                              return [
-                                ...(metrics.averageScore ? [`${label} ${translate(appLocale, "library", "averageScoreKind")}: ${metrics.averageScore.value} / ${metrics.averageScore.scale}${metrics.averageScore.voteCount != null ? ` (${translate(appLocale, "library", "votesCount").replace("{{count}}", String(metrics.averageScore.voteCount))})` : ""}`] : []),
-                                ...(metrics.meanScore ? [`${label} ${translate(appLocale, "library", "meanScoreKind")}: ${metrics.meanScore.value} / ${metrics.meanScore.scale}${metrics.meanScore.voteCount != null ? ` (${translate(appLocale, "library", "votesCount").replace("{{count}}", String(metrics.meanScore.voteCount))})` : ""}`] : []),
-                              ];
-                            }).join(" · ")}
-                          </div>
-                        )}
-                        {(anime.themes?.length || anime.demographics?.length || anime.studios?.length || anime.producers?.length || anime.licensors?.length || anime.tags?.length || anime.staff?.length) ? (
-                          <div className="anime-catalog-meta">
-                            {[
-                              anime.themes?.length ? `${translate(appLocale, "library", "themes")}: ${anime.themes.join(", ")}` : null,
-                              anime.demographics?.length ? `${translate(appLocale, "library", "demographics")}: ${anime.demographics.join(", ")}` : null,
-                              anime.studios?.length ? `${translate(appLocale, "library", "studio")}: ${anime.studios.map((studio) => studio.name).join(", ")}` : null,
-                              anime.producers?.length ? `${translate(appLocale, "library", "producers")}: ${anime.producers.map((producer) => producer.name).join(", ")}` : null,
-                              anime.licensors?.length ? `${translate(appLocale, "library", "licensors")}: ${anime.licensors.map((licensor) => licensor.name).join(", ")}` : null,
-                              anime.tags?.length ? `${translate(appLocale, "library", "tags")}: ${anime.tags.slice(0, 5).map((tag) => tag.name).join(", ")}` : null,
-                              anime.staff?.length ? `${translate(appLocale, "library", "staff")}: ${anime.staff.slice(0, 3).map((person) => person.name).join(", ")}` : null,
-                            ].filter(Boolean).join(" · ")}
-                          </div>
-                        ) : null}
-
-                        {entry && (
-                          <>
-                            <div className="anime-meta">
-                              <span className="status-label">
-                                {entry.source === "anixart" && entry.sourceMetadata?.statusKnown === false && entry.favorite ? translate(appLocale, "library", "favorite") : getStatusLabel(appLocale, entry.status)}
-                              </span>
-                              {entry.favorite && <span className="favorite-label" aria-label={translate(appLocale, "library", "inFavorites")}>★</span>}
-                              {entry.score !== null && <span className="score-label">{translate(appLocale, "library", "myRatingLabel")}: {(entry.score / 10).toFixed(1)}/10</span>}
-                            </div>
-
-                            <div className="progress-info">
-                              <span>
-                                {progress === null
-                                  ? translate(appLocale, "library", "progressNotProvided").replace("{{total}}", typeof totalEpisodes === "number" ? ` · ${translate(appLocale, "library", "totalEpisodesShort")} ${totalEpisodes} ${translate(appLocale, "library", "episodesShort")}` : "")
-                                  : typeof totalEpisodes === "number" && totalEpisodes > 0
-                                    ? translate(appLocale, "library", "episodeProgress").replace("{{progress}}", String(progress)).replace("{{total}}", String(totalEpisodes))
-                                    : translate(appLocale, "library", "episodesWatched").replace("{{count}}", String(progress))}
-                              </span>
-
-                              <span>
-                                {progress !== null && typeof totalEpisodes === "number" && totalEpisodes > 0 ? `${percent}%` : ""}
-                              </span>
-                            </div>
-
-                            {progress !== null && typeof totalEpisodes === "number" &&
-                              totalEpisodes > 0 && (
-                                <div className="progress-track">
-                                  <div
-                                    className="progress-fill purple"
-                                    style={{ width: `${percent}%` }}
-                                  />
-                                </div>
-                              )}
-                          </>
-                        )}
-                      </div>
-
-
-                    </article>
+                    <AnimeCard
+                      key={anime.id}
+                      posterUrl={anime.posterUrl ?? null}
+                      posterSource={anime.posterSource ?? null}
+                      title={title}
+                      altTitle={anime.titles.romaji ?? anime.titles.english ?? anime.titles.native}
+                      format={format}
+                      formatLabel={translate(appLocale, "library", anime.format === "MOVIE" ? "formatMovie" : "formatTv")}
+                      year={anime.year ?? null}
+                      userStatus={status}
+                      statusLabel={getAnimeCardStatusLabel(appLocale, status)}
+                      userScore={entry?.score == null ? null : entry.score / 10}
+                      progress={getAnimeCardProgress(entry, anime.episodes)}
+                      priority={index === 0}
+                      onPosterLoad={recordPosterLoad}
+                      onClick={() => openAnimeDetails(anime)}
+                    />
                   );
                 })}
               </div>
@@ -4408,11 +4294,26 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             ) : searchResults.length === 0 ? (
               <div className="catalog-hint">{translate(appLocale, "library", "libraryNoMatches")}</div>
             ) : (
-              <div className="search-results-list">
-                {searchResults.map(({ anime, entry }) => <article className="search-result-card" key={anime.id}>
-                  <div className="search-result-poster">{anime.posterUrl ? <img src={anime.posterUrl} alt="" loading="lazy" /> : <span>✦</span>}{anime.averageScore != null && <b className={`poster-score ${anime.averageScore >= 8 ? "excellent" : anime.averageScore >= 7 ? "good" : anime.averageScore >= 5 ? "average" : "poor"}`}>{anime.averageScore.toFixed(1)}</b>}</div>
-                  <div className="search-result-details"><button className="detail-title-button" disabled={!anime.externalIds.anilist} title={!anime.externalIds.anilist ? translate(appLocale, "library", "detailUnavailable") : translate(appLocale, "library", "openDetail")} onClick={() => openAnimeDetails(anime)}>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? translate(appLocale, "library", "noTitle")}</button><p>{anime.titles.romaji ?? anime.titles.native ?? ""}</p><div>{anime.format ?? translate(appLocale, "library", "formatUnknown")}{anime.year ? ` · ${anime.year}` : ""}</div><small>{(anime.genres ?? []).join(" · ") || translate(appLocale, "library", "genresMissing")}</small>{entry && <span className="status-label">{getStatusLabel(appLocale, entry.status)}</span>}</div>
-                </article>)}
+              <div className="anime-catalog-grid">
+                {searchResults.map(({ anime, entry }) => {
+                  const title = anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? translate(appLocale, "library", "noTitle");
+                  return (
+                    <AnimeCard
+                      key={anime.id}
+                      posterUrl={anime.posterUrl}
+                      title={title}
+                      altTitle={anime.titles.romaji ?? anime.titles.native}
+                      format={anime.format === "MOVIE" ? "Movie" : "TV"}
+                      formatLabel={translate(appLocale, "library", anime.format === "MOVIE" ? "formatMovie" : "formatTv")}
+                      year={anime.year}
+                      userStatus={entry?.sourceMetadata?.statusKnown === false ? null : getAnimeCardStatus(entry?.status)}
+                      statusLabel={getAnimeCardStatusLabel(appLocale, entry?.sourceMetadata?.statusKnown === false ? null : getAnimeCardStatus(entry?.status))}
+                      userScore={entry?.score == null ? null : entry.score / 10}
+                      progress={getAnimeCardProgress(entry, anime.episodes)}
+                      onClick={anime.externalIds.anilist ? () => openAnimeDetails(anime) : undefined}
+                    />
+                  );
+                })}
               </div>
             )}
 
@@ -4425,7 +4326,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             {catalogActionMessage && <p className="catalog-success" role="status">{catalogActionMessage}</p>}
             {searchQuery.trim().length >= 2 && !catalogLoading && !catalogError && catalogResults.length === 0 && <p className="catalog-hint">{translate(appLocale, "library", "anilistNoResults")}</p>}
             {catalogResults.length > 0 && (
-              <div className="search-results-list">
+              <div className="anime-catalog-grid">
                 {catalogResults
                   .filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local }) =>
                     local.id === anime.id ||
@@ -4438,18 +4339,28 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) ||
                       (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist)
                     );
-                    return <article className="search-result-card" key={anime.id}>
-                      <div className="search-result-poster">{anime.posterUrl ? <img src={anime.posterUrl} alt="" loading="lazy" /> : <span>✦</span>}{anime.averageScore != null && <b className={`poster-score ${anime.averageScore >= 8 ? "excellent" : anime.averageScore >= 7 ? "good" : anime.averageScore >= 5 ? "average" : "poor"}`}>{anime.averageScore.toFixed(1)}</b>}</div>
-                      <div className="search-result-details">
-                        <button className="detail-title-button" onClick={() => openAnimeDetails(anime)}>{anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? translate(appLocale, "library", "noTitle")}</button>
-                        <p>{anime.titles.romaji ?? anime.titles.native ?? ""}</p>
-                        <div>{getLocalizedAnimeFormat(appLocale, anime.format)}{anime.year ? ` · ${anime.year}` : ""}{anime.episodes ? ` · ${anime.episodes} ${translate(appLocale, "library", "episodesShort")}` : ""}</div>
-                        <small>{(anime.genres ?? []).join(" · ")}</small>
-                        <button className="catalog-add-button" disabled={addingCatalogId !== null} onClick={() => void addCatalogAnime(anime)}>
-                          {addingCatalogId === anime.id ? translate(appLocale, "library", "saving") : pendingWatchEvent ? translate(appLocale, "library", "addAndSelectWatch") : existing?.entry ? translate(appLocale, "library", "updateData") : existing ? translate(appLocale, "library", "addToList") : translate(appLocale, "library", "addToLibrary")}
-                        </button>
-                      </div>
-                    </article>;
+                    const title = anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? translate(appLocale, "library", "noTitle");
+                    return (
+                      <AnimeCard
+                        key={anime.id}
+                        posterUrl={anime.posterUrl}
+                        title={title}
+                        altTitle={anime.titles.romaji ?? anime.titles.native}
+                        format={anime.format === "MOVIE" ? "Movie" : "TV"}
+                        formatLabel={translate(appLocale, "library", anime.format === "MOVIE" ? "formatMovie" : "formatTv")}
+                        year={anime.year}
+                        userStatus={existing?.entry?.sourceMetadata?.statusKnown === false ? null : getAnimeCardStatus(existing?.entry?.status)}
+                        statusLabel={getAnimeCardStatusLabel(appLocale, existing?.entry?.sourceMetadata?.statusKnown === false ? null : getAnimeCardStatus(existing?.entry?.status))}
+                        userScore={existing?.entry?.score == null ? null : existing.entry.score / 10}
+                        progress={getAnimeCardProgress(existing?.entry, anime.episodes)}
+                        onClick={() => openAnimeDetails(anime)}
+                        actions={
+                          <button className="catalog-add-button" disabled={addingCatalogId !== null} onClick={() => void addCatalogAnime(anime)}>
+                            {addingCatalogId === anime.id ? translate(appLocale, "library", "saving") : pendingWatchEvent ? translate(appLocale, "library", "addAndSelectWatch") : existing?.entry ? translate(appLocale, "library", "updateData") : existing ? translate(appLocale, "library", "addToList") : translate(appLocale, "library", "addToLibrary")}
+                          </button>
+                        }
+                      />
+                    );
                   })}
               </div>
             )}

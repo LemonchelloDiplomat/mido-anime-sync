@@ -3665,9 +3665,9 @@ body {
 }
 
 .anime-list {
-  grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   align-items: stretch;
-  gap: 16px;
+  gap: 18px 14px;
 }
 
 .anime-card {
@@ -3824,7 +3824,7 @@ body {
   .sidebar { width: 224px; }
   .main { margin-left: 224px; }
   .home-lower-grid { grid-template-columns: 1fr; }
-  .anime-list { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+  .anime-list { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 }
 
 @media (max-width: 900px) {
@@ -5356,3 +5356,19 @@ body {
 
 .duplicate-report-stat--warning { border-color: rgba(233,183,106,.2); background: rgba(233,183,106,.055); }
 .duplicate-report-stat--warning > strong { color: #e9bd70; }
+
+/* ===== Shared minimal cards for the library and catalogue ===== */
+.anime-catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  align-items: start;
+  gap: 18px 14px;
+}
+
+@media (max-width: 620px) {
+  .anime-catalog-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 12px;
+  }
+}
+
