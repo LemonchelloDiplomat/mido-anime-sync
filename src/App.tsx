@@ -4122,16 +4122,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
             {repository && <LibraryReconciliationPanel library={library.map((item) => item.anime)} repository={repository} onReconciled={refreshLibrary} />}
 
-            {library.some((item) => item.anime.externalIds.myanimelist) && (
-              <button
-                className="secondary-button metadata-refresh-button"
-                onClick={() => void runMetadataEnrichment()}
-                disabled={metadataEnriching}
-              >
-                {metadataEnriching ? translate(appLocale, "library", "catalogUpdating") : translate(appLocale, "library", "refreshCatalog")}
-              </button>
-            )}
-
             {(metadataProgress || metadataEnrichmentError) && (
               <div className="metadata-progress" role="status">
                 <div className="metadata-progress-heading">
