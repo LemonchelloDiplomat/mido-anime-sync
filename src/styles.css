@@ -5251,3 +5251,105 @@ body {
   .animego-conflict-actions button { width: 100%; }
   .anixart-only-summary { align-items: flex-start; flex-direction: column; }
 }
+
+/* Library card readability and detail-control spacing refinement. */
+.anime-list { gap: 15px; }
+.anime-card {
+  align-items: flex-start;
+  gap: 20px;
+  padding: 17px;
+  border-color: rgba(255,255,255,.075);
+  border-radius: 13px;
+  background: linear-gradient(145deg, #1b1a25, #181720);
+  transition: border-color 150ms ease, background 150ms ease, transform 150ms ease;
+}
+.anime-card:hover {
+  border-color: rgba(151,111,237,.3);
+  background: linear-gradient(145deg, #211e2d, #1a1924);
+}
+.anime-card .anime-cover {
+  width: 88px;
+  height: 118px;
+  flex: 0 0 88px;
+  border-radius: 9px;
+}
+.anime-details {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+}
+.anime-details h3 { margin: 0; font-size: 14px; line-height: 1.4; }
+.anime-subtitle { margin: 0 0 2px; font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
+.anime-catalog-meta {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: #9691a4;
+  font-size: 10px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.anime-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 3px;
+}
+.status-label, .favorite-label, .score-label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 23px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 1.2;
+}
+.status-label { background: rgba(151,111,237,.13); color: #c6aff7; }
+.favorite-label { background: rgba(233,189,112,.12); color: #e9bd70; }
+.score-label { background: rgba(255,255,255,.055); color: #d5cfe2; }
+.progress-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 3px 0 0;
+  color: #a9a4b5;
+  font-size: 10px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.progress-info > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.progress-info > span:last-child { flex: 0 0 auto; color: #c0a8f5; }
+.anime-card .progress-track { height: 3px; margin-top: -2px; background: rgba(255,255,255,.09); }
+.anime-card .progress-fill { transition: width 220ms ease; }
+.anime-detail-inline-controls {
+  align-items: stretch;
+  gap: 12px;
+  margin-top: 20px;
+  padding: 15px;
+  background: rgba(255,255,255,.025);
+  border: 1px solid rgba(255,255,255,.065);
+  border-radius: 12px;
+}
+.anime-detail-inline-field { gap: 8px; min-width: 180px; }
+.anime-detail-progress-field { min-width: 116px; }
+.anime-detail-progress-control input { min-height: 38px; border-color: #454052; border-radius: 8px; background: #171620; }
+.anime-detail-inline-controls .favorite-toggle,
+.anime-detail-inline-controls .delete-personal-entry,
+.anime-detail-inline-controls .add-button { min-height: 38px; border-radius: 8px; transition: background 150ms ease, border-color 150ms ease, transform 150ms ease; }
+.anime-detail-inline-controls button:hover:not(:disabled) { transform: translateY(-1px); }
+.anime-detail-inline-controls button:disabled { opacity: .55; cursor: not-allowed; }
+@media (max-width: 760px) {
+  .anime-card { gap: 13px; padding: 13px; }
+  .anime-card .anime-cover { width: 70px; height: 96px; flex-basis: 70px; }
+}
+@media (max-width: 520px) {
+  .anime-card { align-items: flex-start; gap: 11px; padding: 11px; }
+  .anime-card .anime-cover { width: 62px; height: 84px; flex-basis: 62px; }
+  .anime-details h3 { font-size: 12px; }
+  .anime-catalog-meta { font-size: 9px; }
+  .progress-info { font-size: 9px; }
+}
