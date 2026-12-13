@@ -1,4 +1,5 @@
 import type { AnimeIdentity, AnimeProviderScore, ServiceId } from "./types.js";
+import { getIdentityExternalIds } from "./catalog-identity.js";
 
 function mergeStringArrays(fallback?: string[], preferred?: string[]): string[] {
   return [...new Set([...(fallback ?? []), ...(preferred ?? [])]
@@ -286,3 +287,46 @@ export function getAnimeTitleForLocale(
   return available.find((value) => typeof value === "string" && value.trim())?.trim() ??
     (locale === "ja" ? "タイトルなし" : locale === "en" ? "Untitled" : "Без названия");
 }
+
+/**
+ * Merges a legacy/provider-only duplicate into a canonical Mido identity.
+ * The primary record always keeps its ID and known values; secondary metadata
+ * only fills gaps. Conflicting IDs are rejected instead of silently overwritten.
+ */
+export function mergeDuplicateAnime(
+  primary: AnimeIdentity,
+  secondary: AnimeIdentity,
+): AnimeIdentity {
+  if (!primary.id.startsWith("mido:")) {
+    throw new Error("Primary anime record must use a canonical mido: ID.");
+  }
+  if (primary.id === secondary.id) {
+    throw new Error("Cannot merge an anime record into itself.");
+  }
+
+  const primaryIds = getIdentityExternalIds(primary);
+  const secondaryIds = getIdentityExternalIds(secondary);
+  for (const service of new Set([
+    ...Object.keys(primaryIds),
+    ...Object.keys(secondaryIds),
+  ] as ServiceId[])) {
+    const primaryId = primaryIds[service]?.trim();
+    const secondaryId = secondaryIds[service]?.trim();
+    if (primaryId && secondaryId && primaryId !== secondaryId) {
+      throw new Error(`External ID conflict for ${service}: ${primaryId} vs ${secondaryId}`);
+    }
+  }
+
+  const secondaryWithLegacyId: AnimeIdentity = {
+    ...secondary,
+    externalIds: { ...secondary.externalIds },
+  };
+  for (const [service, externalId] of Object.entries(secondaryIds)) {
+    if (!secondaryWithLegacyId.externalIds[service as ServiceId]) {
+      secondaryWithLegacyId.externalIds[service as ServiceId] = externalId;
+    }
+  }
+
+  return mergeAnimeMetadata(primary, secondaryWithLegacyId, { preferIncoming: false });
+}
+
