@@ -40,6 +40,25 @@ describe("anime metadata merge", () => {
     expect(merged.providerMetadata?.anilist).toEqual({ catalogId: "777", genres: ["Drama"] });
   });
 
+  it("copies a poster from the stub only when the canonical record has none", () => {
+    const primary = anime({
+      id: "mido:canonical",
+      posterUrl: null,
+      posterSource: null,
+    });
+    const secondary = anime({
+      id: "animego:162",
+      externalIds: {},
+      posterUrl: "https://images.example/stub.jpg",
+      posterSource: "AnimeGO",
+    });
+
+    const merged = mergeDuplicateAnime(primary, secondary);
+    expect(merged.id).toBe("mido:canonical");
+    expect(merged.posterUrl).toBe("https://images.example/stub.jpg");
+    expect(merged.posterSource).toBe("AnimeGO");
+  });
+
   it("rejects duplicate merges when provider IDs conflict", () => {
     expect(() => mergeDuplicateAnime(
       anime({ id: "mido:canonical", externalIds: { animego: "162" } }),
