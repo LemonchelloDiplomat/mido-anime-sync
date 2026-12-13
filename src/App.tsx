@@ -416,9 +416,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
   useEffect(() => {
     const runner = new ProviderWriteQueueRunner(yummyAnimeProviderWriteQueue, async (job) => {
-      if (job.provider !== "yummyanime") throw new Error("YummyAnime write job has an invalid provider.");
+      if (job.provider !== "yummyanime") throw new Error(translate(getAppLocale(), "common", "yummyInvalidWriteProvider"));
       const account = await getYummyAnimeStatus();
-      if (!account.connected) throw new Error("YummyAnime account is disconnected.");
+      if (!account.connected) throw new Error(translate(getAppLocale(), "common", "yummyAccountDisconnected"));
       if (job.kind === "status" && job.payload.status) {
         await updateYummyAnimePersonalState(job.externalId, { status: job.payload.status });
         return;
@@ -427,7 +427,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         await updateYummyAnimePersonalState(job.externalId, { favorite: job.payload.favorite });
         return;
       }
-      throw new Error("Unsupported YummyAnime write operation.");
+      throw new Error(translate(getAppLocale(), "common", "yummyUnsupportedWrite"));
     });
     yummyAnimeQueueRunnerRef.current = runner;
     void runner.start();
@@ -442,23 +442,23 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     if (!accounts?.setRating && !accounts?.setProgress && !accounts?.setStatus && !accounts?.deleteFromList) return;
     const runner = new ProviderWriteQueueRunner(animeGoProviderWriteQueue, async (job) => {
       if (job.provider !== "animego" || !job.titleUrl) {
-        throw new Error("AnimeGO write job is missing its provider URL.");
+        throw new Error(translate(getAppLocale(), "common", "animeGoWriteUrlMissing"));
       }
       if (job.kind === "rating" && typeof job.payload.rating === "number" && accounts.setRating) {
         const result = await accounts.setRating("animego", job.titleUrl, job.payload.rating);
-        if (!result.verified) throw new Error("AnimeGO has not confirmed the saved rating yet.");
+        if (!result.verified) throw new Error(translate(getAppLocale(), "common", "animeGoRatingUnverified"));
         await commitAnimeGoWrite(job.externalId, "score", job.payload.rating * 10);
         return;
       }
       if (job.kind === "progress" && typeof job.payload.progress === "number" && accounts.setProgress) {
         const result = await accounts.setProgress("animego", job.titleUrl, job.payload.progress);
-        if (!result.verified) throw new Error("AnimeGO has not confirmed the saved episode progress yet.");
+        if (!result.verified) throw new Error(translate(getAppLocale(), "common", "animeGoProgressUnverified"));
         await commitAnimeGoWrite(job.externalId, "progress", job.payload.progress);
         return;
       }
       if (job.kind === "status" && job.payload.status && accounts.setStatus) {
         const result = await accounts.setStatus("animego", job.titleUrl, job.payload.status);
-        if (!result.submitted) throw new Error("AnimeGO did not accept the list status request.");
+        if (!result.submitted) throw new Error(translate(getAppLocale(), "common", "animeGoStatusNotAccepted"));
         // The native command confirms that the POST was submitted. Do not
         // advance the three-way baseline until a later full account snapshot
         // actually contains the requested status. If the site ignored the
@@ -470,10 +470,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       }
       if (job.kind === "delete" && accounts.deleteFromList) {
         const result = await accounts.deleteFromList("animego", job.titleUrl);
-        if (!result.verified) throw new Error("AnimeGO has not confirmed the list deletion yet.");
+        if (!result.verified) throw new Error(translate(getAppLocale(), "common", "animeGoDeletionUnverified"));
         return;
       }
-      throw new Error("This AnimeGO write operation is unavailable in the current runtime.");
+      throw new Error(translate(getAppLocale(), "common", "animeGoWriteUnavailable"));
     });
     animeGoQueueRunnerRef.current = runner;
     // Do not flush pending local writes until the first remote snapshot has
