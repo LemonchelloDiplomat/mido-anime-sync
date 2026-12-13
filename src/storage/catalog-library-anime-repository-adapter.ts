@@ -115,14 +115,18 @@ function mergeFingerprint(snapshot: {
   });
 }
 
-function mergeAnimeForAdapter(target: AnimeIdentity, source: AnimeIdentity): AnimeIdentity {
+function mergeAnimeForAdapter(
+  target: AnimeIdentity,
+  source: AnimeIdentity,
+  options: { preferIncoming?: boolean } = {},
+): AnimeIdentity {
   for (const [service, sourceId] of Object.entries(source.externalIds)) {
     const targetId = target.externalIds[service as ServiceId];
     if (targetId && sourceId && targetId.trim() !== sourceId.trim()) {
       throw new Error(`External ID conflict for ${service}: ${targetId} vs ${sourceId}`);
     }
   }
-  return mergeAnimeMetadata(target, source, { preferIncoming: false });
+  return mergeAnimeMetadata(target, source, { preferIncoming: options.preferIncoming ?? false });
 }
 
 /**
@@ -351,7 +355,11 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     // Metadata refreshes use the same lossless merge and external-ID conflict
     // guard as ordinary catalog saves. Partial detail responses must not erase
     // previously known fields or silently replace a provider's canonical ID.
-    const merged = mergeAnimeForAdapter({ id: existing.id, ...structuredClone(existing.identity) }, incoming);
+    const merged = mergeAnimeForAdapter(
+      { id: existing.id, ...structuredClone(existing.identity) },
+      incoming,
+      { preferIncoming: true },
+    );
     const { id: _id, ...identity } = merged;
     await this.repository.saveCatalogAnime({ ...existing, identity, updatedAt: new Date().toISOString() });
   }
