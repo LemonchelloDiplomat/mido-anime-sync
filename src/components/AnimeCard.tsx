@@ -17,21 +17,21 @@ export interface AnimeCardProgress {
 }
 
 export interface AnimeCardProps {
-  posterUrl?: string | null;
+  posterUrl?: string | null | undefined;
   title: string;
-  altTitle?: string | null;
+  altTitle?: string | null | undefined;
   format: "TV" | "Movie";
-  formatLabel?: string;
-  year?: number | null;
-  userStatus?: AnimeCardStatus;
-  statusLabel?: string;
-  userScore?: number | null;
-  progress?: AnimeCardProgress | null;
-  onClick?: () => void;
-  actions?: ReactNode;
-  posterSource?: string | null;
-  priority?: boolean;
-  onPosterLoad?: (info: PosterLoadInfo) => void;
+  formatLabel?: string | undefined;
+  year?: number | null | undefined;
+  userStatus?: AnimeCardStatus | undefined;
+  statusLabel?: string | null | undefined;
+  userScore?: number | null | undefined;
+  progress?: AnimeCardProgress | null | undefined;
+  onClick?: (() => void) | undefined;
+  actions?: ReactNode | undefined;
+  posterSource?: string | null | undefined;
+  priority?: boolean | undefined;
+  onPosterLoad?: ((info: PosterLoadInfo) => void) | undefined;
 }
 
 const statusConfig = {
