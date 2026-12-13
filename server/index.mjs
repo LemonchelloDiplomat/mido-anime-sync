@@ -9,6 +9,7 @@ import { handleAnimeGoRequest } from "./animego-routes.mjs";
 import { handleStreamingAccountRequest } from "./streaming-account-routes.mjs";
 import { fetchAniListAnimeList } from "./anilist-list.mjs";
 import { fetchShikimoriAnimeRates, getShikimoriIdentityCoverage } from "./shikimori-enrichment.mjs";
+import { loadLocalEnv } from "./env-loader.mjs";
 
 const ROOT = process.cwd();
 const DATA_DIR = path.join(ROOT, ".local-data");
@@ -52,32 +53,6 @@ async function acquireShikimoriRequestSlot() {
 }
 
 const sessions = new Map();
-
-async function loadLocalEnv() {
-  try {
-    const content = await fs.readFile(path.join(ROOT, ".env.local"), "utf8");
-    for (const line of content.replace(/^\\uFEFF/, "").split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith("#")) continue;
-      const assignment = trimmed.replace(/^export\s+/, "");
-      const separator = assignment.indexOf("=");
-      if (separator < 1) continue;
-      const key = assignment.slice(0, separator).trim();
-      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
-      let value = assignment.slice(separator + 1).trim();
-      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-        value = value.slice(1, -1);
-      } else {
-        value = value.replace(/\s+#.*$/, "").trim();
-      }
-      if (!(key in process.env)) process.env[key] = value;
-    }
-    return true;
-  } catch (error) {
-    if (error.code === "ENOENT") return false;
-    throw error;
-  }
-}
 
 async function getEncryptionKey() {
   await fs.mkdir(DATA_DIR, { recursive: true });
@@ -911,7 +886,7 @@ async function handleRequest(request, response) {
   return sendJson(response, 404, { error: "Маршрут не найден." });
 }
 
-localEnvFileLoaded = await loadLocalEnv();
+localEnvFileLoaded = await loadLocalEnv({ root: ROOT });
 PORT = Number(process.env.PORT || 3001);
 HOST = process.env.HOST || "127.0.0.1";
 const server = createServer((request, response) => {
