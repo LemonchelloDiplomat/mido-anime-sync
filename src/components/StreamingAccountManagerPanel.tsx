@@ -7,6 +7,7 @@ import type { StreamingRuntime } from "../services/platform/streaming-runtime.js
 import type { AnimeGoAccountListResponse } from "../services/platform/web-streaming-account-manager.js";
 import type { AnimeGoConflictChoice, AnimeGoSyncConflict } from "../services/animego-sync-state.js";
 import type { AnixartAccountListSnapshot } from "../services/anixart-mobile-api.js";
+import { YummyAnimeConnectionCard } from "./YummyAnimeConnectionCard.js";
 
 interface ProviderCard {
   id: StreamingProviderId;
@@ -32,6 +33,7 @@ const PROVIDERS: ProviderCard[] = [
 
 interface Props {
   locale: AppLocale;
+  view?: "connections" | "actions";
   children?: ReactNode;
   onMigrateAnixartMetadata?: () => Promise<{ scanned: number; eligible: number; updated: number; skipped: number; updatedFields: Record<string, number>; errors: Array<{ animeId: string; message: string }> }>;
   runtime: StreamingRuntime | null;
@@ -49,6 +51,7 @@ interface Props {
 export function StreamingAccountManagerPanel({
   locale,
   children,
+  view = "connections",
   runtime,
   initialStatuses,
   onRetryRuntime,
@@ -61,6 +64,8 @@ export function StreamingAccountManagerPanel({
   onImportAnixartList,
   onMigrateAnixartMetadata,
 }: Props) {
+  const showConnections = view === "connections";
+  const showActions = view === "actions";
   const tr = (key: string) => translate(locale, "settings", key);
   const fmt = (key: string, values: Record<string, string | number>) => Object.entries(values).reduce((message, [name, value]) => message.replaceAll(`{{${name}}}`, String(value)), tr(key));
   const [statuses, setStatuses] = useState<Partial<Record<StreamingProviderId, StreamingAccountStatus>>>(initialStatuses ?? {});
@@ -332,7 +337,7 @@ export function StreamingAccountManagerPanel({
   }
 
   useEffect(() => {
-    if (!onSyncAnimeGo || !statuses.animego?.connected) return;
+    if (!showActions || !onSyncAnimeGo || !statuses.animego?.connected) return;
     let disposed = false;
     let timer: ReturnType<typeof setInterval> | null = null;
     const run = () => {
@@ -356,7 +361,7 @@ export function StreamingAccountManagerPanel({
       window.removeEventListener("online", run);
       document.removeEventListener("visibilitychange", run);
     };
-  }, [Boolean(onSyncAnimeGo), statuses.animego?.connected, onGetAnimeGoConflicts]);
+  }, [showActions, Boolean(onSyncAnimeGo), statuses.animego?.connected, onGetAnimeGoConflicts]);
 
   async function migrateAnixartMetadata() {
     if (!onMigrateAnixartMetadata || metadataMigrationLoading) return;
@@ -398,10 +403,10 @@ export function StreamingAccountManagerPanel({
   }
 
   return (
-    <section className="native-account-manager">
+    <section className={"native-account-manager native-account-manager--" + view}>
       <div className="section-heading">
         <div>
-          <div className="eyebrow">STREAMING ACCOUNT MANAGER</div>
+          <div className="eyebrow">{showConnections ? "ACCOUNT CONNECTIONS" : "PROVIDER ACTIONS"}</div>
           <h2>{tr("accountManagerTitle")}</h2>
           <p>{tr("accountSessionsPrivacyNote")}</p>
         </div>
@@ -415,7 +420,7 @@ export function StreamingAccountManagerPanel({
         </button>
       </div>
 
-      <div className="native-account-runtime-note">
+      {showConnections && <div className="native-account-runtime-note">
         <span className={"native-account-runtime-dot" + (runtime ? " is-ready" : "")} />
         {runtime
           ? runtime.platform === "windows-native"
@@ -424,11 +429,11 @@ export function StreamingAccountManagerPanel({
               ? tr("androidKeystoreConnected")
               : tr("webSessionStorageNote")
           : runtimeRefreshError || tr("localApiUnavailable")}
-      </div>
+      </div>}
 
       {error && <div className="error-message" role="alert">{error}</div>}
 
-      {onMigrateAnixartMetadata && (
+      {showActions && onMigrateAnixartMetadata && (
         <div className="native-account-list-preview">
           <h4>{tr("anixartMetadataTitle")}</h4>
           <p>{tr("anixartMetadataDescription")}</p>
@@ -471,7 +476,7 @@ export function StreamingAccountManagerPanel({
                 <p>{tr(provider.descriptionKey)}</p>
                 <small>{connected && status?.accountLabel ? tr("accountLabel").replace("{{account}}", status.accountLabel) : tr(provider.limitationKey)}</small>
 
-                {provider.id === "animego" && runtime?.platform === "windows-native" && supported && !connected && (
+                {showConnections && provider.id === "animego" && runtime?.platform === "windows-native" && supported && !connected && (
                   <div className="native-account-connect-form">
                     {!authWindowOpened ? (
                       <>
@@ -494,10 +499,10 @@ export function StreamingAccountManagerPanel({
                     )}
                   </div>
                 )}
-                {provider.id === "animego" && runtime?.platform === "web-local" && !connected && (
+                {showConnections && provider.id === "animego" && runtime?.platform === "web-local" && !connected && (
                   <small>{tr("windowsLoginOnlyNote")}</small>
                 )}
-                {provider.id === "anixart" && !connected && supported && (
+                {showConnections && provider.id === "anixart" && !connected && supported && (
                   <div className="native-account-connect-form">
                     <label>
                       <span>{tr("anixartLoginLabel")}</span>
@@ -515,7 +520,7 @@ export function StreamingAccountManagerPanel({
                 )}
               </div>
 
-              {connected && runtime ? (
+              {connected && runtime && showActions ? (
                 <>
                 <div className="native-account-actions">
                   {provider.id === "anixart" && runtime.accounts.fetchList && (
@@ -533,14 +538,7 @@ export function StreamingAccountManagerPanel({
                       {syncLoading ? tr("syncing") : tr("syncNow")}
                     </button>
                   )}
-                  <button
-                    className="secondary-button"
-                    type="button"
-                    onClick={() => void disconnect(provider.id)}
-                    disabled={disconnecting !== null || listLoading}
-                  >
-                    {disconnecting === provider.id ? tr("disconnecting") : tr("disconnect")}
-                  </button>
+
                 </div>
                 {provider.id === "anixart" && anixartListPreview && (
                   <div className="native-account-list-preview">
@@ -600,11 +598,19 @@ export function StreamingAccountManagerPanel({
                 )}
                 </>
               ) : null}
+              {connected && runtime && showConnections && (
+                <div className="native-account-actions">
+                  <button className="secondary-button" type="button" onClick={() => void disconnect(provider.id)} disabled={disconnecting !== null}>
+                    {disconnecting === provider.id ? tr("disconnecting") : tr("disconnect")}
+                  </button>
+                </div>
+              )}
             </article>
           );
         })}
+        <YummyAnimeConnectionCard locale={locale} />
       </div>
-
+      {showActions && children}
     </section>
   );
 }
