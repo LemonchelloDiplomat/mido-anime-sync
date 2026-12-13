@@ -7,6 +7,7 @@ import type { AnimeGoAccountListResponse } from "../services/platform/web-stream
 import type { AnimeGoConflictChoice, AnimeGoSyncConflict } from "../services/animego-sync-state.js";
 import type { AnixartAccountListSnapshot } from "../services/anixart-mobile-api.js";
 import { YummyAnimeConnectionCard } from "./YummyAnimeConnectionCard.js";
+import { ServiceCard } from "./ServiceCard.js";
 
 interface ProviderCard {
   id: StreamingProviderId;
@@ -436,17 +437,19 @@ export function StreamingAccountManagerPanel({
                     : tr("notConnected");
 
           return (
-            <article className={"service-card native-account-card native-account-card--" + provider.id} key={provider.id}>
-              <header className="service-card__header">
-                <div className="service-card__identity">
-                  <div className={"service-card__logo native-account-logo native-account-logo--" + provider.id}>
-                    {provider.id === "animego" ? "AG" : "AX"}
-                  </div>
-                  <h3 className="service-card__title">{provider.name}</h3>
+            <ServiceCard
+              key={provider.id}
+              className={"native-account-card native-account-card--" + provider.id}
+              logo={
+                <div className={"native-account-logo native-account-logo--" + provider.id}>
+                  {provider.id === "animego" ? "AG" : "AX"}
                 </div>
-                <span className={"service-card__status integration-state" + (connected ? " connected" : "")}>{stateLabel}</span>
-              </header>
-              <div className="service-card__description native-account-info">
+              }
+              name={provider.name}
+              status={<span className={"integration-state" + (connected ? " connected" : "")}>{stateLabel}</span>}
+              description={
+                <div className="native-account-info">
+
                 <p>{tr(provider.descriptionKey)}</p>
                 <small>{connected && status?.accountLabel ? tr("accountLabel").replace("{{account}}", status.accountLabel) : tr(provider.limitationKey)}</small>
 
@@ -492,11 +495,13 @@ export function StreamingAccountManagerPanel({
                     <small>{tr("anixartPasswordPrivacyNote")}</small>
                   </div>
                 )}
-              </div>
-
-              {connected && runtime && showActions ? (
+                </div>
+              }
+              actions={
                 <>
-                <div className="service-card__actions native-account-actions">
+{connected && runtime && showActions ? (
+                <>
+                <div className="native-account-actions">
                   {provider.id === "animego" && runtime.accounts.fetchList && (
                     <button className="secondary-button" type="button" onClick={() => void loadAnimeGoList()} disabled={listLoading || disconnecting !== null}>
                       {listLoading ? tr("loading") : tr("getLists")}
@@ -573,7 +578,10 @@ export function StreamingAccountManagerPanel({
                             {resolvingConflict === conflict.id ? tr("saving") : tr("acceptAnimeGo")}
                           </button>
                         </div>
-                      </article>
+                      
+                </>
+              }
+            />
                     ))}
                   </div>
                 )}
