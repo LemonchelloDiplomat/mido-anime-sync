@@ -5567,3 +5567,18 @@ body {
 .native-account-manager--connections {
   display: contents;
 }
+
+
+.integration-settings > .integration-provider {
+  grid-template-columns: 44px minmax(0, 1fr) auto auto;
+}
+@media (max-width: 760px) {
+  .integration-settings > .integration-provider {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+  .integration-settings .integration-state,
+  .integration-settings .integration-provider > button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
