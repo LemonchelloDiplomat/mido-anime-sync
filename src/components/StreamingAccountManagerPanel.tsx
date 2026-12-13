@@ -116,12 +116,14 @@ export function StreamingAccountManagerPanel({
   }, [runtime]);
 
   useEffect(() => {
-    if (initialStatuses && Object.keys(initialStatuses).length > 0) {
-      setStatuses(initialStatuses);
-      return;
-    }
+    if (initialStatuses) setStatuses(initialStatuses);
+  }, [initialStatuses]);
+
+  useEffect(() => {
+    // Show startup-restored state immediately, then verify it again when the
+    // user opens Account Manager. This also catches sessions that expired later.
     void refresh();
-  }, [refresh, initialStatuses]);
+  }, [refresh]);
 
   async function beginAnimeGoWebAuth() {
     if (!runtime?.accounts.beginConnect) return;
