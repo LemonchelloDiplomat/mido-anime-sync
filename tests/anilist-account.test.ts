@@ -105,6 +105,18 @@ describe("AniList account list importer", () => {
     });
   });
 
+  it("marks out-of-range personal scores unknown instead of normalizing invalid values", () => {
+    const make = (score: number) => [{
+      id: 2, status: "PLANNING", score, progress: 0, repeat: 0, updatedAt: 1,
+      media: { id: 2, idMal: null, title: { romaji: "Invalid score", english: null, native: null } },
+    }];
+    for (const [score, format] of [[101, "POINT_100"], [11, "POINT_10"], [6, "POINT_5"], [4, "POINT_3"]] as const) {
+      const entry = parseAniListAccountList(make(score), format).entries[0]!;
+      expect(entry.score).toBeNull();
+      expect(entry.sourceMetadata).toMatchObject({ scoreKnown: false, originalScore: score });
+    }
+  });
+
   it("rejects duplicate AniList media IDs", () => {
     const entry = {
       id: 1, status: "PLANNING", score: 0, progress: 0, repeat: 0, updatedAt: 1,
