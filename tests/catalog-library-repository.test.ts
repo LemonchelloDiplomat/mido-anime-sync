@@ -562,8 +562,28 @@ describe("CatalogLibraryRepository", () => {
       const anime = {
         id: "mido:restored" as CatalogAnimeId,
         titles: { english: "Restored anime", synonyms: ["Alias"] },
-        externalIds: { myanimelist: "200" },
+        externalIds: {
+          myanimelist: "200",
+          anilist: "201",
+          shikimori: "202",
+          anixart: "203",
+          animego: "204",
+          yummyanime: "205",
+        },
         episodes: 24,
+        genres: ["Drama", "Mystery"],
+        synopsis: "Complete metadata round-trip synopsis",
+        posterUrl: "https://images.example.test/restored-poster.jpg",
+        posterSource: "AniList",
+        providerScores: {
+          anilist: { averageScore: { value: 82, scale: 100, normalizedValue: 82, kind: "average", voteCount: 900 } },
+          anixart: { averageScore: { value: 4, scale: 5, normalizedValue: 80, kind: "average", voteCount: 1200 } },
+        },
+        providerMetadata: {
+          anixart: { category: "TV", details: { ageRating: "16+", country: "JP" } },
+        },
+        studios: [{ name: "Studio Test", role: "Animation" }],
+        staff: [{ name: "Staff Test", role: "Director" }],
       };
       const localEntry = {
         animeId: anime.id, source: "local" as const, status: "WATCHING" as const,
@@ -602,7 +622,49 @@ describe("CatalogLibraryRepository", () => {
       await adapter.restoreSnapshot(snapshot);
 
       expect(await adapter.getAll()).toHaveLength(1);
-      expect(await adapter.getAnime(anime.id)).toMatchObject({ titles: anime.titles });
+      expect(await adapter.getAnime(anime.id)).toMatchObject({
+        titles: anime.titles,
+        externalIds: anime.externalIds,
+        episodes: 24,
+        genres: ["Drama", "Mystery"],
+        synopsis: "Complete metadata round-trip synopsis",
+        posterUrl: "https://images.example.test/restored-poster.jpg",
+        posterSource: "AniList",
+        providerScores: {
+          anilist: { averageScore: { value: 82, voteCount: 900 } },
+          anixart: { averageScore: { value: 4, voteCount: 1200 } },
+        },
+        providerMetadata: { anixart: { category: "TV", details: { ageRating: "16+", country: "JP" } } },
+        studios: [{ name: "Studio Test", role: "Animation" }],
+        staff: [{ name: "Staff Test", role: "Director" }],
+      });
+      const exported = await adapter.snapshot();
+      expect(exported.anime[0]).toMatchObject({
+        externalIds: anime.externalIds,
+        posterUrl: anime.posterUrl,
+        posterSource: anime.posterSource,
+        providerMetadata: anime.providerMetadata,
+        staff: anime.staff,
+        studios: anime.studios,
+      });
+
+      const secondName = await createSandbox();
+      const secondStorage = await CatalogLibraryRepository.openExistingMigrationSandbox(secondName);
+      const secondAdapter = new CatalogLibraryAnimeRepositoryAdapter(secondStorage);
+      try {
+        await secondAdapter.restoreSnapshot(exported);
+        expect(await secondAdapter.getAnime(anime.id)).toMatchObject({
+          externalIds: anime.externalIds,
+          posterUrl: anime.posterUrl,
+          posterSource: anime.posterSource,
+          providerScores: anime.providerScores,
+          providerMetadata: anime.providerMetadata,
+          staff: anime.staff,
+          studios: anime.studios,
+        });
+      } finally {
+        secondAdapter.close();
+      }
       expect(await adapter.getEntry(anime.id)).toMatchObject({
         status: "WATCHING", progress: 5, score: 90, favorite: true,
       });
