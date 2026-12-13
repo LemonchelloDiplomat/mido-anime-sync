@@ -889,6 +889,32 @@ describe("CatalogLibraryRepository", () => {
         animeRelations: [],
         deletionIntents: [],
       });
+      await adapter.mergeSnapshot({
+        schemaVersion: 4,
+        exportedAt: "2026-12-10T12:00:00.000Z",
+        anime: [],
+        entries: [],
+        sourceEntries: [{
+          animeId: catalogId,
+          source: "myanimelist",
+          status: "DROPPED",
+          progress: 1,
+          score: 10,
+          favorite: true,
+          updatedAt: "2026-12-10T12:00:00.000Z",
+          sourceMetadata: {
+            externalId: "100",
+            statusKnown: true,
+            progressKnown: true,
+            scoreKnown: true,
+            favoriteKnown: true,
+            updatedAtKnown: true,
+          },
+        }],
+        conflictResolutions: [],
+        animeRelations: [],
+        deletionIntents: [],
+      });
       expect(await adapter.getAnime(catalogId)).toBeDefined();
       expect(await adapter.getAnime("mido:imported")).toMatchObject({
         titles: { english: "Imported title" }, externalIds: { anilist: "501" },
@@ -896,7 +922,7 @@ describe("CatalogLibraryRepository", () => {
       expect(await storage.listProviderEntries({ catalogAnimeId: catalogId })).toMatchObject([
         {
           provider: "myanimelist", externalId: "100", status: "WATCHING",
-          progress: 3, score: 80, favorite: false,
+          progress: 3, score: 80, favorite: false, updatedAt: "2026-12-13T12:00:00.000Z",
           fieldKnowledge: { status: true, progress: true, score: true, favorite: true },
         },
       ]);
