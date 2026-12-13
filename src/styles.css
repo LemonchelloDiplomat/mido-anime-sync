@@ -5912,3 +5912,11 @@ body {
   .sync-provider-grid { grid-template-columns: minmax(0, 1fr); }
   .sync-provider-grid-wide { grid-column: 1; }
 }
+
+/* Keep legacy provider-title rules from reintroducing vertical spacing in the shared header. */
+.service-card .service-card__title { margin: 0; }
+.service-card .sync-provider-state {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
