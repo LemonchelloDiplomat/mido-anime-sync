@@ -182,12 +182,17 @@ export function LibraryReconciliationPanel({ library, repository, onReconciled }
                 normalizedSource,
                 targets.map((item) => ({ ...item, externalIds: getIdentityExternalIds(item) })),
                 providers,
-                { limit: 8, candidateLimit: 12, session: lookupSession },
+                {
+                  limit: 8,
+                  candidateLimit: 12,
+                  session: lookupSession,
+                  onProviderError: () => { sourceLookupFailed = true; },
+                },
               );
             } catch {
-              failed += 1;
               sourceLookupFailed = true;
             }
+            if (sourceLookupFailed) failed += 1;
             for (const match of catalogueMatches) {
               const normalizedTarget = { ...match.anime, externalIds: getIdentityExternalIds(match.anime) };
               if (!isSafeAutomaticCatalogueMergeMatch(normalizedSource, normalizedTarget, match)) continue;
