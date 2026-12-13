@@ -291,15 +291,19 @@ export function StreamingTrackerPanel({ items, onImport, onOpenConnections, loca
           {!status ? tr("checking") : status.connected ? tr("connected") : status.configured ? tr("notConnected") : tr("notConfigured")}
         </span>
       }
-      description={
-        <p>{status?.connected
-          ? fmt("connectedAccount", { username: status.username || tr("user") })
-          : tr("yummyApiAuthorization")}{!status?.configured ? " " + tr("yummyTokenMissing") : ""}</p>
+      description={null}
+      info={
+        <>
+          <p>{status?.connected
+            ? fmt("connectedAccount", { username: status.username || tr("user") })
+            : tr("yummyApiAuthorization")}</p>
+          {!status?.configured && <p>{tr("yummyTokenMissing")}</p>}
+        </>
       }
       actions={
         status?.connected ? <>
-          <button className="add-button" disabled={busy} onClick={() => void importList()}>{busy ? tr("pleaseWait") : tr("importList")}</button>
-          <button className="secondary-button" disabled={busy || options.length === 0} onClick={() => void syncStatuses()}>{tr("syncNow")}</button>
+          <button className="secondary-button" type="button" disabled={busy} onClick={() => void importList()}>{busy ? tr("pleaseWait") : tr("importList")}</button>
+          <button className="primary-button" type="button" disabled={busy || options.length === 0} onClick={() => void syncStatuses()}>{tr("syncNow")}</button>
         </> : (
           <button className="secondary-button" type="button" onClick={onOpenConnections}>
             {locale === "ru" ? "Подключить" : tr("connect")}
