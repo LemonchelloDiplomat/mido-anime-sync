@@ -4304,7 +4304,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             )}
             {import.meta.env.DEV && (
               <Suspense fallback={<div className="empty-state">{translate(appLocale, "common", "loadingPosterAudit")}</div>}>
-                <PosterAuditPanel rows={posterAuditRows} onClear={clearPosterAudit} />
+                <PosterAuditPanel rows={posterAuditRows} locale={appLocale} onClear={clearPosterAudit} />
               </Suspense>
             )}
           </section>
