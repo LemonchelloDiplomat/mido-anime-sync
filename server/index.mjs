@@ -56,17 +56,26 @@ const sessions = new Map();
 async function loadLocalEnv() {
   try {
     const content = await fs.readFile(path.join(ROOT, ".env.local"), "utf8");
-    for (const line of content.split(/\r?\n/)) {
+    for (const line of content.replace(/^\\uFEFF/, "").split(/\r?\n/)) {
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith("#")) continue;
-      const separator = trimmed.indexOf("=");
+      const assignment = trimmed.replace(/^export\s+/, "");
+      const separator = assignment.indexOf("=");
       if (separator < 1) continue;
-      const key = trimmed.slice(0, separator).trim();
-      const value = trimmed.slice(separator + 1).trim().replace(/^(['"])(.*)\1$/, "$2");
+      const key = assignment.slice(0, separator).trim();
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
+      let value = assignment.slice(separator + 1).trim();
+      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+        value = value.slice(1, -1);
+      } else {
+        value = value.replace(/\s+#.*$/, "").trim();
+      }
       if (!(key in process.env)) process.env[key] = value;
     }
+    return true;
   } catch (error) {
-    if (error.code !== "ENOENT") throw error;
+    if (error.code === "ENOENT") return false;
+    throw error;
   }
 }
 
@@ -902,8 +911,7 @@ async function handleRequest(request, response) {
   return sendJson(response, 404, { error: "Маршрут не найден." });
 }
 
-await loadLocalEnv();
-localEnvFileLoaded = true;
+localEnvFileLoaded = await loadLocalEnv();
 PORT = Number(process.env.PORT || 3001);
 HOST = process.env.HOST || "127.0.0.1";
 const server = createServer((request, response) => {
