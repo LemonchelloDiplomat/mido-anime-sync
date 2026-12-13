@@ -269,5 +269,7 @@
   "remainingErrors": "remaining errors",
   "originalFullScan": "Original full scan",
   "retryChecks": "Retry checks",
-  "originalResultsSaved": "Original results were preserved"
+  "originalResultsSaved": "Original results were preserved",
+  "historyEyebrow": "SYNC ACTIVITY",
+  "copySessionId": "Copy session ID"
 }
