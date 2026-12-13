@@ -224,5 +224,15 @@
   "loadingSyncCenter": "Загружаем центр синхронизации…",
   "loadingPosterAudit": "Загружаем аудит постеров…",
   "loadingHome": "Загружаем главную страницу…",
-  "loadingCatalog": "Загружаем каталог…"
+  "loadingCatalog": "Загружаем каталог…",
+  "posterAuditTitle": "Аудит разрешения постеров",
+  "posterAuditDescription": "Фактические размеры загруженных изображений в карточках библиотеки. Каждый URL учитывается один раз для каждого источника.",
+  "posterAuditImages": "изображений",
+  "posterAuditEmpty": "Дождитесь загрузки постеров в библиотеке, чтобы собрать размеры изображений.",
+  "posterAuditHost": "CDN / хост",
+  "posterAuditDimensions": "Размер",
+  "posterAuditRatio": "Соотношение",
+  "posterAuditLoaded": "Загружен",
+  "clear": "Очистить",
+  "open": "Открыть"
 }
