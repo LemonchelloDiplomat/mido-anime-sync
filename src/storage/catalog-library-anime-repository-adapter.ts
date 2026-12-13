@@ -115,6 +115,28 @@ function mergeFingerprint(snapshot: {
   });
 }
 
+function mergeProviderMetadata(
+  existing: Record<string, unknown>,
+  incoming: Record<string, unknown>,
+): Record<string, unknown> {
+  const result = structuredClone(existing);
+  for (const [key, value] of Object.entries(incoming)) {
+    if (value === undefined || value === null ||
+        (typeof value === "string" && value.trim().length === 0)) continue;
+    const previous = result[key];
+    if (value && typeof value === "object" && !Array.isArray(value) &&
+        previous && typeof previous === "object" && !Array.isArray(previous)) {
+      result[key] = mergeProviderMetadata(
+        previous as Record<string, unknown>,
+        value as Record<string, unknown>,
+      );
+    } else {
+      result[key] = structuredClone(value);
+    }
+  }
+  return result;
+}
+
 function mergeAnimeForAdapter(
   target: AnimeIdentity,
   source: AnimeIdentity,
@@ -289,9 +311,12 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     };
   }
 
-  private async makeProviderRecord(entry: AnimeSourceEntry): Promise<ProviderLibraryEntry> {
+  private async makeProviderRecord(
+    entry: AnimeSourceEntry,
+    catalogRecord?: CatalogAnimeRecord,
+  ): Promise<ProviderLibraryEntry> {
     if (entry.source === "local") throw new Error("Local entries cannot be converted to provider records.");
-    const catalog = await this.repository.getCatalogAnime(entry.animeId);
+    const catalog = catalogRecord ?? await this.repository.getCatalogAnime(entry.animeId);
     if (!catalog) throw new Error(`Unknown animeId: ${entry.animeId}`);
     const externalId = catalog.identity.externalIds[entry.source] ?? entry.sourceMetadata?.externalId;
     if (typeof externalId !== "string" || !externalId.trim()) {
@@ -299,26 +324,40 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     }
     const ownerId = await this.getOwnerId();
     const existing = await this.repository.getProviderEntryByExternalId(entry.source, externalId, ownerId);
-    const metadata = structuredClone(entry.sourceMetadata ?? {});
-    const known = (field: "status" | "progress" | "score" | "favorite") => metadata[`${field}Known`] !== false;
+    const incomingMetadata = structuredClone(entry.sourceMetadata ?? {});
+    const previousMetadata = structuredClone(existing?.providerMetadata ?? {});
+    const metadata = mergeProviderMetadata(previousMetadata, incomingMetadata);
+    const fieldKnowledge = {} as ProviderLibraryEntry["fieldKnowledge"];
+    const values = {} as Pick<ProviderLibraryEntry, "status" | "progress" | "score" | "favorite">;
+    for (const field of ["status", "progress", "score", "favorite"] as const) {
+      const incomingKnown = incomingMetadata[`${field}Known`] !== false;
+      const existingKnown = existing?.fieldKnowledge[field] === true;
+      const known = incomingKnown || existingKnown;
+      fieldKnowledge[field] = known;
+      values[field] = incomingKnown
+        ? entry[field]
+        : existingKnown && existing
+          ? existing[field]
+          : null;
+      metadata[`${field}Known`] = known;
+    }
+    const incomingUpdatedAtKnown = incomingMetadata.updatedAtKnown !== false;
+    const updatedAt = incomingUpdatedAtKnown
+      ? entry.updatedAt || null
+      : existing?.updatedAt ?? null;
     return {
       id: existing?.id ?? (`provider-entry:${entry.source}:${externalId}` as ProviderEntryId),
       userId: ownerId,
       catalogAnimeId: entry.animeId as CatalogAnimeId,
       provider: entry.source,
       externalId: externalId.trim(),
-      ...(typeof metadata.providerEntryId === "string" || typeof metadata.providerEntryId === "number"
-        ? { providerEntryId: metadata.providerEntryId } : {}),
-      status: known("status") ? entry.status : null,
-      progress: known("progress") ? entry.progress : null,
-      score: known("score") ? entry.score : null,
-      favorite: known("favorite") ? entry.favorite : null,
-      updatedAt: entry.updatedAt || null,
+      ...(typeof incomingMetadata.providerEntryId === "string" || typeof incomingMetadata.providerEntryId === "number"
+        ? { providerEntryId: incomingMetadata.providerEntryId }
+        : existing?.providerEntryId !== undefined ? { providerEntryId: existing.providerEntryId } : {}),
+      ...values,
+      updatedAt,
       fetchedAt: existing?.fetchedAt ?? null,
-      fieldKnowledge: {
-        status: known("status"), progress: known("progress"),
-        score: known("score"), favorite: known("favorite"),
-      },
+      fieldKnowledge,
       providerMetadata: metadata,
     };
   }
@@ -402,28 +441,9 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         libraryEntries: [await this.makeLibraryRecord({ ...entry, source: "local" })],
       });
     } else {
-      // The provider row may refer to the catalog record being created in this same transaction.
-      const ownerId = await this.getOwnerId();
-      const metadata = structuredClone(entry.sourceMetadata ?? {});
-      const externalId = catalog.identity.externalIds[entry.source] ?? metadata.externalId;
-      if (typeof externalId !== "string" || !externalId.trim()) {
-        throw new Error(`Cannot save ${entry.source} baseline without an exact external ID.`);
-      }
-      const known = (field: "status" | "progress" | "score" | "favorite") => metadata[`${field}Known`] !== false;
-      const existing = await this.repository.getProviderEntryByExternalId(entry.source, externalId, ownerId);
-      const provider: ProviderLibraryEntry = {
-        id: existing?.id ?? (`provider-entry:${entry.source}:${externalId}` as ProviderEntryId),
-        userId: ownerId, catalogAnimeId: anime.id as CatalogAnimeId,
-        provider: entry.source, externalId: externalId.trim(),
-        ...(typeof metadata.providerEntryId === "string" || typeof metadata.providerEntryId === "number" ? { providerEntryId: metadata.providerEntryId } : {}),
-        status: known("status") ? entry.status : null,
-        progress: known("progress") ? entry.progress : null,
-        score: known("score") ? entry.score : null,
-        favorite: known("favorite") ? entry.favorite : null,
-        updatedAt: entry.updatedAt || null, fetchedAt: existing?.fetchedAt ?? null,
-        fieldKnowledge: { status: known("status"), progress: known("progress"), score: known("score"), favorite: known("favorite") },
-        providerMetadata: metadata,
-      };
+      // Build against the pending catalog record so partial provider refreshes
+      // retain previously known fields without requiring a second catalog write.
+      const provider = await this.makeProviderRecord(entry, catalog);
       await this.repository.saveBatch({ catalog: [catalog], providerEntries: [provider] });
     }
   }
