@@ -413,13 +413,6 @@ describe("CatalogLibraryRepository", () => {
       });
 
 
-      const otherProviderEntries = [
-        { animeId: anime.id, source: "anilist" as const, status: "COMPLETED" as const, progress: 24, score: 92, favorite: true, updatedAt: "2026-12-08T09:30:00.000Z", sourceMetadata: { externalId: "201" } },
-        { animeId: anime.id, source: "shikimori" as const, status: "ON_HOLD" as const, progress: 8, score: null, favorite: false, updatedAt: "2026-12-08T09:31:00.000Z", sourceMetadata: { externalId: "202" } },
-        { animeId: anime.id, source: "anixart" as const, status: "PLANNING" as const, progress: 0, score: 75, favorite: false, updatedAt: "2026-12-08T09:32:00.000Z", sourceMetadata: { externalId: "203" } },
-        { animeId: anime.id, source: "animego" as const, status: "WATCHING" as const, progress: 6, score: 80, favorite: false, updatedAt: "2026-12-08T09:33:00.000Z", sourceMetadata: { externalId: "204" } },
-        { animeId: anime.id, source: "yummyanime" as const, status: "DROPPED" as const, progress: 3, score: 65, favorite: true, updatedAt: "2026-12-08T09:34:00.000Z", sourceMetadata: { externalId: "205" } },
-      ];
       const operation = {
         id: "adapter-operation", sessionId: "adapter-session", provider: "mal" as const,
         direction: "local" as const, kind: "update" as const, animeId: catalogId,
@@ -614,6 +607,13 @@ describe("CatalogLibraryRepository", () => {
         progress: 4, score: 8, favorite: false, updatedAt: "2026-12-08T09:00:00.000Z",
         sourceMetadata: { externalId: "200", providerEntryId: 987, scoreScale: 10 },
       };
+      const otherProviderEntries = [
+        { animeId: anime.id, source: "anilist" as const, status: "COMPLETED" as const, progress: 24, score: 92, favorite: true, updatedAt: "2026-12-08T09:30:00.000Z", sourceMetadata: { externalId: "201" } },
+        { animeId: anime.id, source: "shikimori" as const, status: "ON_HOLD" as const, progress: 8, score: null, favorite: false, updatedAt: "2026-12-08T09:31:00.000Z", sourceMetadata: { externalId: "202" } },
+        { animeId: anime.id, source: "anixart" as const, status: "PLANNING" as const, progress: 0, score: 75, favorite: false, updatedAt: "2026-12-08T09:32:00.000Z", sourceMetadata: { externalId: "203" } },
+        { animeId: anime.id, source: "animego" as const, status: "WATCHING" as const, progress: 6, score: 80, favorite: false, updatedAt: "2026-12-08T09:33:00.000Z", sourceMetadata: { externalId: "204" } },
+        { animeId: anime.id, source: "yummyanime" as const, status: "DROPPED" as const, progress: 3, score: 65, favorite: true, updatedAt: "2026-12-08T09:34:00.000Z", sourceMetadata: { externalId: "205" } },
+      ];
       const operation = {
         id: "restored-op", sessionId: "restored-session", provider: "mal" as const,
         direction: "local" as const, kind: "update" as const, animeId: anime.id,
