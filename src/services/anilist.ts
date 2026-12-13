@@ -39,7 +39,7 @@ const SEARCH_QUERY = `
         meanScore
         popularity
         favourites
-        tags { name rank isGeneralSpoiler isMediaSpoiler category }
+        tags { name rank isGeneralSpoiler isMediaSpoiler isAdult category }
         studios { nodes { id name isAnimationStudio } }
         staff { edges { role node { id name { full } } } }
         genres
@@ -361,7 +361,7 @@ const MAL_METADATA_FRAGMENT = `
     meanScore
     popularity
     favourites
-    tags { name rank isGeneralSpoiler isMediaSpoiler category }
+    tags { name rank isGeneralSpoiler isMediaSpoiler isAdult category }
     studios { nodes { id name isAnimationStudio } }
     staff { edges { role node { id name { full } } } }
     genres
