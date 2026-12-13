@@ -1,13 +1,14 @@
 import type { AnimeIdentity, ServiceId } from "./types.js";
 
-const PROVIDER_ID_PREFIXES = new Set<ServiceId>([
-  "myanimelist",
-  "anilist",
-  "shikimori",
-  "anixart",
-  "animego",
-  "yummyanime",
-]);
+const PROVIDER_ID_PREFIXES: Record<string, ServiceId> = {
+  mal: "myanimelist",
+  myanimelist: "myanimelist",
+  anilist: "anilist",
+  shikimori: "shikimori",
+  anixart: "anixart",
+  animego: "animego",
+  yummyanime: "yummyanime",
+};
 
 /**
  * Legacy imports sometimes used "provider:id" as the primary key instead of
@@ -24,9 +25,9 @@ export function getIdentityExternalIds(
   }
 
   const match = /^([a-z]+):(.+)$/.exec(anime.id.trim());
-  const prefixedService = match?.[1] as ServiceId | undefined;
+  const prefixedService = match?.[1] ? PROVIDER_ID_PREFIXES[match[1]] : undefined;
   const prefixedId = match?.[2]?.trim();
-  if (prefixedService && PROVIDER_ID_PREFIXES.has(prefixedService) && prefixedId) {
+  if (prefixedService && prefixedId) {
     const existing = result[prefixedService];
     if (!existing) result[prefixedService] = prefixedId;
   }
