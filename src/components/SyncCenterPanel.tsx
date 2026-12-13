@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { translate, type AppLocale } from "../i18n.js";
 import { ADAPTER_CAPABILITIES_V2 } from "../core/adapter-capabilities-v2.js";
 import type { ServiceId, SyncOperation, SyncProvider, SyncSession } from "../core/types.js";
@@ -21,6 +22,9 @@ type Props = {
   operations: SyncOperation[];
   queue: QueueSummary;
   queueLoading: boolean;
+  children?: ReactNode;
+  providerImporting?: SyncProvider | null;
+  onImportProvider: (provider: SyncProvider) => void;
   onSyncProvider: (provider: SyncProvider) => void;
   onSyncAnimeGo: () => void;
   onRefresh: () => void;
@@ -98,6 +102,9 @@ export function SyncCenterPanel({
   operations,
   queue,
   queueLoading,
+  children,
+  providerImporting,
+  onImportProvider,
   onSyncProvider,
   onSyncAnimeGo,
   onRefresh,
@@ -173,15 +180,12 @@ export function SyncCenterPanel({
             const busy = Boolean(provider.syncProvider && accountSyncing === provider.syncProvider) ||
               (provider.id === "animego" && animeGoSyncing);
             const syncSupported = Boolean(provider.syncProvider) || provider.id === "animego";
-            const buttonLabel = provider.id === "anixart"
-              ? translate(locale, "sync", "fetchLists")
-              : provider.id === "yummyanime"
-                ? translate(locale, "sync", "configureSync")
-                : !connected
-                  ? translate(locale, "sync", "connectAccount")
-                  : busy
-                    ? translate(locale, "sync", "syncing")
-                     : translate(locale, "sync", "syncNow");
+            const buttonLabel = !connected
+              ? translate(locale, "sync", "connectAccount")
+              : busy
+                ? translate(locale, "sync", "syncing")
+                : translate(locale, "sync", "syncNow");
+            const importing = Boolean(provider.syncProvider && providerImporting === provider.syncProvider);
             return (
               <article className="sync-provider-card" key={provider.id}>
                 <div className="sync-provider-card-top">
@@ -194,19 +198,27 @@ export function SyncCenterPanel({
                 <p className="sync-provider-note">{capability.limitations[0] ?? (capability.listRead ? translate(locale, "sync", "listAvailable") : translate(locale, "sync", "listUnavailable"))}</p>
                 <div className="sync-provider-actions">
                   {provider.syncProvider && connected ? (
-                    <button className="primary-button" type="button" disabled={busy || accountSyncing !== null} onClick={() => onSyncProvider(provider.syncProvider!)}>
-                      {buttonLabel}
-                    </button>
+                    <>
+                      <button className="secondary-button" type="button" disabled={importing || accountSyncing !== null} onClick={() => onImportProvider(provider.syncProvider!)}>
+                        {importing ? translate(locale, "common", "loading") : translate(locale, "common", "importList")}
+                      </button>
+                      <button className="primary-button" type="button" disabled={busy || accountSyncing !== null} onClick={() => onSyncProvider(provider.syncProvider!)}>
+                        {buttonLabel}
+                      </button>
+                    </>
                   ) : provider.id === "animego" && connected ? (
                     <button className="primary-button" type="button" disabled={busy || accountSyncing !== null} onClick={onSyncAnimeGo}>{buttonLabel}</button>
                   ) : (
-                    <button className="secondary-button" type="button" onClick={onOpenConnections}>{buttonLabel}</button>
+                    <button className="secondary-button" type="button" onClick={onOpenConnections}>
+                      {connected ? translate(locale, "sync", "manageAccounts") : buttonLabel}
+                    </button>
                   )}
                 </div>
               </article>
             );
           })}
         </div>
+        {children && <div className="sync-center-extra-actions">{children}</div>}
       </section>
 
       <section className="sync-center-section">
