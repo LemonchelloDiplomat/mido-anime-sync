@@ -269,7 +269,7 @@ export function parseMyAnimeListXml(
       animeId: identity.id,
       status,
       progress,
-      score: scoreKnown ? personalScore! * 10 : null,
+      score: scoreKnown && personalScore! > 0 ? personalScore! * 10 : null,
       favorite: false,
       updatedAt,
       source: "myanimelist",
