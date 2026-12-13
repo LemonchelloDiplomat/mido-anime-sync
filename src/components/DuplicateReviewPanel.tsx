@@ -1057,7 +1057,10 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
       </div>
 
       <div className="duplicate-scan-prompt">
-        <p className="duplicate-muted">{duplicateMessage(locale, "autoMergeSafetyDescription", { count: anixartOnlyCount })}</p>
+        <div className="anixart-only-summary">
+          <div><span>Anixart-only</span><strong>{anixartOnlyCount}</strong></div>
+          <p>{duplicateMessage(locale, "autoMergeSafetyDescription", { count: anixartOnlyCount })}</p>
+        </div>
         <div className="duplicate-preview-actions">
           <button
             type="button"
@@ -1112,12 +1115,12 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
               <p>{duplicateMessage(locale, "networkDiagnosticsSaved", { date: new Date(diagnosticReport.createdAt).toLocaleString(locale === "ru" ? "ru-RU" : locale === "ja" ? "ja-JP" : "en-US"), checked: diagnosticReport.checkedRecords, total: diagnosticReport.sampleSize })}</p>
             </div>
           </div>
-          <div className="duplicate-report-stats">
-            <span>{translate(locale, "sync", "requestsCount")}: <strong>{diagnosticReport.requests}</strong></span>
-            <span>{translate(locale, "sync", "successCount")}: <strong>{diagnosticReport.successes}</strong></span>
-            <span>{translate(locale, "sync", "errorCount")}: <strong>{diagnosticReport.failures}</strong></span>
-            <span>{translate(locale, "sync", "cardsChecked")}: <strong>{duplicateMessage(locale, "completeCount", { count: diagnosticReport.completeRecords })}</strong> · <strong>{duplicateMessage(locale, "incompleteCount", { count: diagnosticReport.incompleteRecords })}</strong></span>
-            <span>{translate(locale, "sync", "skippedUntitled")}: <strong>{diagnosticReport.skippedRecords}</strong></span>
+          <div className="duplicate-report-stats" aria-label={translate(locale, "sync", "catalogDiagnosticReport")}>
+            <div className="duplicate-report-stat duplicate-report-stat--info"><span>{translate(locale, "sync", "requestsCount")}</span><strong>{diagnosticReport.requests}</strong></div>
+            <div className="duplicate-report-stat duplicate-report-stat--success"><span>{translate(locale, "sync", "successCount")}</span><strong>{diagnosticReport.successes}</strong></div>
+            <div className="duplicate-report-stat duplicate-report-stat--danger"><span>{translate(locale, "sync", "errorCount")}</span><strong>{diagnosticReport.failures}</strong></div>
+            <div className="duplicate-report-stat"><span>{translate(locale, "sync", "cardsChecked")}</span><strong>{diagnosticReport.checkedRecords} / {diagnosticReport.sampleSize}</strong><small>{duplicateMessage(locale, "completeCount", { count: diagnosticReport.completeRecords })} · {duplicateMessage(locale, "incompleteCount", { count: diagnosticReport.incompleteRecords })}</small></div>
+            <div className="duplicate-report-stat duplicate-report-stat--muted"><span>{translate(locale, "sync", "skippedUntitled")}</span><strong>{diagnosticReport.skippedRecords}</strong></div>
           </div>
           <p className="duplicate-muted">{translate(locale, "sync", "diagnosticTitleQueryNote")}</p>
           <div className="duplicate-report-records">
