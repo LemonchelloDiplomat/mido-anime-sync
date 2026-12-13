@@ -224,5 +224,15 @@
   "loadingSyncCenter": "同期センターを読み込み中…",
   "loadingPosterAudit": "ポスター監査を読み込み中…",
   "loadingHome": "ホームを読み込み中…",
-  "loadingCatalog": "カタログを読み込み中…"
+  "loadingCatalog": "カタログを読み込み中…",
+  "posterAuditTitle": "ポスター解像度監査",
+  "posterAuditDescription": "ライブラリカードで読み込まれた画像の実際のサイズです。URLはソースごとに1回だけ集計されます。",
+  "posterAuditImages": "枚",
+  "posterAuditEmpty": "画像サイズを収集するには、ライブラリのポスターが読み込まれるまでお待ちください。",
+  "posterAuditHost": "CDN / ホスト",
+  "posterAuditDimensions": "サイズ",
+  "posterAuditRatio": "縦横比",
+  "posterAuditLoaded": "読み込み時刻",
+  "clear": "クリア",
+  "open": "開く"
 }
