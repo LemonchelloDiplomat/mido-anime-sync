@@ -116,7 +116,13 @@ describe("CatalogLibraryRepository", () => {
       await adapter.saveAnime({
         id: catalogId,
         titles: { english: "Test anime", romaji: "Test anime", synonyms: ["Localized title"] },
-        externalIds: { anilist: "200" },
+        externalIds: {
+          anilist: "200",
+          shikimori: "300",
+          anixart: "400",
+          animego: "500",
+          yummyanime: "600",
+        },
         genres: ["Drama"],
         synopsis: "Enriched synopsis",
         posterUrl: "https://images.example.test/anime/100.jpg",
@@ -128,7 +134,14 @@ describe("CatalogLibraryRepository", () => {
       const saved = await storage.getCatalogAnime(catalogId);
       expect(saved?.identity).toMatchObject({
         titles: { english: "Test anime", synonyms: ["Localized title"] },
-        externalIds: { myanimelist: "100", anilist: "200" },
+        externalIds: {
+          myanimelist: "100",
+          anilist: "200",
+          shikimori: "300",
+          anixart: "400",
+          animego: "500",
+          yummyanime: "600",
+        },
         episodes: 12,
         genres: ["Drama"],
         synopsis: "Enriched synopsis",
