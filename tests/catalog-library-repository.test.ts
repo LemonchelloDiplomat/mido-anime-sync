@@ -976,6 +976,53 @@ describe("CatalogLibraryRepository", () => {
   });
 
 
+  it("preserves known provider fields and nested metadata when a refresh omits them", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      await adapter.saveSourceEntry({
+        animeId: catalogId,
+        source: "myanimelist",
+        status: "PLANNING",
+        progress: 0,
+        score: null,
+        favorite: false,
+        updatedAt: "2026-12-13T12:00:00.000Z",
+        sourceMetadata: {
+          externalId: "100",
+          statusKnown: false,
+          progressKnown: false,
+          scoreKnown: false,
+          favoriteKnown: false,
+          updatedAtKnown: false,
+          list: { fetchedPage: 2, optionalField: null },
+        },
+      });
+
+      const provider = (await storage.listProviderEntries({ catalogAnimeId: catalogId }))[0]!;
+      expect(provider).toMatchObject({
+        status: "WATCHING",
+        progress: 3,
+        score: 80,
+        favorite: false,
+        updatedAt: "2026-12-01T00:00:00.000Z",
+        fieldKnowledge: { status: true, progress: true, score: true, favorite: true },
+        providerMetadata: {
+          listStatus: "watching",
+          list: { fetchedPage: 2 },
+          statusKnown: true,
+          progressKnown: true,
+          scoreKnown: true,
+          favoriteKnown: true,
+          updatedAtKnown: false,
+        },
+      });
+    } finally {
+      adapter.close();
+    }
+  });
+
   it("covers remaining repository-port operations: metadata, relations, conflicts, sessions and deletion intents", async () => {
     const name = await createSandbox();
     const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
