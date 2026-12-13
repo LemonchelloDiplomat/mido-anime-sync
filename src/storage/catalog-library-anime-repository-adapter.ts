@@ -1167,12 +1167,21 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         (!operational || !Array.isArray(operational.syncOperations) || !Array.isArray(operational.syncSessions))) {
       throw new Error("Invalid operational snapshot: syncOperations and syncSessions must be arrays.");
     }
-    const operations = operational
-      ? structuredClone(operational.syncOperations as SyncOperation[])
-      : await this.getSyncOperations();
-    const sessions = operational
-      ? structuredClone(operational.syncSessions as SyncSession[])
-      : await this.getSyncSessions();
+    const currentOperations = await this.getSyncOperations();
+    const currentSessions = await this.getSyncSessions();
+    // A library restore must never roll the current sync journal backwards.
+    // Keep current records on ID collisions, while importing older backup-only
+    // history so a restore into a fresh profile does not discard the archive.
+    const operationsById = new Map(currentOperations.map((operation) => [operation.id, operation]));
+    for (const operation of operational?.syncOperations as SyncOperation[] ?? []) {
+      if (!operationsById.has(operation.id)) operationsById.set(operation.id, structuredClone(operation));
+    }
+    const sessionsById = new Map(currentSessions.map((session) => [session.sessionId, session]));
+    for (const session of operational?.syncSessions as SyncSession[] ?? []) {
+      if (!sessionsById.has(session.sessionId)) sessionsById.set(session.sessionId, structuredClone(session));
+    }
+    const operations = [...operationsById.values()];
+    const sessions = [...sessionsById.values()];
     const operationIds = new Set<string>();
     for (const operation of operations) {
       if (!operation || typeof operation.id !== "string" || !operation.id.trim() ||
