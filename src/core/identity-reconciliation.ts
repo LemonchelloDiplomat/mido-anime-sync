@@ -178,9 +178,12 @@ export function findPotentialDuplicates(
 
   for (const pair of exactPairs) {
     const conflicts = getExactIdentityDuplicateConflicts(pair.first, pair.second);
+    const [primary, secondary] = pair.second.id.startsWith("mido:") && !pair.first.id.startsWith("mido:")
+      ? [pair.second, pair.first]
+      : [pair.first, pair.second];
     candidates.push({
-      first: pair.first,
-      second: pair.second,
+      first: primary,
+      second: secondary,
       classification: conflicts.length > 0 ? "manual_review" : "confirmed",
       confidence: conflicts.length > 0 ? 70 : 100,
       sharedServices: pair.sharedServices,
