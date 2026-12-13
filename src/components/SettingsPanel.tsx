@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { translate, type AppLocale } from "../i18n.js";
 import { Palette, SlidersHorizontal, ShieldCheck, Languages, Monitor, Database, Sparkles } from "lucide-react";
 
@@ -60,11 +61,11 @@ const copy = {
   },
 } satisfies Record<AppLocale, Record<string, string>>;
 
-function SettingGroup({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
+function SettingGroup({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return <section className="preferences-group"><header><h2>{title}</h2>{description && <p>{description}</p>}</header><div className="preferences-group-content">{children}</div></section>;
 }
 
-function SettingRow({ title, description, children }: { title: string; description?: string; children?: React.ReactNode }) {
+function SettingRow({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
   return <div className="preferences-row"><div className="preferences-row-copy"><strong>{title}</strong>{description && <span>{description}</span>}</div>{children && <div className="preferences-row-control">{children}</div>}</div>;
 }
 
