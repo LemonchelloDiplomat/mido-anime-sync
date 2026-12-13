@@ -217,5 +217,12 @@
   "importCompleteSummary": "インポートが完了しました。新規追加: {{imported}}件。一致して統合: {{matched}}件 (手動紐付けを含む)。バックアップをダウンロードしました。",
   "libraryImportFailed": "ライブラリをインポートできませんでした。",
   "deleteAnimeFailed": "アニメを削除できませんでした。",
-  "openAnimePage": "アニメのページを開く"
+  "openAnimePage": "アニメのページを開く",
+  "loadingConnections": "接続センターを読み込み中…",
+  "loadingDataManagement": "データ管理を読み込み中…",
+  "loadingSettings": "設定を読み込み中…",
+  "loadingSyncCenter": "同期センターを読み込み中…",
+  "loadingPosterAudit": "ポスター監査を読み込み中…",
+  "loadingHome": "ホームを読み込み中…",
+  "loadingCatalog": "カタログを読み込み中…"
 }
