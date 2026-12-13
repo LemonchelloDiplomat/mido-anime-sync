@@ -20,21 +20,18 @@ const STATUS_KEYS: Record<AnimeStatus, string> = {
   REWATCHING: "statusRewatching",
 };
 
-export function StreamingTrackerPanel({ items, onImport, locale }: {
+export function StreamingTrackerPanel({ items, onImport, onOpenConnections, locale }: {
   items: LibraryRow[];
   locale: AppLocale;
   onImport: (rows: NormalizedRow[]) => Promise<void>;
   /** Kept temporarily for compatibility with the previous Anixart file-import caller. */
-  onImportAnixart: (file: File) => Promise<{ imported: number; skipped: number }>;
+  onOpenConnections: () => void;
 }) {
   const tr = (key: string) => translate(locale, "settings", key);
   const fmt = (key: string, values: Record<string, string | number>) =>
     Object.entries(values).reduce((message, [name, value]) => message.replaceAll("{{" + name + "}}", String(value)), tr(key));
 
   const [status, setStatus] = useState<YummyAccountStatus | null>(null);
-  const [login, setLogin] = useState("");
-  const [password, setPassword] = useState("");
-  const [captcha, setCaptcha] = useState("");
   const [lists, setLists] = useState<Array<Record<string, unknown>>>([]);
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -121,23 +118,6 @@ export function StreamingTrackerPanel({ items, onImport, locale }: {
     });
     return () => yummyQueueRunner.stop();
   }, [status?.connected, yummyQueueRunner, locale]);
-
-  async function connect() {
-    setBusy(true);
-    setError("");
-    setMessage("");
-    try {
-      await yummyTrackerApi.login(login, password, captcha.trim() || undefined);
-      setPassword("");
-      setCaptcha("");
-      await refresh();
-      setMessage(tr("yummyAccountConnected"));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : tr("yummyConnectFailed"));
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function importList() {
     setBusy(true);
@@ -301,22 +281,6 @@ export function StreamingTrackerPanel({ items, onImport, locale }: {
     }
   }
 
-  async function disconnect() {
-    setBusy(true);
-    setError("");
-    setMessage("");
-    try {
-      await yummyTrackerApi.logout();
-      setStatus({ ...status!, connected: false, username: null });
-      setLists([]);
-      setMessage(tr("yummyAccountDisconnected"));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : tr("yummyDisconnectFailed"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return <div className="streaming-provider-list">
     <article className="integration-provider streaming-provider-row streaming-tracker-provider" data-provider="yummyanime">
       <div className="integration-provider-mark integration-provider-mark--yummyanime" aria-hidden="true"><span>YA</span></div>
@@ -332,11 +296,8 @@ export function StreamingTrackerPanel({ items, onImport, locale }: {
       {status?.connected ? <div className="streaming-provider-actions">
         <button className="add-button" disabled={busy} onClick={() => void importList()}>{busy ? tr("pleaseWait") : tr("importList")}</button>
         <button className="secondary-button" disabled={busy || options.length === 0} onClick={() => void syncStatuses()}>{tr("syncNow")}</button>
-        <button className="secondary-button" disabled={busy} onClick={() => void disconnect()}>{tr("disconnect")}</button>
       </div> : <div className="streaming-provider-actions">
-        <button className="add-button" disabled={busy || !status?.configured || !login.trim() || !password} onClick={() => void connect()}>
-          {busy ? tr("connecting") : tr("connect")}
-        </button>
+        <button className="secondary-button" type="button" onClick={onOpenConnections}>{tr("manageAccounts")}</button>
       </div>}
     </article>
     {status?.connected && <div className="streaming-provider-expanded">
@@ -360,11 +321,6 @@ export function StreamingTrackerPanel({ items, onImport, locale }: {
           {tr("yummyRetryFailed")}
         </button>}
       </div>}
-    </div>}
-    {!status?.connected && <div className="streaming-provider-login">
-      <input value={login} onChange={(event) => setLogin(event.target.value)} placeholder={tr("yummyLogin")} autoComplete="username" />
-      <input value={password} onChange={(event) => setPassword(event.target.value)} placeholder={tr("password")} type="password" autoComplete="current-password" />
-      <input value={captcha} onChange={(event) => setCaptcha(event.target.value)} placeholder={tr("captchaAnswerPlaceholder")} autoComplete="off" />
     </div>}
     {message && <p className="streaming-provider-feedback" role="status">{message}</p>}
     {error && <p className="error-message" role="alert">{error}</p>}
