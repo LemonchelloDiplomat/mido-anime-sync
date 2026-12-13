@@ -402,38 +402,11 @@ export function StreamingAccountManagerPanel({
   }
 
   return (
-    <section className={"native-account-manager native-account-manager--" + view}>
-      <div className="section-heading">
-        <div>
-          <div className="eyebrow">{showConnections ? "ACCOUNT CONNECTIONS" : "PROVIDER ACTIONS"}</div>
-          <h2>{tr("accountManagerTitle")}</h2>
-          <p>{tr("accountSessionsPrivacyNote")}</p>
-        </div>
-        <button
-          className="secondary-button"
-          type="button"
-          onClick={() => runtime ? void refresh() : void onRetryRuntime?.()}
-          disabled={loading || runtimeRefreshing}
-        >
-          {loading || runtimeRefreshing ? tr("checking") : tr("refresh")}
-        </button>
-      </div>
-
-      {showConnections && <div className="native-account-runtime-note">
-        <span className={"native-account-runtime-dot" + (runtime ? " is-ready" : "")} />
-        {runtime
-          ? runtime.platform === "windows-native"
-            ? tr("windowsCredentialManagerConnected")
-            : runtime.platform === "capacitor-android"
-              ? tr("androidKeystoreConnected")
-              : tr("webSessionStorageNote")
-          : runtimeRefreshError || tr("localApiUnavailable")}
-      </div>}
-
-      {error && <div className="error-message" role="alert">{error}</div>}
+    <>
+      {error && <div className="error-message sync-provider-grid-message" role="alert">{error}</div>}
 
       {showActions && onMigrateAnixartMetadata && (
-        <div className="native-account-list-preview">
+        <div className="native-account-list-preview sync-provider-grid-wide">
           <h4>{tr("anixartMetadataTitle")}</h4>
           <p>{tr("anixartMetadataDescription")}</p>
           <button className="secondary-button" type="button" onClick={() => void migrateAnixartMetadata()} disabled={metadataMigrationLoading}>
@@ -443,7 +416,7 @@ export function StreamingAccountManagerPanel({
         </div>
       )}
 
-      <div className="native-account-list">
+      
         {PROVIDERS.map((provider) => {
           const supported = runtime?.accounts.hasAdapter(provider.id) ?? false;
           const status = statuses[provider.id];
@@ -463,15 +436,17 @@ export function StreamingAccountManagerPanel({
                     : tr("notConnected");
 
           return (
-            <article className="native-account-card" key={provider.id}>
-              <div className={"native-account-logo native-account-logo--" + provider.id}>
-                {provider.id === "animego" ? "AG" : "AX"}
-              </div>
-              <div className="native-account-info">
-                <div className="native-account-title-row">
-                  <h3>{provider.name}</h3>
-                  <span className={"integration-state" + (connected ? " connected" : "")}>{stateLabel}</span>
+            <article className={"service-card native-account-card native-account-card--" + provider.id} key={provider.id}>
+              <header className="service-card__header">
+                <div className="service-card__identity">
+                  <div className={"service-card__logo native-account-logo native-account-logo--" + provider.id}>
+                    {provider.id === "animego" ? "AG" : "AX"}
+                  </div>
+                  <h3 className="service-card__title">{provider.name}</h3>
                 </div>
+                <span className={"service-card__status integration-state" + (connected ? " connected" : "")}>{stateLabel}</span>
+              </header>
+              <div className="service-card__description native-account-info">
                 <p>{tr(provider.descriptionKey)}</p>
                 <small>{connected && status?.accountLabel ? tr("accountLabel").replace("{{account}}", status.accountLabel) : tr(provider.limitationKey)}</small>
 
@@ -521,7 +496,7 @@ export function StreamingAccountManagerPanel({
 
               {connected && runtime && showActions ? (
                 <>
-                <div className="native-account-actions">
+                <div className="service-card__actions native-account-actions">
                   {provider.id === "animego" && runtime.accounts.fetchList && (
                     <button className="secondary-button" type="button" onClick={() => void loadAnimeGoList()} disabled={listLoading || disconnecting !== null}>
                       {listLoading ? tr("loading") : tr("getLists")}
@@ -550,7 +525,7 @@ export function StreamingAccountManagerPanel({
 
                 </div>
                 {provider.id === "anixart" && anixartListPreview && (
-                  <div className="native-account-list-preview">
+                  <div className="native-account-list-preview sync-provider-grid-wide">
                     <h4>{tr("anixartListsReceived")}</h4>
                     <p>{tr("accountLabel")}: <strong>{anixartListPreview.accountLabel}</strong>. {tr("totalEntries")}: <strong>{anixartListPreview.total}</strong>.</p>
                     <div className="native-account-list-counts">
@@ -625,7 +600,5 @@ export function StreamingAccountManagerPanel({
           );
         })}
         {showConnections && <YummyAnimeConnectionCard locale={locale} />}
-      </div>
-    </section>
-  );
+  </>);
 }
