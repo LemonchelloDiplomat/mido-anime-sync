@@ -119,7 +119,20 @@ export function LibraryReconciliationPanel({ library, repository, onReconciled }
     setRunning(true);
     setError("");
     setResult(null);
-    const sources = library.filter(isProviderStub);
+    const localPairs = findPotentialDuplicates(library);
+    const sourceMap = new Map(library.filter(isProviderStub).map((item) => [item.id, item]));
+    for (const candidate of localPairs) {
+      const exactId = candidate.sharedServices.length > 0 && candidate.classification === "confirmed";
+      const exactTitle = isSafeAutomaticExactTitleMatch(
+        { ...candidate.first, externalIds: getIdentityExternalIds(candidate.first) },
+        { ...candidate.second, externalIds: getIdentityExternalIds(candidate.second) },
+      );
+      if (exactId || exactTitle) {
+        const pair = chooseCanonicalPair(candidate.first, candidate.second);
+        sourceMap.set(pair.source.id, pair.source);
+      }
+    }
+    const sources = [...sourceMap.values()];
     const sourceIds = new Set(sources.map((item) => item.id));
     const targets = library.filter((item) => !sourceIds.has(item.id));
     setProgress({ completed: 0, total: sources.length });
@@ -130,7 +143,6 @@ export function LibraryReconciliationPanel({ library, repository, onReconciled }
     let failed = 0;
     const providers = createDefaultMetadataLookupProviders();
     const lookupSession = createCatalogueLookupSession();
-    const localPairs = findPotentialDuplicates(library);
 
     try {
       let cursor = 0;
@@ -157,6 +169,7 @@ export function LibraryReconciliationPanel({ library, repository, onReconciled }
           }
 
           let catalogueMatches: Awaited<ReturnType<typeof discoverSharedCatalogueMatches>> = [];
+          let sourceLookupFailed = false;
           if (safeTargets.size === 0 && targets.length > 0) {
             try {
               catalogueMatches = await discoverSharedCatalogueMatches(
@@ -167,6 +180,7 @@ export function LibraryReconciliationPanel({ library, repository, onReconciled }
               );
             } catch {
               failed += 1;
+              sourceLookupFailed = true;
             }
             for (const match of catalogueMatches) {
               const normalizedTarget = { ...match.anime, externalIds: getIdentityExternalIds(match.anime) };
@@ -186,7 +200,7 @@ export function LibraryReconciliationPanel({ library, repository, onReconciled }
             });
           } else if (safeTargets.size > 1) {
             ambiguousSourceIds.add(source.id);
-          } else if (failed === 0) {
+          } else if (!sourceLookupFailed) {
             unmatched += 1;
           }
 
