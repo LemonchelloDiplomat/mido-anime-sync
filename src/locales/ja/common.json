@@ -235,5 +235,14 @@
   "posterAuditLoaded": "読み込み時刻",
   "clear": "クリア",
   "open": "開く",
-  "verifyRemoteWriteFailed": "リモート書き込みの結果を確認できませんでした:"
+  "verifyRemoteWriteFailed": "リモート書き込みの結果を確認できませんでした:",
+  "yummyInvalidWriteProvider": "YummyAnime の書き込みタスクに無効なサービス ID があります。",
+  "yummyAccountDisconnected": "YummyAnime アカウントは接続されていません。",
+  "yummyUnsupportedWrite": "サポートされていない YummyAnime の書き込み操作です。",
+  "animeGoWriteUrlMissing": "AnimeGO の書き込みタスクに作品 URL がありません。",
+  "animeGoRatingUnverified": "AnimeGO はまだ評価の保存を確認していません。",
+  "animeGoProgressUnverified": "AnimeGO はまだ視聴進捗の保存を確認していません。",
+  "animeGoStatusNotAccepted": "AnimeGO はリストのステータス変更リクエストを受け付けませんでした。",
+  "animeGoDeletionUnverified": "AnimeGO はまだリストからの作品削除を確認していません。",
+  "animeGoWriteUnavailable": "この AnimeGO 書き込み操作は現在のアプリ実行環境では利用できません。"
 }
