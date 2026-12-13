@@ -248,8 +248,15 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
   }
 
   private async makeCatalogRecord(anime: AnimeIdentity): Promise<CatalogAnimeRecord> {
-    const { id, ...identity } = structuredClone(anime);
-    const existing = await this.repository.getCatalogAnime(id);
+    const incoming = structuredClone(anime);
+    const existing = await this.repository.getCatalogAnime(incoming.id);
+    // Re-saving a catalog identity must enrich the existing record rather than
+    // replacing it with a partial provider response. Keep exact-ID conflict
+    // protection and the established poster/source pair.
+    const merged = existing
+      ? mergeAnimeForAdapter({ id: existing.id, ...structuredClone(existing.identity) }, incoming)
+      : incoming;
+    const { id, ...identity } = merged;
     return {
       id: id as CatalogAnimeId,
       identity,
