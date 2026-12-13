@@ -3533,7 +3533,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               providerImporting={providerImporting}
               onImportProvider={(provider) => void importProviderFromCenter(provider)}
               onSyncProvider={(provider) => void syncProviderFromCenter(provider)}
-              onSyncAnimeGo={() => void syncAnimeGoFromCenter()}
               onRefresh={() => void refreshSyncCenter()}
               onOpenConnections={() => { setSyncCenterOpen(false); setSettingsOpen(true); }}
               onOpenHistory={() => { setSyncCenterOpen(false); setHistoryOpen(true); }}
