@@ -5933,3 +5933,7 @@ body {
   grid-column: 2;
   min-width: 0;
 }
+
+.streaming-tracker-provider .service-card__description p {
+  margin: 0;
+}
