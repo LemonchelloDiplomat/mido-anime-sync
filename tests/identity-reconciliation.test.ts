@@ -334,7 +334,6 @@ describe("exact identity reconciliation", () => {
       ...anime("animego:162", {}),
       titles: { english: "Example Anime", synonyms: [] },
       year: null,
-      format: undefined,
     };
 
     const pairs = findExactIdentityDuplicatePairs([full, stub]);
