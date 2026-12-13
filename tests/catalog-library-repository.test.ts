@@ -155,6 +155,58 @@ describe("CatalogLibraryRepository", () => {
   });
 
 
+  it("preserves existing metadata and rejects provider ID replacement on partial metadata updates", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      await adapter.saveAnime({
+        id: catalogId,
+        titles: { english: "Test anime", synonyms: [] },
+        externalIds: { myanimelist: "100" },
+        episodes: 12,
+        synopsis: "Previously imported synopsis",
+        providerMetadata: {
+          anixart: {
+            category: "TV",
+            details: { ageRating: "16+", country: "JP" },
+          },
+        },
+      });
+
+      await adapter.updateAnimeMetadata(catalogId, {
+        id: catalogId,
+        titles: { english: "Test anime", synonyms: ["New alias"] },
+        externalIds: { anilist: "200" },
+        providerMetadata: {
+          anixart: { details: { country: "JP" } },
+        },
+      });
+
+      expect(await adapter.getAnime(catalogId)).toMatchObject({
+        externalIds: { myanimelist: "100", anilist: "200" },
+        episodes: 12,
+        synopsis: "Previously imported synopsis",
+        titles: { synonyms: ["New alias"] },
+        providerMetadata: {
+          anixart: {
+            category: "TV",
+            details: { ageRating: "16+", country: "JP" },
+          },
+        },
+      });
+
+      await expect(adapter.updateAnimeMetadata(catalogId, {
+        id: catalogId,
+        titles: { english: "Conflicting response", synonyms: [] },
+        externalIds: { myanimelist: "999" },
+      })).rejects.toThrow(/External ID conflict for myanimelist/);
+      expect((await adapter.getAnime(catalogId))?.externalIds.myanimelist).toBe("100");
+    } finally {
+      adapter.close();
+    }
+  });
+
   it("opens only an existing v1 migration sandbox and reads migrated records", async () => {
     const name = await createSandbox();
     const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
