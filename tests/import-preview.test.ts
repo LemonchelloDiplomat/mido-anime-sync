@@ -124,6 +124,35 @@ describe("import preview", () => {
     }
   });
 
+
+  it("matches exact identities from all six connected providers against one canonical library record", () => {
+    const canonical = createAnime({
+      id: "mido:all-providers",
+      externalIds: {
+        myanimelist: "1001",
+        anilist: "9876",
+        shikimori: "32998",
+        anixart: "44001",
+        animego: "55001",
+        yummyanime: "66001",
+      },
+    });
+    const imports = [
+      createAnime({ id: "mal:1001", externalIds: { myanimelist: "1001" } }),
+      createAnime({ id: "anilist:9876", externalIds: { anilist: "9876" } }),
+      createAnime({ id: "shikimori:32998", externalIds: { shikimori: "32998" } }),
+      createAnime({ id: "anixart:44001", externalIds: { anixart: "44001" } }),
+      createAnime({ id: "animego:55001", externalIds: { animego: "55001" } }),
+      createAnime({ id: "yummyanime:66001", externalIds: { yummyanime: "66001" } }),
+    ];
+
+    for (const imported of imports) {
+      const preview = createImportPreview([imported], [canonical]);
+      expect(preview.summary).toEqual({ total: 1, new: 0, matched: 1 });
+      expect(preview.items[0]?.matchedAnime?.id).toBe("mido:all-providers");
+    }
+  });
+
   it("does not merge similar titles when external IDs differ", () => {
     const imported = createAnime({
       id: "mal:season-2",
