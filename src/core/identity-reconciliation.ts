@@ -1,5 +1,6 @@
 import type { AnimeIdentity, AnimeSourceEntry, ServiceId } from "./types.js";
-import { findAnimeMatches, getAnimeSeasonEvidence, normalizeAnimeTitle, type AnimeMatch } from "./matching.js";
+import { getIdentityExternalIds } from "./catalog-identity.js";
+import { findAnimeMatches, getAnimeSeasonEvidence, getAnimeTitleSimilarity, normalizeAnimeTitle, type AnimeMatch } from "./matching.js";
 
 export interface ExactIdentityDuplicatePair {
   first: AnimeIdentity;
@@ -53,13 +54,15 @@ export function getExactIdentityDuplicateConflicts(
   if (season.partConflict) conflicts.push("Номера частей различаются");
   else if (season.conflict) conflicts.push("Номера сезонов различаются");
 
+  const firstIds = getIdentityExternalIds(first);
+  const secondIds = getIdentityExternalIds(second);
   const services = new Set([
-    ...Object.keys(first.externalIds),
-    ...Object.keys(second.externalIds),
+    ...Object.keys(firstIds),
+    ...Object.keys(secondIds),
   ] as Array<keyof AnimeIdentity["externalIds"]>);
   for (const service of services) {
-    const firstId = first.externalIds[service]?.trim();
-    const secondId = second.externalIds[service]?.trim();
+    const firstId = firstIds[service]?.trim();
+    const secondId = secondIds[service]?.trim();
     if (firstId && secondId && firstId !== secondId) {
       conflicts.push(`Внешние ID различаются: ${service}`);
     }
@@ -140,10 +143,12 @@ export function findExactIdentityDuplicatePairs(
       const second = anime[secondIndex];
       if (!second || first.id === second.id) continue;
 
-      const sharedServices = Object.entries(first.externalIds)
+      const firstIds = getIdentityExternalIds(first);
+      const secondIds = getIdentityExternalIds(second);
+      const sharedServices = Object.entries(firstIds)
         .filter(([service, externalId]) => {
           if (!externalId?.trim()) return false;
-          const otherId = second.externalIds[service as keyof AnimeIdentity["externalIds"]];
+          const otherId = secondIds[service as keyof AnimeIdentity["externalIds"]];
           return Boolean(otherId?.trim() && otherId.trim() === externalId.trim());
         })
         .map(([service]) => service);
