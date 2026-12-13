@@ -4,92 +4,296 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#101018" />
-    <link rel="preload" href="/mascot-splash.webp" as="image" fetchpriority="high" />
+    <link rel="preload" href="/mascot-splash-seated.webp" as="image" fetchpriority="high" />
     <link rel="icon" type="image/png" href="/browser-extension/icons/icon128.png" />
     <link rel="apple-touch-icon" href="/browser-extension/icons/icon128.png" />
     <title>mido-anime-sync v0.5</title>
     <style>
       html, body { margin: 0; min-width: 320px; min-height: 100%; background: #101018; }
       #root { min-height: 100vh; }
+
       #boot-splash {
-        position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center;
-        overflow: hidden; padding: 32px; color: #f4f1ff; background: #101018;
-        opacity: 1; visibility: visible; transition: opacity 240ms ease, visibility 240ms ease;
+        --splash-accent: #b69aff;
+        position: fixed;
+        inset: 0;
+        z-index: 10000;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        padding: 28px 36px;
+        color: #f4f1ff;
+        background:
+          radial-gradient(ellipse at 27% 58%, rgb(117 88 170 / 10%), transparent 43%),
+          radial-gradient(ellipse at 87% 12%, rgb(91 74 143 / 12%), transparent 38%),
+          #101018;
+        opacity: 1;
+        visibility: visible;
+        transition: opacity 240ms ease, visibility 240ms ease;
         contain: layout paint;
+        isolation: isolate;
       }
-      #boot-splash::before, #boot-splash::after {
-        position: absolute; content: ""; pointer-events: none; border-radius: 50%;
+      #boot-splash::before,
+      #boot-splash::after {
+        position: absolute;
+        content: "";
+        pointer-events: none;
+        border-radius: 50%;
+        z-index: -2;
       }
       #boot-splash::before {
-        width: 560px; height: 560px; right: -210px; top: -260px;
-        background: radial-gradient(circle, rgb(132 91 220 / 15%), transparent 68%);
+        width: 560px;
+        height: 560px;
+        right: -240px;
+        top: -290px;
+        background: radial-gradient(circle, rgb(132 91 220 / 13%), transparent 68%);
       }
       #boot-splash::after {
-        width: 520px; height: 520px; left: -260px; bottom: -300px;
-        background: radial-gradient(circle, rgb(77 112 190 / 12%), transparent 70%);
+        width: 540px;
+        height: 540px;
+        left: -300px;
+        bottom: -320px;
+        background: radial-gradient(circle, rgb(77 112 190 / 10%), transparent 70%);
       }
-      #boot-splash.is-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+      #boot-splash.is-hidden {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+
+      .boot-splash__particles {
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        opacity: .3;
+        background-image:
+          radial-gradient(2px 2px at 12% 23%, #c8b4ff 50%, transparent 100%),
+          radial-gradient(1px 1px at 26% 78%, #e0d5ff 50%, transparent 100%),
+          radial-gradient(2px 2px at 52% 16%, #b69aff 50%, transparent 100%),
+          radial-gradient(1px 1px at 72% 68%, #c8b4ff 50%, transparent 100%),
+          radial-gradient(2px 2px at 88% 34%, #e0d5ff 50%, transparent 100%),
+          radial-gradient(1px 1px at 93% 83%, #b69aff 50%, transparent 100%);
+        animation: boot-particles 14s ease-in-out infinite alternate;
+      }
+
       .boot-splash__content {
-        position: relative; z-index: 1; display: flex; align-items: center; justify-content: center;
-        gap: clamp(28px, 6vw, 88px); width: min(920px, 100%);
+        position: relative;
+        z-index: 1;
+        display: grid;
+        grid-template-columns: minmax(300px, 430px) minmax(280px, 360px);
+        align-items: center;
+        justify-content: center;
+        gap: clamp(30px, 5.5vw, 82px);
+        width: min(1000px, 100%);
       }
+
+      /* The mascot is a full-body character, not a cropped portrait. */
       .boot-splash__art {
-        flex: 0 1 360px; width: min(360px, 40vw); min-width: 0;
-        display: flex; align-items: center; justify-content: center;
-        overflow: visible; border: 0; border-radius: 0; background: transparent;
-        box-shadow: none;
+        position: relative;
+        isolation: isolate;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        width: 100%;
+        height: min(570px, 78vh);
+        min-width: 0;
+        overflow: visible;
+        animation: boot-mascot-enter 760ms cubic-bezier(.2,.8,.2,1) both;
+      }
+      .boot-splash__art::before {
+        position: absolute;
+        z-index: -2;
+        content: "";
+        width: 88%;
+        height: 82%;
+        left: 6%;
+        top: 9%;
+        border-radius: 50%;
+        pointer-events: none;
+        background: radial-gradient(ellipse, rgb(145 111 207 / 19%) 0%, rgb(105 82 155 / 9%) 42%, transparent 72%);
+      }
+      /* A subtle ledge sits behind her hands and visually anchors the pose. */
+      .boot-splash__art::after {
+        position: absolute;
+        z-index: -1;
+        content: "";
+        left: 11%;
+        right: 8%;
+        bottom: 42.5%;
+        height: 2px;
+        border-radius: 4px;
+        pointer-events: none;
+        background: linear-gradient(90deg, transparent, rgb(174 146 231 / 42%) 18%, rgb(194 174 240 / 72%) 52%, rgb(174 146 231 / 35%) 84%, transparent);
+        box-shadow: 0 0 12px rgb(166 132 224 / 20%);
       }
       .boot-splash__art img {
-        display: block; width: 100%; height: auto; max-height: 72vh;
-        object-fit: contain; object-position: center bottom;
-        image-rendering: auto; filter: none;
+        position: relative;
+        z-index: 0;
+        display: block;
+        width: 100%;
+        height: 100%;
+        max-height: 100%;
+        object-fit: contain;
+        object-position: center bottom;
+        image-rendering: auto;
+        filter: none;
+        user-select: none;
+        pointer-events: none;
+        animation: boot-mascot-float 6.5s ease-in-out 760ms infinite;
       }
-      .boot-splash__brand { min-width: 230px; }
+
+      .boot-splash__brand {
+        min-width: 0;
+        width: 100%;
+        animation: boot-content-enter 680ms 140ms ease both;
+      }
       .boot-splash__eyebrow {
-        margin-bottom: 10px; color: #a99acb; font: 600 10px/1.4 system-ui, sans-serif;
-        letter-spacing: .28em; text-transform: uppercase;
+        margin-bottom: 10px;
+        color: #a99acb;
+        font: 600 10px/1.4 system-ui, sans-serif;
+        letter-spacing: .28em;
+        text-transform: uppercase;
       }
-      .boot-splash__title { color: #f4f1ff; font: 800 clamp(42px, 6vw, 66px)/.95 system-ui, sans-serif; letter-spacing: .08em; }
-      .boot-splash__subtitle { margin-top: 10px; color: #aa8df2; font: 600 14px/1.2 system-ui, sans-serif; letter-spacing: .32em; }
-      .boot-splash__loading { display: flex; align-items: center; gap: 12px; margin-top: 42px; color: #b8b4c8; font: 500 13px/1.5 system-ui, sans-serif; }
+      .boot-splash__title {
+        color: #f4f1ff;
+        font: 800 clamp(48px, 5.7vw, 72px)/.95 system-ui, sans-serif;
+        letter-spacing: .08em;
+      }
+      .boot-splash__subtitle {
+        margin-top: 10px;
+        color: #aa8df2;
+        font: 600 13px/1.2 system-ui, sans-serif;
+        letter-spacing: .34em;
+      }
+      .boot-splash__loading {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 22px;
+        margin-top: 42px;
+        color: #c5bfd4;
+        font: 500 13px/1.5 system-ui, sans-serif;
+      }
       .boot-splash__spinner {
-        width: 17px; height: 17px; flex: 0 0 17px; border: 2px solid rgb(173 145 240 / 24%);
-        border-top-color: #b69aff; border-radius: 50%; animation: boot-spin 900ms linear infinite;
+        width: 17px;
+        height: 17px;
+        flex: 0 0 17px;
+        border: 2px solid rgb(173 145 240 / 20%);
+        border-top-color: #b69aff;
+        border-right-color: #8d70c7;
+        border-radius: 50%;
+        animation: boot-spin 900ms linear infinite;
       }
-      .boot-splash__progress { width: min(260px, 100%); height: 3px; overflow: hidden; margin-top: 15px; border-radius: 4px; background: #282536; }
-      .boot-splash__progress span { display: block; width: 38%; height: 100%; border-radius: inherit; background: #a98af1; animation: boot-progress 1.8s ease-in-out infinite; }
-      .boot-splash__footer { position: absolute; z-index: 1; bottom: 24px; color: #625d73; font: 600 9px/1.4 system-ui, sans-serif; letter-spacing: .2em; }
+      .boot-splash__progress {
+        width: min(300px, 100%);
+        height: 3px;
+        overflow: hidden;
+        margin-top: 16px;
+        border-radius: 4px;
+        background: #292536;
+      }
+      .boot-splash__progress span {
+        display: block;
+        width: 36%;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, transparent, #a98af1 35%, #d4c1ff 75%, transparent);
+        box-shadow: 0 0 9px rgb(182 154 255 / 38%);
+        animation: boot-progress 1.8s ease-in-out infinite;
+      }
+      .boot-splash__footer {
+        position: absolute;
+        z-index: 1;
+        bottom: 22px;
+        color: #777187;
+        font: 600 9px/1.4 system-ui, sans-serif;
+        letter-spacing: .2em;
+        opacity: 0;
+        animation: boot-content-enter 600ms 500ms ease forwards;
+      }
+
       @keyframes boot-spin { to { transform: rotate(360deg); } }
-      @keyframes boot-progress { 0% { transform: translateX(-110%); } 100% { transform: translateX(370%); } }
-      @media (max-width: 680px) {
-        #boot-splash { padding: 24px; }
-        .boot-splash__content { flex-direction: column; gap: 22px; text-align: center; }
-        .boot-splash__art { flex-basis: auto; width: min(210px, 52vw); }
+      @keyframes boot-progress {
+        0% { transform: translateX(-110%); }
+        100% { transform: translateX(390%); }
+      }
+      @keyframes boot-mascot-enter {
+        from { opacity: 0; transform: translate3d(-16px, 10px, 0); }
+        to { opacity: 1; transform: translate3d(0, 0, 0); }
+      }
+      @keyframes boot-mascot-float {
+        0%, 100% { transform: translate3d(0, 0, 0); }
+        50% { transform: translate3d(0, -6px, 0); }
+      }
+      @keyframes boot-content-enter {
+        from { opacity: 0; transform: translate3d(0, 9px, 0); }
+        to { opacity: 1; transform: translate3d(0, 0, 0); }
+      }
+      @keyframes boot-particles {
+        from { transform: translate3d(0, 0, 0); opacity: .2; }
+        to { transform: translate3d(-5px, -8px, 0); opacity: .38; }
+      }
+
+      @media (max-width: 760px) {
+        #boot-splash { padding: 22px; }
+        .boot-splash__content {
+          grid-template-columns: minmax(180px, .85fr) minmax(210px, 1.15fr);
+          gap: 16px;
+        }
+        .boot-splash__art { height: min(470px, 70vh); }
+        .boot-splash__title { font-size: 48px; }
+        .boot-splash__loading { margin-top: 28px; font-size: 12px; }
+      }
+      @media (max-width: 560px) {
+        .boot-splash__content {
+          grid-template-columns: 1fr;
+          gap: 4px;
+          text-align: center;
+        }
+        .boot-splash__art {
+          width: min(230px, 58vw);
+          height: 35vh;
+          min-height: 190px;
+          margin: 0 auto;
+        }
+        .boot-splash__brand { margin-top: -4px; }
         .boot-splash__eyebrow { margin-bottom: 7px; }
-        .boot-splash__title { font-size: 38px; }
+        .boot-splash__title { font-size: 42px; }
         .boot-splash__subtitle { font-size: 11px; }
-        .boot-splash__loading { justify-content: center; margin-top: 22px; }
+        .boot-splash__loading { justify-content: center; margin-top: 20px; }
         .boot-splash__progress { margin-right: auto; margin-left: auto; }
         .boot-splash__footer { bottom: 12px; font-size: 8px; }
       }
       @media (prefers-reduced-motion: reduce) {
-        .boot-splash__spinner, .boot-splash__progress span { animation: none; }
+        .boot-splash__spinner,
+        .boot-splash__progress span,
+        .boot-splash__particles,
+        .boot-splash__art img { animation: none; }
         #boot-splash { transition: none; }
+        .boot-splash__art,
+        .boot-splash__brand,
+        .boot-splash__footer { opacity: 1; transform: none; }
       }
     </style>
   </head>
   <body>
     <div id="boot-splash" role="status" aria-live="polite" aria-label="Загрузка Mido Anime Sync">
-      <div class="boot-splash__content">
-        <div class="boot-splash__art"><img src="/mascot-splash.webp" alt="" width="1122" height="1402" fetchpriority="high" decoding="async" /></div>
-        <div class="boot-splash__brand">
+      <div class="boot-splash__particles" aria-hidden="true"></div>
+      <main class="boot-splash__content">
+        <div class="boot-splash__art">
+          <img src="/mascot-splash-seated.webp" alt="" width="864" height="1152" fetchpriority="high" decoding="async" />
+        </div>
+        <section class="boot-splash__brand">
           <div class="boot-splash__eyebrow">YOUR ANIME JOURNEY</div>
           <div class="boot-splash__title">MIDO</div>
           <div class="boot-splash__subtitle">ANIME SYNC</div>
-          <div class="boot-splash__loading"><span class="boot-splash__spinner" aria-hidden="true"></span><span>Открываем локальную библиотеку…</span></div>
+          <div class="boot-splash__loading">
+            <span class="boot-splash__spinner" aria-hidden="true"></span>
+            <span>Открываем локальную библиотеку…</span>
+          </div>
           <div class="boot-splash__progress" aria-hidden="true"><span></span></div>
-        </div>
-      </div>
+        </section>
+      </main>
       <div class="boot-splash__footer">LOCAL-FIRST · YOUR COLLECTION STAYS YOURS</div>
     </div>
     <div id="root"></div>
