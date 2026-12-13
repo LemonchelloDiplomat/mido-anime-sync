@@ -100,15 +100,10 @@ export function reconcileStreamingAccountSnapshot(
     } : { ...incoming, id: targetId };
     const previous = animeById.get(targetId);
     if (previous) {
-      animeById.set(targetId, {
-        ...previous,
-        externalIds: { ...merged.externalIds, ...previous.externalIds },
-        titles: {
-          ...merged.titles,
-          ...previous.titles,
-          synonyms: [...new Set([...merged.titles.synonyms, ...previous.titles.synonyms])],
-        },
-      });
+      // Several provider rows can converge on one canonical local ID. Merge
+      // the complete metadata payload, not only titles and external IDs, or
+      // the later row silently loses scores, credits, tags and provider data.
+      animeById.set(targetId, mergeAnimeMetadata(previous, merged, { preferIncoming: false }));
     } else animeById.set(targetId, merged);
   }
 
