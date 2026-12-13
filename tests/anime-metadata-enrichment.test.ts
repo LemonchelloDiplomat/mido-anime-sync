@@ -34,6 +34,20 @@ describe("external ID metadata enrichment", () => {
     expect(getCatalogueProviderErrorMessage({ message: "HTTP 429; retry-after=60" })).toBe("HTTP 429; retry-after=60");
   });
 
+  it("reports the original Shikimori native-bridge error in enrichment diagnostics", async () => {
+    const source = anime("animego:214", "animego", "214");
+    const report = await discoverExternalIdEnrichment(source, [{
+      service: "shikimori",
+      searchByTitle: async () => {
+        throw { message: "HTTP 403; content-type=text/plain; host=shikimori.io" };
+      },
+    }]);
+    expect(report.errors).toEqual([{
+      provider: "shikimori",
+      message: "HTTP 403; content-type=text/plain; host=shikimori.io",
+    }]);
+  });
+
   it("treats zero MAL and Shikimori catalogue scores as unavailable", () => {
     const mal = mapCatalogueMetadataLookupRow("myanimelist", {
       mal_id: 123,
