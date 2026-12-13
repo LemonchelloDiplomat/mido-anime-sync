@@ -20,7 +20,6 @@ type Props = {
   providerImporting?: SyncProvider | null;
   onImportProvider: (provider: SyncProvider) => void;
   onSyncProvider: (provider: SyncProvider) => void;
-  onSyncAnimeGo: () => void;
   onRefresh: () => void;
   onOpenConnections: () => void;
   onOpenHistory: () => void;
@@ -85,7 +84,6 @@ export function SyncCenterPanel({
   providerImporting,
   onImportProvider,
   onSyncProvider,
-  onSyncAnimeGo,
   onRefresh,
   onOpenConnections,
   onOpenHistory,
