@@ -23,6 +23,7 @@ type Props = {
   onImportSnapshot: (snapshot: AnimeSnapshotV4) => Promise<void>;
   locale?: AppLocale;
   accountManager?: StreamingAccountManagerPort | null;
+  initialAccountStatus?: YummyAnimeConnectionStatus | null;
 };
 
 const animeGo = new AnimeGoCatalogProvider();
@@ -54,7 +55,7 @@ async function loadDetails(provider: StreamingCatalogProviderId, title: Streamin
   return animeGo.getTitle(title.externalId, signal);
 }
 
-export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, locale = "ru", accountManager }: Props) {
+export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, locale = "ru", accountManager, initialAccountStatus }: Props) {
   const [provider, setProvider] = useState<StreamingCatalogProviderId>("yummyanime");
   const [sort, setSort] = useState<StreamingCatalogSort>("source");
   const [results, setResults] = useState<StreamingTitle[]>([]);
@@ -74,7 +75,7 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
   const [playerLoaded, setPlayerLoaded] = useState(false);
   const [error, setError] = useState("");
   const [importing, setImporting] = useState(false);
-  const [accountStatus, setAccountStatus] = useState<YummyAnimeConnectionStatus | null>(null);
+  const [accountStatus, setAccountStatus] = useState<YummyAnimeConnectionStatus | null>(initialAccountStatus ?? null);
   const [accountLogin, setAccountLogin] = useState("");
   const [accountPassword, setAccountPassword] = useState("");
   const [accountBusy, setAccountBusy] = useState(false);
@@ -95,10 +96,14 @@ export function StreamingCatalogPanel({ query, onImport, onImportSnapshot, local
   }, [activePlayer, locale, playerLoaded, playerError]);
 
   useEffect(() => {
+    if (initialAccountStatus) {
+      setAccountStatus(initialAccountStatus);
+      return;
+    }
     let active = true;
     void getYummyAnimeStatus().then((status) => { if (active) setAccountStatus(status); }).catch(() => { if (active) setAccountStatus(null); });
     return () => { active = false; };
-  }, []);
+  }, [initialAccountStatus]);
 
   useEffect(() => {
     if (normalizedQuery.length < 2) {
