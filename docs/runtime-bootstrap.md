@@ -54,11 +54,20 @@ isolation and a separate encrypted per-user secret store. See
 
 ## Provider readiness
 
-Runtime composition is not provider authentication. No AnimeGO or Anixart
-account adapter is registered by default, and their account login and remote
-list writes remain unsupported pending verified, permitted protocols. This
-bootstrap does not enable cookie extraction, private API calls, or remote
-writes.
+Runtime composition is not provider authentication. After the local
+library is already visible and the runtime becomes ready, the app restores
+saved connection state in the background:
+
+- MyAnimeList, AniList, and Shikimori are checked through the local Node API.
+- YummyAnime's saved account status is checked through the local Node API.
+- Native AnimeGO and Anixart adapters restore their opaque sessions from the
+  platform secure store and validate them through their trusted adapters.
+
+The local API status checks retry briefly while the sidecar is starting. Each
+provider is isolated: one unavailable service does not block the others.
+These checks do not import account lists, mutate the local library, or start
+automatic synchronization. List import and remote writes remain explicit
+user-triggered operations, subject to each provider's supported capabilities.
 
 ## Validation
 

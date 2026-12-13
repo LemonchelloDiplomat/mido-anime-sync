@@ -70,7 +70,9 @@ import { mergeAnimeMetadata } from "./core/anime-metadata.js";
 import { createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "./services/anime-metadata-enrichment.js";
 import { getProviderLabel, getProviderServiceId } from "./core/provider-capabilities.js";
 import { createWatchSourceEntry, findExactAnimeTitleMatches, validateWatchEvent, type WatchEvent } from "./core/watch-events.js";
-import { getYummyAnimeStatus, updateYummyAnimePersonalState } from "./services/yummyanime-api.js";
+import { getYummyAnimeStatus, updateYummyAnimePersonalState, type YummyAnimeConnectionStatus } from "./services/yummyanime-api.js";
+import { restoreProviderConnections } from "./services/provider-connection-bootstrap.js";
+import type { StreamingAccountStatus } from "./services/streaming-account-manager.js";
 
 import {
   createImportPreview,
@@ -574,6 +576,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [syncQueueSummary, setSyncQueueSummary] = useState({ pending: 0, processing: 0, failed: 0, conflicts: 0 });
   const [appLocale, setAppLocale] = useState<AppLocale>(() => getAppLocale());
   const [integrationStatus, setIntegrationStatus] = useState<IntegrationStatus | null>(null);
+  const [yummyAnimeConnectionStatus, setYummyAnimeConnectionStatus] = useState<YummyAnimeConnectionStatus | null>(null);
+  const [streamingAccountStatuses, setStreamingAccountStatuses] = useState<Partial<Record<"animego" | "anixart", StreamingAccountStatus>>>({});
   const [integrationStatusLoading, setIntegrationStatusLoading] = useState(false);
   const [integrationStatusError, setIntegrationStatusError] = useState("");
   const [accountSyncing, setAccountSyncing] = useState<SyncProvider | null>(null);
@@ -784,19 +788,41 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     void refreshSyncCenter();
   }, [syncCenterOpen, repository]);
 
+  // Restore every saved provider connection once the optional runtime is
+  // ready. This runs after the library is visible and never starts a sync.
   useEffect(() => {
-    if (!settingsOpen) return;
+    if (!activeStreamingRuntime) return;
     let active = true;
     setIntegrationStatusLoading(true);
     setIntegrationStatusError("");
-    void getIntegrationStatus()
-      .then((status) => { if (active) setIntegrationStatus(status); })
-      .catch((err: unknown) => {
-        if (active) setIntegrationStatusError(err instanceof Error ? err.message : translate(appLocale, "common", "connectionsStatusFailed"));
+    void restoreProviderConnections(activeStreamingRuntime)
+      .then((result) => {
+        if (!active) return;
+        if (result.integrations) setIntegrationStatus(result.integrations);
+        if (result.yummyAnime) setYummyAnimeConnectionStatus(result.yummyAnime);
+        setStreamingAccountStatuses(result.streamingAccounts);
+        setIntegrationStatusError(result.errors.integrations ?? "");
       })
       .finally(() => { if (active) setIntegrationStatusLoading(false); });
     return () => { active = false; };
-  }, [settingsOpen]);
+  }, [activeStreamingRuntime]);
+
+  // Keep OAuth status fresh when the user opens Connections or Sync Center,
+  // without repeating native session restoration or YummyAnime startup checks.
+  useEffect(() => {
+    if (!settingsOpen && !syncCenterOpen) return;
+    let active = true;
+    setIntegrationStatusLoading(true);
+    void restoreProviderConnections(null)
+      .then((result) => {
+        if (!active) return;
+        if (result.integrations) setIntegrationStatus(result.integrations);
+        if (result.yummyAnime) setYummyAnimeConnectionStatus(result.yummyAnime);
+        setIntegrationStatusError(result.errors.integrations ?? "");
+      })
+      .finally(() => { if (active) setIntegrationStatusLoading(false); });
+    return () => { active = false; };
+  }, [settingsOpen, syncCenterOpen]);
 
   useEffect(() => {
     if (!searchPageOpen && !selectedAnime) return;
@@ -3484,6 +3510,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <StreamingAccountManagerPanel
                 locale={appLocale}
                 runtime={activeStreamingRuntime}
+                initialStatuses={streamingAccountStatuses}
                 onRetryRuntime={retryStreamingRuntime}
                 runtimeRefreshing={runtimeRefreshing}
                 runtimeRefreshError={runtimeRefreshError}
@@ -4427,7 +4454,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               </div>
             )}
             <Suspense fallback={<div className="empty-state">{translate(appLocale, "common", "loadingCatalog")}</div>}>
-              <StreamingCatalogPanel query={searchQuery} onImport={addCatalogAnime} onImportSnapshot={importYummyAnimeSnapshot} locale={appLocale} accountManager={activeStreamingRuntime?.accounts ?? null} />
+              <StreamingCatalogPanel query={searchQuery} onImport={addCatalogAnime} onImportSnapshot={importYummyAnimeSnapshot} locale={appLocale} accountManager={activeStreamingRuntime?.accounts ?? null} initialAccountStatus={yummyAnimeConnectionStatus} />
             </Suspense>
           </div>
         </div>

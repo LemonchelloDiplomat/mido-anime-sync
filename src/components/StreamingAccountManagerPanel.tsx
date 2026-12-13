@@ -35,6 +35,7 @@ interface Props {
   children?: ReactNode;
   onMigrateAnixartMetadata?: () => Promise<{ scanned: number; eligible: number; updated: number; skipped: number; updatedFields: Record<string, number>; errors: Array<{ animeId: string; message: string }> }>;
   runtime: StreamingRuntime | null;
+  initialStatuses?: Partial<Record<"animego" | "anixart", StreamingAccountStatus>>;
   onRetryRuntime?: () => void | Promise<void>;
   runtimeRefreshing?: boolean;
   runtimeRefreshError?: string;
@@ -49,6 +50,7 @@ export function StreamingAccountManagerPanel({
   locale,
   children,
   runtime,
+  initialStatuses,
   onRetryRuntime,
   runtimeRefreshing = false,
   runtimeRefreshError = "",
@@ -61,7 +63,7 @@ export function StreamingAccountManagerPanel({
 }: Props) {
   const tr = (key: string) => translate(locale, "settings", key);
   const fmt = (key: string, values: Record<string, string | number>) => Object.entries(values).reduce((message, [name, value]) => message.replaceAll(`{{${name}}}`, String(value)), tr(key));
-  const [statuses, setStatuses] = useState<Partial<Record<StreamingProviderId, StreamingAccountStatus>>>({});
+  const [statuses, setStatuses] = useState<Partial<Record<StreamingProviderId, StreamingAccountStatus>>>(initialStatuses ?? {});
   const [loading, setLoading] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState<StreamingProviderId | null>(null);
@@ -114,6 +116,12 @@ export function StreamingAccountManagerPanel({
   }, [runtime]);
 
   useEffect(() => {
+    if (initialStatuses) setStatuses(initialStatuses);
+  }, [initialStatuses]);
+
+  useEffect(() => {
+    // Show startup-restored state immediately, then verify it again when the
+    // user opens Account Manager. This also catches sessions that expired later.
     void refresh();
   }, [refresh]);
 
