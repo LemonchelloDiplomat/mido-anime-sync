@@ -3,7 +3,7 @@ import { detectMaxProgressStatusConflicts } from "../core/conflicts.js";
 import { getProviderServiceId } from "../core/provider-capabilities.js";
 import { findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts, isSafeAutomaticExactTitleMatch } from "../core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
-import { sharesAnimeIdentity } from "../core/catalog-identity.js";
+import { getIdentityExternalIds, sharesAnimeIdentity } from "../core/catalog-identity.js";
 import { mergeLocalAnimeEntries, type LocalEntryFieldChoices, type LocalEntryMergeResult } from "../core/local-entry-merge.js";
 
 import type {
@@ -617,8 +617,7 @@ function assertExternalIdsDoNotConflict(
 
     const conflict = existingAnime.find((candidate) => {
       if (candidate.id === anime.id || sharesAnimeIdentity(anime, candidate)) return false;
-      const candidateId =
-        candidate.externalIds[service as ServiceId]?.trim();
+      const candidateId = getIdentityExternalIds(candidate)[service as ServiceId]?.trim();
       return candidateId === externalId;
     });
 
@@ -906,17 +905,31 @@ export class BrowserAnimeRepository {
     const deletionStore = transaction.objectStore("deletionIntents");
     const existingAnime = await animeStore.getAll();
 
+    // Resolve a legacy provider-keyed stub before inserting a new catalogue ID.
+    const identityMatches = existingAnime.filter((candidate) =>
+      sharesAnimeIdentity(anime, candidate),
+    );
+    if (identityMatches.length > 1) {
+      await transaction.done;
+      throw new Error("Найдено несколько локальных записей с тем же внешним ID. Сначала объедини дубликаты.");
+    }
+
+    const matched = identityMatches[0];
+    const canonicalAnime = matched
+      ? mergeAnimeForReconciliation(matched, anime)
+      : structuredClone(anime);
+
     // Проверяем до любых изменений, включая очистку deletion intents.
-    assertExternalIdsDoNotConflict(anime, existingAnime);
+    assertExternalIdsDoNotConflict(canonicalAnime, existingAnime);
 
     const pendingDeletions = await deletionStore.getAll();
     await Promise.all(pendingDeletions
       .filter((intent) => {
         const service = getProviderServiceId(intent.provider);
-        return anime.externalIds[service] === intent.externalId;
+        return canonicalAnime.externalIds[service] === intent.externalId;
       })
       .map((intent) => deletionStore.delete(intent.id)));
-    await animeStore.put(structuredClone(anime));
+    await animeStore.put(structuredClone(canonicalAnime));
     await transaction.done;
   }
 
