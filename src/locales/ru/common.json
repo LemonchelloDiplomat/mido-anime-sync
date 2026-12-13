@@ -235,5 +235,14 @@
   "posterAuditLoaded": "Загружен",
   "clear": "Очистить",
   "open": "Открыть",
-  "verifyRemoteWriteFailed": "Не удалось проверить результат записи на сервисе:"
+  "verifyRemoteWriteFailed": "Не удалось проверить результат записи на сервисе:",
+  "yummyInvalidWriteProvider": "Задание записи YummyAnime содержит неверный идентификатор сервиса.",
+  "yummyAccountDisconnected": "Аккаунт YummyAnime отключён.",
+  "yummyUnsupportedWrite": "Неподдерживаемая операция записи YummyAnime.",
+  "animeGoWriteUrlMissing": "В задании записи AnimeGO отсутствует ссылка на тайтл.",
+  "animeGoRatingUnverified": "AnimeGO пока не подтвердил сохранение оценки.",
+  "animeGoProgressUnverified": "AnimeGO пока не подтвердил сохранение прогресса просмотра.",
+  "animeGoStatusNotAccepted": "AnimeGO не принял запрос на изменение статуса списка.",
+  "animeGoDeletionUnverified": "AnimeGO пока не подтвердил удаление тайтла из списка.",
+  "animeGoWriteUnavailable": "Эта операция записи AnimeGO недоступна в текущем режиме приложения."
 }
