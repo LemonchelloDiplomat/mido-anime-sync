@@ -534,7 +534,7 @@ const ANILIST_IDENTITY_SEARCH_QUERY = `
         favourites
         popularity
         genres
-        tags { name category rank isGeneralSpoiler isMediaSpoiler }
+        tags { name category rank isGeneralSpoiler isMediaSpoiler isAdult }
         studios { nodes { id name isAnimationStudio } }
         staff { edges { role node { id name { full } } } }
         coverImage { extraLarge large }
