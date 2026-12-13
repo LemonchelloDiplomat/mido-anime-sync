@@ -166,10 +166,10 @@ function mergeProviderSourceEntry(
     ? mergeProviderMetadata(existingMetadata as Record<string, unknown>, incomingMetadata as Record<string, unknown>)
     : mergeProviderMetadata(incomingMetadata as Record<string, unknown>, existingMetadata as Record<string, unknown>);
   Object.assign(sourceMetadata, {
-    statusKnown: statusKnown.existing || statusKnown.incoming,
-    progressKnown: progressKnown.existing || progressKnown.incoming,
-    scoreKnown: scoreKnown.existing || scoreKnown.incoming,
-    favoriteKnown: favoriteKnown.existing || favoriteKnown.incoming,
+    statusKnown: statusKnown.existingKnown || statusKnown.incomingKnown,
+    progressKnown: progressKnown.existingKnown || progressKnown.incomingKnown,
+    scoreKnown: scoreKnown.existingKnown || scoreKnown.incomingKnown,
+    favoriteKnown: favoriteKnown.existingKnown || favoriteKnown.incomingKnown,
     updatedAtKnown: incomingIsNewer
       ? incomingMetadata.updatedAtKnown !== false
       : existingMetadata.updatedAtKnown !== false,
