@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts } from "../src/core/identity-reconciliation.js";
+import { findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, findExactIdentityDuplicatePairs, findPotentialDuplicates, getExactIdentityDuplicateConflicts } from "../src/core/identity-reconciliation.js";
 import type { AnimeIdentity } from "../src/core/types.js";
 
 function anime(
@@ -321,6 +321,57 @@ describe("exact identity reconciliation", () => {
       candidate.first.id === "animego:aot-1" &&
       candidate.second.id === "anixart:aot-2"
     )).toBe(false);
+  });
+
+  it("detects a full Mido record and a legacy AnimeGO stub by provider ID", () => {
+    const full = {
+      ...anime("mido:canonical", { animego: "162", anilist: "777" }),
+      titles: { english: "Example Anime", synonyms: [] },
+      year: 2020,
+      format: "TV" as const,
+    };
+    const stub = {
+      ...anime("animego:162", {}),
+      titles: { english: "Example Anime", synonyms: [] },
+      year: null,
+      format: undefined,
+    };
+
+    const pairs = findExactIdentityDuplicatePairs([full, stub]);
+    expect(pairs).toHaveLength(1);
+    expect(pairs[0]?.sharedServices).toEqual(["animego"]);
+    expect(findPotentialDuplicates([full, stub])).toEqual([
+      expect.objectContaining({
+        first: full,
+        second: stub,
+        classification: "confirmed",
+      }),
+    ]);
+  });
+
+  it("uses strict 95 percent title similarity only when known years match", () => {
+    const full = {
+      ...anime("mido:canonical", {}),
+      titles: { english: "The Apothecary Diaries", synonyms: [] },
+      year: 2023,
+      format: "TV" as const,
+    };
+    const closeTitle = {
+      ...anime("animego:legacy", {}),
+      titles: { english: "The Apothecary Diarie", synonyms: [] },
+      year: 2023,
+      format: "TV" as const,
+    };
+    const wrongYear = { ...closeTitle, id: "animego:wrong-year", year: 2022 };
+
+    const candidates = findPotentialDuplicates([full, closeTitle, wrongYear]);
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]).toMatchObject({
+      first: full,
+      second: closeTitle,
+      classification: "manual_review",
+      confidence: 95,
+    });
   });
 
   it("reports every pair in a multi-record collision for manual review", () => {
