@@ -4,7 +4,7 @@ import { getIdentityExternalIds, isProviderKeyedIdentity } from "../core/catalog
 import {
   findPotentialDuplicates,
   getExactIdentityDuplicateConflicts,
-  isSafeAutomaticAnixartMergeMatch,
+  isSafeAutomaticCatalogueMergeMatch,
   isSafeAutomaticExactTitleOrEpisodeMatch,
 } from "../core/identity-reconciliation.js";
 import type { AnimeRepositoryPort } from "../storage/anime-repository-port.js";
@@ -190,7 +190,7 @@ export function LibraryReconciliationPanel({ library, repository, onReconciled }
             }
             for (const match of catalogueMatches) {
               const normalizedTarget = { ...match.anime, externalIds: getIdentityExternalIds(match.anime) };
-              if (!isSafeAutomaticAnixartMergeMatch(normalizedSource, normalizedTarget, match)) continue;
+              if (!isSafeAutomaticCatalogueMergeMatch(normalizedSource, normalizedTarget, match)) continue;
               const pair = chooseCanonicalPair(source, match.anime);
               safeTargets.set(pair.target.id, { target: pair.target, sharedIds: match.sharedExternalIds });
             }
