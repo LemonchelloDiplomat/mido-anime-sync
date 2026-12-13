@@ -13,8 +13,8 @@ Mido reads `.env.local` from the repository root when the local Node API starts.
 | --- | --- | --- |
 | AniList | No key required. Public GraphQL media search works without authentication. | `ANILIST_CLIENT_ID` and `ANILIST_CLIENT_SECRET` from [AniList developer settings](https://anilist.co/settings/developer). |
 | MyAnimeList | Mido's current metadata lookup uses the public Tenrai catalogue endpoint; it does not use MAL OAuth credentials. | `MAL_CLIENT_ID` from [MAL API configuration](https://myanimelist.net/apiconfig). `MAL_CLIENT_SECRET` is optional for an app registered as type `other`; provide it if your registered app requires it. |
-| Shikimori | Public catalogue search does not require OAuth. Mido sends a descriptive `SHIKIMORI_USER_AGENT`. | `SHIKIMORI_CLIENT_ID` and `SHIKIMORI_CLIENT_SECRET` from [Shikimori OAuth applications](https://shikimori.one/oauth/applications). |
-| YummyAnime | Requires `YUMMY_APPLICATION_TOKEN`. Create a personal-use application at [YummyAnime developer applications](https://yummyani.me/dev/applications). | The same application token is required before account login and list retrieval. |
+| Shikimori | Public catalogue search does not require OAuth. Mido sends a descriptive `SHIKIMORI_USER_AGENT`. | `SHIKIMORI_CLIENT_ID` and `SHIKIMORI_CLIENT_SECRET` from [Shikimori OAuth applications](https://shikimori.io/oauth/applications). |
+| YummyAnime | Requires `YUMMY_APPLICATION_TOKEN`. Open [YummyAnime API documentation](https://api.yani.tv/swagger), expand **Applications**, and create a personal-use application. Copy its application token (`X-Application`). This is an application token, not your YummyAnime account password or the user access token returned by login. | The same application token is required before account login and list retrieval. |
 
 ## Example
 
@@ -39,5 +39,5 @@ Do not commit `.env.local`, paste credentials into issues or chat, or share the 
 - If `configuration.envFileLoaded` is false, the server did not find `.env.local`.
 - If the server listens on the wrong port, check `PORT` and confirm the process was restarted after editing the file.
 - AniList metadata lookup failures mentioning `isAdultSpoiler` indicate an outdated client build. The current schema uses `isMediaSpoiler` and `isAdult`.
-- Shikimori public search failures should show the original HTTP/network error, including status and a bounded response preview, rather than a generic "unknown search error".
+- Shikimori catalogue lookup uses `https://shikimori.io/api/animes`. The old `shikimori.one` domain is not required for this lookup. Public search does not require OAuth credentials. If the site cannot be opened in the user's browser, test `https://shikimori.io` separately; if it is also unreachable, Mido should treat Shikimori as unavailable and continue with other catalogues. Failures should retain the original HTTP/network error, including status and a bounded response preview.
 - A configured OAuth client is not the same as a connected user account. After adding the relevant client credentials, use the provider's Connect action in Mido and complete the browser authorization.
