@@ -3,6 +3,7 @@ import { detectMaxProgressStatusConflicts } from "../core/conflicts.js";
 import { getProviderServiceId } from "../core/provider-capabilities.js";
 import { findExactIdentityDuplicatePairs, getExactIdentityDuplicateConflicts, isSafeAutomaticExactTitleMatch } from "../core/identity-reconciliation.js";
 import { mergeAnimeMetadata } from "../core/anime-metadata.js";
+import { sharesAnimeIdentity } from "../core/catalog-identity.js";
 import { mergeLocalAnimeEntries, type LocalEntryFieldChoices, type LocalEntryMergeResult } from "../core/local-entry-merge.js";
 
 import type {
@@ -615,7 +616,7 @@ function assertExternalIdsDoNotConflict(
     if (!externalId) continue;
 
     const conflict = existingAnime.find((candidate) => {
-      if (candidate.id === anime.id) return false;
+      if (candidate.id === anime.id || sharesAnimeIdentity(anime, candidate)) return false;
       const candidateId =
         candidate.externalIds[service as ServiceId]?.trim();
       return candidateId === externalId;
@@ -838,13 +839,11 @@ export class BrowserAnimeRepository {
       const deletionStore = transaction.objectStore("deletionIntents");
   
       const currentAnime = await animeStore.getAll();
+      // Legacy provider-only rows may encode their external ID in the primary
+      // key (for example "animego:162") and have an empty externalIds object.
+      // Resolve those rows before creating a second canonical record.
       const exactMatches = currentAnime.filter((candidate) =>
-        candidate.id === anime.id ||
-        Object.entries(anime.externalIds).some(([service, externalId]) => {
-          if (!externalId?.trim()) return false;
-          const candidateId = candidate.externalIds[service as keyof AnimeIdentity["externalIds"]];
-          return Boolean(candidateId?.trim() && candidateId.trim() === externalId.trim());
-        }),
+        sharesAnimeIdentity(anime, candidate),
       );
 
       if (exactMatches.length > 1) {
