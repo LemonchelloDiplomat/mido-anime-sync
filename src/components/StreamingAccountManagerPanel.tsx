@@ -557,21 +557,33 @@ export function StreamingAccountManagerPanel({
                   <div className="animego-sync-conflicts" aria-live="polite">
                     <h4>{tr("syncConflicts")} ({syncConflicts.length})</h4>
                     {syncConflicts.map((conflict) => (
-                      <div className="animego-sync-conflict" key={conflict.id}>
-                        <strong>{conflict.title}</strong>
-                        <small>
-                          {tr(conflict.field === "status" ? "statusLabel" : conflict.field === "progress" ? "progressLabel" : "ratingLabel")}:
-                          {" "}{tr("localValue")}: {String(conflict.localValue ?? tr("none"))}; AnimeGO: {String(conflict.remoteValue ?? tr("none"))}
-                        </small>
-                        <div className="native-account-actions">
+                      <article className="animego-sync-conflict" key={conflict.id}>
+                        <header className="animego-sync-conflict-heading">
+                          <div>
+                            <span className="animego-sync-conflict-eyebrow">{tr("syncConflicts")}</span>
+                            <h5>{conflict.title}</h5>
+                          </div>
+                          <span className="animego-sync-conflict-field">{tr(conflict.field === "status" ? "statusLabel" : conflict.field === "progress" ? "progressLabel" : "ratingLabel")}</span>
+                        </header>
+                        <div className="animego-conflict-comparison" role="group" aria-label={tr("syncConflicts")}>
+                          <div className="animego-conflict-value">
+                            <span>{tr("localValue")}</span>
+                            <strong>{String(conflict.localValue ?? tr("none"))}</strong>
+                          </div>
+                          <div className="animego-conflict-value animego-conflict-value--remote">
+                            <span>AnimeGO</span>
+                            <strong>{String(conflict.remoteValue ?? tr("none"))}</strong>
+                          </div>
+                        </div>
+                        <div className="animego-conflict-actions">
                           <button className="secondary-button" type="button" onClick={() => void resolveConflict(conflict.id, "local")} disabled={resolvingConflict !== null}>
                             {resolvingConflict === conflict.id ? tr("saving") : tr("keepLocal")}
                           </button>
-                          <button className="secondary-button" type="button" onClick={() => void resolveConflict(conflict.id, "remote")} disabled={resolvingConflict !== null}>
+                          <button className="primary-button" type="button" onClick={() => void resolveConflict(conflict.id, "remote")} disabled={resolvingConflict !== null}>
                             {resolvingConflict === conflict.id ? tr("saving") : tr("acceptAnimeGo")}
                           </button>
                         </div>
-                      </div>
+                      </article>
                     ))}
                   </div>
                 )}
