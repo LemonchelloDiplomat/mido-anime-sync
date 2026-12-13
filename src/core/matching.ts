@@ -58,7 +58,7 @@ function getSeasonlessTitle(title: string): string {
     .trim();
 }
 
-function getTitleSimilarity(first: AnimeIdentity, second: AnimeIdentity): number {
+export function getAnimeTitleSimilarity(first: AnimeIdentity, second: AnimeIdentity): number {
   const firstTitles = [...getTitles(first)];
   const secondTitles = [...getTitles(second)];
   let best = 0;
@@ -447,7 +447,7 @@ function compareAnime(
   }
 
   const sharedTitles = getSharedTitles(source, candidate);
-  const titleSimilarity = sharedTitles.length > 0 ? 1 : getTitleSimilarity(source, candidate);
+  const titleSimilarity = sharedTitles.length > 0 ? 1 : getAnimeTitleSimilarity(source, candidate);
 
   // A clearly different sequel/season is a different work, not a fuzzy match.
   if (getAnimeSeasonEvidence(source, candidate).conflict) {

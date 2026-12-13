@@ -2511,6 +2511,59 @@ describe("BrowserAnimeRepository sync operation journal", () => {
 
 
 describe("BrowserAnimeRepository identity reconciliation", () => {
+  it("enriches a provider-keyed stub instead of creating a second catalogue identity", async () => {
+    const repo = await createRepository();
+    const stub = makeAnime("animego:162");
+    stub.titles.english = "Example Anime";
+    stub.externalIds = {};
+    stub.posterUrl = null;
+    await repo.saveAnime(stub);
+    await repo.saveSourceEntry({
+      ...makeEntry(stub.id, 4, "2026-11-18T10:00:00.000Z"),
+      source: "animego",
+    });
+
+    const enriched = makeAnime("mido:canonical-162");
+    enriched.titles.english = "Example Anime";
+    enriched.externalIds = { animego: "162", anilist: "777" };
+    enriched.posterUrl = "https://images.example/example.jpg";
+    enriched.providerMetadata = { anilist: { catalogId: "777" } };
+    await repo.saveAnimeWithEntry(enriched, {
+      ...makeEntry(enriched.id, 7, "2026-11-18T11:00:00.000Z"),
+      source: "anilist",
+    });
+
+    const snapshot = await repo.snapshot();
+    expect(snapshot.anime).toHaveLength(1);
+    expect(snapshot.anime[0]).toMatchObject({
+      id: "animego:162",
+      externalIds: { animego: "162", anilist: "777" },
+      posterUrl: "https://images.example/example.jpg",
+      providerMetadata: { anilist: { catalogId: "777" } },
+    });
+    expect(snapshot.sourceEntries).toHaveLength(2);
+    expect(snapshot.sourceEntries.every((entry) => entry.animeId === "animego:162")).toBe(true);
+    expect(snapshot.entries[0]).toMatchObject({ animeId: "animego:162" });
+  });
+
+  it("merges a catalog save into a legacy stub while preserving the existing primary key", async () => {
+    const repo = await createRepository();
+    const stub = makeAnime("animego:1864");
+    stub.externalIds = {};
+    await repo.saveAnime(stub);
+
+    const incoming = makeAnime("mido:canonical-1864");
+    incoming.externalIds = { animego: "1864", myanimelist: "42" };
+    await repo.saveAnime(incoming);
+
+    const snapshot = await repo.snapshot();
+    expect(snapshot.anime).toHaveLength(1);
+    expect(snapshot.anime[0]).toMatchObject({
+      id: "animego:1864",
+      externalIds: { animego: "1864", myanimelist: "42" },
+    });
+  });
+
   it("stores a cross-provider import on the existing canonical anime and keeps both source entries", async () => {
     const repo = await createRepository();
     const existing = makeAnime("mal:100");

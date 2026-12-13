@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AnimeIdentity } from "../src/core/types.js";
-import { mergeAnimeMetadata } from "../src/core/anime-metadata.js";
+import { mergeAnimeMetadata, mergeDuplicateAnime } from "../src/core/anime-metadata.js";
 
 function anime(overrides: Partial<AnimeIdentity> = {}): AnimeIdentity {
   return {
@@ -12,6 +12,60 @@ function anime(overrides: Partial<AnimeIdentity> = {}): AnimeIdentity {
 }
 
 describe("anime metadata merge", () => {
+  it("merges a provider stub into a canonical Mido record without losing known data", () => {
+    const primary = anime({
+      id: "mido:canonical",
+      titles: { english: "Example Anime", synonyms: [] },
+      externalIds: { anilist: "777" },
+      year: 2020,
+      posterUrl: "https://images.example/full.jpg",
+      posterSource: "AniList",
+      providerMetadata: { anilist: { catalogId: "777", genres: ["Drama"] } },
+    });
+    const secondary = anime({
+      id: "animego:162",
+      titles: { russian: "Пример аниме", synonyms: ["Example"] },
+      externalIds: {},
+      posterUrl: null,
+      providerMetadata: { animego: { animeId: 162, sourceUrl: "/anime/162" } },
+    });
+
+    const merged = mergeDuplicateAnime(primary, secondary);
+    expect(merged.id).toBe("mido:canonical");
+    expect(merged.externalIds).toEqual({ anilist: "777", animego: "162" });
+    expect(merged.posterUrl).toBe("https://images.example/full.jpg");
+    expect(merged.posterSource).toBe("AniList");
+    expect(merged.titles.russian).toBe("Пример аниме");
+    expect(merged.providerMetadata?.animego).toEqual({ animeId: 162, sourceUrl: "/anime/162" });
+    expect(merged.providerMetadata?.anilist).toEqual({ catalogId: "777", genres: ["Drama"] });
+  });
+
+  it("copies a poster from the stub only when the canonical record has none", () => {
+    const primary = anime({
+      id: "mido:canonical",
+      posterUrl: null,
+      posterSource: null,
+    });
+    const secondary = anime({
+      id: "animego:162",
+      externalIds: {},
+      posterUrl: "https://images.example/stub.jpg",
+      posterSource: "AnimeGO",
+    });
+
+    const merged = mergeDuplicateAnime(primary, secondary);
+    expect(merged.id).toBe("mido:canonical");
+    expect(merged.posterUrl).toBe("https://images.example/stub.jpg");
+    expect(merged.posterSource).toBe("AnimeGO");
+  });
+
+  it("rejects duplicate merges when provider IDs conflict", () => {
+    expect(() => mergeDuplicateAnime(
+      anime({ id: "mido:canonical", externalIds: { animego: "162" } }),
+      anime({ id: "animego:163", externalIds: {} }),
+    )).toThrow(/External ID conflict for animego/);
+  });
+
   it("preserves known provider metrics when an incoming response contains nulls", () => {
     const existing = anime({
       providerScores: {
