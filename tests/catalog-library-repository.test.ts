@@ -1026,7 +1026,7 @@ describe("CatalogLibraryRepository", () => {
         progress: 3,
         score: 80,
         favorite: false,
-        updatedAt: "2026-12-01T00:00:00.000Z",
+        updatedAt: "2026-12-13T12:00:00.000Z",
         fieldKnowledge: { status: true, progress: true, score: true, favorite: true },
         providerMetadata: {
           listStatus: "watching",
@@ -1037,6 +1037,33 @@ describe("CatalogLibraryRepository", () => {
           favoriteKnown: true,
           updatedAtKnown: false,
         },
+      });
+
+      await adapter.saveSourceEntry({
+        animeId: catalogId,
+        source: "myanimelist",
+        status: "DROPPED",
+        progress: 1,
+        score: 10,
+        favorite: true,
+        updatedAt: "2026-12-10T12:00:00.000Z",
+        sourceMetadata: {
+          externalId: "100",
+          statusKnown: true,
+          progressKnown: true,
+          scoreKnown: true,
+          favoriteKnown: true,
+          updatedAtKnown: true,
+        },
+      });
+      const afterStaleRefresh = (await storage.listProviderEntries({ catalogAnimeId: catalogId }))[0]!;
+      expect(afterStaleRefresh).toMatchObject({
+        status: "WATCHING",
+        progress: 3,
+        score: 80,
+        favorite: false,
+        updatedAt: "2026-12-13T12:00:00.000Z",
+        providerMetadata: { updatedAtKnown: false },
       });
     } finally {
       adapter.close();
