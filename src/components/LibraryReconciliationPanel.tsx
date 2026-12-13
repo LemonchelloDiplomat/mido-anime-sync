@@ -26,6 +26,7 @@ type ScanResult = {
   ambiguous: number;
   blocked: number;
   failed: number;
+  lookupErrors: string[];
 };
 
 type MergePlan = {
@@ -137,6 +138,7 @@ export function LibraryReconciliationPanel({ library, repository, onReconciled }
     const ambiguousSourceIds = new Set<string>();
     let unmatched = 0;
     let failed = 0;
+    const lookupErrors: string[] = [];
     const providers = createDefaultMetadataLookupProviders();
     const lookupSession = createCatalogueLookupSession();
 
@@ -186,7 +188,10 @@ export function LibraryReconciliationPanel({ library, repository, onReconciled }
                   limit: 8,
                   candidateLimit: 12,
                   session: lookupSession,
-                  onProviderError: () => { sourceLookupFailed = true; },
+                  onProviderError: (provider, message) => {
+                    sourceLookupFailed = true;
+                    lookupErrors.push(provider + ': ' + message);
+                  },
                 },
               );
             } catch {
@@ -265,6 +270,7 @@ export function LibraryReconciliationPanel({ library, repository, onReconciled }
         ambiguous: ambiguousSourceIds.size,
         blocked,
         failed,
+        lookupErrors: [...new Set(lookupErrors)].slice(0, 5),
       });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Не удалось завершить проверку библиотеки.");
@@ -298,7 +304,13 @@ export function LibraryReconciliationPanel({ library, repository, onReconciled }
           <div className="duplicate-report-stat"><span>Не найдено совпадений</span><strong>{result.unmatched}</strong></div>
           <div className="duplicate-report-stat"><span>Неоднозначные</span><strong>{result.ambiguous}</strong></div>
           <div className="duplicate-report-stat"><span>Заблокировано проверкой данных</span><strong>{result.blocked}</strong></div>
-          <div className="duplicate-report-stat duplicate-report-stat--danger"><span>Ошибки поиска</span><strong>{result.failed}</strong></div>
+          <div className="duplicate-report-stat duplicate-report-stat--danger"><span>Записи с ошибками поиска</span><strong>{result.failed}</strong></div>
+        </div>
+      )}
+      {result && result.lookupErrors.length > 0 && (
+        <div className="duplicate-error" role="status">
+          <strong>Некоторые каталоги не ответили:</strong>
+          <ul>{result.lookupErrors.map((item) => <li key={item}>{item}</li>)}</ul>
         </div>
       )}
       <p className="duplicate-muted">Объединение выполняется только при точном совпадении внешнего ID без противоречий или при точном совпадении названия, известного года и формата. Неоднозначные записи остаются без изменений. Перед объединением автоматически сохраняется резервная копия.</p>
