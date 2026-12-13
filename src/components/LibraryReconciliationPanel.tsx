@@ -164,6 +164,16 @@ export function LibraryReconciliationPanel({ library, repository, onReconciled }
             safeTargets.set(pair.target.id, { target: pair.target, sharedIds: [] });
           }
 
+          // Exact title plus equal positive episode totals is also a valid
+          // local corroboration when year or format metadata is unavailable.
+          for (const other of targets) {
+            if (safeTargets.has(other.id)) continue;
+            const normalizedOther = { ...other, externalIds: getIdentityExternalIds(other) };
+            if (!isSafeAutomaticExactTitleOrEpisodeMatch(normalizedSource, normalizedOther)) continue;
+            const pair = chooseCanonicalPair(source, other);
+            safeTargets.set(pair.target.id, { target: pair.target, sharedIds: [] });
+          }
+
           let catalogueMatches: Awaited<ReturnType<typeof discoverSharedCatalogueMatches>> = [];
           let sourceLookupFailed = false;
           if (safeTargets.size === 0 && targets.length > 0) {
