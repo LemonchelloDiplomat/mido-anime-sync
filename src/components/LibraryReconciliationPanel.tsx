@@ -158,7 +158,7 @@ export function LibraryReconciliationPanel({ library, repository, onReconciled }
             const exactIdMatch = candidate.sharedServices.length > 0 &&
               candidate.classification === "confirmed" &&
               getExactIdentityDuplicateConflicts(normalizedSource, normalizedOther).length === 0;
-            const exactTitleMatch = isSafeAutomaticExactTitleMatch(normalizedSource, normalizedOther);
+            const exactTitleMatch = isSafeAutomaticExactTitleOrEpisodeMatch(normalizedSource, normalizedOther);
             if (!exactIdMatch && !exactTitleMatch) continue;
             const pair = chooseCanonicalPair(source, other);
             safeTargets.set(pair.target.id, { target: pair.target, sharedIds: [] });
