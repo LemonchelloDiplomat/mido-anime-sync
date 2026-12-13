@@ -41,8 +41,6 @@ const PROVIDERS: Array<{
   { id: "myanimelist", label: "MyAnimeList", syncProvider: "mal", family: "catalog-account" },
   { id: "anilist", label: "AniList", syncProvider: "anilist", family: "catalog-account" },
   { id: "shikimori", label: "Shikimori", syncProvider: "shikimori", family: "catalog-account" },
-  { id: "animego", label: "AnimeGO", family: "streaming-account" },
-  { id: "anixart", label: "Anixart", family: "streaming-account" },
 ];
 
 function providerConnectionLabel(
@@ -216,8 +214,8 @@ export function SyncCenterPanel({
               </article>
             );
           })}
+          {children}
         </div>
-        {children && <div className="sync-center-extra-actions">{children}</div>}
       </section>
 
       <section className="sync-center-section">
