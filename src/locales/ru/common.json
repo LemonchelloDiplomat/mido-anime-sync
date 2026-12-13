@@ -234,5 +234,6 @@
   "posterAuditRatio": "Соотношение",
   "posterAuditLoaded": "Загружен",
   "clear": "Очистить",
-  "open": "Открыть"
+  "open": "Открыть",
+  "verifyRemoteWriteFailed": "Не удалось проверить результат записи на сервисе:"
 }
