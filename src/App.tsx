@@ -534,7 +534,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [dataOpen, setDataOpen] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [syncCenterOpen, setSyncCenterOpen] = useState(false);
-  const [animeGoSyncing, setAnimeGoSyncing] = useState(false);
   const [syncCenterLoading, setSyncCenterLoading] = useState(false);
   const [syncQueueSummary, setSyncQueueSummary] = useState({ pending: 0, processing: 0, failed: 0, conflicts: 0 });
   const [appLocale, setAppLocale] = useState<AppLocale>(() => getAppLocale());
@@ -3196,19 +3195,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     return { imported: summary.imported, queued, deleted: missingAnimeGoEntries.length, conflicts };
   }
 
-  async function syncAnimeGoFromCenter() {
-    if (animeGoSyncing || accountSyncing) return;
-    setAnimeGoSyncing(true);
-    setIntegrationStatusError("");
-    try {
-      await syncAnimeGoAccount();
-    } catch (cause) {
-      setIntegrationStatusError(cause instanceof Error ? cause.message : translate(appLocale, "common", "animeGoSyncFailed"));
-    } finally {
-      setAnimeGoSyncing(false);
-      await refreshSyncCenter();
-    }
-  }
 
   async function refreshSyncCenter() {
     if (!repository) return;
