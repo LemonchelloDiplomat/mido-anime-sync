@@ -813,10 +813,12 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     if (!settingsOpen && !syncCenterOpen) return;
     let active = true;
     setIntegrationStatusLoading(true);
-    void getIntegrationStatus()
-      .then((status) => { if (active) setIntegrationStatus(status); })
-      .catch((error: unknown) => {
-        if (active) setIntegrationStatusError(error instanceof Error ? error.message : translate(appLocale, "common", "connectionsStatusFailed"));
+    void restoreProviderConnections(null)
+      .then((result) => {
+        if (!active) return;
+        if (result.integrations) setIntegrationStatus(result.integrations);
+        if (result.yummyAnime) setYummyAnimeConnectionStatus(result.yummyAnime);
+        setIntegrationStatusError(result.errors.integrations ?? "");
       })
       .finally(() => { if (active) setIntegrationStatusLoading(false); });
     return () => { active = false; };
