@@ -351,7 +351,7 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
   async updateAnimeMetadata(animeId: string, metadata: AnimeIdentity): Promise<void> {
     const existing = await this.repository.getCatalogAnime(animeId);
     if (!existing) throw new Error(`Unknown animeId: ${animeId}`);
-    const incoming = { id: animeId, ...structuredClone(metadata) };
+    const incoming = { ...structuredClone(metadata), id: animeId };
     // Metadata refreshes use the same lossless merge and external-ID conflict
     // guard as ordinary catalog saves. Partial detail responses must not erase
     // previously known fields or silently replace a provider's canonical ID.
