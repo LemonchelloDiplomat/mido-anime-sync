@@ -24,7 +24,6 @@ export function StreamingTrackerPanel({ items, onImport, onOpenConnections, loca
   items: LibraryRow[];
   locale: AppLocale;
   onImport: (rows: NormalizedRow[]) => Promise<void>;
-  /** Kept temporarily for compatibility with the previous Anixart file-import caller. */
   onOpenConnections: () => void;
 }) {
   const tr = (key: string) => translate(locale, "settings", key);
