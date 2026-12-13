@@ -17,6 +17,9 @@ export interface ProviderConnectionBootstrapResult {
 export interface ProviderConnectionBootstrapDependencies {
   getIntegrationStatus?: () => Promise<IntegrationStatus>;
   getYummyAnimeStatus?: () => Promise<YummyAnimeConnectionStatus>;
+  /** Local Node sidecar may become ready shortly after the native UI. */
+  statusRetryAttempts?: number;
+  statusRetryDelayMs?: number;
 }
 
 const NATIVE_ACCOUNT_PROVIDERS: readonly NativeAccountProvider[] = ["animego", "anixart"];
@@ -43,12 +46,17 @@ export async function restoreProviderConnections(
   const tasks: Promise<void>[] = [];
   const loadIntegrations = dependencies.getIntegrationStatus ?? getIntegrationStatus;
   const loadYummyAnime = dependencies.getYummyAnimeStatus ?? getYummyAnimeStatus;
+  const retryAttempts = Math.max(1, Math.floor(dependencies.statusRetryAttempts ?? 12));
+  const retryDelayMs = Math.max(0, dependencies.statusRetryDelayMs ?? 400);
 
-  tasks.push(loadIntegrations()
+  // Tauri can compose its native runtime before the local Node sidecar has
+  // finished binding its HTTP port. Retry only local status reads; the UI and
+  // native account restore remain non-blocking and provider-isolated.
+  tasks.push(withStartupRetry(loadIntegrations, retryAttempts, retryDelayMs)
     .then((status) => { result.integrations = status; })
     .catch((error: unknown) => { result.errors.integrations = safeMessage(error); }));
 
-  tasks.push(loadYummyAnime()
+  tasks.push(withStartupRetry(loadYummyAnime, retryAttempts, retryDelayMs)
     .then((status) => { result.yummyAnime = status; })
     .catch((error: unknown) => { result.errors.yummyanime = safeMessage(error); }));
 
@@ -75,4 +83,24 @@ function safeMessage(error: unknown): string {
   return error instanceof Error && error.message.trim()
     ? error.message
     : "Не удалось проверить подключение сервиса.";
+}
+
+
+async function withStartupRetry<T>(
+  operation: () => Promise<T>,
+  attempts: number,
+  delayMs: number,
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      lastError = error;
+      if (attempt + 1 < attempts && delayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+  }
+  throw lastError;
 }
