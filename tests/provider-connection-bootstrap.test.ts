@@ -32,22 +32,20 @@ function accountStatus(provider: "animego" | "anixart", connected = true): Strea
   };
 }
 
-function createRuntime(): {
+function createRuntime(availableProviders: readonly string[] = ["animego", "anixart"]): {
   runtime: StreamingRuntime;
   restore: ReturnType<typeof vi.fn>;
   getStatus: ReturnType<typeof vi.fn>;
+  hasAdapter: ReturnType<typeof vi.fn>;
 } {
   const restore = vi.fn(async (provider: "animego" | "anixart") => accountStatus(provider));
   const getStatus = vi.fn((provider: "animego" | "anixart") => accountStatus(provider, false));
+  const hasAdapter = vi.fn((provider: string) => availableProviders.includes(provider));
   const runtime = {
     platform: "windows-native",
-    accounts: {
-      hasAdapter: (provider: string) => provider === "animego" || provider === "anixart",
-      restore,
-      getStatus,
-    },
+    accounts: { hasAdapter, restore, getStatus },
   } as unknown as StreamingRuntime;
-  return { runtime, restore, getStatus };
+  return { runtime, restore, getStatus, hasAdapter };
 }
 
 describe("startup provider connection restoration", () => {
@@ -114,14 +112,15 @@ describe("startup provider connection restoration", () => {
   });
 
   it("reports missing native adapters without attempting unsupported restores", async () => {
-    const { runtime, restore, getStatus } = createRuntime();
-    (runtime.accounts.hasAdapter as ReturnType<typeof vi.fn>) = vi.fn((provider: string) => provider === "animego");
+    const { runtime, restore, getStatus, hasAdapter } = createRuntime(["animego"]);
 
     const result = await restoreProviderConnections(runtime, {
       getIntegrationStatus: async () => integrations,
       getYummyAnimeStatus: async () => yummyAnime,
     });
 
+    expect(hasAdapter).toHaveBeenCalledWith("animego");
+    expect(hasAdapter).toHaveBeenCalledWith("anixart");
     expect(restore).toHaveBeenCalledTimes(1);
     expect(restore).toHaveBeenCalledWith("animego");
     expect(getStatus).toHaveBeenCalledWith("anixart");
