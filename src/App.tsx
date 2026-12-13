@@ -3403,7 +3403,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   </article>
                 );
               })}
-              <Suspense fallback={<div className="empty-state">Загружаем центр подключений…</div>}>
+              <Suspense fallback={<div className="empty-state">{translate(appLocale, "common", "loadingConnections")}</div>}>
               <StreamingAccountManagerPanel
                 locale={appLocale}
                 runtime={activeStreamingRuntime}
@@ -3488,7 +3488,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             </section>
           )}
           {settingsOpen ? null : dataOpen ? (
-            <Suspense fallback={<div className="empty-state">Загружаем управление данными…</div>}>
+            <Suspense fallback={<div className="empty-state">{translate(appLocale, "common", "loadingDataManagement")}</div>}>
             <DataManagementPanel
               locale={appLocale}
               libraryCount={library.length}
@@ -3509,14 +3509,14 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             />
             </Suspense>
           ) : preferencesOpen ? (
-            <Suspense fallback={<div className="empty-state">Загружаем настройки…</div>}>
+            <Suspense fallback={<div className="empty-state">{translate(appLocale, "common", "loadingSettings")}</div>}>
             <SettingsPanel
               locale={appLocale}
               onLocaleChange={(next) => { setAppLocale(next); saveAppLocale(next); }}
             />
             </Suspense>
           ) : syncCenterOpen ? (
-            <Suspense fallback={<div className="empty-state">Загружаем центр синхронизации…</div>}>
+            <Suspense fallback={<div className="empty-state">{translate(appLocale, "common", "loadingSyncCenter")}</div>}>
             <SyncCenterPanel
               locale={appLocale}
               libraryCount={library.length}
@@ -3540,7 +3540,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
             <section className="sync-history-page">
               <div className="history-heading">
                 <div>
-                  <div className="eyebrow">SYNC ACTIVITY</div>
+                  <div className="eyebrow">{translate(appLocale, "sync", "historyEyebrow")}</div>
                   <h1>{translate(appLocale, "sync", "historyTitle")}</h1>
                   <p>{translate(appLocale, "sync", "historyDescription")}</p>
                 </div>
@@ -3620,8 +3620,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                               <button
                                 className="history-copy-id"
                                 type="button"
-                                title={appLocale === "ru" ? "Скопировать ID сессии" : appLocale === "ja" ? "セッション ID をコピー" : "Copy session ID"}
-                                aria-label={appLocale === "ru" ? "Скопировать ID сессии" : appLocale === "ja" ? "セッション ID をコピー" : "Copy session ID"}
+                                title={translate(appLocale, "sync", "copySessionId")}
+                                aria-label={translate(appLocale, "sync", "copySessionId")}
                                 onClick={() => { void navigator.clipboard?.writeText(session.sessionId); }}
                               >
                                 <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8" height="9" rx="1.5" /><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" /></svg>
@@ -4303,7 +4303,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               </div>
             )}
             {import.meta.env.DEV && (
-              <Suspense fallback={<div className="empty-state">Загружаем аудит постеров…</div>}>
+              <Suspense fallback={<div className="empty-state">{translate(appLocale, "common", "loadingPosterAudit")}</div>}>
                 <PosterAuditPanel rows={posterAuditRows} onClear={clearPosterAudit} />
               </Suspense>
             )}
@@ -4315,7 +4315,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           </footer>
             </>
           ) : (
-            <Suspense fallback={<div className="empty-state">Загружаем главную страницу…</div>}>
+            <Suspense fallback={<div className="empty-state">{translate(appLocale, "common", "loadingHome")}</div>}>
             <HomeDashboard
               locale={appLocale}
               total={library.length}
@@ -4403,7 +4403,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   })}
               </div>
             )}
-            <Suspense fallback={<div className="empty-state">Загружаем каталог…</div>}>
+            <Suspense fallback={<div className="empty-state">{translate(appLocale, "common", "loadingCatalog")}</div>}>
               <StreamingCatalogPanel query={searchQuery} onImport={addCatalogAnime} onImportSnapshot={importYummyAnimeSnapshot} locale={appLocale} accountManager={activeStreamingRuntime?.accounts ?? null} />
             </Suspense>
           </div>
