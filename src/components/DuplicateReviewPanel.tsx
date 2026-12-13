@@ -1179,15 +1179,15 @@ export function DuplicateReviewPanel({ library, locale, repository, onMerged }: 
               {showScanDetails ? translate(locale, "sync", "hideDetails") : translate(locale, "sync", "showDetails")}
             </button>
           </div>
-          <div className="duplicate-report-stats">
-            <span>{translate(locale, "sync", "safeMatches")}: <strong>{autoScanReport.safeMatches}</strong></span>
-            <span>{translate(locale, "sync", "noCandidatesFullSearch")}: <strong>{autoScanReport.noCandidates}</strong></span>
-            <span>{translate(locale, "sync", "incompleteNoCandidates")}: <strong>{autoScanReport.records.filter((record) => record.status === "incomplete-no-candidates").length}</strong></span>
-            <span>{translate(locale, "sync", "incompleteWithCandidates")}: <strong>{autoScanReport.records.filter((record) => record.status === "incomplete-insufficient-evidence").length}</strong></span>
-            <span>{translate(locale, "sync", "insufficientEvidence")}: <strong>{autoScanReport.insufficientEvidence}</strong></span>
-            <span>{translate(locale, "sync", "ambiguousCandidates")}: <strong>{autoScanReport.ambiguous}</strong></span>
-            <span>{translate(locale, "sync", "fullFailures")}: <strong>{autoScanReport.fullFailures}</strong></span>
-            <span>{translate(locale, "sync", "cardsWithErrors")}: <strong>{autoScanReport.partialErrorRecords}</strong></span>
+          <div className="duplicate-report-stats duplicate-report-stats--audit">
+            <div className="duplicate-report-stat duplicate-report-stat--success"><span>{translate(locale, "sync", "safeMatches")}</span><strong>{autoScanReport.safeMatches}</strong></div>
+            <div className="duplicate-report-stat duplicate-report-stat--info"><span>{translate(locale, "sync", "noCandidatesFullSearch")}</span><strong>{autoScanReport.noCandidates}</strong></div>
+            <div className="duplicate-report-stat"><span>{translate(locale, "sync", "incompleteNoCandidates")}</span><strong>{autoScanReport.records.filter((record) => record.status === "incomplete-no-candidates").length}</strong></div>
+            <div className="duplicate-report-stat"><span>{translate(locale, "sync", "incompleteWithCandidates")}</span><strong>{autoScanReport.records.filter((record) => record.status === "incomplete-insufficient-evidence").length}</strong></div>
+            <div className="duplicate-report-stat"><span>{translate(locale, "sync", "insufficientEvidence")}</span><strong>{autoScanReport.insufficientEvidence}</strong></div>
+            <div className="duplicate-report-stat duplicate-report-stat--warning"><span>{translate(locale, "sync", "ambiguousCandidates")}</span><strong>{autoScanReport.ambiguous}</strong></div>
+            <div className="duplicate-report-stat duplicate-report-stat--danger"><span>{translate(locale, "sync", "fullFailures")}</span><strong>{autoScanReport.fullFailures}</strong></div>
+            <div className="duplicate-report-stat duplicate-report-stat--danger"><span>{translate(locale, "sync", "cardsWithErrors")}</span><strong>{autoScanReport.partialErrorRecords}</strong></div>
           </div>
           {Object.keys(autoScanReport.providerErrorCounts).length > 0 && (
             <p className="duplicate-muted">{translate(locale, "sync", "cardsWithProviderErrors")}: {Object.entries(autoScanReport.providerErrorCounts)
