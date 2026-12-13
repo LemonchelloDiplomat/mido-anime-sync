@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, findExactIdentityDuplicatePairs, findPotentialDuplicates, getExactIdentityDuplicateConflicts, isSafeAutomaticExactTitleOrEpisodeMatch } from "../src/core/identity-reconciliation.js";
+import { findAnixartOnlyDuplicateCandidates, findDuplicateCandidates, findExactIdentityDuplicatePairs, findPotentialDuplicates, getExactIdentityDuplicateConflicts, isSafeAutomaticExactTitleOrEpisodeMatch, isSafeAutomaticCatalogueMergeMatch } from "../src/core/identity-reconciliation.js";
 import type { AnimeIdentity } from "../src/core/types.js";
 
 function anime(
@@ -479,5 +479,41 @@ describe("safe automatic exact-title reconciliation", () => {
     const first = { ...anime("mido:full", {}), year: 2020, episodes: 12 };
     const second = { ...anime("animego:stub", {}), year: 2021, episodes: 12 };
     expect(isSafeAutomaticExactTitleOrEpisodeMatch(first, second)).toBe(false);
+  });
+});
+
+
+describe("safe automatic catalogue reconciliation", () => {
+  it("accepts an exact AnimeGO ID corroborated by a strong title match", () => {
+    const source = anime("animego:162", { animego: "162" });
+    const target = anime("mido:canonical", { animego: "162" });
+    expect(isSafeAutomaticCatalogueMergeMatch(source, target, {
+      score: 95,
+      providers: ["animego"],
+      sharedExternalIds: [{ service: "animego", id: "162" }],
+      strongEvidenceProviders: ["animego"],
+    })).toBe(true);
+  });
+
+  it("rejects catalogue matches without strong evidence from the shared-ID provider", () => {
+    const source = anime("animego:162", { animego: "162" });
+    const target = anime("mido:canonical", { animego: "162" });
+    expect(isSafeAutomaticCatalogueMergeMatch(source, target, {
+      score: 95,
+      providers: ["animego"],
+      sharedExternalIds: [{ service: "animego", id: "162" }],
+      strongEvidenceProviders: [],
+    })).toBe(false);
+  });
+
+  it("rejects conflicting known external IDs despite a shared catalogue ID", () => {
+    const source = anime("animego:162", { animego: "162", myanimelist: "10" });
+    const target = anime("mido:canonical", { animego: "162", myanimelist: "11" });
+    expect(isSafeAutomaticCatalogueMergeMatch(source, target, {
+      score: 95,
+      providers: ["animego"],
+      sharedExternalIds: [{ service: "animego", id: "162" }],
+      strongEvidenceProviders: ["animego"],
+    })).toBe(false);
   });
 });
