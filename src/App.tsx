@@ -44,9 +44,7 @@ import { parseMyAnimeListApiList } from "./services/myanimelist-account.js";
 import { parseAniListAccountList, type AniListScoreFormat } from "./services/anilist-account.js";
 import { parseShikimoriAccountList } from "./services/shikimori-account.js";
 
-import { MetadataEnrichmentPanel } from "./components/MetadataEnrichmentPanel.js";
-import { SameWorkReviewPanel } from "./components/SameWorkReviewPanel.js";
-import { DuplicateReviewPanel } from "./components/DuplicateReviewPanel.js";
+import { LibraryReconciliationPanel } from "./components/LibraryReconciliationPanel.js";
 
 
 import type { StreamingRuntime } from "./services/platform/streaming-runtime.js";
@@ -4122,51 +4120,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
               <span className="filter-result-count">{translate(appLocale, "library", "filterResultCount").replace("{{count}}", String(filteredLibrary.length))}</span>
             </div>
 
-            <MetadataEnrichmentPanel
-              library={library.map((item) => item.anime)}
-              locale={appLocale}
-              onApply={async (target, externalIds) => {
-                if (!repository) throw new Error(translate(appLocale, "library", "libraryNotReady"));
-                await repository.updateAnimeExternalIds(target.id, externalIds);
-                await refreshLibrary();
-              }}
-            />
-
-            {repository && (
-              <DuplicateReviewPanel
-                library={library.map((item) => item.anime)}
-                locale={appLocale}
-                repository={repository}
-                onMerged={refreshLibrary}
-              />
-            )}
-
-            <SameWorkReviewPanel
-              library={library.map((item) => item.anime)}
-              locale={appLocale}
-              relations={animeRelations}
-              onApprove={async (relation) => {
-                if (!repository) throw new Error(translate(appLocale, "library", "libraryNotReady"));
-                const source = await repository.getAnime(relation.sourceAnimeId);
-                const target = await repository.getAnime(relation.targetAnimeId);
-                if (!source || !target) throw new Error(translate(appLocale, "library", "staleCard"));
-                const seasonEvidence = getAnimeSeasonEvidence(source, target);
-                if (seasonEvidence.conflict || seasonEvidence.ambiguous) {
-                  throw new Error(translate(appLocale, "library", "seasonAmbiguous"));
-                }
-                if (!relation.identityEvidence?.length) {
-                  throw new Error(translate(appLocale, "library", "sameWorkNeedsId"));
-                }
-                const existing = await repository.getAnimeRelations(source.id);
-                if (existing.some((item) => item.type === "SAME_WORK" &&
-                  ((item.sourceAnimeId === source.id && item.targetAnimeId === target.id) ||
-                   (item.sourceAnimeId === target.id && item.targetAnimeId === source.id)))) {
-                  throw new Error(translate(appLocale, "library", "alreadyLinked"));
-                }
-                await repository.saveAnimeRelation(relation);
-                await refreshLibrary();
-              }}
-            />
+            {repository && <LibraryReconciliationPanel library={library.map((item) => item.anime)} repository={repository} onReconciled={refreshLibrary} />}
 
             {library.some((item) => item.anime.externalIds.myanimelist) && (
               <button
