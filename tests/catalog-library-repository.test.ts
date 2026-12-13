@@ -863,10 +863,12 @@ describe("CatalogLibraryRepository", () => {
         titles: { english: "Imported title", synonyms: [] },
         externalIds: { anilist: "501" },
       };
+      const existingAnime = await adapter.getAnime(catalogId);
+      expect(existingAnime).toBeDefined();
       await adapter.mergeSnapshot({
         schemaVersion: 4,
         exportedAt: "2026-12-09T12:00:00.000Z",
-        anime: [incomingAnime],
+        anime: [incomingAnime, existingAnime!],
         entries: [],
         sourceEntries: [{
           animeId: catalogId,
@@ -889,8 +891,6 @@ describe("CatalogLibraryRepository", () => {
         animeRelations: [],
         deletionIntents: [],
       });
-      const existingAnime = await adapter.getAnime(catalogId);
-      expect(existingAnime).toBeDefined();
       await adapter.mergeSnapshot({
         schemaVersion: 4,
         exportedAt: "2026-12-10T12:00:00.000Z",
