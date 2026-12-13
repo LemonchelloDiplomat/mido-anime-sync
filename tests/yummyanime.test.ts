@@ -49,8 +49,95 @@ describe("YummyAnime adapter", () => {
   it("does not invent a catalog rating when the API omits or returns an invalid value", () => {
     const withoutRating = parseYummySearch({ response: { anime: [{ anime_id: 1, title: "No rating" }], total: 1, limit: 20, offset: 0 } });
     const invalidRating = parseYummySearch({ response: { anime: [{ anime_id: 2, title: "Invalid rating", rating: { average: 12 } }], total: 1, limit: 20, offset: 0 } });
+    const nullRating = parseYummySearch({ response: { anime: [{ anime_id: 3, title: "Null rating", rating: { average: null } }], total: 1, limit: 20, offset: 0 } });
     expect(withoutRating.items[0]?.rating).toBeUndefined();
     expect(invalidRating.items[0]?.rating).toBeUndefined();
+    expect(nullRating.items[0]?.rating).toBeUndefined();
+  });
+
+  it("maps the full set of available title metadata without inventing missing fields", () => {
+    const details = parseYummyDetails({
+      response: {
+        anime_id: 10001,
+        anime_url: "https://yummyani.me/catalog/item/sample-chronicle",
+        title: "Sample Chronicle",
+        title_english: "Sample Chronicle EN",
+        title_russian: "Примерная хроника",
+        japanese: "サンプル",
+        other_titles: ["Sample Chronicle Alt"],
+        year: 2024,
+        type: "tv",
+        anime_status: { alias: "ongoing" },
+        description: "Synopsis",
+        background: "Production background",
+        banner_url: "https://img.example/banner.jpg",
+        poster: { huge: "https://img.example/poster.jpg" },
+        rating: { average: 8.2 },
+        episodes: { aired: 12, count: 24 },
+        duration: "24 min",
+        season: "fall_2024",
+        start_date: "2024-10-01",
+        end_date: "2024-12-20",
+        age_rating: "PG-13",
+        source: "Manga",
+        country: "JP",
+        genres: [{ title: "Adventure" }],
+        tags: [{ title: "Found family", category: "Theme" }],
+        themes: [{ title: "Time travel" }],
+        demographics: [{ title: "Seinen" }],
+        studios: [{ id: 7, name: "Studio Example" }],
+        producers: [{ id: 8, name: "Producer Example" }],
+        remote_ids: { myanimelist_id: 900001, shikimori_id: 900002 },
+      },
+    });
+    expect(details.identity).toMatchObject({
+      titles: {
+        english: "Sample Chronicle EN",
+        russian: "Примерная хроника",
+        native: "サンプル",
+      },
+      episodesAired: 12,
+      durationMinutes: 24,
+      season: "FALL",
+      seasonYear: 2024,
+      startDate: "2024-10-01",
+      endDate: "2024-12-20",
+      ageRating: "PG13",
+      sourceMaterial: "Manga",
+      countryOfOrigin: "JP",
+      background: "Production background",
+      bannerUrl: "https://img.example/banner.jpg",
+      posterUrl: "https://img.example/poster.jpg",
+      posterSource: "YummyAnime",
+      tags: [{ name: "Found family", category: "Theme" }],
+      themes: ["Time travel"],
+      demographics: ["Seinen"],
+      studios: [{ name: "Studio Example", externalId: "7", role: "studio" }],
+      producers: [{ name: "Producer Example", externalId: "8", role: "producer" }],
+      providerScores: {
+        yummyanime: { averageScore: { value: 8.2, scale: 10, normalizedValue: 82 } },
+      },
+    });
+  });
+
+  it("does not turn an explicit null catalogue rating into a zero score", () => {
+    const details = parseYummyDetails({
+      response: {
+        anime_id: 10002,
+        title: "Unrated title",
+        rating: null,
+      },
+    });
+    expect(details.rating).toBeUndefined();
+    expect(details.identity?.averageScore).toBeNull();
+    expect(details.identity?.providerScores?.yummyanime?.averageScore).toBeUndefined();
+
+    const zeroRating = parseYummyDetails({
+      response: { anime_id: 10003, title: "Zero rating", rating: 0 },
+    });
+    expect(zeroRating.rating).toBeUndefined();
+    expect(zeroRating.identity?.averageScore).toBeNull();
+    expect(zeroRating.identity?.providerScores?.yummyanime?.averageScore).toBeUndefined();
   });
 
   it("maps episode variants and retains player URLs only in live catalog details", () => {
@@ -121,8 +208,37 @@ describe("YummyAnime adapter", () => {
       progress: 5,
       score: 90,
       favorite: true,
+      sourceMetadata: { progressKnown: true, scoreKnown: true, favoriteKnown: true },
     });
     expect(snapshot.sourceEntries).toEqual(snapshot.entries);
+  });
+
+  it("marks omitted YummyAnime personal fields as unknown instead of importing zero or false as real values", () => {
+    const snapshot = parseYummyAccountSnapshot({
+      response: [{
+        anime_id: 10002,
+        title: "Partially populated account row",
+        user: { list: { list: { id: 0, title: "Watching" } } },
+      }],
+    });
+    expect(snapshot.sourceEntries[0]).toMatchObject({
+      status: "WATCHING",
+      progress: 0,
+      score: null,
+      favorite: false,
+      sourceMetadata: { progressKnown: false, scoreKnown: false, favoriteKnown: false, updatedAtKnown: false },
+    });
+  });
+
+
+  it("rejects unknown YummyAnime list statuses instead of silently dropping account rows", () => {
+    expect(() => parseYummyAccountSnapshot({
+      response: [{
+        anime_id: 10004,
+        title: "Unknown list status",
+        user: { list: { list: { id: 4, title: "Unrecognized" }, progress: 3 } },
+      }],
+    })).toThrow("неизвестный статус списка: 4");
   });
 
   it("groups remote watch history by title and keeps the furthest episode", () => {
@@ -138,6 +254,13 @@ describe("YummyAnime adapter", () => {
       source: "yummyanime",
       status: "WATCHING",
       progress: 5,
+    });
+    expect(snapshot.entries[0]?.sourceMetadata).toMatchObject({
+      statusKnown: false,
+      progressKnown: true,
+      scoreKnown: false,
+      favoriteKnown: false,
+      updatedAtKnown: true,
     });
     expect(snapshot.entries[0]?.sourceMetadata?.videoIds).toEqual(["50002", "50005"]);
   });

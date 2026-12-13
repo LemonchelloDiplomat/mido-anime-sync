@@ -115,14 +115,94 @@ function mergeFingerprint(snapshot: {
   });
 }
 
-function mergeAnimeForAdapter(target: AnimeIdentity, source: AnimeIdentity): AnimeIdentity {
+function mergeProviderMetadata(
+  existing: Record<string, unknown>,
+  incoming: Record<string, unknown>,
+): Record<string, unknown> {
+  const result = structuredClone(existing);
+  for (const [key, value] of Object.entries(incoming)) {
+    if (value === undefined || value === null ||
+        (typeof value === "string" && value.trim().length === 0)) continue;
+    const previous = result[key];
+    if (value && typeof value === "object" && !Array.isArray(value) &&
+        previous && typeof previous === "object" && !Array.isArray(previous)) {
+      result[key] = mergeProviderMetadata(
+        previous as Record<string, unknown>,
+        value as Record<string, unknown>,
+      );
+    } else {
+      result[key] = structuredClone(value);
+    }
+  }
+  return result;
+}
+
+function isIncomingEntryNewer(
+  incoming: Pick<AnimeSourceEntry, "updatedAt">,
+  existing: Pick<AnimeSourceEntry, "updatedAt">,
+): boolean {
+  const incomingTime = Date.parse(incoming.updatedAt);
+  const existingTime = Date.parse(existing.updatedAt);
+  return Number.isFinite(incomingTime) &&
+    (!Number.isFinite(existingTime) || incomingTime >= existingTime);
+}
+
+function mergeProviderSourceEntry(
+  existing: AnimeSourceEntry,
+  incoming: AnimeSourceEntry,
+): AnimeSourceEntry {
+  const existingMetadata = existing.sourceMetadata ?? {};
+  const incomingMetadata = incoming.sourceMetadata ?? {};
+  const incomingIsNewer = isIncomingEntryNewer(incoming, existing);
+  const knowledge = (field: "status" | "progress" | "score" | "favorite") => ({
+    existingKnown: existingMetadata[`${field}Known`] !== false,
+    incomingKnown: incomingMetadata[`${field}Known`] !== false,
+  });
+  const statusKnown = knowledge("status");
+  const progressKnown = knowledge("progress");
+  const scoreKnown = knowledge("score");
+  const favoriteKnown = knowledge("favorite");
+  const sourceMetadata = incomingIsNewer
+    ? mergeProviderMetadata(existingMetadata as Record<string, unknown>, incomingMetadata as Record<string, unknown>)
+    : mergeProviderMetadata(incomingMetadata as Record<string, unknown>, existingMetadata as Record<string, unknown>);
+  Object.assign(sourceMetadata, {
+    statusKnown: statusKnown.existingKnown || statusKnown.incomingKnown,
+    progressKnown: progressKnown.existingKnown || progressKnown.incomingKnown,
+    scoreKnown: scoreKnown.existingKnown || scoreKnown.incomingKnown,
+    favoriteKnown: favoriteKnown.existingKnown || favoriteKnown.incomingKnown,
+    updatedAtKnown: incomingIsNewer
+      ? incomingMetadata.updatedAtKnown !== false
+      : existingMetadata.updatedAtKnown !== false,
+  });
+  const select = <T,>(field: "status" | "progress" | "score" | "favorite", values: {
+    existing: T; incoming: T; existingKnown: boolean; incomingKnown: boolean;
+  }): T => values.incomingKnown && (incomingIsNewer || !values.existingKnown)
+    ? values.incoming
+    : values.existingKnown ? values.existing : values.incoming;
+  return {
+    ...structuredClone(existing),
+    ...structuredClone(incoming),
+    status: select("status", { existing: existing.status, incoming: incoming.status, ...statusKnown }),
+    progress: select("progress", { existing: existing.progress, incoming: incoming.progress, ...progressKnown }),
+    score: select("score", { existing: existing.score, incoming: incoming.score, ...scoreKnown }),
+    favorite: select("favorite", { existing: existing.favorite, incoming: incoming.favorite, ...favoriteKnown }),
+    updatedAt: incomingIsNewer ? incoming.updatedAt : existing.updatedAt,
+    sourceMetadata,
+  };
+}
+
+function mergeAnimeForAdapter(
+  target: AnimeIdentity,
+  source: AnimeIdentity,
+  options: { preferIncoming?: boolean } = {},
+): AnimeIdentity {
   for (const [service, sourceId] of Object.entries(source.externalIds)) {
     const targetId = target.externalIds[service as ServiceId];
     if (targetId && sourceId && targetId.trim() !== sourceId.trim()) {
       throw new Error(`External ID conflict for ${service}: ${targetId} vs ${sourceId}`);
     }
   }
-  return mergeAnimeMetadata(target, source, { preferIncoming: false });
+  return mergeAnimeMetadata(target, source, { preferIncoming: options.preferIncoming ?? false });
 }
 
 /**
@@ -248,8 +328,15 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
   }
 
   private async makeCatalogRecord(anime: AnimeIdentity): Promise<CatalogAnimeRecord> {
-    const { id, ...identity } = structuredClone(anime);
-    const existing = await this.repository.getCatalogAnime(id);
+    const incoming = structuredClone(anime);
+    const existing = await this.repository.getCatalogAnime(incoming.id);
+    // Re-saving a catalog identity must enrich the existing record rather than
+    // replacing it with a partial provider response. Keep exact-ID conflict
+    // protection and the established poster/source pair.
+    const merged = existing
+      ? mergeAnimeForAdapter({ id: existing.id, ...structuredClone(existing.identity) }, incoming)
+      : incoming;
+    const { id, ...identity } = merged;
     return {
       id: id as CatalogAnimeId,
       identity,
@@ -278,9 +365,12 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     };
   }
 
-  private async makeProviderRecord(entry: AnimeSourceEntry): Promise<ProviderLibraryEntry> {
+  private async makeProviderRecord(
+    entry: AnimeSourceEntry,
+    catalogRecord?: CatalogAnimeRecord,
+  ): Promise<ProviderLibraryEntry> {
     if (entry.source === "local") throw new Error("Local entries cannot be converted to provider records.");
-    const catalog = await this.repository.getCatalogAnime(entry.animeId);
+    const catalog = catalogRecord ?? await this.repository.getCatalogAnime(entry.animeId);
     if (!catalog) throw new Error(`Unknown animeId: ${entry.animeId}`);
     const externalId = catalog.identity.externalIds[entry.source] ?? entry.sourceMetadata?.externalId;
     if (typeof externalId !== "string" || !externalId.trim()) {
@@ -288,26 +378,58 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     }
     const ownerId = await this.getOwnerId();
     const existing = await this.repository.getProviderEntryByExternalId(entry.source, externalId, ownerId);
-    const metadata = structuredClone(entry.sourceMetadata ?? {});
-    const known = (field: "status" | "progress" | "score" | "favorite") => metadata[`${field}Known`] !== false;
+    const incomingMetadata = structuredClone(entry.sourceMetadata ?? {});
+    const previousMetadata = structuredClone(existing?.providerMetadata ?? {});
+    const incomingIsNewer = !existing || isIncomingEntryNewer(entry, {
+      updatedAt: existing.updatedAt ?? existing.fetchedAt ?? new Date(0).toISOString(),
+    });
+    const metadata = incomingIsNewer
+      ? mergeProviderMetadata(previousMetadata, incomingMetadata)
+      : mergeProviderMetadata(incomingMetadata, previousMetadata);
+    const incomingKnowledge = {
+      status: incomingMetadata.statusKnown !== false,
+      progress: incomingMetadata.progressKnown !== false,
+      score: incomingMetadata.scoreKnown !== false,
+      favorite: incomingMetadata.favoriteKnown !== false,
+    };
+    const fieldKnowledge: ProviderLibraryEntry["fieldKnowledge"] = {
+      status: incomingKnowledge.status || existing?.fieldKnowledge.status === true,
+      progress: incomingKnowledge.progress || existing?.fieldKnowledge.progress === true,
+      score: incomingKnowledge.score || existing?.fieldKnowledge.score === true,
+      favorite: incomingKnowledge.favorite || existing?.fieldKnowledge.favorite === true,
+    };
+    const select = <T,>(field: "status" | "progress" | "score" | "favorite", incomingValue: T, existingValue: T | null | undefined): T | null => {
+      if (incomingKnowledge[field] && (incomingIsNewer || !existing?.fieldKnowledge[field])) return incomingValue;
+      return existing?.fieldKnowledge[field] ? existingValue ?? null : incomingValue;
+    };
+    const values: Pick<ProviderLibraryEntry, "status" | "progress" | "score" | "favorite"> = {
+      status: select("status", entry.status, existing?.status),
+      progress: select("progress", entry.progress, existing?.progress),
+      score: select("score", entry.score, existing?.score),
+      favorite: select("favorite", entry.favorite, existing?.favorite),
+    };
+    for (const field of ["status", "progress", "score", "favorite"] as const) {
+      metadata[`${field}Known`] = fieldKnowledge[field];
+    }
+    metadata.updatedAtKnown = incomingIsNewer
+      ? incomingMetadata.updatedAtKnown !== false
+      : previousMetadata.updatedAtKnown !== false;
+    const updatedAt = incomingIsNewer
+      ? entry.updatedAt || existing?.updatedAt || null
+      : existing?.updatedAt ?? entry.updatedAt ?? null;
     return {
       id: existing?.id ?? (`provider-entry:${entry.source}:${externalId}` as ProviderEntryId),
       userId: ownerId,
       catalogAnimeId: entry.animeId as CatalogAnimeId,
       provider: entry.source,
       externalId: externalId.trim(),
-      ...(typeof metadata.providerEntryId === "string" || typeof metadata.providerEntryId === "number"
-        ? { providerEntryId: metadata.providerEntryId } : {}),
-      status: known("status") ? entry.status : null,
-      progress: known("progress") ? entry.progress : null,
-      score: known("score") ? entry.score : null,
-      favorite: known("favorite") ? entry.favorite : null,
-      updatedAt: entry.updatedAt || null,
+      ...(typeof incomingMetadata.providerEntryId === "string" || typeof incomingMetadata.providerEntryId === "number"
+        ? { providerEntryId: incomingMetadata.providerEntryId }
+        : existing?.providerEntryId !== undefined ? { providerEntryId: existing.providerEntryId } : {}),
+      ...values,
+      updatedAt,
       fetchedAt: existing?.fetchedAt ?? null,
-      fieldKnowledge: {
-        status: known("status"), progress: known("progress"),
-        score: known("score"), favorite: known("favorite"),
-      },
+      fieldKnowledge,
       providerMetadata: metadata,
     };
   }
@@ -340,9 +462,17 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
   async updateAnimeMetadata(animeId: string, metadata: AnimeIdentity): Promise<void> {
     const existing = await this.repository.getCatalogAnime(animeId);
     if (!existing) throw new Error(`Unknown animeId: ${animeId}`);
-    const { id: _id, ...incoming } = structuredClone(metadata);
-    const merged = { ...existing.identity, ...incoming, externalIds: { ...existing.identity.externalIds, ...incoming.externalIds } };
-    await this.repository.saveCatalogAnime({ ...existing, identity: merged, updatedAt: new Date().toISOString() });
+    const incoming = { ...structuredClone(metadata), id: animeId };
+    // Metadata refreshes use the same lossless merge and external-ID conflict
+    // guard as ordinary catalog saves. Partial detail responses must not erase
+    // previously known fields or silently replace a provider's canonical ID.
+    const merged = mergeAnimeForAdapter(
+      { id: existing.id, ...structuredClone(existing.identity) },
+      incoming,
+      { preferIncoming: true },
+    );
+    const { id: _id, ...identity } = merged;
+    await this.repository.saveCatalogAnime({ ...existing, identity, updatedAt: new Date().toISOString() });
   }
 
   async saveEntry(entry: AnimeListEntry): Promise<void> {
@@ -383,28 +513,9 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         libraryEntries: [await this.makeLibraryRecord({ ...entry, source: "local" })],
       });
     } else {
-      // The provider row may refer to the catalog record being created in this same transaction.
-      const ownerId = await this.getOwnerId();
-      const metadata = structuredClone(entry.sourceMetadata ?? {});
-      const externalId = catalog.identity.externalIds[entry.source] ?? metadata.externalId;
-      if (typeof externalId !== "string" || !externalId.trim()) {
-        throw new Error(`Cannot save ${entry.source} baseline without an exact external ID.`);
-      }
-      const known = (field: "status" | "progress" | "score" | "favorite") => metadata[`${field}Known`] !== false;
-      const existing = await this.repository.getProviderEntryByExternalId(entry.source, externalId, ownerId);
-      const provider: ProviderLibraryEntry = {
-        id: existing?.id ?? (`provider-entry:${entry.source}:${externalId}` as ProviderEntryId),
-        userId: ownerId, catalogAnimeId: anime.id as CatalogAnimeId,
-        provider: entry.source, externalId: externalId.trim(),
-        ...(typeof metadata.providerEntryId === "string" || typeof metadata.providerEntryId === "number" ? { providerEntryId: metadata.providerEntryId } : {}),
-        status: known("status") ? entry.status : null,
-        progress: known("progress") ? entry.progress : null,
-        score: known("score") ? entry.score : null,
-        favorite: known("favorite") ? entry.favorite : null,
-        updatedAt: entry.updatedAt || null, fetchedAt: existing?.fetchedAt ?? null,
-        fieldKnowledge: { status: known("status"), progress: known("progress"), score: known("score"), favorite: known("favorite") },
-        providerMetadata: metadata,
-      };
+      // Build against the pending catalog record so partial provider refreshes
+      // retain previously known fields without requiring a second catalog write.
+      const provider = await this.makeProviderRecord(entry, catalog);
       await this.repository.saveBatch({ catalog: [catalog], providerEntries: [provider] });
     }
   }
@@ -840,8 +951,14 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
     for (const entry of incoming.sourceEntries) {
       const key = JSON.stringify([entry.animeId, entry.source]);
       const existing = sourceByKey.get(key);
-      if (!existing || getTimestamp(entry.updatedAt) >= getTimestamp(existing.updatedAt)) {
+      if (!existing) {
         sourceByKey.set(key, structuredClone(entry));
+      } else if (entry.source === "local" || existing.source === "local") {
+        if (getTimestamp(entry.updatedAt) >= getTimestamp(existing.updatedAt)) {
+          sourceByKey.set(key, structuredClone(entry));
+        }
+      } else {
+        sourceByKey.set(key, mergeProviderSourceEntry(existing, entry));
       }
     }
     const sourceEntries = [...sourceByKey.values()];
@@ -1148,12 +1265,21 @@ export class CatalogLibraryAnimeRepositoryAdapter implements AnimeRepositoryPort
         (!operational || !Array.isArray(operational.syncOperations) || !Array.isArray(operational.syncSessions))) {
       throw new Error("Invalid operational snapshot: syncOperations and syncSessions must be arrays.");
     }
-    const operations = operational
-      ? structuredClone(operational.syncOperations as SyncOperation[])
-      : await this.getSyncOperations();
-    const sessions = operational
-      ? structuredClone(operational.syncSessions as SyncSession[])
-      : await this.getSyncSessions();
+    const currentOperations = await this.getSyncOperations();
+    const currentSessions = await this.getSyncSessions();
+    // A library restore must never roll the current sync journal backwards.
+    // Keep current records on ID collisions, while importing older backup-only
+    // history so a restore into a fresh profile does not discard the archive.
+    const operationsById = new Map(currentOperations.map((operation) => [operation.id, operation]));
+    for (const operation of operational?.syncOperations as SyncOperation[] ?? []) {
+      if (!operationsById.has(operation.id)) operationsById.set(operation.id, structuredClone(operation));
+    }
+    const sessionsById = new Map(currentSessions.map((session) => [session.sessionId, session]));
+    for (const session of operational?.syncSessions as SyncSession[] ?? []) {
+      if (!sessionsById.has(session.sessionId)) sessionsById.set(session.sessionId, structuredClone(session));
+    }
+    const operations = [...operationsById.values()];
+    const sessions = [...sessionsById.values()];
     const operationIds = new Set<string>();
     for (const operation of operations) {
       if (!operation || typeof operation.id !== "string" || !operation.id.trim() ||

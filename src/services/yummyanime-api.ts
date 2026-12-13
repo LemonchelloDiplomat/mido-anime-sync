@@ -1,3 +1,5 @@
+import type { AnimeStatus } from "../core/types.js";
+import { parseYummyAccountSnapshot } from "./yummyanime.js";
 import type { StreamingSearchResult, StreamingTitleDetails } from "./streaming-provider.js";
 import { parseYummyDetails, parseYummySearch, parseYummyWatchHistory } from "./yummyanime.js";
 
@@ -77,6 +79,48 @@ export function updateYummyAnimeList(animeId: string, listId: 0 | 1 | 2 | 3 | 5)
     method: "POST",
     body: JSON.stringify({ animeId, listId }),
   });
+}
+
+export function updateYummyAnimeFavorite(animeId: string, favorite: boolean): Promise<{ ok: boolean }> {
+  return request("/api/yummyanime/favorite", {
+    method: "POST",
+    body: JSON.stringify({ animeId, favorite }),
+  });
+}
+
+const YUMMY_STATUS_TO_LIST_ID: Partial<Record<AnimeStatus, 0 | 1 | 2 | 3 | 5>> = {
+  WATCHING: 0,
+  PLANNING: 1,
+  COMPLETED: 2,
+  DROPPED: 3,
+  ON_HOLD: 5,
+};
+
+/** Writes only supported personal fields, then verifies them against a fresh account-list read. */
+export async function updateYummyAnimePersonalState(
+  animeId: string,
+  changes: { status?: AnimeStatus; favorite?: boolean },
+): Promise<{ verified: true }> {
+  if (!/^\d+$/.test(animeId)) throw new Error("YummyAnime ID must be numeric.");
+  if (changes.status !== undefined) {
+    const listId = YUMMY_STATUS_TO_LIST_ID[changes.status];
+    if (listId === undefined) throw new Error("YummyAnime does not expose a matching list for this status.");
+    await updateYummyAnimeList(animeId, listId);
+  }
+  if (changes.favorite !== undefined) await updateYummyAnimeFavorite(animeId, changes.favorite);
+
+  const lists = await fetchYummyAnimeLists();
+  const snapshot = parseYummyAccountSnapshot({ response: lists.entries });
+  const anime = snapshot.anime.find((item) => item.externalIds.yummyanime === animeId);
+  const entry = anime ? snapshot.entries.find((item) => item.animeId === anime.id) : undefined;
+  if (!entry) throw new Error("YummyAnime did not return the updated title in the account list.");
+  if (changes.status !== undefined && entry.status !== changes.status) {
+    throw new Error("YummyAnime did not confirm the updated list status.");
+  }
+  if (changes.favorite !== undefined && entry.favorite !== changes.favorite) {
+    throw new Error("YummyAnime did not confirm the updated favorite state.");
+  }
+  return { verified: true };
 }
 
 export function updateYummyAnimeProgress(videoId: string, time: number, duration: number): Promise<{ ok: boolean }> {

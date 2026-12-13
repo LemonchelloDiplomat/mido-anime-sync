@@ -38,6 +38,7 @@ describe("AniList account list importer", () => {
       episodes: 28,
       averageScore: 9.3,
       posterUrl: "https://example.com/frieren.jpg",
+      posterSource: "AniList",
     });
     expect(snapshot.entries[0]).toMatchObject({
       animeId: "anilist:154587",
@@ -48,6 +49,11 @@ describe("AniList account list importer", () => {
       source: "anilist",
       sharedMetadata: { rewatchCount: 1, startedAt: "2026-01-02", completedAt: "2026-02-03" },
       sourceMetadata: {
+        statusKnown: true,
+        progressKnown: true,
+        scoreKnown: true,
+        favoriteKnown: true,
+        updatedAtKnown: true,
         anilistEntryId: 77,
         repeat: 1,
         notes: "Rewatch with director commentary",
@@ -97,6 +103,18 @@ describe("AniList account list importer", () => {
       startedAt: null,
       completedAt: null,
     });
+  });
+
+  it("marks out-of-range personal scores unknown instead of normalizing invalid values", () => {
+    const make = (score: number) => [{
+      id: 2, status: "PLANNING", score, progress: 0, repeat: 0, updatedAt: 1,
+      media: { id: 2, idMal: null, title: { romaji: "Invalid score", english: null, native: null } },
+    }];
+    for (const [score, format] of [[101, "POINT_100"], [11, "POINT_10"], [6, "POINT_5"], [4, "POINT_3"]] as const) {
+      const entry = parseAniListAccountList(make(score), format).entries[0]!;
+      expect(entry.score).toBeNull();
+      expect(entry.sourceMetadata).toMatchObject({ scoreKnown: false, originalScore: score });
+    }
   });
 
   it("rejects duplicate AniList media IDs", () => {

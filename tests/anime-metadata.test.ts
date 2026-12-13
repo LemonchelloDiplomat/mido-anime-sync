@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createAnimeProviderScore, getAnimePosterScore, mergeAnimeMetadata } from "../src/core/anime-metadata.js";
+import { createAnimeProviderScore, getAnimePosterScore, getAnimeTitleForLocale, mergeAnimeMetadata } from "../src/core/anime-metadata.js";
 import { validateSnapshot } from "../src/storage/snapshot-validation.js";
 import type { AnimeIdentity } from "../src/core/types.js";
 
@@ -10,6 +10,24 @@ const base: AnimeIdentity = {
 };
 
 describe("provider-aware anime metadata", () => {
+  it("prefers human localized titles and falls back to catalogue synonyms", () => {
+    const anime: AnimeIdentity = {
+      ...base,
+      titles: {
+        russian: "Ковбой Бибоп",
+        english: "Cowboy Bebop",
+        native: "カウボーイビバップ",
+        romaji: "Kaubōi Bibappu",
+        synonyms: ["Cowboy Bebop: The Movie"],
+      },
+    };
+    expect(getAnimeTitleForLocale(anime, "ru")).toBe("Ковбой Бибоп");
+    expect(getAnimeTitleForLocale(anime, "en")).toBe("Cowboy Bebop");
+    expect(getAnimeTitleForLocale(anime, "ja")).toBe("カウボーイビバップ");
+    expect(getAnimeTitleForLocale({ ...base, titles: { synonyms: ["Cowboy Bebop Alt"] } }, "en")).toBe("Cowboy Bebop Alt");
+    expect(getAnimeTitleForLocale({ ...base, titles: { synonyms: [] } }, "ja")).toBe("タイトルなし");
+  });
+
   it("keeps native score scales and derives a comparable 0-100 value", () => {
     expect(createAnimeProviderScore(8.42, 10, { kind: "mean", voteCount: 1000 })).toEqual({
       value: 8.42,
@@ -51,6 +69,64 @@ describe("provider-aware anime metadata", () => {
       },
     })).toBe(10);
     expect(getAnimePosterScore(base)).toBeNull();
+  });
+
+  it("does not let empty metadata or UNKNOWN format erase known values", () => {
+    const existing = {
+      ...base,
+      format: "UNKNOWN" as const,
+      episodes: 0,
+      synopsis: "",
+      posterUrl: "",
+    };
+    const incoming = {
+      ...base,
+      format: "TV" as const,
+      episodes: 12,
+      synopsis: "Known synopsis",
+      posterUrl: "https://example.com/poster.jpg",
+    };
+    const merged = mergeAnimeMetadata(existing, incoming, { preferIncoming: false });
+    expect(merged.format).toBe("TV");
+    expect(merged.episodes).toBe(12);
+    expect(merged.synopsis).toBe("Known synopsis");
+    expect(merged.posterUrl).toBe("https://example.com/poster.jpg");
+  });
+
+  it("fills blank preferred titles and external IDs while preserving synonyms", () => {
+    const existing = {
+      ...base,
+      titles: { ...base.titles, english: "", romaji: "Existing romaji", synonyms: ["Existing alias"] },
+      externalIds: { myanimelist: "" },
+    };
+    const incoming = {
+      ...base,
+      titles: { ...base.titles, english: "Incoming English", native: "Native title", synonyms: ["Incoming alias"] },
+      externalIds: { myanimelist: "123", anilist: "456" },
+    };
+    const merged = mergeAnimeMetadata(existing, incoming, { preferIncoming: false });
+    expect(merged.titles.english).toBe("Incoming English");
+    expect(merged.titles.romaji).toBe("Existing romaji");
+    expect(merged.titles.native).toBe("Native title");
+    expect(merged.titles.synonyms).toEqual(["Incoming alias", "Existing alias"]);
+    expect(merged.externalIds).toMatchObject({ myanimelist: "123", anilist: "456" });
+  });
+
+  it("treats zero catalogue averages as missing and recovers a positive fallback score", () => {
+    expect(getAnimePosterScore({ ...base, averageScore: 0 })).toBeNull();
+    expect(getAnimePosterScore({
+      ...base,
+      providerScores: { myanimelist: { averageScore: createAnimeProviderScore(0, 10) } },
+    })).toBeNull();
+
+    const merged = mergeAnimeMetadata(
+      { ...base, averageScore: 0, providerScores: { myanimelist: { averageScore: createAnimeProviderScore(0, 10) } } },
+      { ...base, averageScore: 8.6, providerScores: { myanimelist: { averageScore: createAnimeProviderScore(8.6, 10) } } },
+      { preferIncoming: false },
+    );
+    expect(merged.averageScore).toBe(8.6);
+    expect(merged.providerScores?.myanimelist?.averageScore?.value).toBe(8.6);
+    expect(getAnimePosterScore(merged)).toBe(8.6);
   });
 
   it("merges metadata from different providers without overwriting their scores", () => {
@@ -231,5 +307,35 @@ describe("provider-aware anime metadata", () => {
       }],
       entries: [],
     })).toThrow(/too large|storage limit/i);
+  });
+});
+
+
+describe("localized anime title selection", () => {
+  it("prefers Russian, English and Japanese titles according to interface locale", () => {
+    const identity = {
+      id: "test:localized-title",
+      titles: {
+        russian: "Санка Рэа",
+        english: "Sankarea: Undying Love",
+        romaji: "Sankarea",
+        native: "さんかれあ",
+        synonyms: [],
+      },
+      externalIds: {},
+    };
+    expect(getAnimeTitleForLocale(identity, "ru")).toBe("Санка Рэа");
+    expect(getAnimeTitleForLocale(identity, "en")).toBe("Sankarea: Undying Love");
+    expect(getAnimeTitleForLocale(identity, "ja")).toBe("さんかれあ");
+  });
+
+  it("falls back to the next available title without inventing a translation", () => {
+    const identity = {
+      id: "test:localized-fallback",
+      titles: { romaji: "Sankarea", native: "さんかれあ", synonyms: [] },
+      externalIds: {},
+    };
+    expect(getAnimeTitleForLocale(identity, "ru")).toBe("Sankarea");
+    expect(getAnimeTitleForLocale(identity, "ja")).toBe("さんかれあ");
   });
 });

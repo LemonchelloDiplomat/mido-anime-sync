@@ -105,6 +105,25 @@ export function sameAnimeGoValue(field: AnimeGoSyncField, left: unknown, right: 
   return left === right;
 }
 
+/** Use the last confirmed provider value when an account snapshot omits a field. */
+export function resolveAnimeGoRemoteValues(input: {
+  remote: AnimeGoSyncValues;
+  known: Partial<Record<AnimeGoSyncField, boolean>>;
+  baseline?: AnimeGoSyncBaseline | undefined;
+  local?: AnimeGoSyncValues | null | undefined;
+}): AnimeGoSyncValues {
+  const resolved = { ...input.remote };
+  if (input.known.progress === false) {
+    const fallback = input.baseline ? input.baseline.progress : input.local?.progress;
+    if (fallback !== undefined) resolved.progress = fallback;
+  }
+  if (input.known.score === false) {
+    const fallback = input.baseline ? input.baseline.score : input.local?.score;
+    if (fallback !== undefined) resolved.score = fallback;
+  }
+  return resolved;
+}
+
 export interface AnimeGoReconcileResult {
   values: AnimeGoSyncValues;
   outbound: AnimeGoSyncField[];
@@ -120,12 +139,25 @@ export async function reconcileAnimeGoEntry(input: {
   local: AnimeGoSyncValues | null;
   remote: AnimeGoSyncValues;
   updatedAt: string;
+  localUpdatedAt?: string;
+  remoteTimestampKnown?: boolean;
 }): Promise<AnimeGoReconcileResult> {
   const previous = await getAnimeGoBaseline(input.externalId);
   const values: AnimeGoSyncValues = { ...input.remote };
   const outbound: AnimeGoSyncField[] = [];
   const conflicts: AnimeGoSyncConflict[] = [];
   const now = new Date().toISOString();
+
+  const localTime = input.localUpdatedAt ? Date.parse(input.localUpdatedAt) : Number.NaN;
+  const remoteTime = input.updatedAt ? Date.parse(input.updatedAt) : Number.NaN;
+  const validTimes = Number.isFinite(localTime) && Number.isFinite(remoteTime);
+  const timestampsComparable = input.remoteTimestampKnown === true && validTimes &&
+    Math.abs(localTime - remoteTime) > 1000;
+  // AnimeGO account snapshots currently expose a fetch timestamp, not a
+  // per-entry modification timestamp. A local edit later than that snapshot
+  // is provably newer; otherwise a two-sided change cannot be ordered safely.
+  const localEditedAfterSnapshot = input.remoteTimestampKnown !== true && validTimes &&
+    localTime - remoteTime > 1000;
 
   if (!previous && input.local) {
     const baseline: AnimeGoSyncBaseline = {
@@ -135,7 +167,19 @@ export async function reconcileAnimeGoEntry(input: {
     };
     for (const field of ["status", "progress", "score"] as const) {
       if (sameAnimeGoValue(field, input.local[field], input.remote[field])) continue;
-      conflicts.push({
+      if (timestampsComparable) {
+        if (localTime > remoteTime) {
+          values[field] = input.local[field] as never;
+          outbound.push(field);
+        }
+        continue;
+      }
+      if (localEditedAfterSnapshot) {
+        values[field] = input.local[field] as never;
+        outbound.push(field);
+        continue;
+      }
+      const conflict: AnimeGoSyncConflict = {
         id: input.externalId + ":" + field,
         externalId: input.externalId,
         animeId: input.animeId,
@@ -146,9 +190,10 @@ export async function reconcileAnimeGoEntry(input: {
         localValue: input.local[field],
         remoteValue: input.remote[field],
         detectedAt: now,
-      });
+      };
+      conflicts.push(conflict);
       values[field] = input.local[field] as never;
-      await saveAnimeGoConflict(conflicts[conflicts.length - 1]!);
+      await saveAnimeGoConflict(conflict);
     }
     return { values, outbound, conflicts, baseline };
   }
@@ -167,6 +212,21 @@ export async function reconcileAnimeGoEntry(input: {
     const remoteChanged = !sameAnimeGoValue(field, remoteValue, baseValue);
 
     if (localChanged && remoteChanged && !sameAnimeGoValue(field, localValue, remoteValue)) {
+      if (timestampsComparable) {
+        if (localTime > remoteTime) {
+          values[field] = localValue as never;
+          outbound.push(field);
+        } else {
+          values[field] = remoteValue as never;
+          baseline[field] = remoteValue as never;
+        }
+        continue;
+      }
+      if (localEditedAfterSnapshot) {
+        values[field] = localValue as never;
+        outbound.push(field);
+        continue;
+      }
       const conflict: AnimeGoSyncConflict = {
         id: input.externalId + ":" + field,
         externalId: input.externalId,

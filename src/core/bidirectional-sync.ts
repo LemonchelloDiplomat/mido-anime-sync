@@ -38,6 +38,31 @@ export function canAdvanceSyncBaseline(
   return failedWrites === 0 && unresolvedConflicts === 0;
 }
 
+/** Confirm that a provider persisted the personal fields requested by the sync plan. */
+export function verifyProviderEntry(
+  provider: SyncProvider,
+  expected: AnimeListEntry,
+  actual: AnimeListEntry,
+): string[] {
+  const mismatches: string[] = [];
+  if (expected.status !== actual.status) {
+    mismatches.push(`status: expected ${expected.status}, received ${actual.status}`);
+  }
+  if (expected.progress !== actual.progress) {
+    mismatches.push(`progress: expected ${expected.progress}, received ${actual.progress}`);
+  }
+  if (
+    comparableFieldValue(provider, "score", expected.score) !==
+    comparableFieldValue(provider, "score", actual.score)
+  ) {
+    mismatches.push(`score: expected ${String(expected.score)}, received ${String(actual.score)}`);
+  }
+  if (providerSupportsFavorite(provider) && expected.favorite !== actual.favorite) {
+    mismatches.push(`favorite: expected ${String(expected.favorite)}, received ${String(actual.favorite)}`);
+  }
+  return mismatches;
+}
+
 export interface SyncPlan {
   provider: SyncProvider;
   remoteCreates: Array<{ externalId: string; entry: AnimeListEntry }>;
@@ -175,17 +200,29 @@ export function createBidirectionalSyncPlan(
         const remoteChanged = remoteValue !== baselineValue;
 
         if (localChanged && remoteChanged) {
-          conflicts.push({
-            animeId: local.anime.id,
-            title: titleOf(local.anime),
-            field,
-            localValue,
-            remoteValue,
-            baselineValue,
-            localUpdatedAt: local.entry.updatedAt,
-            remoteUpdatedAt: remote.entry.updatedAt,
-            reason: "both_changed",
-          });
+          // Both sides changed since the baseline. Resolve by the newest
+          // entry timestamp; only an actual tie/unknown order stays ambiguous.
+          if (localTime === null || remoteTime === null || Math.abs(localTime - remoteTime) <= 1000) {
+            conflicts.push({
+              animeId: local.anime.id,
+              title: titleOf(local.anime),
+              field,
+              localValue,
+              remoteValue,
+              baselineValue,
+              localUpdatedAt: local.entry.updatedAt,
+              remoteUpdatedAt: remote.entry.updatedAt,
+              reason: localTime === null || remoteTime === null ? "unknown_order" : "same_timestamp",
+            });
+            continue;
+          }
+          changed = true;
+          if (remoteTime > localTime) {
+            desired.sharedMetadata = { ...desired.sharedMetadata, [field]: remoteValue };
+            newestChangedTime = Math.max(newestChangedTime ?? remoteTime, remoteTime);
+          } else {
+            newestChangedTime = Math.max(newestChangedTime ?? localTime, localTime);
+          }
           continue;
         }
 
@@ -242,17 +279,29 @@ export function createBidirectionalSyncPlan(
         const remoteChanged = comparableRemoteValue !== comparableBaselineValue;
 
         if (localChanged && remoteChanged) {
-          conflicts.push({
-            animeId: local.anime.id,
-            title: titleOf(local.anime),
-            field,
-            localValue,
-            remoteValue,
-            baselineValue,
-            localUpdatedAt: local.entry.updatedAt,
-            remoteUpdatedAt: remote.entry.updatedAt,
-            reason: "both_changed",
-          });
+          // Last-modified-wins applies even when both sides diverged from the
+          // baseline. Equal/invalid timestamps remain the only unresolved case.
+          if (localTime === null || remoteTime === null || Math.abs(localTime - remoteTime) <= 1000) {
+            conflicts.push({
+              animeId: local.anime.id,
+              title: titleOf(local.anime),
+              field,
+              localValue,
+              remoteValue,
+              baselineValue,
+              localUpdatedAt: local.entry.updatedAt,
+              remoteUpdatedAt: remote.entry.updatedAt,
+              reason: localTime === null || remoteTime === null ? "unknown_order" : "same_timestamp",
+            });
+            continue;
+          }
+          changed = true;
+          if (remoteTime > localTime) {
+            (desired as unknown as Record<string, unknown>)[field] = remoteValue;
+            newestChangedTime = Math.max(newestChangedTime ?? remoteTime, remoteTime);
+          } else {
+            newestChangedTime = Math.max(newestChangedTime ?? localTime, localTime);
+          }
           continue;
         }
 

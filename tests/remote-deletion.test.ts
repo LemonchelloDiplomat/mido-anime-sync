@@ -8,6 +8,7 @@ import type {
 } from "../src/core/types.js";
 import { canAdvanceSyncBaseline } from "../src/core/bidirectional-sync.js";
 import {
+  confirmRemoteDeletions,
   executeRemoteDeletions,
   resolvePendingRemoteDeletionIntents,
 } from "../src/core/remote-deletion.js";
@@ -91,13 +92,12 @@ describe("safe remote deletion workflow", () => {
 
     const result = await executeRemoteDeletions("mal", candidates, [...journal.values()], {
       deleteAccountEntry: vi.fn().mockRejectedValue(new Error("MAL returned HTTP 503")),
-      deleteDeletionIntent: async (id) => { pending.delete(id); },
       updateSyncOperation: async (id, update) => {
         journal.set(id, { ...journal.get(id)!, ...update });
       },
     });
 
-    expect(result.deleted).toBe(0);
+    expect(result.submitted).toBe(0);
     expect(result.failures).toHaveLength(1);
     expect(pending.has("delete-mal-local:1")).toBe(true);
     expect(journal.get(operation().id)).toMatchObject({
@@ -120,7 +120,6 @@ describe("safe remote deletion workflow", () => {
 
     await executeRemoteDeletions("mal", firstCandidates, [firstOperation], {
       deleteAccountEntry: vi.fn().mockRejectedValue(new Error("temporary failure")),
-      deleteDeletionIntent: async (id) => { pending.delete(id); },
       updateSyncOperation: async () => undefined,
     });
 
@@ -133,24 +132,59 @@ describe("safe remote deletion workflow", () => {
       "mal",
       async (id) => { pending.delete(id); },
     );
-    const deleteAccountEntry = vi.fn().mockResolvedValue(undefined);
+    const deleteAccountEntry = vi.fn().mockResolvedValue({ ok: true });
     const journal = new Map([[retryOperation.id, retryOperation]]);
 
     const retryResult = await executeRemoteDeletions("mal", retryCandidates, [retryOperation], {
       deleteAccountEntry,
-      deleteDeletionIntent: async (id) => { pending.delete(id); },
       updateSyncOperation: async (id, update) => {
         journal.set(id, { ...journal.get(id)!, ...update });
       },
     });
 
     expect(deleteAccountEntry).toHaveBeenCalledWith("mal", { externalId: "100" });
-    expect(retryResult).toMatchObject({ succeeded: 1, deleted: 1, failures: [] });
-    expect(pending.size).toBe(0);
+    expect(retryResult).toMatchObject({ submitted: 1, failures: [] });
+    expect(pending.has(intent().id)).toBe(true);
     expect(journal.get(retryOperation.id)).toMatchObject({
-      status: "succeeded",
+      status: "in_progress",
       attempts: 1,
     });
+
+    const confirmation = await confirmRemoteDeletions(
+      retryCandidates,
+      remoteSnapshot(false),
+      [journal.get(retryOperation.id)!],
+      {
+        deleteDeletionIntent: async (id) => { pending.delete(id); },
+        updateSyncOperation: async (id, update) => {
+          journal.set(id, { ...journal.get(id)!, ...update });
+        },
+      },
+    );
+    expect(confirmation).toEqual({ deleted: 1, failures: [] });
+    expect(pending.size).toBe(0);
+    expect(journal.get(retryOperation.id)).toMatchObject({ status: "succeeded" });
+  });
+
+  it("keeps a deletion intent when read-back still contains the remote entry", async () => {
+    const pending = new Map([[intent().id, intent()]]);
+    const journal = new Map<string, SyncOperation>([[operation().id, { ...operation(), status: "in_progress" }]]);
+    const candidates = [{ intent: intent(), entry: entry() }];
+    const result = await confirmRemoteDeletions(
+      candidates,
+      remoteSnapshot(true),
+      [...journal.values()],
+      {
+        deleteDeletionIntent: async (id) => { pending.delete(id); },
+        updateSyncOperation: async (id, update) => {
+          journal.set(id, { ...journal.get(id)!, ...update });
+        },
+      },
+    );
+    expect(result.deleted).toBe(0);
+    expect(result.failures).toHaveLength(1);
+    expect(pending.has(intent().id)).toBe(true);
+    expect(journal.get(operation().id)).toMatchObject({ status: "failed" });
   });
 
   it("clears a pending intent without another API delete when the remote entry is already gone", async () => {
@@ -258,7 +292,6 @@ describe("Shikimori remote deletion", () => {
       [shikimoriOperation],
       {
         deleteAccountEntry,
-        deleteDeletionIntent: vi.fn(async () => undefined),
         updateSyncOperation: vi.fn(async () => undefined),
       },
     );
@@ -267,6 +300,7 @@ describe("Shikimori remote deletion", () => {
       externalId: "41",
       entryId: 901,
     });
-    expect(result).toMatchObject({ succeeded: 1, deleted: 1, failures: [] });
+    expect(result).toMatchObject({ submitted: 1, failures: [] });
+    expect(deleteAccountEntry).toHaveBeenCalledOnce();
   });
 });

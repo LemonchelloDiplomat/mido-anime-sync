@@ -57,6 +57,10 @@ function mapStatus(value: string): AnimeStatus {
 
 function normalizeScore(score: number, format: AniListScoreFormat): number | null {
   if (!Number.isFinite(score) || score <= 0) return null;
+  const maximum = format === "POINT_100" ? 100
+    : format === "POINT_10" || format === "POINT_10_DECIMAL" ? 10
+      : format === "POINT_5" ? 5 : 3;
+  if (score > maximum) return null;
   switch (format) {
     case "POINT_100": return score;
     case "POINT_10":
@@ -129,9 +133,10 @@ export function parseAniListAccountList(
     const endDate = formatDate(media.endDate);
     const startDateParts = mapPartialDate(media.startDate);
     const endDateParts = mapPartialDate(media.endDate);
-    const updatedAt = Number.isFinite(raw.updatedAt) && raw.updatedAt > 0
-      ? new Date(raw.updatedAt * 1000).toISOString()
-      : exportedAt;
+    const updatedAtKnown = Number.isFinite(raw.updatedAt) && raw.updatedAt > 0;
+    const updatedAt = updatedAtKnown ? new Date(raw.updatedAt * 1000).toISOString() : exportedAt;
+    const averageScore = typeof media.averageScore === "number" && Number.isFinite(media.averageScore) && media.averageScore > 0 && media.averageScore <= 100 ? media.averageScore : null;
+    const meanScore = typeof media.meanScore === "number" && Number.isFinite(media.meanScore) && media.meanScore > 0 && media.meanScore <= 100 ? media.meanScore : null;
     const identity: AnimeIdentity = {
       id,
       titles: {
@@ -150,7 +155,8 @@ export function parseAniListAccountList(
       episodes: media.episodes ?? null,
       genres: media.genres || [],
       posterUrl: media.coverImage?.extraLarge || media.coverImage?.large || null,
-      averageScore: media.averageScore == null ? null : media.averageScore / 10,
+      posterSource: media.coverImage?.extraLarge || media.coverImage?.large ? "AniList" : null,
+      averageScore: averageScore === null ? null : averageScore / 10,
       ...(endDate ? { endDate } : {}),
       ...(startDateParts ? { startDateParts } : {}),
       ...(endDateParts ? { endDateParts } : {}),
@@ -180,11 +186,11 @@ export function parseAniListAccountList(
       })),
       providerScores: {
         anilist: {
-          ...(media.averageScore != null ? { averageScore: {
-            value: media.averageScore, scale: 100, normalizedValue: media.averageScore, kind: "average" as const,
+          ...(averageScore !== null ? { averageScore: {
+            value: averageScore, scale: 100, normalizedValue: averageScore, kind: "average" as const,
           } } : {}),
-          ...(media.meanScore != null ? { meanScore: {
-            value: media.meanScore, scale: 100, normalizedValue: media.meanScore, kind: "mean" as const,
+          ...(meanScore !== null ? { meanScore: {
+            value: meanScore, scale: 100, normalizedValue: meanScore, kind: "mean" as const,
           } } : {}),
           ...(media.popularity != null ? { popularity: media.popularity } : {}),
           ...(media.favourites != null ? { favorites: media.favourites } : {}),
@@ -200,12 +206,18 @@ export function parseAniListAccountList(
       },
       ...(mapReleaseStatus(media.status) ? { releaseStatus: mapReleaseStatus(media.status)! } : {}),
     };
+    const progressKnown = Number.isSafeInteger(raw.progress) && raw.progress >= 0;
+    const scoreMaximum = scoreFormat === "POINT_100" ? 100
+      : scoreFormat === "POINT_10" || scoreFormat === "POINT_10_DECIMAL" ? 10
+        : scoreFormat === "POINT_5" ? 5 : 3;
+    const scoreKnown = Number.isFinite(raw.score) && raw.score >= 0 && raw.score <= scoreMaximum;
+    const favoriteKnown = typeof media.isFavourite === "boolean";
     const entry: AnimeListEntry = {
       animeId: id,
       status: mapStatus(raw.status),
-      progress: Math.max(0, Number(raw.progress) || 0),
+      progress: progressKnown ? raw.progress : 0,
       score: normalizeScore(Number(raw.score), scoreFormat),
-      favorite: Boolean(media.isFavourite),
+      favorite: favoriteKnown ? media.isFavourite! : false,
       updatedAt,
       source: "anilist",
       sharedMetadata: {
@@ -216,6 +228,12 @@ export function parseAniListAccountList(
         completedAt: formatDate(raw.completedAt),
       },
       sourceMetadata: {
+        statusKnown: true,
+        progressKnown,
+        scoreKnown,
+        favoriteKnown,
+        updatedAtKnown,
+
         anilistEntryId: raw.id,
         repeat: raw.repeat ?? 0,
         notes: raw.notes ?? "",

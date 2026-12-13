@@ -56,6 +56,46 @@ export async function resolvePendingRemoteDeletionIntents(
   return candidates;
 }
 
+
+/** Finalize deletion intents only after a fresh complete provider snapshot confirms absence. */
+export async function confirmRemoteDeletions(
+  candidates: RemoteDeletionCandidate[],
+  remoteSnapshot: AnimeSnapshot,
+  operations: SyncOperation[],
+  dependencies: {
+    deleteDeletionIntent: (id: string) => Promise<void>;
+    updateSyncOperation: (id: string, update: Partial<SyncOperation>) => Promise<void>;
+  },
+): Promise<{ deleted: number; failures: string[] }> {
+  let deleted = 0;
+  const failures: string[] = [];
+
+  for (let index = 0; index < candidates.length; index += 1) {
+    const candidate = candidates[index]!;
+    const operation = operations[index];
+    if (!operation || operation.status !== "in_progress") continue;
+
+    const stillExists = remoteSnapshot.anime.some(
+      (anime) => anime.externalIds[getProviderServiceId(operation.provider)] === candidate.intent.externalId,
+    );
+    if (stillExists) {
+      const message = "Read-back verification failed: deleted entry is still present on the provider.";
+      await dependencies.updateSyncOperation(operation.id, {
+        status: "failed",
+        error: message,
+      });
+      failures.push(candidate.intent.externalId + " (" + message + ")");
+      continue;
+    }
+
+    await dependencies.deleteDeletionIntent(candidate.intent.id);
+    await dependencies.updateSyncOperation(operation.id, { status: "succeeded" });
+    deleted += 1;
+  }
+
+  return { deleted, failures };
+}
+
 export async function executeRemoteDeletions(
   provider: SyncProvider,
   candidates: RemoteDeletionCandidate[],
@@ -65,15 +105,13 @@ export async function executeRemoteDeletions(
       provider: SyncProvider,
       input: { externalId: string; entryId?: number },
     ) => Promise<{ ok: boolean }>;
-    deleteDeletionIntent: (id: string) => Promise<void>;
     updateSyncOperation: (
       id: string,
       update: Partial<SyncOperation>,
     ) => Promise<void>;
   },
-): Promise<{ succeeded: number; deleted: number; failures: string[] }> {
-  let succeeded = 0;
-  let deleted = 0;
+): Promise<{ submitted: number; failures: string[] }> {
+  let submitted = 0;
   const failures: string[] = [];
 
   for (let index = 0; index < candidates.length; index += 1) {
@@ -85,14 +123,14 @@ export async function executeRemoteDeletions(
     });
 
     try {
-      await dependencies.deleteAccountEntry(provider, {
+      const response = await dependencies.deleteAccountEntry(provider, {
         externalId: candidate.intent.externalId,
         ...(candidate.entryId !== undefined ? { entryId: candidate.entryId } : {}),
       });
-      await dependencies.deleteDeletionIntent(candidate.intent.id);
-      await dependencies.updateSyncOperation(operation.id, { status: "succeeded" });
-      succeeded += 1;
-      deleted += 1;
+      if (!response.ok) throw new Error("Provider did not confirm the deletion request.");
+      // Keep the deletion intent until a fresh complete account-list read confirms absence.
+      // The operation remains in_progress during read-back verification.
+      submitted += 1;
     } catch (error) {
       const message = error instanceof Error ? error.message : "ошибка удаления";
       await dependencies.updateSyncOperation(operation.id, {
@@ -108,5 +146,5 @@ export async function executeRemoteDeletions(
     }
   }
 
-  return { succeeded, deleted, failures };
+  return { submitted, failures };
 }

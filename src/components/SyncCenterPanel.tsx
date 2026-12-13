@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { translate, type AppLocale } from "../i18n.js";
 import { ADAPTER_CAPABILITIES_V2 } from "../core/adapter-capabilities-v2.js";
 import type { ServiceId, SyncOperation, SyncProvider, SyncSession } from "../core/types.js";
 import type { IntegrationStatus } from "../services/integrations-api.js";
@@ -9,6 +10,7 @@ import { yummyTrackerApi, type YummyAccountStatus } from "../services/streaming-
 type QueueSummary = { pending: number; processing: number; failed: number; conflicts: number };
 
 type Props = {
+  locale: AppLocale;
   libraryCount: number;
   integrationStatus: IntegrationStatus | null;
   integrationStatusError: string;
@@ -45,48 +47,47 @@ function providerConnectionLabel(
   integration: IntegrationStatus | null,
   streaming: Partial<Record<"animego" | "anixart", StreamingAccountStatus>>,
   yummy: YummyAccountStatus | null,
+  locale: AppLocale,
 ) {
-  if (id === "myanimelist") {
-    const status = integration?.myanimelist;
-    return !status ? "Состояние не проверено" : status.connected ? "Подключён" : status.configured ? "Не подключён" : "Не настроен";
-  }
-  if (id === "anilist") {
-    const status = integration?.anilist;
-    return !status ? "Состояние не проверено" : status.connected ? "Подключён" : status.configured ? "Не подключён" : "Не настроен";
-  }
-  if (id === "shikimori") {
-    const status = integration?.shikimori;
-    return !status ? "Состояние не проверено" : status.connected ? "Подключён" : status.configured ? "Не подключён" : "Не настроен";
-  }
-  if (id === "yummyanime") {
-    return !yummy ? "Состояние не проверено" : yummy.connected ? "Подключён" : yummy.configured ? "Не подключён" : "Не настроен";
-  }
+  const label = (key: string) => translate(locale, "sync", key);
+  const catalogStatus = (status: { connected: boolean; configured: boolean } | undefined) =>
+    !status ? label("notChecked") : status.connected ? label("connected") : status.configured ? label("notConnected") : label("notConfigured");
+  if (id === "myanimelist") return catalogStatus(integration?.myanimelist);
+  if (id === "anilist") return catalogStatus(integration?.anilist);
+  if (id === "shikimori") return catalogStatus(integration?.shikimori);
+  if (id === "yummyanime") return !yummy ? label("notChecked") : yummy.connected ? label("connected") : yummy.configured ? label("notConnected") : label("notConfigured");
   const status = streaming[id];
-  if (!status) return "Состояние не проверено";
-  if (status.state === "connected" && status.connected) return "Подключён";
-  if (status.state === "expired") return "Сессия истекла";
-  if (status.state === "error") return "Ошибка подключения";
-  if (status.state === "unsupported") return "Не поддерживается";
-  return "Не подключён";
+  if (!status) return label("notChecked");
+  if (status.state === "connected" && status.connected) return label("connected");
+  if (status.state === "expired") return label("expired");
+  if (status.state === "error") return label("connectionError");
+  if (status.state === "unsupported") return label("unsupported");
+  return label("notConnected");
 }
 
-function capabilitySummary(id: ServiceId) {
+function capabilitySummary(id: ServiceId, locale: AppLocale) {
   const capability = ADAPTER_CAPABILITIES_V2[id];
-  const writable = (Object.entries(capability.fields) as Array<[string, { read: boolean; write: boolean }]>)
+  const fieldLabel = (field: string) => translate(locale, "sync", field === "status" ? "statusField" : field === "progress" ? "progressField" : field === "score" ? "scoreField" : "favoriteField");
+  const writable = (Object.entries(capability.fields) as Array<[string, { read: boolean; write: boolean }] >)
     .filter(([, value]) => value.write)
-    .map(([field]) => field === "status" ? "статус" : field === "progress" ? "прогресс" : field === "score" ? "оценка" : "избранное");
-  const readable = (Object.entries(capability.fields) as Array<[string, { read: boolean; write: boolean }]>)
+    .map(([field]) => fieldLabel(field));
+  const readable = (Object.entries(capability.fields) as Array<[string, { read: boolean; write: boolean }] >)
     .filter(([, value]) => value.read)
-    .map(([field]) => field === "status" ? "статус" : field === "progress" ? "прогресс" : field === "score" ? "оценка" : "избранное");
+    .map(([field]) => fieldLabel(field));
   return {
-    readable: readable.length ? readable.join(" · ") : "данные списка недоступны",
-    writable: writable.length ? writable.join(" · ") : "запись не поддерживается",
-    limitations: capability.limitations,
+    readable: readable.length ? readable.join(" · ") : translate(locale, "sync", "readableUnavailable"),
+    writable: writable.length ? writable.join(" · ") : translate(locale, "sync", "writeUnsupported"),
+    limitations: (capability.limitations ?? []).map((original, index) => {
+      const key = id + "Limitation" + (index + 1);
+      const translated = translate(locale, "sync", key);
+      return translated === key ? original : translated;
+    }),
     listRead: capability.account.listRead,
   };
 }
 
 export function SyncCenterPanel({
+  locale,
   libraryCount,
   integrationStatus,
   integrationStatusError,
@@ -141,56 +142,56 @@ export function SyncCenterPanel({
     <section className="sync-center-page">
       <header className="sync-center-heading">
         <div>
-          <div className="eyebrow">SYNC CONTROL CENTER</div>
-          <h1>Центр синхронизации</h1>
-          <p>Состояние сервисов, запуск обмена данными и контроль очередей в одном месте.</p>
+          <div className="eyebrow">{translate(locale, "common", "syncControlCenter")}</div>
+          <h1>{translate(locale, "sync", "title")}</h1>
+          <p>{translate(locale, "sync", "description")}</p>
         </div>
         <button className="secondary-button" type="button" onClick={onRefresh} disabled={queueLoading || streamingLoading}>
-          {queueLoading || streamingLoading ? "Обновляем..." : "↻ Обновить состояние"}
+          {queueLoading || streamingLoading ? translate(locale, "sync", "refreshing") : translate(locale, "sync", "refresh")}
         </button>
       </header>
 
       {integrationStatusError && <div className="error-message" role="alert">{integrationStatusError}</div>}
 
       <div className="sync-center-metrics">
-        <article><span>Личная библиотека</span><strong>{libraryCount.toLocaleString("ru-RU")}</strong><small>локальных тайтлов</small></article>
-        <article><span>Ожидают отправки</span><strong>{queue.pending + pendingOperations}</strong><small>очередь и журнал операций</small></article>
-        <article><span>Ошибки</span><strong className={queue.failed + failedOperations > 0 ? "sync-metric-warning" : ""}>{queue.failed + failedOperations}</strong><small>требуют проверки</small></article>
-        <article><span>Конфликты AnimeGO</span><strong className={queue.conflicts > 0 ? "sync-metric-warning" : ""}>{queue.conflicts}</strong><small>нужно выбрать версию</small></article>
+        <article><span>{translate(locale, "sync", "library")}</span><strong>{libraryCount.toLocaleString(locale === "ru" ? "ru-RU" : locale === "ja" ? "ja-JP" : "en-US")}</strong><small>{translate(locale, "sync", "localTitles")}</small></article>
+        <article><span>{translate(locale, "sync", "pending")}</span><strong>{queue.pending + pendingOperations}</strong><small>{translate(locale, "sync", "queueAndJournal")}</small></article>
+        <article><span>{translate(locale, "sync", "errors")}</span><strong className={queue.failed + failedOperations > 0 ? "sync-metric-warning" : ""}>{queue.failed + failedOperations}</strong><small>{translate(locale, "sync", "needReview")}</small></article>
+        <article><span>{translate(locale, "sync", "animegoConflicts")}</span><strong className={queue.conflicts > 0 ? "sync-metric-warning" : ""}>{queue.conflicts}</strong><small>{translate(locale, "sync", "chooseVersion")}</small></article>
       </div>
 
       <section className="sync-center-section">
         <div className="sync-center-section-heading">
-          <div><h2>Подключённые сервисы</h2><p>Возможности отображаются по текущему реестру адаптеров.</p></div>
-          <button className="text-button" type="button" onClick={onOpenConnections}>Управление аккаунтами →</button>
+          <div><h2>{translate(locale, "sync", "providers")}</h2><p>{translate(locale, "sync", "adapterInfo")}</p></div>
+          <button className="text-button" type="button" onClick={onOpenConnections}>{translate(locale, "sync", "manageAccounts")}</button>
         </div>
         <div className="sync-provider-grid">
           {PROVIDERS.map((provider) => {
-            const capability = capabilitySummary(provider.id);
-            const statusLabel = providerConnectionLabel(provider.id, integrationStatus, streamingStatuses, yummyStatus);
-            const connected = statusLabel === "Подключён";
+            const capability = capabilitySummary(provider.id, locale);
+            const statusLabel = providerConnectionLabel(provider.id, integrationStatus, streamingStatuses, yummyStatus, locale);
+            const connected = statusLabel === translate(locale, "sync", "connected");
             const busy = Boolean(provider.syncProvider && accountSyncing === provider.syncProvider) ||
               (provider.id === "animego" && animeGoSyncing);
             const syncSupported = Boolean(provider.syncProvider) || provider.id === "animego";
             const buttonLabel = provider.id === "anixart"
-              ? "Получить списки в подключениях"
+              ? translate(locale, "sync", "fetchLists")
               : provider.id === "yummyanime"
-                ? "Настроить синхронизацию"
+                ? translate(locale, "sync", "configureSync")
                 : !connected
-                  ? "Подключить аккаунт"
+                  ? translate(locale, "sync", "connectAccount")
                   : busy
-                    ? "Синхронизируем..."
-                    : "Синхронизировать сейчас";
+                    ? translate(locale, "sync", "syncing")
+                     : translate(locale, "sync", "syncNow");
             return (
               <article className="sync-provider-card" key={provider.id}>
                 <div className="sync-provider-card-top">
                   <div className={"sync-provider-mark sync-provider-mark--" + provider.id}>{provider.label.slice(0, 2).toUpperCase()}</div>
-                  <span className={"sync-provider-state" + (connected ? " is-connected" : "")}>{streamingLoading && provider.family === "streaming-account" ? "Проверяем..." : statusLabel}</span>
+                  <span className={"sync-provider-state" + (connected ? " is-connected" : "")}>{streamingLoading && provider.family === "streaming-account" ? translate(locale, "sync", "checking") : statusLabel}</span>
                 </div>
                 <h3>{provider.label}</h3>
-                <p className="sync-provider-capability"><span>Получение:</span> {capability.readable}</p>
-                <p className="sync-provider-capability"><span>Отправка:</span> {capability.writable}</p>
-                <p className="sync-provider-note">{capability.limitations[0] ?? (capability.listRead ? "Чтение личного списка доступно." : "Личный список недоступен.")}</p>
+                <p className="sync-provider-capability"><span>{translate(locale, "sync", "receive")}</span> {capability.readable}</p>
+                <p className="sync-provider-capability"><span>{translate(locale, "sync", "send")}</span> {capability.writable}</p>
+                <p className="sync-provider-note">{capability.limitations[0] ?? (capability.listRead ? translate(locale, "sync", "listAvailable") : translate(locale, "sync", "listUnavailable"))}</p>
                 <div className="sync-provider-actions">
                   {provider.syncProvider && connected ? (
                     <button className="primary-button" type="button" disabled={busy || accountSyncing !== null} onClick={() => onSyncProvider(provider.syncProvider!)}>
@@ -210,21 +211,21 @@ export function SyncCenterPanel({
 
       <section className="sync-center-section">
         <div className="sync-center-section-heading">
-          <div><h2>Состояние синхронизации</h2><p>Сеансы, незавершённые операции и результаты последних запусков.</p></div>
-          <button className="text-button" type="button" onClick={onOpenHistory}>Полная история →</button>
+          <div><h2>{translate(locale, "sync", "syncState")}</h2><p>{translate(locale, "sync", "sessions")}</p></div>
+          <button className="text-button" type="button" onClick={onOpenHistory}>{translate(locale, "sync", "fullHistory")}</button>
         </div>
         <div className="sync-center-last-run">
           {latestSession ? (
             <>
-              <div><span>Последний сеанс</span><strong>{latestSession.provider.toUpperCase()}</strong><small>{new Date(latestSession.startedAt).toLocaleString("ru-RU")}</small></div>
-              <span className={"history-session-status " + latestSession.status}>{latestSession.status === "running" ? "Выполняется" : latestSession.status === "succeeded" ? "Успешно" : "failed" === latestSession.status ? "Ошибка" : "Отменено"}</span>
-              <div className="sync-center-last-counts"><span>Успешно: {latestSession.succeededCount}</span><span>Ошибки: {latestSession.failedCount}</span><span>Ожидают: {latestSession.pendingCount}</span></div>
+              <div><span>{translate(locale, "sync", "lastSession")}</span><strong>{latestSession.provider.toUpperCase()}</strong><small>{new Date(latestSession.startedAt).toLocaleString(locale === "ru" ? "ru-RU" : locale === "ja" ? "ja-JP" : "en-US")}</small></div>
+              <span className={"history-session-status " + latestSession.status}>{latestSession.status === "running" ? translate(locale, "sync", "running") : latestSession.status === "succeeded" ? translate(locale, "sync", "success") : "failed" === latestSession.status ? translate(locale, "sync", "failed") : translate(locale, "sync", "cancelled")}</span>
+              <div className="sync-center-last-counts"><span>{translate(locale, "sync", "successCount")} {latestSession.succeededCount}</span><span>{translate(locale, "sync", "errorCount")} {latestSession.failedCount}</span><span>{translate(locale, "sync", "waitingCount")} {latestSession.pendingCount}</span></div>
             </>
-          ) : <p>Сеансов пока нет. Запусти синхронизацию подключённого сервиса, чтобы здесь появилась сводка.</p>}
+          ) : <p>{translate(locale, "sync", "noSessions")}</p>}
         </div>
         <div className="sync-center-footnote">
-          {queue.processing > 0 ? queue.processing + " операций сейчас выполняются." : "Очередь AnimeGO не выполняет операции прямо сейчас."}
-          {" "}{queue.failed > 0 ? "Есть операции, которые требуют повторной проверки." : "Ошибок в очереди AnimeGO нет."}
+          {queue.processing > 0 ? queue.processing + " " + translate(locale, "sync", "queueRunning") : translate(locale, "sync", "queueIdle")}
+          {" "}{queue.failed > 0 ? translate(locale, "sync", "retryNeeded") : translate(locale, "sync", "noQueueErrors")}
         </div>
       </section>
     </section>

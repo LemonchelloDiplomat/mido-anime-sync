@@ -67,6 +67,7 @@ describe("AniList catalogue search", () => {
       episodes: 28,
       genres: ["Приключения", "Драма", "Фэнтези"],
       posterUrl: sampleMedia.coverImage.extraLarge,
+      posterSource: "AniList",
       averageScore: 9.1,
       startDate: "2023-09-29",
       releaseStatus: "RELEASED",

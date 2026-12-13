@@ -566,7 +566,7 @@ describe("BrowserAnimeRepository merge", () => {
       progress: 8,
       status: "WATCHING",
       score: 90,
-      favorite: true,
+      favorite: false,
     });
 
     const sources = await repo.getSourceEntries("shared-anime");
@@ -574,7 +574,7 @@ describe("BrowserAnimeRepository merge", () => {
     expect(sources).toHaveLength(2);
   });
 
-  it("does not let Anixart's unknown zero progress overwrite known AnimeGO progress or status", async () => {
+  it("ignores unknown Anixart progress, score and favorite while accepting its newer known status", async () => {
     const repo = await createRepository();
     await repo.saveAnime(makeAnime("unknown-progress"));
 
@@ -613,12 +613,86 @@ describe("BrowserAnimeRepository merge", () => {
 
     expect(await repo.getEntry("unknown-progress")).toMatchObject({
       progress: 12,
-      status: "WATCHING",
+      status: "COMPLETED",
       score: 80,
       favorite: true,
     });
     expect(await repo.getSourceEntries("unknown-progress")).toHaveLength(2);
     expect(await repo.getConflicts("unknown-progress")).toHaveLength(0);
+  });
+
+  it("uses the newest local personal values even when progress, score or favorite decrease", async () => {
+    const repo = await createRepository();
+    const anime = makeAnime("last-write-wins");
+    await repo.saveAnime(anime);
+
+    await repo.saveSourceEntry({
+      animeId: anime.id,
+      source: "myanimelist",
+      status: "COMPLETED",
+      progress: 12,
+      score: 90,
+      favorite: true,
+      updatedAt: "2026-12-01T10:00:00.000Z",
+    });
+    await repo.saveEntry({
+      animeId: anime.id,
+      source: "local",
+      status: "WATCHING",
+      progress: 3,
+      score: null,
+      favorite: false,
+      updatedAt: "2026-12-02T10:00:00.000Z",
+    });
+
+    expect(await repo.getEntry(anime.id)).toMatchObject({
+      status: "WATCHING",
+      progress: 3,
+      score: null,
+      favorite: false,
+      source: "local",
+    });
+  });
+
+  it("does not let a fetch-time fallback timestamp override newer local personal data", async () => {
+    const repo = await createRepository();
+    const anime = makeAnime("unknown-provider-timestamp");
+    await repo.saveAnime(anime);
+    await repo.saveSourceEntries([
+      {
+        animeId: anime.id,
+        source: "local",
+        status: "WATCHING",
+        progress: 3,
+        score: 80,
+        favorite: true,
+        updatedAt: "2026-12-12T10:00:00.000Z",
+      },
+      {
+        animeId: anime.id,
+        source: "animego",
+        status: "COMPLETED",
+        progress: 12,
+        score: 90,
+        favorite: false,
+        updatedAt: "2026-12-13T10:00:00.000Z",
+        sourceMetadata: {
+          statusKnown: true,
+          progressKnown: true,
+          scoreKnown: true,
+          favoriteKnown: false,
+          updatedAtKnown: false,
+        },
+      },
+    ]);
+
+    expect(await repo.getEntry(anime.id)).toMatchObject({
+      source: "local",
+      status: "WATCHING",
+      progress: 3,
+      score: 80,
+      favorite: true,
+    });
   });
 
   it("detects status conflicts through the repository", async () => {
@@ -1802,6 +1876,7 @@ describe("BrowserAnimeRepository catalog metadata", () => {
       episodes: 11,
       genres: ["Drama", "Mystery"],
       posterUrl: "https://example.com/poster.jpg",
+      posterSource: "AniList",
       averageScore: 8.7,
       startDate: "2023-04-01",
       releaseStatus: "RELEASED",
@@ -1821,6 +1896,7 @@ describe("BrowserAnimeRepository catalog metadata", () => {
       episodes: 11,
       genres: ["Drama", "Mystery"],
       posterUrl: "https://example.com/poster.jpg",
+      posterSource: "AniList",
       averageScore: 8.7,
     });
 
@@ -2470,7 +2546,7 @@ describe("BrowserAnimeRepository identity reconciliation", () => {
       expect.objectContaining({ animeId: "mal:100", source: "myanimelist", progress: 10, score: 80, sourceMetadata: { comments: "MAL note" } }),
       expect.objectContaining({ animeId: "mal:100", source: "anilist", progress: 8, score: 90, favorite: true, sourceMetadata: { repeat: 1 } }),
     ]));
-    expect(snapshot.entries[0]).toMatchObject({ animeId: "mal:100", progress: 10, favorite: true });
+    expect(snapshot.entries[0]).toMatchObject({ animeId: "mal:100", progress: 8, favorite: true });
   });
 
   it("removes only the Shikimori source entry and preserves other providers", async () => {

@@ -181,6 +181,9 @@ function mergeAnimeIdentity(
   const genres = [...new Set([...(existing.genres ?? []), ...(incoming.genres ?? [])])];
   const ageRating = incoming.ageRating ?? existing.ageRating;
   const posterUrl = incoming.posterUrl ?? existing.posterUrl;
+  const posterSource = incoming.posterUrl
+    ? incoming.posterSource ?? (incoming.posterUrl === existing.posterUrl ? existing.posterSource ?? null : null)
+    : existing.posterSource ?? null;
   const averageScore = incoming.averageScore ?? existing.averageScore;
   const startDate = incoming.startDate ?? existing.startDate;
   const releaseStatus = incoming.releaseStatus ?? existing.releaseStatus;
@@ -217,6 +220,7 @@ function mergeAnimeIdentity(
     ...(genres.length > 0 ? { genres } : {}),
     ...(ageRating !== undefined ? { ageRating } : {}),
     ...(posterUrl !== undefined ? { posterUrl } : {}),
+    ...(posterSource !== undefined ? { posterSource } : {}),
     ...(averageScore !== undefined ? { averageScore } : {}),
     ...(startDate !== undefined ? { startDate } : {}),
     ...(releaseStatus !== undefined ? { releaseStatus } : {}),
@@ -261,6 +265,9 @@ function mergeAnimeForReconciliation(
   const genres = [...new Set([...(target.genres ?? []), ...(source.genres ?? [])])];
   const ageRating = target.ageRating ?? source.ageRating;
   const posterUrl = target.posterUrl ?? source.posterUrl;
+  const posterSource = target.posterUrl
+    ? target.posterSource ?? (target.posterUrl === source.posterUrl ? source.posterSource ?? null : null)
+    : source.posterSource ?? null;
   const averageScore = target.averageScore ?? source.averageScore;
   const startDate = target.startDate ?? source.startDate;
   const releaseStatus = target.releaseStatus ?? source.releaseStatus;
@@ -296,6 +303,7 @@ function mergeAnimeForReconciliation(
     ...(genres.length > 0 ? { genres } : {}),
     ...(ageRating !== undefined ? { ageRating } : {}),
     ...(posterUrl !== undefined ? { posterUrl } : {}),
+    ...(posterSource !== undefined ? { posterSource } : {}),
     ...(averageScore !== undefined ? { averageScore } : {}),
     ...(startDate !== undefined ? { startDate } : {}),
     ...(releaseStatus !== undefined ? { releaseStatus } : {}),
@@ -455,9 +463,9 @@ function mergeConflictResolutions(
 }
 
 /**
- * Older Anixart imports may persist a local aggregate that is an exact copy
- * of the provider's unknown-progress placeholder. It is derived data, not an
- * independent local edit. Keep known-provider local baselines untouched.
+ * Older imports may contain a neutral local placeholder generated alongside a
+ * provider record. It is not an independent user edit: keep the provider's
+ * known values instead of letting an equal-timestamp PLANNING/0 row mask them.
  */
 function filterMirroredLocalEntries(entries: AnimeSourceEntry[]): AnimeSourceEntry[] {
   return entries.filter((entry) => {
@@ -465,7 +473,7 @@ function filterMirroredLocalEntries(entries: AnimeSourceEntry[]): AnimeSourceEnt
     if (Object.keys(entry.sharedMetadata ?? {}).length > 0 ||
         Object.keys(entry.sourceMetadata ?? {}).length > 0) return true;
 
-    const hasMatchingProviderBaseline = entries.some((providerEntry) =>
+    const hasMatchingAnixartPlaceholder = entries.some((providerEntry) =>
       providerEntry.animeId === entry.animeId &&
       providerEntry.source === "anixart" &&
       providerEntry.sourceMetadata?.progressKnown === false &&
@@ -474,6 +482,20 @@ function filterMirroredLocalEntries(entries: AnimeSourceEntry[]): AnimeSourceEnt
       providerEntry.progress === entry.progress &&
       providerEntry.score === entry.score &&
       providerEntry.favorite === entry.favorite
+    );
+    if (hasMatchingAnixartPlaceholder) return false;
+
+    const isNeutralPlaceholder =
+      entry.status === "PLANNING" &&
+      entry.progress === 0 &&
+      entry.score === null &&
+      entry.favorite === false;
+    if (!isNeutralPlaceholder) return true;
+
+    const hasMatchingProviderBaseline = entries.some((providerEntry) =>
+      providerEntry.animeId === entry.animeId &&
+      providerEntry.source !== "local" &&
+      providerEntry.updatedAt === entry.updatedAt
     );
     return !hasMatchingProviderBaseline;
   });
@@ -495,58 +517,66 @@ function buildMergedEntries(
     resolutions.map((resolution) => [resolution.animeId, resolution]),
   );
 
+  const compareRecency = (a: AnimeSourceEntry, b: AnimeSourceEntry): number => {
+    const timestamp = (entry: AnimeSourceEntry) =>
+      entry.sourceMetadata?.updatedAtKnown === false ? 0 : getTimestamp(entry.updatedAt);
+    const timeDifference = timestamp(b) - timestamp(a);
+    if (timeDifference !== 0) return timeDifference;
+    // The local library is canonical when timestamps tie or cannot be ordered.
+    if (a.source === "local" && b.source !== "local") return -1;
+    if (b.source === "local" && a.source !== "local") return 1;
+    return a.source.localeCompare(b.source);
+  };
+
+  const newestKnownValue = <K extends "status" | "progress" | "score" | "favorite">(
+    records: AnimeSourceEntry[],
+    field: K,
+    knownFlag: "statusKnown" | "progressKnown" | "scoreKnown" | "favoriteKnown",
+  ): AnimeSourceEntry[K] | undefined => {
+    const candidates = records.filter((entry) => entry.sourceMetadata?.[knownFlag] !== false);
+    return [...candidates].sort(compareRecency)[0]?.[field];
+  };
+
   const result: AnimeListEntry[] = [];
 
   for (const [animeId, records] of grouped) {
-    if (records.length === 0) continue;
+    const effectiveRecords = filterMirroredLocalEntries(records);
+    if (effectiveRecords.length === 0) continue;
 
-    // A provider may expose list status without exposing watch progress.
-    // In that case progress=0 is a placeholder, not a real observation.
-    const knownProgressRecords = records.filter(
-      (entry) => entry.sourceMetadata?.progressKnown !== false,
-    );
-    const maxProgress = knownProgressRecords.length
-      ? Math.max(...knownProgressRecords.map((entry) => entry.progress))
-      : 0;
-
-    const progressRecords = knownProgressRecords
-      .filter((entry) => entry.progress === maxProgress)
-      .sort((a, b) => getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt));
-
-    const knownStatusRecords = records
-      .filter((entry) => entry.sourceMetadata?.statusKnown !== false)
-      .sort((a, b) => getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt));
-    const statusCandidates = progressRecords.filter(
-      (entry) => entry.sourceMetadata?.statusKnown !== false,
-    );
-    const statusRecord = statusCandidates[0] ?? knownStatusRecords[0] ?? progressRecords[0];
-
-    const scoreRecords = records
-      .filter((entry) => entry.score !== null && entry.sourceMetadata?.scoreKnown !== false)
-      .sort((a, b) => getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt));
-
-    const latestRecord = [...records].sort(
-      (a, b) => getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt),
-    )[0];
-
-    if (!statusRecord || !latestRecord) continue;
+    const latestRecord = [...effectiveRecords].sort(compareRecency)[0];
+    if (!latestRecord) continue;
 
     const resolution = resolutionsByAnimeId.get(animeId);
-
     const resolutionIsCurrent =
-      resolution?.fingerprint === createFingerprint(records);
+      resolution?.fingerprint === createFingerprint(effectiveRecords);
+
+    const status = newestKnownValue(effectiveRecords, "status", "statusKnown") ?? latestRecord.status;
+    const progress = newestKnownValue(effectiveRecords, "progress", "progressKnown") ?? 0;
+    const score = newestKnownValue(effectiveRecords, "score", "scoreKnown") ?? null;
+    const favorite = newestKnownValue(effectiveRecords, "favorite", "favoriteKnown") ?? false;
+
+    const metadataFields = ["rewatchCount", "startedAt", "completedAt"] as const;
+    const sharedMetadata: NonNullable<AnimeListEntry["sharedMetadata"]> = {};
+    for (const field of metadataFields) {
+      const candidates = effectiveRecords.filter((entry) =>
+        Object.prototype.hasOwnProperty.call(entry.sharedMetadata ?? {}, field),
+      );
+      const latest = [...candidates].sort(compareRecency)[0];
+      if (latest) {
+        (sharedMetadata as Record<string, unknown>)[field] = latest.sharedMetadata?.[field];
+      }
+    }
 
     result.push({
-      ...statusRecord,
+      ...latestRecord,
       animeId,
-      progress: maxProgress,
-      status: resolutionIsCurrent ? resolution.status : statusRecord.status,
-      score: scoreRecords[0]?.score ?? null,
-      favorite: records.some((entry) =>
-        entry.favorite && entry.sourceMetadata?.favoriteKnown !== false,
-      ),
+      status: resolutionIsCurrent ? resolution.status : status,
+      progress,
+      score,
+      favorite,
+      ...(Object.keys(sharedMetadata).length > 0 ? { sharedMetadata } : {}),
       updatedAt: latestRecord.updatedAt,
-      source: statusRecord.source,
+      source: latestRecord.source,
     });
   }
 

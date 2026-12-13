@@ -46,6 +46,7 @@ describe("MyAnimeList account list importer", () => {
       episodes: 28,
       averageScore: 9.3,
       posterUrl: "https://example.com/frieren.jpg",
+      posterSource: "MyAnimeList",
       ageRating: "PG13",
       releaseStatus: "RELEASED",
     });
@@ -56,7 +57,16 @@ describe("MyAnimeList account list importer", () => {
       score: 90,
       source: "myanimelist",
       sharedMetadata: { rewatchCount: 1 },
-      sourceMetadata: { originalStatus: "watching", originalScore: 9, timesRewatched: 1 },
+      sourceMetadata: {
+        statusKnown: true,
+        progressKnown: true,
+        scoreKnown: true,
+        favoriteKnown: false,
+        updatedAtKnown: true,
+        originalStatus: "watching",
+        originalScore: 9,
+        timesRewatched: 1,
+      },
     });
     expect(snapshot.sourceEntries).toEqual(snapshot.entries);
   });
@@ -67,6 +77,15 @@ describe("MyAnimeList account list importer", () => {
       list_status: { status: "watching", score: 0, num_episodes_watched: 3, is_rewatching: true },
     }]);
     expect(snapshot.entries[0]?.status).toBe("REWATCHING");
+  });
+
+  it("does not turn an unrated MAL mean of zero into a catalogue rating", () => {
+    const snapshot = parseMyAnimeListApiList([{
+      node: { id: 2, title: "Unrated title", mean: 0 },
+      list_status: { status: "watching", score: 0, num_episodes_watched: 0 },
+    }]);
+    expect(snapshot.anime[0]?.averageScore).toBeNull();
+    expect(snapshot.anime[0]?.providerScores?.myanimelist?.meanScore).toBeUndefined();
   });
 
   it("rejects duplicate remote IDs", () => {

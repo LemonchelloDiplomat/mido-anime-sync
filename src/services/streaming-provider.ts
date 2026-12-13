@@ -36,11 +36,12 @@ export const STREAMING_PROVIDER_CAPABILITIES: Record<StreamingProviderId, Stream
   },
   animego: {
     catalogSearch: true, titleDetails: true, seasonsAndEpisodes: true, voiceTracks: true,
-    accountConnection: true, listImport: true, listWrite: false,
-    watchProgressRead: true, watchProgressWrite: false,
+    accountConnection: true, listImport: true, listWrite: true,
+    watchProgressRead: true, watchProgressWrite: true,
     limitations: [
-      "Чтение личного списка выполняется из авторизованных страниц сайта через защищённую нативную сессию; это не официальный публичный API.",
-      "Обратная запись статусов, прогресса и оценок на AnimeGO пока не поддерживается.",
+      "Чтение личного списка и запись выполняются через авторизованную сессию сайта в защищённом нативном WebView; это не официальный публичный API.",
+      "Каждая запись статуса, прогресса и оценки требует повторного чтения и подтверждения со стороны AnimeGO.",
+      "Избранное не поддерживается текущим адаптером.",
     ],
   },
   anixart: {

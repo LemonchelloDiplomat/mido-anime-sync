@@ -25,8 +25,9 @@ describe("Anixart account import", () => {
     expect(result.snapshot.anime[0]?.id).toBe("anixart:20069");
     expect(result.snapshot.anime[0]?.externalIds.anixart).toBe("20069");
     expect(result.snapshot.anime[0]?.titles.romaji).toBe("Oshi no Ko 3rd Season");
-    expect(result.snapshot.anime[0]?.titles.english).toBe("Звёздное дитя 3");
+    expect(result.snapshot.anime[0]?.titles.russian).toBe("Звёздное дитя 3");
     expect(result.snapshot.anime[0]?.posterUrl).toBe("https://s.anixmirai.com/posters/a.jpg");
+    expect(result.snapshot.anime[0]?.posterSource).toBe("Anixart");
     expect(result.snapshot.anime[0]?.episodes).toBe(11);
   });
   it("maps verified common catalog fields while retaining provider-native metadata", () => {
@@ -63,6 +64,18 @@ describe("Anixart account import", () => {
     expect(anime.startDate).toBeUndefined();
     expect(anime.ageRating).toBeUndefined();
   });
+  it("does not create an Anixart average score from an explicit zero grade", () => {
+    const data = payload();
+    data.lists[0]!.items[0] = {
+      ...(data.lists[0]!.items[0] as object),
+      grade: 0,
+      your_vote: 0,
+    };
+    const anime = normalizeAnixartAccountList(data).snapshot.anime[0]!;
+    expect(anime.averageScore).toBeUndefined();
+    expect(anime.providerScores?.anixart?.averageScore).toBeUndefined();
+  });
+
   it("imports list status but does not invent personal progress or score", () => {
     const entries = normalizeAnixartAccountList(payload()).snapshot.sourceEntries;
     expect(entries.map((entry) => entry.status)).toEqual(["WATCHING","PLANNING","COMPLETED"]);
@@ -78,6 +91,35 @@ describe("Anixart account import", () => {
     expect(entry?.favorite).toBe(true);
     expect(entry?.sourceMetadata?.favoriteKnown).toBe(true);
   });
+  it("merges same-status duplicate IDs instead of dropping richer metadata", () => {
+    const data = payload();
+    const minimal = { id: 20069, title_ru: "Звёздное дитя 3", title_original: "Oshi no Ko 3rd Season" };
+    const richer = {
+      id: 20069, title_ru: "Звёздное дитя 3", title_original: "Oshi no Ko 3rd Season",
+      title_alt: "[Oshi No Ko] Season 3", year: "2026", episodes_total: 11,
+      episodes_released: 8, duration: 23, genres: "драма, сэйнэн", studio: "Doga Kobo",
+      image: "https://s.anixmirai.com/posters/a.jpg", grade: 4.8, vote_count: 100,
+      your_vote: 4, is_favorite: true, last_view_episode: 8,
+    };
+    data.lists[0]!.items = [minimal, richer];
+
+    const result = normalizeAnixartAccountList(data);
+    expect(result.snapshot.anime).toHaveLength(3);
+    const anime = result.snapshot.anime.find((item) => item.id === "anixart:20069")!;
+    const entry = result.snapshot.sourceEntries.find((item) => item.animeId === "anixart:20069")!;
+    expect(anime.year).toBe(2026);
+    expect(anime.episodes).toBe(11);
+    expect(anime.genres).toEqual(["драма", "сэйнэн"]);
+    expect(anime.studios).toEqual([{ name: "Doga Kobo" }]);
+    expect(anime.providerScores?.anixart?.averageScore?.value).toBe(4.8);
+    expect(entry.score).toBe(8);
+    expect(entry.favorite).toBe(true);
+    expect(entry.progress).toBe(0);
+    expect(entry.sourceMetadata?.progressKnown).toBe(false);
+    expect(entry.sourceMetadata?.scoreKnown).toBe(true);
+    expect(entry.sourceMetadata?.favoriteKnown).toBe(true);
+  });
+
   it("skips malformed records and rejects duplicate IDs across conflicting lists", () => {
     const data = payload();
     data.lists[0]!.items.push({ title_ru: "No ID" });

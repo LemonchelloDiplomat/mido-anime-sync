@@ -157,6 +157,11 @@ function validateAnimeList(value: unknown): AnimeIdentity[] {
       if (!validPosterUrl) throw new Error(`Invalid anime poster URL: ${item.id}`);
     }
 
+    if (item.posterSource !== undefined && item.posterSource !== null &&
+      (typeof item.posterSource !== "string" || !item.posterSource.trim() || item.posterSource.length > 80)) {
+      throw new Error(`Invalid anime poster source: ${item.id}`);
+    }
+
     if (item.averageScore !== undefined && item.averageScore !== null &&
       (!Number.isFinite(item.averageScore) || item.averageScore < 0 || item.averageScore > 10)) {
       throw new Error(`Invalid anime average score: ${item.id}`);

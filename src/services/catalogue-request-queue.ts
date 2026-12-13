@@ -1,4 +1,4 @@
-type CatalogueProvider = "anilist" | "shikimori" | "myanimelist";
+type CatalogueProvider = "anilist" | "shikimori" | "myanimelist" | "kitsu";
 
 type QueueState = {
   tail: Promise<void>;
@@ -14,6 +14,7 @@ const MIN_INTERVAL_MS: Record<CatalogueProvider, number> = {
   anilist: IS_TEST ? 0 : 1_200,
   shikimori: IS_TEST ? 0 : 1_500,
   myanimelist: IS_TEST ? 0 : 500,
+  kitsu: IS_TEST ? 0 : 1_500,
 };
 
 const queues = new Map<CatalogueProvider, QueueState>();

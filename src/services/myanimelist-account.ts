@@ -120,9 +120,9 @@ export function parseMyAnimeListApiList(
     const list = raw.list_status;
     const id = "mal:" + node.id;
     const startDate = safeDate(node.start_date);
-    const updatedAt = list.updated_at && !Number.isNaN(Date.parse(list.updated_at))
-      ? new Date(list.updated_at).toISOString()
-      : exportedAt;
+    const updatedAtKnown = Boolean(list.updated_at && !Number.isNaN(Date.parse(list.updated_at)));
+    const updatedAt = updatedAtKnown ? new Date(list.updated_at!).toISOString() : exportedAt;
+    const averageScore = typeof node.mean === "number" && Number.isFinite(node.mean) && node.mean > 0 && node.mean <= 10 ? node.mean : null;
     const identity: AnimeIdentity = {
       id,
       titles: {
@@ -142,7 +142,8 @@ export function parseMyAnimeListApiList(
       ...(Number.isInteger(node.num_episodes) ? { episodes: node.num_episodes } : {}),
       ...(node.genres ? { genres: node.genres.map((genre) => genre.name).filter(Boolean) } : {}),
       posterUrl: node.main_picture?.large || node.main_picture?.medium || null,
-      averageScore: typeof node.mean === "number" ? node.mean : null,
+      posterSource: node.main_picture?.large || node.main_picture?.medium ? "MyAnimeList" : null,
+      averageScore,
       endDate: safeDate(node.end_date),
       ...(node.end_date ? { endDateParts: {
         year: Number(node.end_date.slice(0, 4)),
@@ -163,8 +164,8 @@ export function parseMyAnimeListApiList(
       licensors: (node.licensors ?? []).map((item) => ({ name: item.name, externalId: String(item.id) })),
       providerScores: {
         myanimelist: {
-          ...(typeof node.mean === "number" ? { meanScore: {
-            value: node.mean, scale: 10, normalizedValue: Math.round(node.mean * 1000) / 100, kind: "mean" as const,
+          ...(averageScore !== null ? { meanScore: {
+            value: averageScore, scale: 10, normalizedValue: Math.round(averageScore * 1000) / 100, kind: "mean" as const,
             voteCount: Number.isSafeInteger(node.num_scoring_users) ? node.num_scoring_users! : null,
           } } : {}),
           ...(Number.isSafeInteger(node.rank) ? { rank: node.rank } : {}),
@@ -192,10 +193,12 @@ export function parseMyAnimeListApiList(
       ...(mapAgeRating(node.rating) ? { ageRating: mapAgeRating(node.rating)! } : {}),
       ...(mapReleaseStatus(node.status) ? { releaseStatus: mapReleaseStatus(node.status)! } : {}),
     };
+    const progressKnown = Number.isSafeInteger(list.num_episodes_watched) && list.num_episodes_watched >= 0;
+    const scoreKnown = Number.isFinite(list.score) && list.score >= 0 && list.score <= 10;
     const entry: AnimeListEntry = {
       animeId: id,
       status: mapStatus(list.status, Boolean(list.is_rewatching)),
-      progress: Math.max(0, Number(list.num_episodes_watched) || 0),
+      progress: progressKnown ? list.num_episodes_watched : 0,
       score: list.score > 0 ? list.score * 10 : null,
       favorite: false,
       updatedAt,
@@ -206,6 +209,12 @@ export function parseMyAnimeListApiList(
         ...(safeDate(list.finish_date) ? { completedAt: safeDate(list.finish_date) } : {}),
       },
       sourceMetadata: {
+        statusKnown: true,
+        progressKnown,
+        scoreKnown,
+        favoriteKnown: false,
+        updatedAtKnown,
+
         originalStatus: list.status,
         originalScore: list.score,
         isRewatching: Boolean(list.is_rewatching),

@@ -107,16 +107,29 @@ function safeUrl(value, base = SITE) {
   } catch { return null; }
 }
 
+function posterWidthFromUrl(value) {
+  try {
+    const url = new URL(value, SITE);
+    const pathSize = url.pathname.match(/(?:^|[\/_-])(\d{2,4})x(\d{2,4})(?=$|[\/_.-])/i);
+    const queryWidth = Number(url.searchParams.get("w") || url.searchParams.get("width")) || 0;
+    return queryWidth || Number(pathSize?.[1]) || 0;
+  } catch {
+    return 0;
+  }
+}
+
 function posterFromCard(card) {
   const source = String(card || "");
   const candidates = [];
+  let order = 0;
+  const addCandidate = (value, width = 0, priority = 0) => {
+    if (!value) return;
+    candidates.push({ value, width: Math.max(width, posterWidthFromUrl(value)), priority, order: order++ });
+  };
   const tags = [...source.matchAll(/<[a-z][\w:-]*\b[^>]*>/gi)].map((match) => match[0]);
   const attributes = ["data-original", "data-original-src", "data-lazy-src", "data-src", "data-cfsrc", "data-image", "data-poster", "data-background", "data-bg", "src"];
   for (const tag of tags) {
-    for (const name of attributes) {
-      const value = attr(tag, name);
-      if (value) candidates.push(value);
-    }
+    attributes.forEach((name, index) => addCandidate(attr(tag, name), 0, attributes.length - index));
     for (const name of ["data-srcset", "srcset"]) {
       const value = attr(tag, name);
       if (!value) continue;
@@ -125,35 +138,39 @@ function posterFromCard(card) {
         const width = Number(descriptor?.replace(/w$/i, "")) || 0;
         return { url, width };
       }).filter((entry) => entry.url);
-      choices.sort((a, b) => b.width - a.width);
-      candidates.push(...choices.map((entry) => entry.url));
+      for (const choice of choices) addCandidate(choice.url, choice.width, 20);
     }
     const style = attr(tag, "style");
     const background = style.match(/(?:background(?:-image)?|--poster)\s*:\s*url\((['"]?)(.*?)\1\)/i)?.[2];
-    if (background) candidates.push(background);
+    addCandidate(background, 0, 1);
   }
   for (const match of source.matchAll(/\bstyle\s*=\s*(?:(['"])(.*?)\1|([^\s>]+))/gi)) {
     const style = match[2] ?? match[3] ?? "";
     const background = style.match(/(?:background(?:-image)?|--poster)\s*:\s*url\((['"]?)(.*?)\1\)/i)?.[2];
-    if (background) candidates.push(background);
+    addCandidate(background, 0, 1);
   }
+
+  const valid = [];
   for (const candidate of candidates) {
-    const value = decodeHtml(candidate).trim();
+    const value = decodeHtml(candidate.value).trim();
     if (!value || /^(?:data:|blob:|javascript:)/i.test(value) || /(?:placeholder|no[-_]?image|default[-_]?poster)/i.test(value)) continue;
-    const url = safeUrl(value);
-    if (url) {
-      // AnimeGO cards sometimes publish protocol-relative or plain HTTP CDN
-      // URLs. The local poster proxy intentionally accepts HTTPS only.
-      const parsed = new URL(url);
-      // A CDN origin by itself is not a poster. AnimeGO can emit it as a lazy-load placeholder.
-      if (parsed.pathname.length <= 1) continue;
-      const trustedImageHost = ["cdngos.com", "animego.me", "animego.org", "animego.online"]
-        .some((domain) => parsed.hostname === domain || parsed.hostname.endsWith("." + domain));
-      if (trustedImageHost && parsed.protocol === "http:") parsed.protocol = "https:";
-      return parsed.toString();
-    }
+    const safe = safeUrl(value);
+    if (!safe) continue;
+    const parsed = new URL(safe);
+    if (parsed.pathname.length <= 1) continue;
+    const trustedImageHost = ["cdngos.com", "animego.me", "animego.org", "animego.online"]
+      .some((domain) => parsed.hostname === domain || parsed.hostname.endsWith("." + domain));
+    if (trustedImageHost && parsed.protocol === "http:") parsed.protocol = "https:";
+    valid.push({ ...candidate, url: parsed.toString(), width: Math.max(candidate.width, posterWidthFromUrl(parsed.toString())) });
   }
-  return null;
+
+  if (valid.length === 0) return null;
+  // Prefer the largest explicitly advertised variant. If the page exposes no
+  // dimensions, retain the original data-original/data-src preference order.
+  const sized = valid.filter((candidate) => candidate.width > 0);
+  const pool = sized.length > 0 ? sized : valid;
+  pool.sort((a, b) => b.width - a.width || b.priority - a.priority || a.order - b.order);
+  return pool[0]?.url ?? null;
 }
 
 function ratingFromCard(card) {
@@ -357,7 +374,7 @@ function animeGoDetailField(html, label) {
       .replace(/^[\s:,-]+|[\s,;]+$/g, "").trim();
     if (value) return value;
   }
-  const nextLabel = /(?:>|\s)(?:Тип|Эпизоды|Статус|Жанр|Темы|Первоисточник|Сезон|Выпуск|Рейтинг MPAA|Возрастные ограничения|Возрастной рейтинг|Возрастное ограничение|Длительность|Студия)\s*:?\s*/ig;
+  const nextLabel = /(?:>|\s)(?:Тип|Эпизоды|Статус|Жанр|Темы|Первоисточник|Сезон|Выпуск|Рейтинг MPAA|Возрастные ограничения|Возрастной рейтинг|Возрастное ограничение|Длительность|Студия|Страна|Автор оригинала|Автор|Режиссёр|Режиссер|Сценарист|Композитор|Продюсер)\s*:?\s*/ig;
   nextLabel.lastIndex = valueStart;
   const next = nextLabel.exec(source);
   const valueEnd = next ? source.lastIndexOf("<", next.index) : source.length;
@@ -394,14 +411,21 @@ function animeGoAgeRating(value) {
 }
 
 function animeGoDate(value, jsonLdDate) {
+  const isValidDate = (candidate) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(candidate)) return false;
+    const parsed = new Date(candidate + "T00:00:00.000Z");
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === candidate;
+  };
   const iso = String(jsonLdDate || "").match(/\b(19|20)\d{2}-\d{2}-\d{2}\b/)?.[0];
-  if (iso) return iso;
+  if (iso && isValidDate(iso)) return iso;
   const text = String(value || "").toLowerCase();
   const match = text.match(/(?:с\s*)?(\d{1,2})\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\s+(\d{4})/i);
   if (!match) return null;
   const months = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
   const month = months.indexOf(match[2]) + 1;
-  return month > 0 ? match[3] + "-" + String(month).padStart(2,"0") + "-" + String(Number(match[1])).padStart(2,"0") : null;
+  if (month <= 0) return null;
+  const candidate = match[3] + "-" + String(month).padStart(2, "0") + "-" + String(Number(match[1])).padStart(2, "0");
+  return isValidDate(candidate) ? candidate : null;
 }
 
 function animeGoGenres(html, jsonLdGenres) {
@@ -438,6 +462,19 @@ export function parseAnimeGoDetail(html, url) {
     "MPAA",
   ].map((label) => animeGoDetailField(html, label)).find(Boolean) || "";
   const releaseText = animeGoDetailField(html, "Выпуск");
+  const themeText = animeGoDetailField(html, "Темы");
+  const sourceMaterial = animeGoDetailField(html, "Первоисточник");
+  const studioText = animeGoDetailField(html, "Студия");
+  const countryOfOrigin = animeGoDetailField(html, "Страна");
+  const seasonText = animeGoDetailField(html, "Сезон").toLowerCase();
+  const durationText = animeGoDetailField(html, "Длительность");
+  const staff = [
+    ...["Автор оригинала", "Автор"].flatMap((label) => animeGoDetailField(html, label).split(/[,·]/).map((name) => name.trim()).filter(Boolean).map((name) => ({ name, role: "author" }))),
+    ...["Режиссёр", "Режиссер"].flatMap((label) => animeGoDetailField(html, label).split(/[,·]/).map((name) => name.trim()).filter(Boolean).map((name) => ({ name, role: "director" }))),
+    ...animeGoDetailField(html, "Сценарист").split(/[,·]/).map((name) => name.trim()).filter(Boolean).map((name) => ({ name, role: "screenplay" })),
+    ...animeGoDetailField(html, "Композитор").split(/[,·]/).map((name) => name.trim()).filter(Boolean).map((name) => ({ name, role: "music" })),
+  ];
+  const producers = animeGoDetailField(html, "Продюсер").split(/[,·]/).map((name) => name.trim()).filter(Boolean).map((name) => ({ name }));
   const yearFromJsonLd = Number(String(jsonLd.datePublished || "").slice(0, 4)) || null;
   const yearFromRelease = Number(releaseText.match(/\b(?:19|20)\d{2}\b/)?.[0]) || null;
   const year = yearFromJsonLd || yearFromRelease || null;
@@ -450,9 +487,20 @@ export function parseAnimeGoDetail(html, url) {
   const format = animeGoFormat(typeText);
   const ageRating = animeGoAgeRating(ageText);
   const releaseStatus = animeGoReleaseStatus(statusText);
+  const season = /зим|winter/.test(seasonText) ? "WINTER" : /весн|spring/.test(seasonText) ? "SPRING" : /лет|summer/.test(seasonText) ? "SUMMER" : /осен|fall|autumn/.test(seasonText) ? "FALL" : null;
+  const seasonYear = Number(seasonText.match(/\b(?:19|20)\d{2}\b/)?.[0]) || null;
+  const durationMinutes = Number(durationText.match(/\d+/)?.[0]) || null;
+  const themes = [...new Set(themeText.split(/[,·]/).map((value) => value.trim()).filter(Boolean))];
+  const studios = [...new Set(studioText.split(/[,·]/).map((value) => value.trim()).filter(Boolean))].map((name) => ({ name }));
   const startDate = animeGoDate(releaseText, jsonLd.datePublished);
   const episodeCount = Number(jsonLd.numberOfEpisodes) || Number(animeGoDetailField(html, "Эпизоды").match(/\d+/)?.[0]) || null;
   const alternateName = String(jsonLd.alternateName || "");
+  const description = stripTags(attr(descTag, "content")) || null;
+  const startDateParts = startDate ? {
+    year: Number(startDate.slice(0, 4)),
+    month: Number(startDate.slice(5, 7)),
+    day: Number(startDate.slice(8, 10)),
+  } : undefined;
   return {
     provider: "animego",
     externalId: id,
@@ -460,7 +508,7 @@ export function parseAnimeGoDetail(html, url) {
     title,
     alternativeTitles: [alternateName].filter(Boolean),
     posterUrl: poster,
-    description: stripTags(attr(descTag, "content")) || null,
+    description,
     year,
     episodeCount,
     rating,
@@ -471,14 +519,26 @@ export function parseAnimeGoDetail(html, url) {
       year,
       ...(format ? { format } : {}),
       episodes: episodeCount,
+      synopsis: description,
+      ...(startDateParts ? { startDateParts } : {}),
       genres,
+      ...(themes.length ? { themes } : {}),
+      ...(studios.length ? { studios } : {}),
+      ...(staff.length ? { staff } : {}),
+      ...(producers.length ? { producers } : {}),
+      ...(sourceMaterial ? { sourceMaterial } : {}),
+      ...(countryOfOrigin ? { countryOfOrigin } : {}),
+      ...(durationMinutes ? { durationMinutes } : {}),
+      ...(season ? { season } : {}),
+      ...(seasonYear ? { seasonYear } : {}),
       ageRating,
       posterUrl: poster,
+      posterSource: poster ? "AnimeGO" : null,
       averageScore: rating,
       ...(typeof rating === "number" ? { providerScores: { animego: {
         averageScore: { value: rating, scale: 10, normalizedValue: Math.round(rating * 1000) / 100, kind: "average" },
       } } } : {}),
-      providerMetadata: { animego: { rawAgeRating: ageRating ?? null, releaseStatus: releaseStatus ?? null } },
+      providerMetadata: { animego: { rawAgeRating: ageRating ?? null, releaseStatus: releaseStatus ?? null, rawSeason: seasonText || null, rawStudio: studioText || null, rawSourceMaterial: sourceMaterial || null } },
       startDate,
       ...(releaseStatus ? { releaseStatus } : {}),
     },

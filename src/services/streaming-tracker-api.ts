@@ -146,7 +146,7 @@ export function normalizeYummyLists(payload:YummyRawLists):Array<{anime:AnimeIde
     ...(numberValue(objectValue(nested.remote_ids).myanimelist_id)!==null?{myanimelist:String(numberValue(objectValue(nested.remote_ids).myanimelist_id))}:{}),
     ...(numberValue(objectValue(nested.remote_ids).shikimori_id)!==null?{shikimori:String(numberValue(objectValue(nested.remote_ids).shikimori_id))}:{}),
    },
-   year,episodes,posterUrl:poster,
+   year,episodes,posterUrl:poster,posterSource:poster?"YummyAnime":null,
    ...(format?{format}:{}),
    ...(genres.length?{genres}:{}),
    ...(ageRating?{ageRating}:{}),
@@ -154,7 +154,7 @@ export function normalizeYummyLists(payload:YummyRawLists):Array<{anime:AnimeIde
    ...(startDate?{startDate}:{}),
    ...(releaseStatus?{releaseStatus}:{}),
   };
-  const entry:AnimeListEntry={animeId:anime.id,status,progress,score,favorite:Boolean(favoriteValue),updatedAt:textValue(row.updated_at,row.updatedAt,row.date)||new Date(0).toISOString(),source:"yummyanime",sourceMetadata:{progressKnown:rawProgress!==null,scoreKnown:rawScore!==null&&rawScore>0,favoriteKnown}};
+  const entry:AnimeListEntry={animeId:anime.id,status,progress,score,favorite:Boolean(favoriteValue),updatedAt:textValue(row.updated_at,row.updatedAt,row.date)||new Date(0).toISOString(),source:"yummyanime",sourceMetadata:{listId,progressKnown:rawProgress!==null,scoreKnown:rawScore!==null&&rawScore>0,favoriteKnown}};
   result.push({anime,entry});
  }
  return result;

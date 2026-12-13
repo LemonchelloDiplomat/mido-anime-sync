@@ -1,5 +1,11 @@
 import type { AnimeIdentity, AnimeProviderScore, ServiceId } from "./types.js";
 
+function mergeStringArrays(fallback?: string[], preferred?: string[]): string[] {
+  return [...new Set([...(fallback ?? []), ...(preferred ?? [])]
+    .map((value) => value.trim())
+    .filter(Boolean))];
+}
+
 export function createAnimeProviderScore(
   value: number,
   scale: number,
@@ -16,25 +22,95 @@ export function createAnimeProviderScore(
   };
 }
 
+function isPositiveScoreMetric(value: unknown): value is { value: number; normalizedValue: number } {
+  if (!value || typeof value !== "object") return false;
+  const metric = value as Record<string, unknown>;
+  return typeof metric.value === "number" && Number.isFinite(metric.value) && metric.value > 0 &&
+    typeof metric.normalizedValue === "number" && Number.isFinite(metric.normalizedValue) && metric.normalizedValue > 0;
+}
+
+function mergeTitles(
+  fallback: AnimeIdentity["titles"] | undefined,
+  preferred: AnimeIdentity["titles"] | undefined,
+): AnimeIdentity["titles"] {
+  const result: AnimeIdentity["titles"] = {
+    ...(fallback ?? { synonyms: [] }),
+    ...(preferred ?? {}),
+    synonyms: mergeStringArrays(fallback?.synonyms, preferred?.synonyms),
+  };
+  for (const key of ["romaji", "english", "native", "russian"] as const) {
+    const preferredValue = preferred?.[key]?.trim();
+    const fallbackValue = fallback?.[key]?.trim();
+    if (preferredValue) result[key] = preferredValue;
+    else if (fallbackValue) result[key] = fallbackValue;
+    else delete result[key];
+  }
+  return result;
+}
+
+function mergeExternalIds(
+  fallback: AnimeIdentity["externalIds"] | undefined,
+  preferred: AnimeIdentity["externalIds"] | undefined,
+): AnimeIdentity["externalIds"] {
+  const result: AnimeIdentity["externalIds"] = {};
+  for (const service of ["myanimelist", "anilist", "shikimori", "anixart", "animego", "yummyanime"] as const) {
+    const preferredId = preferred?.[service]?.trim();
+    const fallbackId = fallback?.[service]?.trim();
+    if (preferredId) result[service] = preferredId;
+    else if (fallbackId) result[service] = fallbackId;
+  }
+  return result;
+}
+
+function mergeProviderScoreMetrics(
+  fallback: Record<string, unknown> | undefined,
+  preferred: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  const result = mergeNonNullRecord(fallback, preferred);
+  for (const key of ["averageScore", "meanScore"] as const) {
+    const metric = result[key];
+    if (metric === null || metric === undefined || isPositiveScoreMetric(metric)) continue;
+    const fallbackMetric = fallback?.[key];
+    if (isPositiveScoreMetric(fallbackMetric)) result[key] = fallbackMetric;
+    else delete result[key];
+  }
+  return result;
+}
+
 const ARRAY_FIELDS = ["genres", "themes", "demographics"] as const;
 const NAMED_FIELDS = ["studios", "producers", "licensors", "staff"] as const;
 const STRUCTURED_FIELDS = new Set([
   "id", "titles", "externalIds", ...ARRAY_FIELDS, "tags", ...NAMED_FIELDS,
-  "providerScores", "providerMetadata",
+  "providerScores", "providerMetadata", "posterUrl", "posterSource",
 ]);
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
 
 function mergeNonNullRecord<T extends object>(
   fallback: T | undefined,
   preferred: T | undefined,
 ): T {
   const fallbackRecord = (fallback ?? {}) as Record<string, unknown>;
-  const result: Record<string, unknown> = { ...fallbackRecord, ...((preferred ?? {}) as Record<string, unknown>) };
-  for (const [key, value] of Object.entries(result)) {
+  const preferredRecord = (preferred ?? {}) as Record<string, unknown>;
+  const result: Record<string, unknown> = { ...fallbackRecord };
+
+  for (const [key, value] of Object.entries(preferredRecord)) {
+    const fallbackValue = fallbackRecord[key];
     if (value === null || value === undefined) {
-      const fallbackValue = fallbackRecord[key];
-      if (fallbackValue !== null && fallbackValue !== undefined) result[key] = fallbackValue;
+      if (fallbackValue === null || fallbackValue === undefined) result[key] = value;
+      continue;
     }
+    // Provider payloads can contain nested objects. A partial refresh must not
+    // discard sibling fields from the same provider's previously stored data.
+    result[key] = isPlainRecord(value) && isPlainRecord(fallbackValue)
+      ? mergeNonNullRecord(fallbackValue, value)
+      : value;
   }
+
   return result as T;
 }
 
@@ -54,6 +130,23 @@ export function mergeAnimeMetadata(
   const fallback = preferIncoming ? existing : incoming;
   const merged = { ...fallback, ...preferred, id: existing.id };
 
+  // Keep the poster URL and its provenance together. If the preferred record
+  // supplies the same URL without provenance, retain provenance from the
+  // matching fallback URL rather than attaching a source to a different image.
+  const preferredPoster = typeof preferred.posterUrl === "string" && preferred.posterUrl.trim()
+    ? preferred.posterUrl
+    : null;
+  const fallbackPoster = typeof fallback.posterUrl === "string" && fallback.posterUrl.trim()
+    ? fallback.posterUrl
+    : null;
+  const posterOwner = preferredPoster ? preferred : fallbackPoster ? fallback : null;
+  const selectedPoster = preferredPoster ?? fallbackPoster;
+  const matchingPosterSource = preferredPoster && fallbackPoster === preferredPoster
+    ? fallback.posterSource
+    : null;
+  merged.posterUrl = selectedPoster;
+  merged.posterSource = posterOwner?.posterSource?.trim() || matchingPosterSource?.trim() || null;
+
   // Null is common in partial catalog responses. Preserve a known scalar value
   // rather than interpreting an unavailable field as an explicit deletion.
   const mergedRecord = merged as unknown as Record<string, unknown>;
@@ -62,10 +155,25 @@ export function mergeAnimeMetadata(
   for (const key of new Set([...Object.keys(existing), ...Object.keys(incoming)])) {
     if (STRUCTURED_FIELDS.has(key)) continue;
     const value = preferredRecord[key];
-    if ((value === null || value === undefined) &&
-      fallbackRecord[key] !== null && fallbackRecord[key] !== undefined) {
-      mergedRecord[key] = fallbackRecord[key];
-    }
+    const isMissing = (candidate: unknown): boolean =>
+      candidate === null || candidate === undefined ||
+      (typeof candidate === "string" && candidate.trim().length === 0) ||
+      (key === "format" && candidate === "UNKNOWN") ||
+      ((key === "year" || key === "episodes" || key === "durationMinutes" || key === "seasonYear" || key === "averageScore") &&
+        typeof candidate === "number" && (!Number.isFinite(candidate) || candidate <= 0));
+    if (!isMissing(value)) continue;
+    const fallbackValue = fallbackRecord[key];
+    if (!isMissing(fallbackValue)) mergedRecord[key] = fallbackValue;
+    else if (key === "format") mergedRecord[key] = "UNKNOWN";
+    else if (key !== "id") mergedRecord[key] = null;
+  }
+
+  // Anime catalog averages are positive when rated. A zero value represents an
+  // unavailable/unrated score and must not surface as a real 0/10 rating.
+  if (typeof merged.averageScore === "number" && (!Number.isFinite(merged.averageScore) || merged.averageScore <= 0)) {
+    merged.averageScore = typeof fallback.averageScore === "number" && Number.isFinite(fallback.averageScore) && fallback.averageScore > 0
+      ? fallback.averageScore
+      : null;
   }
 
   for (const field of ARRAY_FIELDS) {
@@ -100,13 +208,8 @@ export function mergeAnimeMetadata(
     if (values.length) Object.assign(merged, { [field]: values });
   }
 
-  merged.titles = {
-    ...incoming.titles,
-    ...existing.titles,
-    ...(preferIncoming ? incoming.titles : existing.titles),
-    synonyms: [...new Set([...(existing.titles.synonyms ?? []), ...(incoming.titles.synonyms ?? [])])],
-  };
-  merged.externalIds = { ...incoming.externalIds, ...existing.externalIds };
+  merged.titles = mergeTitles(fallback.titles, preferred.titles);
+  merged.externalIds = mergeExternalIds(fallback.externalIds, preferred.externalIds);
 
   const scoreProviders = new Set<ServiceId>([
     ...Object.keys(existing.providerScores ?? {}) as ServiceId[],
@@ -117,7 +220,15 @@ export function mergeAnimeMetadata(
     for (const provider of scoreProviders) {
       const preferredMetrics = preferIncoming ? incoming.providerScores?.[provider] : existing.providerScores?.[provider];
       const fallbackMetrics = preferIncoming ? existing.providerScores?.[provider] : incoming.providerScores?.[provider];
-      merged.providerScores[provider] = mergeNonNullRecord(fallbackMetrics, preferredMetrics);
+      const mergedMetrics = mergeProviderScoreMetrics(
+        fallbackMetrics as Record<string, unknown> | undefined,
+        preferredMetrics as Record<string, unknown> | undefined,
+      );
+      if (Object.keys(mergedMetrics).length > 0) {
+        merged.providerScores[provider] = mergedMetrics as NonNullable<NonNullable<AnimeIdentity["providerScores"]>[ServiceId]>;
+      } else {
+        delete merged.providerScores[provider];
+      }
     }
   }
 
@@ -143,7 +254,7 @@ export function mergeAnimeMetadata(
  * from its native scale through normalizedValue (0-100).
  */
 export function getAnimePosterScore(anime: AnimeIdentity): number | null {
-  if (typeof anime.averageScore === "number" && Number.isFinite(anime.averageScore)) {
+  if (typeof anime.averageScore === "number" && Number.isFinite(anime.averageScore) && anime.averageScore > 0) {
     return Math.max(0, Math.min(10, anime.averageScore));
   }
 
@@ -152,9 +263,26 @@ export function getAnimePosterScore(anime: AnimeIdentity): number | null {
   ];
   for (const provider of priority) {
     const metric = anime.providerScores?.[provider]?.averageScore;
-    if (metric && Number.isFinite(metric.normalizedValue)) {
+    if (metric && Number.isFinite(metric.normalizedValue) && metric.normalizedValue > 0 && metric.value > 0) {
       return Math.max(0, Math.min(10, metric.normalizedValue / 10));
     }
   }
   return null;
+}
+
+
+/** Select the best canonical display title for the active interface language. */
+export function getAnimeTitleForLocale(
+  anime: AnimeIdentity,
+  locale: "ru" | "en" | "ja",
+): string {
+  const titles = anime.titles;
+  const preferred = locale === "ru"
+    ? [titles.russian, titles.english, titles.romaji, titles.native]
+    : locale === "ja"
+      ? [titles.native, titles.romaji, titles.english, titles.russian]
+      : [titles.english, titles.romaji, titles.russian, titles.native];
+  const available = [...preferred, ...titles.synonyms];
+  return available.find((value) => typeof value === "string" && value.trim())?.trim() ??
+    (locale === "ja" ? "タイトルなし" : locale === "en" ? "Untitled" : "Без названия");
 }

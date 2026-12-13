@@ -12,8 +12,96 @@ const sample = {
 
 describe("durable provider write queue", () => {
   afterEach(async () => {
-    const queue = new DurableProviderWriteQueue();
-    for (const job of await queue.list()) await queue.remove(job.id);
+    for (const provider of ["animego", "yummyanime"] as const) {
+      const queue = new DurableProviderWriteQueue(provider);
+      for (const job of await queue.list()) await queue.remove(job.id);
+    }
+  });
+
+  it("persists YummyAnime status and favorite writes in a separate durable queue", async () => {
+    const queue = new DurableProviderWriteQueue("yummyanime");
+    const status = await queue.enqueue({
+      provider: "yummyanime",
+      kind: "status",
+      externalId: "yummy-123",
+      payload: { listId: 0, status: "WATCHING" },
+    });
+    const favorite = await queue.enqueue({
+      provider: "yummyanime",
+      kind: "favorite",
+      externalId: "yummy-123",
+      payload: { favorite: true },
+    });
+    const anotherQueue = new DurableProviderWriteQueue("animego");
+    expect((await queue.list()).map(job => job.id)).toEqual([status.id, favorite.id]);
+    expect(await anotherQueue.list()).toHaveLength(0);
+  });
+
+  it("coalesces YummyAnime writes by field without dropping the other field", async () => {
+    const queue = new DurableProviderWriteQueue("yummyanime");
+    await queue.enqueue({
+      provider: "yummyanime",
+      kind: "status",
+      externalId: "yummy-456",
+      payload: { listId: 1, status: "PLANNING" },
+    });
+    const latestStatus = await queue.enqueue({
+      provider: "yummyanime",
+      kind: "status",
+      externalId: "yummy-456",
+      payload: { listId: 0, status: "WATCHING" },
+    });
+    const favorite = await queue.enqueue({
+      provider: "yummyanime",
+      kind: "favorite",
+      externalId: "yummy-456",
+      payload: { favorite: false },
+    });
+    const queuedIds = (await queue.list()).map(job => job.id);
+    expect(queuedIds).toHaveLength(2);
+    expect(queuedIds).toContain(latestStatus.id);
+    expect(queuedIds).toContain(favorite.id);
+  });
+
+  it("validates YummyAnime list IDs and only permits status/favorite writes", async () => {
+    const queue = new DurableProviderWriteQueue("yummyanime");
+    await expect(queue.enqueue({
+      provider: "yummyanime", kind: "status", externalId: "123",
+      payload: { listId: -1, status: "WATCHING" },
+    })).rejects.toThrow("list ID is invalid");
+    await expect(queue.enqueue({
+      provider: "yummyanime", kind: "favorite", externalId: "123",
+      payload: {},
+    })).rejects.toThrow();
+    await expect(queue.enqueue({
+      provider: "yummyanime", kind: "rating", externalId: "123",
+      payload: { rating: 8 },
+    } as never)).rejects.toThrow("only status and favorite");
+  });
+
+  it("recovers interrupted YummyAnime writes after an application restart", async () => {
+    const queue = new DurableProviderWriteQueue("yummyanime");
+    const job = await queue.enqueue({
+      provider: "yummyanime",
+      kind: "status",
+      externalId: "yummy-789",
+      payload: { listId: 2, status: "COMPLETED" },
+    });
+    const db = await import("idb");
+    const handle = await db.openDB("mido-anime-sync-provider-write-queue-yummyanime", 1);
+    await handle.put("jobs", {
+      ...job,
+      state: "processing" as const,
+      updatedAt: new Date(Date.now() - 3 * 60 * 1000).toISOString(),
+    });
+    handle.close();
+
+    expect(await queue.recoverInterrupted()).toBe(1);
+    expect((await queue.list())[0]).toMatchObject({
+      provider: "yummyanime",
+      state: "pending",
+      lastError: expect.stringContaining("restart"),
+    });
   });
 
   it("persists jobs and retries transient failures with backoff", async () => {

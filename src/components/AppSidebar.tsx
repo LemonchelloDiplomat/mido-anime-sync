@@ -9,56 +9,57 @@ import {
   Settings,
   type LucideIcon,
 } from "lucide-react";
+import { translate, type AppLocale } from "../i18n.js";
 
 export type AppPage = "home" | "library" | "catalog" | "sync" | "data" | "connections" | "history" | "settings";
 
 type AppSidebarProps = {
   activePage: AppPage;
+  locale: AppLocale;
   settingsLabel: string;
   onNavigate: (page: AppPage) => void;
 };
 
-const navigation: Array<{ id: AppPage; label: string; icon: LucideIcon }> = [
-  { id: "home", label: "Главная", icon: Home },
-  { id: "library", label: "Моя библиотека", icon: LibraryBig },
-  { id: "catalog", label: "Каталог", icon: Compass },
-  { id: "sync", label: "Центр синхронизации", icon: RefreshCw },
-  { id: "data", label: "Импорт и обслуживание", icon: Database },
-  { id: "connections", label: "Подключения", icon: Plug },
-  { id: "history", label: "История синхронизации", icon: History },
+const navigation: Array<{ id: AppPage; key: string; icon: LucideIcon }> = [
+  { id: "home", key: "home", icon: Home },
+  { id: "library", key: "library", icon: LibraryBig },
+  { id: "catalog", key: "catalog", icon: Compass },
+  { id: "sync", key: "sync", icon: RefreshCw },
+  { id: "data", key: "data", icon: Database },
+  { id: "connections", key: "connections", icon: Plug },
+  { id: "history", key: "history", icon: History },
 ];
 
-export function AppSidebar({
-  activePage,
-  settingsLabel,
-  onNavigate,
-}: AppSidebarProps) {
+export function AppSidebar({ activePage, locale, settingsLabel, onNavigate }: AppSidebarProps) {
   return (
     <aside className="sidebar">
       <div className="brand">
         <div className="brand-logo">M</div>
         <div className="brand-copy">
           <h2>Mido Anime Sync</h2>
-          <span>ANIME SYNC</span>
+          <span>{translate(locale, "common", "brandTagline")}</span>
         </div>
       </div>
 
-      <div className="menu-label">РАБОЧЕЕ ПРОСТРАНСТВО</div>
-      <nav className="navigation" aria-label="Основная навигация">
-        {navigation.map(({ id, label, icon: Icon }) => (
-          <button
-            className={`nav-item ${activePage === id ? "active" : ""}`}
-            key={id}
-            type="button"
-            aria-current={activePage === id ? "page" : undefined}
-            aria-label={label}
-            title={label}
-            onClick={() => onNavigate(id)}
-          >
-            <Icon size={18} aria-hidden="true" />
-            <span>{label}</span>
-          </button>
-        ))}
+      <div className="menu-label">{translate(locale, "common", "workspaceLabel")}</div>
+      <nav className="navigation" aria-label={translate(locale, "common", "mainNavigation")}>
+        {navigation.map(({ id, key, icon: Icon }) => {
+          const label = translate(locale, "common", key);
+          return (
+            <button
+              className={`nav-item ${activePage === id ? "active" : ""}`}
+              key={id}
+              type="button"
+              aria-current={activePage === id ? "page" : undefined}
+              aria-label={label}
+              title={label}
+              onClick={() => onNavigate(id)}
+            >
+              <Icon size={18} aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          );
+        })}
       </nav>
 
       <div className="sidebar-bottom">

@@ -7,6 +7,8 @@ import {
   shikimoriTitleLookupProvider,
   aniListTitleLookupProvider,
   myAnimeListTitleLookupProvider,
+  mapCatalogueMetadataLookupRow,
+  createDefaultMetadataLookupProviders,
 } from "../src/services/anime-metadata-enrichment.js";
 
 afterEach(() => {
@@ -26,6 +28,64 @@ function anime(id: string, service: ServiceId, externalId: string, overrides: Pa
 }
 
 describe("external ID metadata enrichment", () => {
+  it("treats zero MAL and Shikimori catalogue scores as unavailable", () => {
+    const mal = mapCatalogueMetadataLookupRow("myanimelist", {
+      mal_id: 123,
+      title: "Unrated MAL title",
+      score: 0,
+    });
+    const shikimori = mapCatalogueMetadataLookupRow("shikimori", {
+      id: 456,
+      name: "Unrated Shikimori title",
+      score: 0,
+    });
+    expect(mal?.averageScore).toBeUndefined();
+    expect(mal?.providerScores?.myanimelist?.averageScore).toBeUndefined();
+    expect(shikimori?.averageScore).toBeUndefined();
+    expect(shikimori?.providerScores?.shikimori?.averageScore).toBeUndefined();
+  });
+
+  it("prefers WebP poster variants and labels MAL/Shikimori poster provenance", () => {
+    const mal = mapCatalogueMetadataLookupRow("myanimelist", {
+      mal_id: 123,
+      title: "WebP poster",
+      images: {
+        webp: { large_image_url: "https://img.example/poster.webp" },
+        jpg: { large_image_url: "https://img.example/poster.jpg" },
+      },
+    });
+    const shikimori = mapCatalogueMetadataLookupRow("shikimori", {
+      id: 456,
+      name: "Shikimori poster",
+      poster: { original: "https://img.example/shiki.jpg" },
+    });
+
+    expect(mal).toMatchObject({ posterUrl: "https://img.example/poster.webp", posterSource: "MyAnimeList" });
+    expect(shikimori).toMatchObject({ posterUrl: "https://img.example/shiki.jpg", posterSource: "Shikimori" });
+  });
+
+  it("omits zero AniList averages from title lookup results", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+      data: { Page: { media: [{
+        id: 500,
+        title: { romaji: "Unrated title" },
+        averageScore: 0,
+        meanScore: 0,
+      }] } },
+    }), { status: 200, headers: { "Content-Type": "application/json" } })));
+    const rows = await aniListTitleLookupProvider.searchByTitle("Unrated title");
+    expect(rows[0]?.averageScore).toBeUndefined();
+    expect(rows[0]?.providerScores?.anilist?.averageScore).toBeUndefined();
+    expect(rows[0]?.providerScores?.anilist?.meanScore).toBeUndefined();
+  });
+
+  it("includes every supported catalogue source in the default enrichment registry", () => {
+    expect(createDefaultMetadataLookupProviders().map((provider) => provider.service)).toEqual([
+      "anilist", "myanimelist", "shikimori", "animego", "yummyanime",
+    ]);
+    expect(createDefaultMetadataLookupProviders().map((provider) => provider.service)).not.toContain("anixart");
+  });
+
   it("discovers missing provider IDs using title, year and format evidence", async () => {
     const source = anime("animego:214", "animego", "214", { externalIds: { animego: "214" } });
     const candidate = anime("anilist:999", "anilist", "999");
@@ -131,7 +191,10 @@ describe("external ID metadata enrichment", () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const request = JSON.parse(String(init?.body ?? "{}")) as { query?: string; variables?: Record<string, unknown> };
       expect(request.query).toContain("idMal");
-      expect(request.query).not.toContain("staff");
+      expect(request.query).toContain("staff");
+      expect(request.query).toContain("tags");
+      expect(request.query).toContain("meanScore");
+      expect(request.query).toContain("bannerImage");
       expect(request.variables).toEqual({ search: "Example Anime" });
       return new Response(JSON.stringify({ data: { Page: { media: [{
         id: 456,
@@ -139,9 +202,29 @@ describe("external ID metadata enrichment", () => {
         title: { romaji: "Example Anime", english: "Example Anime", native: "例" },
         synonyms: ["Example"],
         format: "TV",
+        status: "FINISHED",
         episodes: 12,
         seasonYear: 2013,
-        startDate: { year: 2013 },
+        startDate: { year: 2013, month: 4, day: 5 },
+        endDate: { year: 2013, month: 6, day: 28 },
+        averageScore: 82,
+        meanScore: 79,
+        description: "A detailed AniList synopsis.",
+        season: "SPRING",
+        duration: 24,
+        countryOfOrigin: "JP",
+        source: "MANGA",
+        bannerImage: "https://example.test/banner.jpg",
+        favourites: 321,
+        popularity: 654,
+        genres: ["Action", "Drama"],
+        tags: [
+          { name: "Revenge", category: "Theme", rank: 80, isGeneralSpoiler: false, isAdultSpoiler: false },
+          { name: "Shounen", category: "Demographic", rank: 90, isGeneralSpoiler: false, isAdultSpoiler: false },
+        ],
+        studios: { nodes: [{ id: 7, name: "Studio Example", isAnimationStudio: true }] },
+        staff: { edges: [{ role: "Director", node: { id: 8, name: { full: "Example Director" } } }] },
+        coverImage: { extraLarge: "https://example.test/poster.jpg", large: "https://example.test/poster-small.jpg" },
       }] } } }), { status: 200 });
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -153,6 +236,31 @@ describe("external ID metadata enrichment", () => {
       year: 2013,
       format: "TV",
       episodes: 12,
+      startDate: "2013-04-05",
+      endDate: "2013-06-28",
+      season: "SPRING",
+      seasonYear: 2013,
+      durationMinutes: 24,
+      countryOfOrigin: "JP",
+      sourceMaterial: "MANGA",
+      synopsis: "A detailed AniList synopsis.",
+      posterUrl: "https://example.test/poster.jpg",
+      posterSource: "AniList",
+      bannerUrl: "https://example.test/banner.jpg",
+      averageScore: 8.2,
+      genres: ["Action", "Drama"],
+      themes: ["Revenge"],
+      demographics: ["Shounen"],
+      studios: [{ name: "Studio Example", externalId: "7" }],
+      staff: [{ name: "Example Director", externalId: "8", role: "Director" }],
+      providerScores: {
+        anilist: {
+          averageScore: { value: 82, scale: 100, normalizedValue: 82, kind: "average" },
+          meanScore: { value: 79, scale: 100, normalizedValue: 79, kind: "mean" },
+          popularity: 654,
+          favorites: 321,
+        },
+      },
     });
   });
 
@@ -565,4 +673,102 @@ describe("external ID metadata enrichment", () => {
     expect(failedSearch).toHaveBeenCalled();
   });
 
+});
+
+
+describe("catalogue metadata normalization", () => {
+  it("maps rich MyAnimeList metadata without losing provider-native score details", () => {
+    const mapped = mapCatalogueMetadataLookupRow("myanimelist", {
+      mal_id: 123,
+      title: "Kimi no Koto ga Da大大大大好きな100人の彼女",
+      title_english: "The 100 Girlfriends Who Really, Really, Really, Really, Really Love You",
+      title_japanese: "君のことが大大大大大好きな100人の彼女",
+      title_synonyms: ["Hyakkano"],
+      type: "TV",
+      episodes: 12,
+      duration: "23 min per ep",
+      score: 8.2,
+      scored_by: 12345,
+      rating: "PG-13 - Teens 13 or older",
+      aired: { from: "2023-10-08T00:00:00+00:00", to: "2023-12-24T00:00:00+00:00" },
+      images: { jpg: { large_image_url: "https://example.test/poster.jpg" } },
+      synopsis: "A sample synopsis.",
+      genres: [{ name: "Comedy" }, { name: "Romance" }],
+      studios: [{ mal_id: 1, name: "Bibury Animation Studios" }],
+      producers: [{ mal_id: 2, name: "Producer" }],
+      source: "Manga",
+      status: "Finished Airing",
+    });
+
+    expect(mapped).toMatchObject({
+      id: "metadata:myanimelist:123",
+      year: 2023,
+      format: "TV",
+      episodes: 12,
+      durationMinutes: 23,
+      startDate: "2023-10-08T00:00:00+00:00",
+      endDate: "2023-12-24T00:00:00+00:00",
+      posterUrl: "https://example.test/poster.jpg",
+      synopsis: "A sample synopsis.",
+      genres: ["Comedy", "Romance"],
+      studios: [{ name: "Bibury Animation Studios", externalId: "1" }],
+      sourceMaterial: "Manga",
+      ageRating: "PG13",
+      releaseStatus: "RELEASED",
+      providerScores: {
+        myanimelist: {
+          averageScore: {
+            value: 8.2,
+            scale: 10,
+            voteCount: 12345,
+          },
+        },
+      },
+    });
+    expect(mapped?.titles.synonyms).toContain("Hyakkano");
+  });
+
+  it("maps Shikimori Russian titles, posters, dates and score data", () => {
+    const mapped = mapCatalogueMetadataLookupRow("shikimori", {
+      id: 456,
+      name: "Sankarea",
+      russian: "Санка Рэа",
+      english: "Sankarea: Undying Love",
+      japanese: "さんかれあ",
+      synonyms: ["Sanka Rea"],
+      kind: "tv",
+      episodes: 12,
+      episodes_aired: 12,
+      score: 7.3,
+      rates_count: 2500,
+      aired_on: "2012-04-06",
+      released_on: "2012-06-29",
+      poster: { original: "https://example.test/shikimori-poster.jpg" },
+      description: "Shikimori synopsis.",
+      genres: [{ name: "Comedy" }, { name: "Horror" }],
+      studios: [{ id: 7, name: "Studio Deen" }],
+      status: "released",
+      season: "spring_2012",
+    });
+
+    expect(mapped).toMatchObject({
+      id: "metadata:shikimori:456",
+      year: 2012,
+      format: "TV",
+      episodes: 12,
+      episodesAired: 12,
+      startDate: "2012-04-06",
+      endDate: "2012-06-29",
+      posterUrl: "https://example.test/shikimori-poster.jpg",
+      synopsis: "Shikimori synopsis.",
+      genres: ["Comedy", "Horror"],
+      studios: [{ name: "Studio Deen", externalId: "7" }],
+      releaseStatus: "RELEASED",
+      season: "SPRING",
+      seasonYear: 2012,
+    });
+    expect(mapped?.titles.russian).toBe("Санка Рэа");
+    expect(mapped?.titles.synonyms).toContain("Санка Рэа");
+    expect(mapped?.providerScores?.shikimori?.averageScore?.voteCount).toBe(2500);
+  });
 });

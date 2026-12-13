@@ -2,6 +2,18 @@ import { describe, expect, it } from "vitest";
 import { parseShikimoriAccountList } from "../src/services/shikimori-account.js";
 
 describe("Shikimori expanded metadata mapping", () => {
+  it("does not turn an unrated Shikimori score of zero into a catalogue rating", () => {
+    const snapshot = parseShikimoriAccountList([{
+      id: 8,
+      status: "watching",
+      score: 0,
+      episodes: 0,
+      anime: { id: 186, name: "Unrated title", score: "0" },
+    }]);
+    expect(snapshot.anime[0]?.averageScore).toBeNull();
+    expect(snapshot.anime[0]?.providerScores?.shikimori?.averageScore).toBeUndefined();
+  });
+
   it("stores source-specific rating, themes, studios, season and release details", () => {
     const snapshot = parseShikimoriAccountList([{
       id: 7,

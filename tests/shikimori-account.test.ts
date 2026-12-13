@@ -37,13 +37,14 @@ describe("Shikimori account list importer", () => {
     expect(snapshot.anime[0]).toMatchObject({
       id: "shikimori:32998",
       externalIds: { shikimori: "32998", myanimelist: "32998" },
-      titles: { romaji: "91 Days", synonyms: ["91 день"] },
+      titles: { romaji: "91 Days", russian: "91 день", synonyms: ["91 день"] },
       format: "TV",
       year: 2016,
       startDate: "2016-07-09",
       episodes: 12,
       averageScore: 7.82,
       posterUrl: "https://shikimori.io/system/animes/original/32998.jpg?1711937952",
+      posterSource: "Shikimori",
     });
     expect(snapshot.entries[0]).toMatchObject({
       animeId: "shikimori:32998",
@@ -53,7 +54,16 @@ describe("Shikimori account list importer", () => {
       source: "shikimori",
       updatedAt: "2026-11-11T14:25:08.296Z",
       sharedMetadata: { rewatchCount: 0 },
-      sourceMetadata: { shikimoriRateId: 219694778, rewatches: 0, text: "" },
+      sourceMetadata: {
+        statusKnown: true,
+        progressKnown: true,
+        scoreKnown: true,
+        favoriteKnown: false,
+        updatedAtKnown: true,
+        shikimoriRateId: 219694778,
+        rewatches: 0,
+        text: "",
+      },
     });
     expect(snapshot.sourceEntries).toEqual(snapshot.entries);
   });

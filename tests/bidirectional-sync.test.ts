@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAdvanceSyncBaseline, createBidirectionalSyncPlan } from "../src/core/bidirectional-sync.js";
+import { canAdvanceSyncBaseline, createBidirectionalSyncPlan, verifyProviderEntry } from "../src/core/bidirectional-sync.js";
 import type { AnimeIdentity, AnimeListEntry, AnimeSnapshotV4 } from "../src/core/types.js";
 
 function anime(id: string, mal = "10", al = "20"): AnimeIdentity {
@@ -150,7 +150,7 @@ describe("bidirectional sync planner", () => {
     expect(plan.localUpdates[0]?.entry.progress).toBe(9);
   });
 
-  it("detects concurrent edits to the same field even when timestamps differ", () => {
+  it("uses the newest timestamp when both sides changed the same field since the baseline", () => {
     const localAnime = anime("local:10");
     const baseline = entry(localAnime.id, "myanimelist", "2026-11-15T10:00:00.000Z", { progress: 3 });
     const plan = createBidirectionalSyncPlan(
@@ -158,10 +158,38 @@ describe("bidirectional sync planner", () => {
       remoteSnapshot([anime("mal:10")], [entry("mal:10", "myanimelist", "2026-11-16T10:00:00.000Z", { progress: 7 })]),
       "mal",
     );
-    expect(plan.conflicts).toHaveLength(1);
-    expect(plan.conflicts[0]).toMatchObject({ field: "progress", reason: "both_changed", baselineValue: 3 });
-    expect(plan.remoteUpdates).toHaveLength(0);
+    expect(plan.conflicts).toHaveLength(0);
+    expect(plan.remoteUpdates).toHaveLength(1);
+    expect(plan.remoteUpdates[0]?.entry.progress).toBe(5);
     expect(plan.localUpdates).toHaveLength(0);
+  });
+
+  it("imports the remote value when the remote timestamp is newer and both sides changed", () => {
+    const localAnime = anime("local:10");
+    const baseline = entry(localAnime.id, "myanimelist", "2026-11-15T10:00:00.000Z", { progress: 3 });
+    const plan = createBidirectionalSyncPlan(
+      [{ anime: localAnime, entry: entry(localAnime.id, "local", "2026-11-16T10:00:00.000Z", { progress: 5 }), baseline }],
+      remoteSnapshot([anime("mal:10")], [entry("mal:10", "myanimelist", "2026-11-17T10:00:00.000Z", { progress: 7 })]),
+      "mal",
+    );
+    expect(plan.conflicts).toHaveLength(0);
+    expect(plan.localUpdates).toHaveLength(1);
+    expect(plan.localUpdates[0]?.entry.progress).toBe(7);
+    expect(plan.remoteUpdates).toHaveLength(0);
+  });
+
+  it("keeps equal-timestamp concurrent edits unresolved instead of guessing", () => {
+    const localAnime = anime("local:10");
+    const baseline = entry(localAnime.id, "myanimelist", "2026-11-15T10:00:00.000Z", { progress: 3 });
+    const timestamp = "2026-11-17T10:00:00.000Z";
+    const plan = createBidirectionalSyncPlan(
+      [{ anime: localAnime, entry: entry(localAnime.id, "local", timestamp, { progress: 5 }), baseline }],
+      remoteSnapshot([anime("mal:10")], [entry("mal:10", "myanimelist", timestamp, { progress: 7 })]),
+      "mal",
+    );
+    expect(plan.conflicts).toMatchObject([{ field: "progress", reason: "same_timestamp", baselineValue: 3 }]);
+    expect(plan.localUpdates).toHaveLength(0);
+    expect(plan.remoteUpdates).toHaveLength(0);
   });
 
   it("rejects duplicate external IDs instead of choosing an arbitrary match", () => {
@@ -379,7 +407,7 @@ describe("shared metadata bidirectional sync", () => {
     expect(plan.localUpdates[0]?.entry.sharedMetadata?.completedAt).toBe("2025-02-01");
   });
 
-  it("blocks concurrent changes to the same shared field", () => {
+  it("uses last-modified-wins for concurrent changes to shared metadata", () => {
     const localAnime = anime("local:conflict");
     const baseline = entry(localAnime.id, "myanimelist", "2026-11-15T10:00:00.000Z", {
       sharedMetadata: { rewatchCount: 1 },
@@ -396,14 +424,9 @@ describe("shared metadata bidirectional sync", () => {
       "mal",
     );
 
-    expect(plan.conflicts).toMatchObject([{
-      field: "rewatchCount",
-      localValue: 2,
-      remoteValue: 4,
-      baselineValue: 1,
-      reason: "both_changed",
-    }]);
-    expect(plan.remoteUpdates).toHaveLength(0);
+    expect(plan.conflicts).toHaveLength(0);
+    expect(plan.remoteUpdates).toHaveLength(1);
+    expect(plan.remoteUpdates[0]?.entry.sharedMetadata?.rewatchCount).toBe(2);
     expect(plan.localUpdates).toHaveLength(0);
   });
 
@@ -438,3 +461,34 @@ describe("shared metadata bidirectional sync", () => {
     expect(plan.unchanged).toBe(1);
   });
 });
+
+
+describe("provider write read-back verification", () => {
+  it("compares MAL scores at the provider's ten-point precision", () => {
+    const expected = entry("anime-1", "local", "2026-11-15T10:00:00.000Z", { score: 85 });
+    const actual = entry("anime-1", "myanimelist", "2026-11-15T10:00:01.000Z", { score: 90 });
+    expect(verifyProviderEntry("mal", expected, actual)).toEqual([]);
+  });
+
+  it("reports mismatched status, progress and score after a successful HTTP response", () => {
+    const expected = entry("anime-1", "local", "2026-11-15T10:00:00.000Z", {
+      status: "COMPLETED", progress: 12, score: 90,
+    });
+    const actual = entry("anime-1", "myanimelist", "2026-11-15T10:00:01.000Z", {
+      status: "WATCHING", progress: 8, score: 70,
+    });
+    expect(verifyProviderEntry("mal", expected, actual)).toEqual([
+      "status: expected COMPLETED, received WATCHING",
+      "progress: expected 12, received 8",
+      "score: expected 90, received 70",
+    ]);
+  });
+
+  it("verifies AniList favorites but does not require unsupported MAL favorites", () => {
+    const expected = entry("anime-1", "local", "2026-11-15T10:00:00.000Z", { favorite: true });
+    const actual = entry("anime-1", "anilist", "2026-11-15T10:00:01.000Z", { favorite: false });
+    expect(verifyProviderEntry("anilist", expected, actual)).toContain("favorite: expected true, received false");
+    expect(verifyProviderEntry("mal", expected, actual)).toEqual([]);
+  });
+});
+

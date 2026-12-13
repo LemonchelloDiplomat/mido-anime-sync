@@ -34,6 +34,7 @@ function videoData(value: unknown): JsonRecord {
 }
 
 function number(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
   const parsed = typeof value === "number" ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
@@ -67,7 +68,7 @@ function titleFrom(rawValue: unknown): StreamingTitle | null {
   const title = text(raw.title);
   const url = safeHttpUrl(raw.anime_url || raw.url || (text(raw.alias) ? "/catalog/item/" + text(raw.alias) : id ? "/catalog/item/" + id : ""));
   const rawRating = number(record(raw.rating)?.average ?? raw.rating);
-  const rating = rawRating !== null && rawRating >= 0 && rawRating <= 10 ? rawRating : null;
+  const rating = rawRating !== null && rawRating > 0 && rawRating <= 10 ? rawRating : null;
   if (!id || !title || !url) return null;
   const alternatives = Array.isArray(raw.other_titles)
     ? raw.other_titles.map(text).filter(Boolean)
@@ -107,6 +108,83 @@ function mapFormat(value: unknown): AnimeIdentity["format"] {
   }
 }
 
+function mapSeason(value: unknown): AnimeIdentity["season"] {
+  const normalized = text(value).toLowerCase();
+  if (normalized.includes("winter") || normalized.includes("зим")) return "WINTER";
+  if (normalized.includes("spring") || normalized.includes("вес")) return "SPRING";
+  if (normalized.includes("summer") || normalized.includes("лет")) return "SUMMER";
+  if (normalized.includes("fall") || normalized.includes("autumn") || normalized.includes("осен")) return "FALL";
+  return null;
+}
+
+function mapAgeRating(value: unknown): AnimeIdentity["ageRating"] {
+  const normalized = text(value).toUpperCase().replace(/[^A-Z0-9+]/g, "");
+  if (normalized === "G") return "G";
+  if (normalized === "PG") return "PG";
+  if (normalized === "PG13") return "PG13";
+  if (normalized === "R17" || normalized === "R17+") return "R17";
+  if (normalized === "R+") return "R+";
+  if (normalized === "RX") return "RX";
+  return null;
+}
+
+function mapCompanies(value: unknown, defaultRole?: string) {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => {
+    const row = record(item);
+    const name = text(row?.name ?? row?.title ?? item);
+    if (!name) return null;
+    const id = row?.id ?? row?.company_id;
+    const role = text(row?.role) || defaultRole;
+    return {
+      name,
+      ...(id !== undefined && id !== null && String(id).trim() ? { externalId: String(id) } : {}),
+      ...(role ? { role } : {}),
+    };
+  }).filter((item): item is NonNullable<typeof item> => item !== null);
+}
+
+function mapTags(value: unknown, category?: string) {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => {
+    const row = record(item);
+    const name = text(row?.title ?? row?.name ?? item);
+    if (!name) return null;
+    const resolvedCategory = text(row?.category) || category;
+    return {
+      name,
+      ...(resolvedCategory ? { category: resolvedCategory } : {}),
+      ...(typeof row?.rank === "number" ? { rank: row.rank } : {}),
+      ...(typeof row?.is_spoiler === "boolean" ? { isSpoiler: row.is_spoiler } : {}),
+      ...(typeof row?.is_adult === "boolean" ? { isAdult: row.is_adult } : {}),
+    };
+  }).filter((item): item is NonNullable<typeof item> => item !== null);
+}
+
+function mapStaff(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => {
+    const row = record(item);
+    const name = text(row?.name ?? row?.title ?? item);
+    if (!name) return null;
+    const id = row?.id ?? row?.staff_id;
+    return {
+      name,
+      ...(id !== undefined && id !== null && String(id).trim() ? { externalId: String(id) } : {}),
+      ...(text(row?.role) ? { role: text(row?.role) } : {}),
+      ...(text(row?.language) ? { language: text(row?.language) } : {}),
+    };
+  }).filter((item): item is NonNullable<typeof item> => item !== null);
+}
+
+function dateValue(...values: unknown[]): string | null {
+  for (const value of values) {
+    const candidate = text(value);
+    if (candidate && /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(candidate)) return candidate;
+  }
+  return null;
+}
+
 function mapStatus(value: unknown): AnimeIdentity["releaseStatus"] {
   switch (text(value).toLowerCase()) {
     case "ongoing": return "ONGOING";
@@ -122,14 +200,37 @@ function identityFrom(rawValue: unknown): AnimeIdentity | null {
   if (!raw || !title) return null;
   const ids = record(raw.remote_ids) || {};
   const genres = Array.isArray(raw.genres)
-    ? raw.genres.map((item) => text(record(item)?.title)).filter(Boolean)
+    ? raw.genres.map((item) => text(record(item)?.title ?? record(item)?.name ?? item)).filter(Boolean)
     : [];
-  const rating = number(record(raw.rating)?.average ?? raw.rating);
+  const rawRating = number(record(raw.rating)?.average ?? raw.rating);
+  const rating = rawRating !== null && rawRating > 0 && rawRating <= 10 ? rawRating : null;
+  const episodes = record(raw.episodes);
+  const seasonRaw = raw.season ?? raw.season_name;
+  const season = mapSeason(seasonRaw);
+  const seasonYear = number(raw.season_year) ?? (Number(text(seasonRaw).match(/\d{4}/)?.[0]) || null);
+  const startDate = dateValue(raw.start_date, raw.aired_on, raw.first_air_date);
+  const endDate = dateValue(raw.end_date, raw.released_on, raw.last_air_date);
+  const durationRaw = raw.duration_minutes ?? raw.duration;
+  const durationText = text(durationRaw);
+  const durationMinutes = number(durationRaw) ?? (Number(durationText.match(/\d+/)?.[0]) || null);
+  const english = text(raw.title_english ?? raw.english_title ?? raw.english) || undefined;
+  const russian = text(raw.title_russian ?? raw.russian_title ?? raw.russian) || undefined;
+  const native = text(raw.japanese ?? raw.native_title ?? raw.original_title) || undefined;
+  const studios = mapCompanies(raw.studios, "studio");
+  const producers = mapCompanies(raw.producers, "producer");
+  const licensors = mapCompanies(raw.licensors, "licensor");
+  const staff = mapStaff(raw.staff ?? raw.people);
+  const tags = mapTags(raw.tags, "tag");
+  const themes = mapTags(raw.themes, "theme").map((tag) => tag.name);
+  const demographics = mapTags(raw.demographics, "demographic").map((tag) => tag.name);
+  const ageRating = mapAgeRating(raw.age_rating ?? raw.rating_age ?? raw.content_rating);
   return {
     id: "yummyanime:" + title.externalId,
     titles: {
       romaji: title.title,
-      ...(text(raw.original_title) ? { native: text(raw.original_title) } : {}),
+      ...(english ? { english } : {}),
+      ...(native ? { native } : {}),
+      ...(russian ? { russian } : {}),
       synonyms: title.alternativeTitles,
     },
     externalIds: {
@@ -140,9 +241,28 @@ function identityFrom(rawValue: unknown): AnimeIdentity | null {
     year: title.year ?? null,
     ...(mapFormat(raw.type) ? { format: mapFormat(raw.type)! } : {}),
     episodes: title.episodeCount ?? null,
+    ...(number(episodes?.aired ?? raw.episodes_aired) !== null ? { episodesAired: number(episodes?.aired ?? raw.episodes_aired)! } : {}),
+    ...(durationMinutes ? { durationMinutes } : {}),
+    ...(startDate ? { startDate } : {}),
+    ...(endDate ? { endDate } : {}),
+    ...(season ? { season } : {}),
+    ...(seasonYear ? { seasonYear } : {}),
     genres,
+    ...(tags.length ? { tags } : {}),
+    ...(themes.length ? { themes } : {}),
+    ...(demographics.length ? { demographics } : {}),
+    ...(studios.length ? { studios } : {}),
+    ...(producers.length ? { producers } : {}),
+    ...(licensors.length ? { licensors } : {}),
+    ...(staff.length ? { staff } : {}),
+    ...(ageRating ? { ageRating } : {}),
     synopsis: title.description ?? null,
+    ...(text(raw.background) ? { background: text(raw.background) } : {}),
+    ...(text(raw.banner ?? raw.banner_url) ? { bannerUrl: text(raw.banner ?? raw.banner_url) } : {}),
+    ...(text(raw.source) ? { sourceMaterial: text(raw.source) } : {}),
+    ...(text(raw.country ?? raw.country_of_origin) ? { countryOfOrigin: text(raw.country ?? raw.country_of_origin) } : {}),
     posterUrl: title.posterUrl ?? null,
+    posterSource: title.posterUrl ? "YummyAnime" : null,
     averageScore: rating,
     ...(rating !== null ? { providerScores: { yummyanime: {
       averageScore: { value: rating, scale: 10, normalizedValue: Math.round(rating * 1000) / 100, kind: "average" as const },
@@ -153,6 +273,8 @@ function identityFrom(rawValue: unknown): AnimeIdentity | null {
         animeStatus: record(raw.anime_status)?.alias ?? null,
         remoteIds: ids,
         rawRating: record(raw.rating)?.average ?? raw.rating ?? null,
+        season: seasonRaw ?? null,
+        ageRating: raw.age_rating ?? raw.rating_age ?? raw.content_rating ?? null,
       },
     },
     ...(mapStatus(record(raw.anime_status)?.alias) ? { releaseStatus: mapStatus(record(raw.anime_status)?.alias)! } : {}),
@@ -291,19 +413,32 @@ export function parseYummyAccountSnapshot(
       : statusId === 3 ? "DROPPED"
       : statusId === 5 ? "ON_HOLD"
       : null;
+    if (statusId !== null && !status) {
+      throw new Error("YummyAnime вернул неизвестный статус списка: " + statusId);
+    }
     if (!status) continue;
     const timestamp = number(outer?.date ?? raw?.date);
-    const updatedAt = timestamp ? new Date(timestamp * 1000).toISOString() : exportedAt;
+    const updatedAtKnown = timestamp !== null && timestamp > 0;
+    const updatedAt = updatedAtKnown ? new Date(timestamp! * 1000).toISOString() : exportedAt;
+    const rawProgress = number(userList.progress ?? userList.watched_episodes);
+    const progressKnown = rawProgress !== null && Number.isSafeInteger(rawProgress) && rawProgress >= 0;
+    const rawScore = number(user.rate);
+    const scoreKnown = rawScore !== null && rawScore >= 0 && rawScore <= 10;
+    const favoriteKnown = typeof userList.is_fav === "boolean";
     const entry: AnimeListEntry = {
       animeId: identity.id,
       status,
-      progress: Math.max(0, number(userList.progress ?? userList.watched_episodes) || 0),
-      score: (number(user.rate) || 0) > 0 ? Math.round((number(user.rate) || 0) * 10) : null,
-      favorite: Boolean(userList.is_fav),
+      progress: progressKnown ? rawProgress : 0,
+      score: scoreKnown && rawScore! > 0 ? Math.round(rawScore! * 10) : null,
+      favorite: favoriteKnown ? userList.is_fav as boolean : false,
       updatedAt,
       source: "yummyanime",
       sourceMetadata: {
         yummyanimeListId: statusId,
+        progressKnown,
+        scoreKnown,
+        favoriteKnown,
+        updatedAtKnown,
         originalScore: user.rate ?? null,
         scoreScale: 10,
       },
@@ -326,7 +461,7 @@ export function parseYummyWatchHistory(
   payload: unknown,
   exportedAt = new Date().toISOString(),
 ): AnimeSnapshotV4 {
-  const grouped = new Map<string, { anime: AnimeIdentity; progress: number; updatedAt: string; videoIds: string[]; time: number; duration: number }>();
+  const grouped = new Map<string, { anime: AnimeIdentity; progress: number; updatedAt: string; updatedAtKnown: boolean; videoIds: string[]; time: number; duration: number }>();
   for (const row of parseRows(payload)) {
     const raw = record(row);
     if (!raw) continue;
@@ -337,12 +472,14 @@ export function parseYummyWatchHistory(
     const key = String(id);
     const poster = posterUrl(raw.poster);
     const timestamp = number(raw.date ?? raw.updated_at);
-    const updatedAt = timestamp ? new Date(timestamp * 1000).toISOString() : exportedAt;
+    const updatedAtKnown = timestamp !== null && timestamp > 0;
+    const updatedAt = updatedAtKnown ? new Date(timestamp! * 1000).toISOString() : exportedAt;
     const anime: AnimeIdentity = {
       id: "yummyanime:" + key,
       titles: { romaji: title, synonyms: [] },
       externalIds: { yummyanime: key },
       posterUrl: poster,
+      posterSource: poster ? "YummyAnime" : null,
       episodes: null,
     };
     const existing = grouped.get(key);
@@ -350,11 +487,12 @@ export function parseYummyWatchHistory(
     const time = Math.max(0, number(raw.end_time ?? raw.time) || 0);
     const duration = Math.max(0, number(raw.duration) || 0);
     if (!existing) {
-      grouped.set(key, { anime, progress: episode, updatedAt, videoIds: videoId ? [videoId] : [], time, duration });
+      grouped.set(key, { anime, progress: episode, updatedAt, updatedAtKnown, videoIds: videoId ? [videoId] : [], time, duration });
     } else {
       existing.progress = Math.max(existing.progress, episode);
-      if (Date.parse(updatedAt) > Date.parse(existing.updatedAt)) {
+      if (updatedAtKnown && (!existing.updatedAtKnown || Date.parse(updatedAt) > Date.parse(existing.updatedAt))) {
         existing.updatedAt = updatedAt;
+        existing.updatedAtKnown = true;
         existing.time = time;
         existing.duration = duration;
       }
@@ -371,7 +509,16 @@ export function parseYummyWatchHistory(
     favorite: false,
     updatedAt: item.updatedAt,
     source: "yummyanime",
-    sourceMetadata: { videoIds: item.videoIds, lastPositionSeconds: item.time, lastDurationSeconds: item.duration },
+    sourceMetadata: {
+      statusKnown: false,
+      progressKnown: true,
+      scoreKnown: false,
+      favoriteKnown: false,
+      updatedAtKnown: item.updatedAtKnown,
+      videoIds: item.videoIds,
+      lastPositionSeconds: item.time,
+      lastDurationSeconds: item.duration,
+    },
   }));
   return {
     schemaVersion: 4,

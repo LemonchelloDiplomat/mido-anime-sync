@@ -184,21 +184,25 @@ export function parseShikimoriAccountList(
 
     const id = "shikimori:" + animeData.id;
     const airedOn = safeDate(animeData.aired_on);
-    const updatedAt = raw.updated_at && Number.isFinite(Date.parse(raw.updated_at))
-      ? new Date(raw.updated_at).toISOString()
-      : exportedAt;
-    const averageScore = finiteNumber(animeData.score);
+    const updatedAtKnown = Boolean(raw.updated_at && Number.isFinite(Date.parse(raw.updated_at)));
+    const updatedAt = updatedAtKnown ? new Date(raw.updated_at!).toISOString() : exportedAt;
+    const rawAverageScore = finiteNumber(animeData.score);
+    const averageScore = rawAverageScore !== null && rawAverageScore > 0 && rawAverageScore <= 10 ? rawAverageScore : null;
     const myanimelistId = normalizeMyAnimeListId(
       animeData.myanimelist_id ?? animeData.mal_id ?? animeData.malId,
     );
     const season = mapSeason(animeData.season);
     const genreRows = animeData.genres ?? [];
+    const posterUrl = normalizePoster(
+      animeData.image?.original || animeData.image?.preview || animeData.image?.x96,
+    );
     const identity: AnimeIdentity = {
       id,
       titles: {
         romaji: animeData.name,
         ...(animeData.english ? { english: animeData.english } : {}),
         ...(animeData.japanese ? { native: animeData.japanese } : {}),
+        ...(animeData.russian ? { russian: animeData.russian } : {}),
         synonyms: [...new Set([...(animeData.synonyms ?? []), ...(animeData.russian ? [animeData.russian] : [])])],
       },
       externalIds: {
@@ -249,15 +253,16 @@ export function parseShikimoriAccountList(
           raw: animeData.raw_metadata ?? null,
         },
       },
-      posterUrl: normalizePoster(
-        animeData.image?.original || animeData.image?.preview || animeData.image?.x96,
-      ),
+      posterUrl,
+      posterSource: posterUrl ? "Shikimori" : null,
     };
     const personalScore = finiteNumber(raw.score);
+    const progressKnown = typeof raw.episodes === "number" && Number.isSafeInteger(raw.episodes) && raw.episodes >= 0;
+    const scoreKnown = personalScore !== null && personalScore >= 0 && personalScore <= 10;
     const entry: AnimeListEntry = {
       animeId: id,
       status: mapStatus(raw.status),
-      progress: Math.max(0, finiteNumber(raw.episodes) ?? 0),
+      progress: progressKnown ? raw.episodes! : 0,
       score: personalScore !== null && personalScore > 0 ? personalScore * 10 : null,
       favorite: false,
       updatedAt,
@@ -266,8 +271,14 @@ export function parseShikimoriAccountList(
         rewatchCount: Math.max(0, Number(raw.rewatches) || 0),
       },
       sourceMetadata: {
+        statusKnown: true,
+        progressKnown,
+        scoreKnown,
+        favoriteKnown: false,
+        updatedAtKnown,
+
         shikimoriRateId: raw.id,
-        originalScore: raw.score ?? 0,
+        originalScore: raw.score ?? null,
         scoreScale: 10,
         rewatches: raw.rewatches ?? 0,
         text: raw.text ?? "",

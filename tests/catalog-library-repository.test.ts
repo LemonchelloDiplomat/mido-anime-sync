@@ -108,6 +108,105 @@ afterEach(async () => {
 });
 
 describe("CatalogLibraryRepository", () => {
+  it("enriches an existing catalog record instead of replacing it with a partial save", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      await adapter.saveAnime({
+        id: catalogId,
+        titles: { english: "Test anime", romaji: "Test anime", synonyms: ["Localized title"] },
+        externalIds: {
+          anilist: "200",
+          shikimori: "300",
+          anixart: "400",
+          animego: "500",
+          yummyanime: "600",
+        },
+        genres: ["Drama"],
+        synopsis: "Enriched synopsis",
+        posterUrl: "https://images.example.test/anime/100.jpg",
+        posterSource: "AniList",
+        providerScores: {
+          anilist: { averageScore: { value: 82, scale: 100, normalizedValue: 82, kind: "average", voteCount: 900 } },
+        },
+      });
+      const saved = await storage.getCatalogAnime(catalogId);
+      expect(saved?.identity).toMatchObject({
+        titles: { english: "Test anime", synonyms: ["Localized title"] },
+        externalIds: {
+          myanimelist: "100",
+          anilist: "200",
+          shikimori: "300",
+          anixart: "400",
+          animego: "500",
+          yummyanime: "600",
+        },
+        episodes: 12,
+        genres: ["Drama"],
+        synopsis: "Enriched synopsis",
+        posterUrl: "https://images.example.test/anime/100.jpg",
+        posterSource: "AniList",
+        providerScores: { anilist: { averageScore: { value: 82, voteCount: 900 } } },
+      });
+    } finally {
+      adapter.close();
+    }
+  });
+
+
+  it("preserves existing metadata and rejects provider ID replacement on partial metadata updates", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      await adapter.saveAnime({
+        id: catalogId,
+        titles: { english: "Test anime", synonyms: [] },
+        externalIds: { myanimelist: "100" },
+        episodes: 12,
+        synopsis: "Previously imported synopsis",
+        providerMetadata: {
+          anixart: {
+            category: "TV",
+            details: { ageRating: "16+", country: "JP" },
+          },
+        },
+      });
+
+      await adapter.updateAnimeMetadata(catalogId, {
+        id: catalogId,
+        titles: { english: "Test anime", synonyms: ["New alias"] },
+        externalIds: { anilist: "200" },
+        providerMetadata: {
+          anixart: { details: { country: "JP" } },
+        },
+      });
+
+      expect(await adapter.getAnime(catalogId)).toMatchObject({
+        externalIds: { myanimelist: "100", anilist: "200" },
+        episodes: 12,
+        synopsis: "Previously imported synopsis",
+        titles: { synonyms: ["New alias"] },
+        providerMetadata: {
+          anixart: {
+            category: "TV",
+            details: { ageRating: "16+", country: "JP" },
+          },
+        },
+      });
+
+      await expect(adapter.updateAnimeMetadata(catalogId, {
+        id: catalogId,
+        titles: { english: "Conflicting response", synonyms: [] },
+        externalIds: { myanimelist: "999" },
+      })).rejects.toThrow(/External ID conflict for myanimelist/);
+      expect((await adapter.getAnime(catalogId))?.externalIds.myanimelist).toBe("100");
+    } finally {
+      adapter.close();
+    }
+  });
+
   it("opens only an existing v1 migration sandbox and reads migrated records", async () => {
     const name = await createSandbox();
     const repository = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
@@ -313,6 +412,7 @@ describe("CatalogLibraryRepository", () => {
         status: "COMPLETED", progress: 12, score: 90, favorite: true,
       });
 
+
       const operation = {
         id: "adapter-operation", sessionId: "adapter-session", provider: "mal" as const,
         direction: "local" as const, kind: "update" as const, animeId: catalogId,
@@ -457,14 +557,46 @@ describe("CatalogLibraryRepository", () => {
     const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
     try {
       await storage.replaceSidecarCollection("otherStore:appMetadata", [{ key: "theme", value: "dark", updatedAt: "old" }]);
-      await storage.replaceSidecarCollection("otherStore:syncOperations", [
-        { id: "old-pending", sessionId: "old-session", provider: "mal", status: "pending", createdAt: "old", updatedAt: "old" },
-      ]);
+      await adapter.saveSyncOperations([{
+        id: "old-pending", sessionId: "old-session", provider: "mal", direction: "local",
+        kind: "update", animeId: catalogId,
+        entry: {
+          animeId: catalogId, source: "local", status: "WATCHING", progress: 3,
+          score: null, favorite: false, updatedAt: "2026-12-08T09:00:00.000Z",
+        },
+        status: "pending", attempts: 0,
+        createdAt: "2026-12-08T09:00:00.000Z", updatedAt: "2026-12-08T09:00:00.000Z",
+      }]);
+      await adapter.saveSyncSession({
+        sessionId: "old-session", provider: "mal", status: "running",
+        startedAt: "2026-12-08T09:00:00.000Z", operationCount: 1, succeededCount: 0,
+        failedCount: 0, pendingCount: 1, unchangedCount: 0, conflictCount: 0, recoveredCount: 0,
+      });
       const anime = {
         id: "mido:restored" as CatalogAnimeId,
         titles: { english: "Restored anime", synonyms: ["Alias"] },
-        externalIds: { myanimelist: "200" },
+        externalIds: {
+          myanimelist: "200",
+          anilist: "201",
+          shikimori: "202",
+          anixart: "203",
+          animego: "204",
+          yummyanime: "205",
+        },
         episodes: 24,
+        genres: ["Drama", "Mystery"],
+        synopsis: "Complete metadata round-trip synopsis",
+        posterUrl: "https://images.example.test/restored-poster.jpg",
+        posterSource: "AniList",
+        providerScores: {
+          anilist: { averageScore: { value: 82, scale: 100, normalizedValue: 82, kind: "average", voteCount: 900 } },
+          anixart: { averageScore: { value: 4, scale: 5, normalizedValue: 80, kind: "average", voteCount: 1200 } },
+        },
+        providerMetadata: {
+          anixart: { category: "TV", details: { ageRating: "16+", country: "JP" } },
+        },
+        studios: [{ name: "Studio Test", role: "Animation" }],
+        staff: [{ name: "Staff Test", role: "Director" }],
       };
       const localEntry = {
         animeId: anime.id, source: "local" as const, status: "WATCHING" as const,
@@ -475,6 +607,13 @@ describe("CatalogLibraryRepository", () => {
         progress: 4, score: 8, favorite: false, updatedAt: "2026-12-08T09:00:00.000Z",
         sourceMetadata: { externalId: "200", providerEntryId: 987, scoreScale: 10 },
       };
+      const otherProviderEntries = [
+        { animeId: anime.id, source: "anilist" as const, status: "COMPLETED" as const, progress: 24, score: 92, favorite: true, updatedAt: "2026-12-08T09:30:00.000Z", sourceMetadata: { externalId: "201" } },
+        { animeId: anime.id, source: "shikimori" as const, status: "ON_HOLD" as const, progress: 8, score: null, favorite: false, updatedAt: "2026-12-08T09:31:00.000Z", sourceMetadata: { externalId: "202" } },
+        { animeId: anime.id, source: "anixart" as const, status: "PLANNING" as const, progress: 0, score: 75, favorite: false, updatedAt: "2026-12-08T09:32:00.000Z", sourceMetadata: { externalId: "203" } },
+        { animeId: anime.id, source: "animego" as const, status: "WATCHING" as const, progress: 6, score: 80, favorite: false, updatedAt: "2026-12-08T09:33:00.000Z", sourceMetadata: { externalId: "204" } },
+        { animeId: anime.id, source: "yummyanime" as const, status: "DROPPED" as const, progress: 3, score: 65, favorite: true, updatedAt: "2026-12-08T09:34:00.000Z", sourceMetadata: { externalId: "205" } },
+      ];
       const operation = {
         id: "restored-op", sessionId: "restored-session", provider: "mal" as const,
         direction: "local" as const, kind: "update" as const, animeId: anime.id,
@@ -491,7 +630,7 @@ describe("CatalogLibraryRepository", () => {
         exportedAt: "2026-12-08T10:00:00.000Z",
         anime: [anime],
         entries: [localEntry],
-        sourceEntries: [localEntry, providerEntry],
+        sourceEntries: [localEntry, providerEntry, ...otherProviderEntries],
         conflictResolutions: [{
           animeId: anime.id, status: "WATCHING", fingerprint: "source-fingerprint",
           resolvedAt: "2026-12-08T10:00:00.000Z",
@@ -503,23 +642,74 @@ describe("CatalogLibraryRepository", () => {
       await adapter.restoreSnapshot(snapshot);
 
       expect(await adapter.getAll()).toHaveLength(1);
-      expect(await adapter.getAnime(anime.id)).toMatchObject({ titles: anime.titles });
+      expect(await adapter.getAnime(anime.id)).toMatchObject({
+        titles: anime.titles,
+        externalIds: anime.externalIds,
+        episodes: 24,
+        genres: ["Drama", "Mystery"],
+        synopsis: "Complete metadata round-trip synopsis",
+        posterUrl: "https://images.example.test/restored-poster.jpg",
+        posterSource: "AniList",
+        providerScores: {
+          anilist: { averageScore: { value: 82, voteCount: 900 } },
+          anixart: { averageScore: { value: 4, voteCount: 1200 } },
+        },
+        providerMetadata: { anixart: { category: "TV", details: { ageRating: "16+", country: "JP" } } },
+        studios: [{ name: "Studio Test", role: "Animation" }],
+        staff: [{ name: "Staff Test", role: "Director" }],
+      });
+      const exported = await adapter.snapshot();
+      expect(exported.anime[0]).toMatchObject({
+        externalIds: anime.externalIds,
+        posterUrl: anime.posterUrl,
+        posterSource: anime.posterSource,
+        providerMetadata: anime.providerMetadata,
+        staff: anime.staff,
+        studios: anime.studios,
+      });
+
+      const secondName = await createSandbox();
+      const secondStorage = await CatalogLibraryRepository.openExistingMigrationSandbox(secondName);
+      const secondAdapter = new CatalogLibraryAnimeRepositoryAdapter(secondStorage);
+      try {
+        await secondAdapter.restoreSnapshot(exported);
+        expect(await secondAdapter.getAnime(anime.id)).toMatchObject({
+          externalIds: anime.externalIds,
+          posterUrl: anime.posterUrl,
+          posterSource: anime.posterSource,
+          providerScores: anime.providerScores,
+          providerMetadata: anime.providerMetadata,
+          staff: anime.staff,
+          studios: anime.studios,
+        });
+      } finally {
+        secondAdapter.close();
+      }
       expect(await adapter.getEntry(anime.id)).toMatchObject({
         status: "WATCHING", progress: 5, score: 90, favorite: true,
       });
-      expect(await adapter.getSourceEntries(anime.id)).toHaveLength(2);
-      expect(await storage.listProviderEntries({ catalogAnimeId: anime.id })).toMatchObject([
-        { externalId: "200", providerEntryId: 987, progress: 4, score: 8 },
-      ]);
+      expect(await adapter.getSourceEntries(anime.id)).toHaveLength(7);
+      const restoredProviders = await storage.listProviderEntries({ catalogAnimeId: anime.id });
+      expect(restoredProviders).toHaveLength(6);
+      expect(restoredProviders).toEqual(expect.arrayContaining([
+        expect.objectContaining({ provider: "myanimelist", externalId: "200", providerEntryId: 987, progress: 4, score: 8 }),
+        expect.objectContaining({ provider: "anilist", externalId: "201", progress: 24, score: 92 }),
+        expect.objectContaining({ provider: "shikimori", externalId: "202", progress: 8 }),
+        expect.objectContaining({ provider: "anixart", externalId: "203", progress: 0, score: 75 }),
+        expect.objectContaining({ provider: "animego", externalId: "204", progress: 6, score: 80 }),
+        expect.objectContaining({ provider: "yummyanime", externalId: "205", progress: 3, score: 65 }),
+      ]));
       expect(await adapter.getConflictResolution(anime.id)).toMatchObject({
         animeId: anime.id, status: "WATCHING", fingerprint: "source-fingerprint",
       });
-      expect(await adapter.getSyncOperations()).toMatchObject([
-        { id: "restored-op", status: "cancelled" },
-      ]);
-      expect(await adapter.getSyncSessions()).toMatchObject([
-        { sessionId: "restored-session", status: "cancelled", pendingCount: 0 },
-      ]);
+      expect(await adapter.getSyncOperations()).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: "old-pending", status: "cancelled" }),
+        expect.objectContaining({ id: "restored-op", status: "cancelled" }),
+      ]));
+      expect(await adapter.getSyncSessions()).toEqual(expect.arrayContaining([
+        expect.objectContaining({ sessionId: "old-session", status: "cancelled", pendingCount: 0 }),
+        expect.objectContaining({ sessionId: "restored-session", status: "cancelled", pendingCount: 0 }),
+      ]));
       expect(await storage.getSidecarCollection("otherStore:appMetadata"))
         .toEqual([{ key: "theme", value: "dark", updatedAt: "old" }]);
     } finally {
@@ -688,12 +878,56 @@ describe("CatalogLibraryRepository", () => {
         titles: { english: "Imported title", synonyms: [] },
         externalIds: { anilist: "501" },
       };
+      const existingAnime = await adapter.getAnime(catalogId);
+      expect(existingAnime).toBeDefined();
       await adapter.mergeSnapshot({
         schemaVersion: 4,
         exportedAt: "2026-12-09T12:00:00.000Z",
-        anime: [incomingAnime],
+        anime: [incomingAnime, existingAnime!],
         entries: [],
-        sourceEntries: [],
+        sourceEntries: [{
+          animeId: catalogId,
+          source: "myanimelist",
+          status: "PLANNING",
+          progress: 0,
+          score: null,
+          favorite: false,
+          updatedAt: "2026-12-13T12:00:00.000Z",
+          sourceMetadata: {
+            externalId: "100",
+            statusKnown: false,
+            progressKnown: false,
+            scoreKnown: false,
+            favoriteKnown: false,
+            updatedAtKnown: false,
+          },
+        }],
+        conflictResolutions: [],
+        animeRelations: [],
+        deletionIntents: [],
+      });
+      await adapter.mergeSnapshot({
+        schemaVersion: 4,
+        exportedAt: "2026-12-10T12:00:00.000Z",
+        anime: [existingAnime!],
+        entries: [],
+        sourceEntries: [{
+          animeId: catalogId,
+          source: "myanimelist",
+          status: "DROPPED",
+          progress: 1,
+          score: 10,
+          favorite: true,
+          updatedAt: "2026-12-10T12:00:00.000Z",
+          sourceMetadata: {
+            externalId: "100",
+            statusKnown: true,
+            progressKnown: true,
+            scoreKnown: true,
+            favoriteKnown: true,
+            updatedAtKnown: true,
+          },
+        }],
         conflictResolutions: [],
         animeRelations: [],
         deletionIntents: [],
@@ -703,7 +937,11 @@ describe("CatalogLibraryRepository", () => {
         titles: { english: "Imported title" }, externalIds: { anilist: "501" },
       });
       expect(await storage.listProviderEntries({ catalogAnimeId: catalogId })).toMatchObject([
-        { provider: "myanimelist", externalId: "100", progress: 3, score: 80 },
+        {
+          provider: "myanimelist", externalId: "100", status: "WATCHING",
+          progress: 3, score: 80, favorite: false, updatedAt: "2026-12-13T12:00:00.000Z",
+          fieldKnowledge: { status: true, progress: true, score: true, favorite: true },
+        },
       ]);
       expect(await adapter.getEntry(catalogId)).toMatchObject({ progress: 3, status: "WATCHING" });
     } finally {
@@ -800,6 +1038,80 @@ describe("CatalogLibraryRepository", () => {
     }
   });
 
+
+  it("preserves known provider fields and nested metadata when a refresh omits them", async () => {
+    const name = await createSandbox();
+    const storage = await CatalogLibraryRepository.openExistingMigrationSandbox(name);
+    const adapter = new CatalogLibraryAnimeRepositoryAdapter(storage);
+    try {
+      await adapter.saveSourceEntry({
+        animeId: catalogId,
+        source: "myanimelist",
+        status: "PLANNING",
+        progress: 0,
+        score: null,
+        favorite: false,
+        updatedAt: "2026-12-13T12:00:00.000Z",
+        sourceMetadata: {
+          externalId: "100",
+          statusKnown: false,
+          progressKnown: false,
+          scoreKnown: false,
+          favoriteKnown: false,
+          updatedAtKnown: false,
+          list: { fetchedPage: 2, optionalField: null },
+        },
+      });
+
+      const provider = (await storage.listProviderEntries({ catalogAnimeId: catalogId }))[0]!;
+      expect(provider).toMatchObject({
+        status: "WATCHING",
+        progress: 3,
+        score: 80,
+        favorite: false,
+        updatedAt: "2026-12-13T12:00:00.000Z",
+        fieldKnowledge: { status: true, progress: true, score: true, favorite: true },
+        providerMetadata: {
+          listStatus: "watching",
+          list: { fetchedPage: 2 },
+          statusKnown: true,
+          progressKnown: true,
+          scoreKnown: true,
+          favoriteKnown: true,
+          updatedAtKnown: false,
+        },
+      });
+
+      await adapter.saveSourceEntry({
+        animeId: catalogId,
+        source: "myanimelist",
+        status: "DROPPED",
+        progress: 1,
+        score: 10,
+        favorite: true,
+        updatedAt: "2026-12-10T12:00:00.000Z",
+        sourceMetadata: {
+          externalId: "100",
+          statusKnown: true,
+          progressKnown: true,
+          scoreKnown: true,
+          favoriteKnown: true,
+          updatedAtKnown: true,
+        },
+      });
+      const afterStaleRefresh = (await storage.listProviderEntries({ catalogAnimeId: catalogId }))[0]!;
+      expect(afterStaleRefresh).toMatchObject({
+        status: "WATCHING",
+        progress: 3,
+        score: 80,
+        favorite: false,
+        updatedAt: "2026-12-13T12:00:00.000Z",
+        providerMetadata: { updatedAtKnown: false },
+      });
+    } finally {
+      adapter.close();
+    }
+  });
 
   it("covers remaining repository-port operations: metadata, relations, conflicts, sessions and deletion intents", async () => {
     const name = await createSandbox();

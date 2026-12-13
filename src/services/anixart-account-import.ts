@@ -1,5 +1,6 @@
 import type { AnimeAgeRating, AnimeFormat, AnimeIdentity, AnimeListEntry, AnimeSnapshotV4, AnimeStatus } from "../core/types.js";
 import type { AnixartAccountListSnapshot, AnixartListStatus } from "./anixart-mobile-api.js";
+import { mergeAnimeMetadata } from "../core/anime-metadata.js";
 
 export interface AnixartAccountImportResult {
   snapshot: AnimeSnapshotV4;
@@ -102,6 +103,7 @@ function normalizeItem(raw: unknown, listStatus: AnixartListStatus, now: string)
   const score = scoreKnown ? Math.round(userVote * 2) : null;
   const favoriteKnown = typeof raw.is_favorite === "boolean";
   const favorite = favoriteKnown ? raw.is_favorite as boolean : false;
+  const posterUrl = safePoster(raw.image) ?? safePoster(raw.poster);
 
   const anime: AnimeIdentity = {
     id: "anixart:" + externalId,
@@ -109,7 +111,7 @@ function normalizeItem(raw: unknown, listStatus: AnixartListStatus, now: string)
     ...(format ? { format } : {}),
     ...(releaseDate ? { startDate: releaseDate, startDateParts: { year: Number(releaseDate.slice(0, 4)), month: Number(releaseDate.slice(5, 7)), day: Number(releaseDate.slice(8, 10)) } } : {}),
     ...(ageRating ? { ageRating } : {}),
-    titles: { ...(original ? { romaji: original } : {}), ...(russian ? { english: russian } : {}), synonyms },
+    titles: { ...(original ? { romaji: original } : {}), ...(russian ? { russian } : {}), synonyms },
     externalIds: { anixart: String(externalId) },
     episodes,
     episodesAired,
@@ -123,7 +125,8 @@ function normalizeItem(raw: unknown, listStatus: AnixartListStatus, now: string)
       ...(author ? [{ name: author, role: "author" }] : []),
       ...(director ? [{ name: director, role: "director" }] : []),
     ],
-    posterUrl: safePoster(raw.image) ?? safePoster(raw.poster),
+    posterUrl,
+    posterSource: posterUrl ? "Anixart" : null,
     ...(typeof raw.grade === "number" && Number.isFinite(raw.grade) && raw.grade > 0
       ? { providerScores: { anixart: { averageScore: {
           value: raw.grade, scale: 5, normalizedValue: Math.max(0, Math.min(100, raw.grade * 20)),
@@ -149,6 +152,7 @@ function normalizeItem(raw: unknown, listStatus: AnixartListStatus, now: string)
     sourceMetadata: {
       progressKnown: false,
       statusKnown: true,
+      updatedAtKnown: false,
       scoreKnown,
       favoriteKnown,
       importedFrom: "anixart-account-api",
@@ -158,6 +162,47 @@ function normalizeItem(raw: unknown, listStatus: AnixartListStatus, now: string)
     },
   };
   return { anime, entry };
+}
+
+function mergeDuplicateAnixartRows(
+  existing: { anime: AnimeIdentity; entry: AnimeListEntry },
+  incoming: { anime: AnimeIdentity; entry: AnimeListEntry },
+): { anime: AnimeIdentity; entry: AnimeListEntry } {
+  const existingMetadata = existing.entry.sourceMetadata ?? {};
+  const incomingMetadata = incoming.entry.sourceMetadata ?? {};
+  const isKnown = (metadata: Record<string, unknown>, field: string): boolean => metadata[field] === true;
+  const selectKnown = <T,>(field: "progress" | "score" | "favorite"): { value: T; known: boolean } => {
+    const incomingKnown = isKnown(incomingMetadata, field + "Known");
+    const existingKnown = isKnown(existingMetadata, field + "Known");
+    return {
+      value: (incomingKnown ? incoming.entry[field] : existing.entry[field]) as T,
+      known: incomingKnown || existingKnown,
+    };
+  };
+  const progress = selectKnown<number>("progress");
+  const score = selectKnown<number | null>("score");
+  const favorite = selectKnown<boolean>("favorite");
+  const sourceMetadata = {
+    ...existingMetadata,
+    ...incomingMetadata,
+    progressKnown: progress.known,
+    scoreKnown: score.known,
+    favoriteKnown: favorite.known,
+    statusKnown: true,
+    updatedAtKnown: existingMetadata.updatedAtKnown === true || incomingMetadata.updatedAtKnown === true,
+  };
+  return {
+    anime: mergeAnimeMetadata(existing.anime, incoming.anime, { preferIncoming: false }),
+    entry: {
+      ...existing.entry,
+      ...incoming.entry,
+      progress: progress.value,
+      score: score.value,
+      favorite: favorite.value,
+      sourceMetadata,
+      updatedAt: incoming.entry.updatedAt || existing.entry.updatedAt,
+    },
+  };
 }
 
 /** Convert the authenticated Anixart account lists into a local-first snapshot. */
@@ -174,6 +219,7 @@ export function normalizeAnixartAccountList(payload: AnixartAccountListSnapshot)
         if (previous.entry.status !== normalized.entry.status) {
           throw new Error("Anixart returned the same title in multiple status lists: " + normalized.anime.externalIds.anixart);
         }
+        rows.set(normalized.anime.id, mergeDuplicateAnixartRows(previous, normalized));
         continue;
       }
       rows.set(normalized.anime.id, normalized);
