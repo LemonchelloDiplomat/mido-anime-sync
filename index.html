@@ -23,8 +23,9 @@
         padding: 28px 36px;
         color: #f4f1ff;
         background:
-          radial-gradient(ellipse at 27% 58%, rgb(117 88 170 / 10%), transparent 43%),
-          radial-gradient(ellipse at 87% 12%, rgb(91 74 143 / 12%), transparent 38%),
+          radial-gradient(ellipse at 34% 58%, rgb(117 88 170 / 14%), transparent 44%),
+          radial-gradient(ellipse at 78% 24%, rgb(91 74 143 / 15%), transparent 38%),
+          radial-gradient(ellipse at 52% 100%, rgb(64 77 130 / 8%), transparent 48%),
           #101018;
         opacity: 1;
         visibility: visible;
@@ -80,11 +81,11 @@
         position: relative;
         z-index: 1;
         display: grid;
-        grid-template-columns: minmax(300px, 430px) minmax(280px, 360px);
+        grid-template-columns: minmax(360px, 480px) minmax(320px, 380px);
         align-items: center;
         justify-content: center;
-        gap: clamp(30px, 5.5vw, 82px);
-        width: min(1000px, 100%);
+        gap: clamp(12px, 2vw, 28px);
+        width: min(920px, 100%);
       }
 
       /* The mascot is a full-body character, not a cropped portrait. */
@@ -95,9 +96,10 @@
         align-items: flex-end;
         justify-content: center;
         width: 100%;
-        height: min(570px, 78vh);
+        height: min(610px, 82vh);
         min-width: 0;
         overflow: visible;
+        transform: translateX(18px);
         animation: boot-mascot-enter 760ms cubic-bezier(.2,.8,.2,1) both;
       }
       .boot-splash__art::before {
@@ -112,19 +114,18 @@
         pointer-events: none;
         background: radial-gradient(ellipse, rgb(145 111 207 / 19%) 0%, rgb(105 82 155 / 9%) 42%, transparent 72%);
       }
-      /* A subtle ledge sits behind her hands and visually anchors the pose. */
+      /* A soft pool of light grounds the floating character without a fake ledge. */
       .boot-splash__art::after {
         position: absolute;
         z-index: -1;
         content: "";
-        left: 11%;
-        right: 8%;
-        bottom: 42.5%;
-        height: 2px;
-        border-radius: 4px;
+        left: 12%;
+        right: 5%;
+        bottom: 5%;
+        height: 18%;
+        border-radius: 50%;
         pointer-events: none;
-        background: linear-gradient(90deg, transparent, rgb(174 146 231 / 42%) 18%, rgb(194 174 240 / 72%) 52%, rgb(174 146 231 / 35%) 84%, transparent);
-        box-shadow: 0 0 12px rgb(166 132 224 / 20%);
+        background: radial-gradient(ellipse at center, rgb(151 111 224 / 20%) 0%, rgb(113 87 178 / 10%) 38%, transparent 74%);
       }
       .boot-splash__art img {
         position: relative;
@@ -148,15 +149,15 @@
         animation: boot-content-enter 680ms 140ms ease both;
       }
       .boot-splash__eyebrow {
-        margin-bottom: 10px;
-        color: #a99acb;
+        margin-bottom: 12px;
+        color: #b6a5d8;
         font: 600 10px/1.4 system-ui, sans-serif;
         letter-spacing: .28em;
         text-transform: uppercase;
       }
       .boot-splash__title {
         color: #f4f1ff;
-        font: 800 clamp(48px, 5.7vw, 72px)/.95 system-ui, sans-serif;
+        font: 800 clamp(54px, 6vw, 78px)/.95 system-ui, sans-serif;
         letter-spacing: .08em;
       }
       .boot-splash__subtitle {
@@ -165,32 +166,46 @@
         font: 600 13px/1.2 system-ui, sans-serif;
         letter-spacing: .34em;
       }
+      .boot-splash__loading-card {
+        width: min(360px, 100%);
+        box-sizing: border-box;
+        margin-top: 34px;
+        padding: 19px 20px 16px;
+        border: 1px solid rgb(179 157 222 / 15%);
+        border-radius: 15px;
+        background: linear-gradient(145deg, rgb(31 28 45 / 82%), rgb(22 21 33 / 78%));
+        box-shadow: 0 14px 38px rgb(0 0 0 / 16%), inset 0 1px 0 rgb(255 255 255 / 3%);
+        animation: boot-content-enter 680ms 260ms ease both;
+      }
       .boot-splash__loading {
         display: flex;
         align-items: center;
-        gap: 12px;
-        min-height: 22px;
-        margin-top: 42px;
-        color: #c5bfd4;
-        font: 500 13px/1.5 system-ui, sans-serif;
+        gap: 14px;
+        min-height: 32px;
+        color: #e0dbea;
+        font: 550 15px/1.45 system-ui, sans-serif;
       }
+      .boot-splash__loading-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+      .boot-splash__loading-hint { color: #948ba8; font: 400 11px/1.4 system-ui, sans-serif; }
       .boot-splash__spinner {
-        width: 17px;
-        height: 17px;
-        flex: 0 0 17px;
-        border: 2px solid rgb(173 145 240 / 20%);
-        border-top-color: #b69aff;
+        width: 28px;
+        height: 28px;
+        flex: 0 0 28px;
+        border: 2.5px solid rgb(173 145 240 / 18%);
+        border-top-color: #c4aaff;
         border-right-color: #8d70c7;
         border-radius: 50%;
-        animation: boot-spin 900ms linear infinite;
+        box-shadow: 0 0 12px rgb(166 132 224 / 12%);
+        animation: boot-spin 950ms linear infinite;
       }
       .boot-splash__progress {
-        width: min(300px, 100%);
-        height: 3px;
+        width: 100%;
+        height: 5px;
         overflow: hidden;
-        margin-top: 16px;
-        border-radius: 4px;
-        background: #292536;
+        margin-top: 17px;
+        border-radius: 5px;
+        background: #302a40;
+        box-shadow: inset 0 1px 2px rgb(0 0 0 / 24%);
       }
       .boot-splash__progress span {
         display: block;
@@ -198,7 +213,7 @@
         height: 100%;
         border-radius: inherit;
         background: linear-gradient(90deg, transparent, #a98af1 35%, #d4c1ff 75%, transparent);
-        box-shadow: 0 0 9px rgb(182 154 255 / 38%);
+        box-shadow: 0 0 11px rgb(182 154 255 / 46%);
         animation: boot-progress 1.8s ease-in-out infinite;
       }
       .boot-splash__footer {
@@ -237,12 +252,13 @@
       @media (max-width: 760px) {
         #boot-splash { padding: 22px; }
         .boot-splash__content {
-          grid-template-columns: minmax(180px, .85fr) minmax(210px, 1.15fr);
+          grid-template-columns: minmax(180px, .95fr) minmax(230px, 1.05fr);
           gap: 16px;
         }
-        .boot-splash__art { height: min(470px, 70vh); }
-        .boot-splash__title { font-size: 48px; }
-        .boot-splash__loading { margin-top: 28px; font-size: 12px; }
+        .boot-splash__art { height: min(490px, 72vh); transform: translateX(8px); }
+        .boot-splash__title { font-size: 50px; }
+        .boot-splash__loading-card { margin-top: 26px; padding: 16px; }
+        .boot-splash__loading { font-size: 13px; }
       }
       @media (max-width: 560px) {
         .boot-splash__content {
@@ -260,7 +276,8 @@
         .boot-splash__eyebrow { margin-bottom: 7px; }
         .boot-splash__title { font-size: 42px; }
         .boot-splash__subtitle { font-size: 11px; }
-        .boot-splash__loading { justify-content: center; margin-top: 20px; }
+        .boot-splash__loading-card { margin: 20px auto 0; text-align: left; }
+        .boot-splash__loading { justify-content: flex-start; }
         .boot-splash__progress { margin-right: auto; margin-left: auto; }
         .boot-splash__footer { bottom: 12px; font-size: 8px; }
       }
@@ -287,11 +304,16 @@
           <div class="boot-splash__eyebrow">YOUR ANIME JOURNEY</div>
           <div class="boot-splash__title">MIDO</div>
           <div class="boot-splash__subtitle">ANIME SYNC</div>
-          <div class="boot-splash__loading">
-            <span class="boot-splash__spinner" aria-hidden="true"></span>
-            <span>Открываем локальную библиотеку…</span>
+          <div class="boot-splash__loading-card">
+            <div class="boot-splash__loading">
+              <span class="boot-splash__spinner" aria-hidden="true"></span>
+              <span class="boot-splash__loading-copy">
+                <span>Открываем локальную библиотеку…</span>
+                <span class="boot-splash__loading-hint">Подготавливаем твою коллекцию</span>
+              </span>
+            </div>
+            <div class="boot-splash__progress" aria-hidden="true"><span></span></div>
           </div>
-          <div class="boot-splash__progress" aria-hidden="true"><span></span></div>
         </section>
       </main>
       <div class="boot-splash__footer">LOCAL-FIRST · YOUR COLLECTION STAYS YOURS</div>
