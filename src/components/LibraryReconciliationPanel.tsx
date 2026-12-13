@@ -27,6 +27,7 @@ type ScanResult = {
   blocked: number;
   failed: number;
   lookupErrors: string[];
+  blockedReasons: string[];
 };
 
 type MergePlan = {
@@ -238,16 +239,23 @@ export function LibraryReconciliationPanel({ library, repository, onReconciled }
       const plans = [...proposed.values()].filter((plan) => !ambiguousSourceIds.has(plan.source.id));
       const previews = [];
       let blocked = 0;
+      const blockedReasons: string[] = [];
       for (const plan of plans) {
-        const preview = await repository.previewAnimeMerge(plan.source.id, plan.target.id, {
-          localEntryFieldChoices: {},
-          externalIdsToAdd: plan.externalIdsToAdd,
-        });
-        if (!preview.canMerge) {
+        try {
+          const preview = await repository.previewAnimeMerge(plan.source.id, plan.target.id, {
+            localEntryFieldChoices: {},
+            externalIdsToAdd: plan.externalIdsToAdd,
+          });
+          if (!preview.canMerge) {
+            blocked += 1;
+            blockedReasons.push(titleOf(plan.source) + ': ' + (preview.conflicts.join('; ') || 'Merge preview blocked.'));
+            continue;
+          }
+          previews.push(preview);
+        } catch (cause) {
           blocked += 1;
-          continue;
+          blockedReasons.push(titleOf(plan.source) + ': ' + (cause instanceof Error ? cause.message : String(cause)));
         }
-        previews.push(preview);
       }
 
       let merged = 0;
@@ -258,8 +266,9 @@ export function LibraryReconciliationPanel({ library, repository, onReconciled }
           try {
             await repository.confirmAnimeMerge(preview);
             merged += 1;
-          } catch {
+          } catch (cause) {
             blocked += 1;
+            blockedReasons.push(titleOf(preview.sourceAnime) + ': ' + (cause instanceof Error ? cause.message : String(cause)));
           }
         }
       }
@@ -272,6 +281,7 @@ export function LibraryReconciliationPanel({ library, repository, onReconciled }
         blocked,
         failed,
         lookupErrors: [...new Set(lookupErrors)].slice(0, 5),
+        blockedReasons: [...new Set(blockedReasons)].slice(0, 5),
       });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Не удалось завершить проверку библиотеки.");
@@ -306,6 +316,12 @@ export function LibraryReconciliationPanel({ library, repository, onReconciled }
           <div className="duplicate-report-stat"><span>Неоднозначные</span><strong>{result.ambiguous}</strong></div>
           <div className="duplicate-report-stat"><span>Заблокировано проверкой данных</span><strong>{result.blocked}</strong></div>
           <div className="duplicate-report-stat duplicate-report-stat--danger"><span>Записи с ошибками поиска</span><strong>{result.failed}</strong></div>
+        </div>
+      )}
+      {result && result.blockedReasons.length > 0 && (
+        <div className="duplicate-error" role="status">
+          <strong>Некоторые объединения остановлены из-за конфликтов:</strong>
+          <ul>{result.blockedReasons.map((item) => <li key={item}>{item}</li>)}</ul>
         </div>
       )}
       {result && result.lookupErrors.length > 0 && (
