@@ -28,6 +28,24 @@ export interface MetadataEnrichmentReport {
   errors: Array<{ provider: ServiceId; message: string }>;
 }
 
+/** Preserve native bridge errors, which may reject strings or structured objects instead of Error instances. */
+export function getCatalogueProviderErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === "string") return error;
+  if (error && typeof error === "object") {
+    const record = error as Record<string, unknown>;
+    for (const key of ["message", "error", "reason", "detail"]) {
+      if (typeof record[key] === "string" && record[key].trim()) return record[key].trim();
+    }
+    try {
+      return JSON.stringify(error);
+    } catch {
+      return Object.prototype.toString.call(error);
+    }
+  }
+  return error == null ? "Неизвестная ошибка" : String(error);
+}
+
 function titleSet(anime: AnimeIdentity): Set<string> {
   return new Set([
     anime.titles.english,
@@ -163,7 +181,7 @@ export async function discoverExternalIdEnrichment(
       } catch (error) {
         errors.push({
           provider: provider.service,
-          message: error instanceof Error ? error.message : "Неизвестная ошибка поиска",
+          message: getCatalogueProviderErrorMessage(error),
         });
         break;
       }
@@ -986,7 +1004,7 @@ export async function discoverSharedCatalogueMatches(
         successfulProviderQueries += 1;
         return rows;
       } catch (error) {
-        const message = error instanceof Error ? error.message : "Неизвестная ошибка поиска";
+        const message = getCatalogueProviderErrorMessage(error);
         providerErrors.push({ provider: provider.service, message });
         options.onProviderError?.(provider.service, message);
         return [];
