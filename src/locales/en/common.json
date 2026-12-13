@@ -235,5 +235,14 @@
   "posterAuditLoaded": "Loaded",
   "clear": "Clear",
   "open": "Open",
-  "verifyRemoteWriteFailed": "Could not verify the result of the remote write:"
+  "verifyRemoteWriteFailed": "Could not verify the result of the remote write:",
+  "yummyInvalidWriteProvider": "The YummyAnime write job has an invalid provider identifier.",
+  "yummyAccountDisconnected": "The YummyAnime account is disconnected.",
+  "yummyUnsupportedWrite": "Unsupported YummyAnime write operation.",
+  "animeGoWriteUrlMissing": "The AnimeGO write job is missing the title URL.",
+  "animeGoRatingUnverified": "AnimeGO has not confirmed that the rating was saved yet.",
+  "animeGoProgressUnverified": "AnimeGO has not confirmed that viewing progress was saved yet.",
+  "animeGoStatusNotAccepted": "AnimeGO did not accept the list status update request.",
+  "animeGoDeletionUnverified": "AnimeGO has not confirmed that the title was removed from the list yet.",
+  "animeGoWriteUnavailable": "This AnimeGO write operation is unavailable in the current app runtime."
 }
