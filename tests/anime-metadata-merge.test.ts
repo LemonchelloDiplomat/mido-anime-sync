@@ -66,6 +66,37 @@ describe("anime metadata merge", () => {
     expect(merged.posterSource).toBe("Shikimori");
   });
 
+  it("preserves nested provider metadata when a refresh returns only part of the payload", () => {
+    const existing = anime({
+      providerMetadata: {
+        anixart: {
+          category: "TV",
+          statusId: 2,
+          details: { ageRating: "16+", country: "JP", originalTitle: "Example" },
+          genres: ["Drama", "Mystery"],
+        },
+      },
+    });
+    const incoming = anime({
+      providerMetadata: {
+        anixart: {
+          statusId: 3,
+          details: { ageRating: null, country: "JP" },
+          genres: ["Action"],
+        },
+      },
+    });
+
+    const merged = mergeAnimeMetadata(existing, incoming);
+
+    expect(merged.providerMetadata?.anixart).toEqual({
+      category: "TV",
+      statusId: 3,
+      details: { ageRating: "16+", country: "JP", originalTitle: "Example" },
+      genres: ["Action"],
+    });
+  });
+
   it("retains non-score provider metrics when score values are unavailable", () => {
     const existing = anime({
       providerScores: { myanimelist: { rank: 42, members: 9000 } },
