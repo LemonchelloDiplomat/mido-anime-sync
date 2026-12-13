@@ -43,7 +43,6 @@ const PROVIDERS: Array<{
   { id: "shikimori", label: "Shikimori", syncProvider: "shikimori", family: "catalog-account" },
   { id: "animego", label: "AnimeGO", family: "streaming-account" },
   { id: "anixart", label: "Anixart", family: "streaming-account" },
-  { id: "yummyanime", label: "YummyAnime", family: "streaming-account" },
 ];
 
 function providerConnectionLabel(
