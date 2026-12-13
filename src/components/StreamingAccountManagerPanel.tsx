@@ -523,6 +523,16 @@ export function StreamingAccountManagerPanel({
               {connected && runtime && showActions ? (
                 <>
                 <div className="native-account-actions">
+                  {provider.id === "animego" && runtime.accounts.fetchList && (
+                    <button className="secondary-button" type="button" onClick={() => void loadAnimeGoList()} disabled={listLoading || disconnecting !== null}>
+                      {listLoading ? tr("loading") : tr("getLists")}
+                    </button>
+                  )}
+                  {provider.id === "animego" && listPreview && onImportAnimeGoList && (
+                    <button className="secondary-button" type="button" onClick={() => void importAnimeGoList()} disabled={listImporting || listLoading}>
+                      {listImporting ? tr("importing") : tr("importToLocalLibrary")}
+                    </button>
+                  )}
                   {provider.id === "anixart" && runtime.accounts.fetchList && (
                     <button className="secondary-button" type="button" onClick={() => void loadAnixartList()} disabled={listLoading || disconnecting !== null}>
                       {listLoading ? tr("loading") : tr("getLists")}
