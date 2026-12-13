@@ -234,5 +234,6 @@
   "posterAuditRatio": "Aspect ratio",
   "posterAuditLoaded": "Loaded",
   "clear": "Clear",
-  "open": "Open"
+  "open": "Open",
+  "verifyRemoteWriteFailed": "Could not verify the result of the remote write:"
 }
