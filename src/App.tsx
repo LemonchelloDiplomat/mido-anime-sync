@@ -192,7 +192,7 @@ function getAnimeCardProgress(
   totalEpisodes: number | null | undefined,
 ): { current: number; total: number } | null {
   if (!entry || (entry.status !== "WATCHING" && entry.status !== "REWATCHING")) return null;
-  if (entry.sourceMetadata?.progressKnown === false || !Number.isFinite(totalEpisodes) || !totalEpisodes || totalEpisodes <= 0) return null;
+  if (entry.sourceMetadata?.progressKnown === false || typeof totalEpisodes !== "number" || !Number.isFinite(totalEpisodes) || totalEpisodes <= 0) return null;
   return { current: entry.progress ?? 0, total: totalEpisodes };
 }
 function getSeasonLabel(locale: AppLocale, season: string): string {
