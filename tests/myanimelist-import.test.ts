@@ -67,6 +67,11 @@ describe("MyAnimeList XML importer", () => {
       sourceMetadata: {
         originalStatus: "1",
         originalScore: "10",
+        statusKnown: true,
+        progressKnown: true,
+        scoreKnown: true,
+        favoriteKnown: false,
+        updatedAtKnown: true,
         timesWatched: 0,
         startDate: "2026-01-01",
         tags: "fantasy; favourite",
@@ -78,6 +83,24 @@ describe("MyAnimeList XML importer", () => {
       score: null,
     });
     expect(snapshot.sourceEntries).toEqual(snapshot.entries);
+  });
+
+  it("marks omitted personal fields unknown instead of inventing zero progress", () => {
+    const xml = `<myanimelist><anime>
+      <series_animedb_id>777</series_animedb_id>
+      <series_title>Partial export row</series_title>
+      <my_status>1</my_status>
+    </anime></myanimelist>`;
+    const entry = parseMyAnimeListXml(xml, "2026-12-13T00:00:00.000Z").sourceEntries[0]!;
+    expect(entry.progress).toBe(0);
+    expect(entry.score).toBeNull();
+    expect(entry.sourceMetadata).toMatchObject({
+      statusKnown: true,
+      progressKnown: false,
+      scoreKnown: false,
+      favoriteKnown: false,
+      updatedAtKnown: false,
+    });
   });
 
   it("maps all MAL list statuses", () => {
