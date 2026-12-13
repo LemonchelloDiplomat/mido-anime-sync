@@ -26,6 +26,13 @@ describe("sharesAnimeIdentity", () => {
     )).toBe(true);
   });
 
+  it("maps the legacy mal prefix to the MyAnimeList provider", () => {
+    expect(sharesAnimeIdentity(
+      { id: "mido:canonical", externalIds: { myanimelist: "123" } },
+      { id: "mal:123", externalIds: {} },
+    )).toBe(true);
+  });
+
   it("does not infer provider IDs from unknown ID prefixes", () => {
     expect(sharesAnimeIdentity(
       { id: "mido:162", externalIds: { animego: "162" } },
