@@ -297,7 +297,7 @@ export function StreamingTrackerPanel({ items, onImport, onOpenConnections, loca
         <button className="add-button" disabled={busy} onClick={() => void importList()}>{busy ? tr("pleaseWait") : tr("importList")}</button>
         <button className="secondary-button" disabled={busy || options.length === 0} onClick={() => void syncStatuses()}>{tr("syncNow")}</button>
       </div> : <div className="streaming-provider-actions">
-        <button className="secondary-button" type="button" onClick={onOpenConnections}>{tr("manageAccounts")}</button>
+        <button className="secondary-button" type="button" onClick={onOpenConnections}>{tr("connect")}</button>
       </div>}
     </article>
     {status?.connected && <div className="streaming-provider-expanded">
