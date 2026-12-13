@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { translate, type AppLocale } from "../i18n.js";
 import { yummyTrackerApi, type YummyAccountStatus } from "../services/streaming-tracker-api.js";
 
@@ -26,7 +27,7 @@ export function YummyAnimeConnectionCard({ locale }: { locale: AppLocale }) {
     return () => { active = false; };
   }, []);
 
-  async function connect(event: React.FormEvent<HTMLFormElement>) {
+  async function connect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
