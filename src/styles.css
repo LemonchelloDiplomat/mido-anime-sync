@@ -5372,3 +5372,192 @@ body {
   }
 }
 
+
+
+/* Unified account cards: the connections page is authentication-only. */
+.integration-settings {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.integration-settings > .integration-provider,
+.native-account-manager .native-account-card {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 15px;
+  border: 1px solid #302d3b;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #1c1b27, #181720);
+}
+.integration-settings > .integration-provider:hover,
+.native-account-manager .native-account-card:hover {
+  border-color: rgba(151, 111, 237, .3);
+}
+.integration-settings .integration-provider-info,
+.native-account-manager .native-account-info {
+  min-width: 0;
+  width: 100%;
+}
+.integration-settings .integration-provider-info h3,
+.native-account-manager .native-account-title-row h3 {
+  margin: 0;
+  color: #eeeaf7;
+  font-size: 14px;
+}
+.integration-settings .integration-provider-info p,
+.native-account-manager .native-account-info p {
+  margin: 5px 0 0;
+  color: #aaa5b8;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.integration-settings .integration-state,
+.native-account-manager .integration-state {
+  justify-self: end;
+  white-space: nowrap;
+}
+.native-account-manager--connections .section-heading,
+.native-account-manager--connections .native-account-runtime-note {
+  display: none;
+}
+.native-account-manager--connections {
+  margin: 0;
+  padding: 0;
+}
+.native-account-manager--connections .native-account-list {
+  display: contents;
+}
+.native-account-card--yummyanime {
+  grid-template-columns: 44px minmax(0, 1fr) !important;
+}
+.native-account-card--yummyanime .native-account-info {
+  grid-column: 2;
+}
+.native-account-card--yummyanime .native-account-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.native-account-card--yummyanime .native-account-connect-form {
+  max-width: 620px;
+  margin-top: 12px;
+}
+.native-account-card--yummyanime .native-account-connect-form > button {
+  justify-self: start;
+}
+.native-account-card--yummyanime .connection-error {
+  color: #ef929b;
+}
+.native-account-card--yummyanime .connection-success {
+  color: #75d8a7;
+}
+.native-account-logo--yummyanime {
+  background: linear-gradient(145deg, #e47a9b, #93436d);
+}
+.native-account-manager--actions {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.native-account-manager--actions .native-account-list {
+  display: grid;
+  gap: 10px;
+}
+.native-account-manager--actions .native-account-card {
+  grid-template-columns: 44px minmax(0, 1fr);
+}
+.native-account-manager--actions .native-account-actions {
+  grid-column: 2;
+  justify-content: flex-start;
+}
+.native-account-manager--actions .native-account-list-preview {
+  grid-column: 2 / -1;
+  width: 100%;
+  margin: 4px 0 0;
+}
+.native-account-manager--actions .native-account-info {
+  grid-column: 2;
+}
+.sync-center-extra-actions {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  margin-top: 18px;
+}
+.sync-center-extra-actions > * {
+  min-width: 0;
+}
+.streaming-provider-list {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.streaming-tracker-provider {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid #302d3b;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #1c1b27, #181720);
+}
+.streaming-tracker-provider .integration-provider-info {
+  min-width: 0;
+}
+.streaming-tracker-provider .integration-provider-info h3 {
+  margin: 0;
+  color: #eeeaf7;
+  font-size: 14px;
+}
+.streaming-tracker-provider .integration-provider-info p {
+  margin: 5px 0 0;
+  color: #aaa5b8;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.streaming-tracker-provider .streaming-provider-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.streaming-provider-expanded {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #302d3b;
+  border-radius: 10px;
+  background: #191822;
+}
+.native-account-connect-form,
+.connection-login-form {
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .integration-settings > .integration-provider,
+  .native-account-manager .native-account-card,
+  .streaming-tracker-provider {
+    grid-template-columns: 40px minmax(0, 1fr);
+    align-items: start;
+  }
+  .integration-settings .integration-state,
+  .native-account-manager .integration-state {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .native-account-manager--actions .native-account-actions,
+  .native-account-manager--actions .native-account-list-preview,
+  .streaming-tracker-provider .streaming-provider-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+}
