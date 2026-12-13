@@ -28,19 +28,20 @@ export function ServiceCard({
           <div className="service-card__logo">{logo}</div>
           <h3 className="service-card__title">{name}</h3>
           {info && (
-            <span className="service-card__info">
+            <div className="service-card__info">
               <button
                 className="service-card__info-trigger"
                 type="button"
-                aria-label={`More information about ${name}`}
+                aria-label={`Information about ${name}`}
                 aria-describedby={infoId}
+                title={`Information about ${name}`}
               >
                 <span aria-hidden="true">i</span>
               </button>
-              <span className="service-card__info-panel" id={infoId} role="tooltip">
+              <div className="service-card__info-panel" id={infoId} role="tooltip">
                 {info}
-              </span>
-            </span>
+              </div>
+            </div>
           )}
         </div>
         <div className="service-card__status">{status}</div>
