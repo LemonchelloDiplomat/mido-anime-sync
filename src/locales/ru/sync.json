@@ -269,5 +269,7 @@
   "remainingErrors": "осталось ошибок",
   "originalFullScan": "Исходное полное сканирование",
   "retryChecks": "Повторные проверки",
-  "originalResultsSaved": "Исходные результаты сохранены"
+  "originalResultsSaved": "Исходные результаты сохранены",
+  "historyEyebrow": "АКТИВНОСТЬ СИНХРОНИЗАЦИИ",
+  "copySessionId": "Скопировать ID сессии"
 }
