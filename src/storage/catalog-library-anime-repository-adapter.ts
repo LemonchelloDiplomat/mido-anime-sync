@@ -155,8 +155,8 @@ function mergeProviderSourceEntry(
   const incomingMetadata = incoming.sourceMetadata ?? {};
   const incomingIsNewer = isIncomingEntryNewer(incoming, existing);
   const knowledge = (field: "status" | "progress" | "score" | "favorite") => ({
-    existing: existingMetadata[`${field}Known`] !== false,
-    incoming: incomingMetadata[`${field}Known`] !== false,
+    existingKnown: existingMetadata[`${field}Known`] !== false,
+    incomingKnown: incomingMetadata[`${field}Known`] !== false,
   });
   const statusKnown = knowledge("status");
   const progressKnown = knowledge("progress");
