@@ -1,4 +1,5 @@
 import type { AnimeIdentity, ServiceId } from "./types.js";
+import { getIdentityExternalIds } from "./catalog-identity.js";
 
 export type ExternalIdResolutionStatus = "matched" | "new" | "review";
 
@@ -33,9 +34,11 @@ function normalizeId(value: string | null | undefined): string | null {
 
 function sharedIds(first: AnimeIdentity, second: AnimeIdentity) {
   const matches: Array<{ service: ServiceId; id: string }> = [];
+  const firstIds = getIdentityExternalIds(first);
+  const secondIds = getIdentityExternalIds(second);
   for (const service of SERVICES) {
-    const firstId = normalizeId(first.externalIds[service]);
-    const secondId = normalizeId(second.externalIds[service]);
+    const firstId = normalizeId(firstIds[service]);
+    const secondId = normalizeId(secondIds[service]);
     if (firstId && secondId && firstId === secondId) matches.push({ service, id: firstId });
   }
   return matches;
@@ -43,9 +46,11 @@ function sharedIds(first: AnimeIdentity, second: AnimeIdentity) {
 
 function conflicts(first: AnimeIdentity, second: AnimeIdentity): ExternalIdConflict[] {
   const result: ExternalIdConflict[] = [];
+  const incomingIds = getIdentityExternalIds(first);
+  const existingIds = getIdentityExternalIds(second);
   for (const service of SERVICES) {
-    const incomingId = normalizeId(first.externalIds[service]);
-    const existingId = normalizeId(second.externalIds[service]);
+    const incomingId = normalizeId(incomingIds[service]);
+    const existingId = normalizeId(existingIds[service]);
     if (incomingId && existingId && incomingId !== existingId) {
       result.push({ service, incomingId, existingId });
     }
@@ -125,10 +130,14 @@ export function attachResolvedExternalIds(
   target: AnimeIdentity,
   source: AnimeIdentity,
 ): AnimeIdentity {
-  const externalIds = { ...target.externalIds };
+  // Legacy records may keep their only provider ID in the primary key
+  // (for example "animego:16"). Promote that value into externalIds so every
+  // later import, catalogue lookup and sync path sees the same identity.
+  const externalIds = { ...getIdentityExternalIds(target) };
+  const discoveredIds = getIdentityExternalIds(source);
   for (const service of SERVICES) {
     const current = normalizeId(externalIds[service]);
-    const discovered = normalizeId(source.externalIds[service]);
+    const discovered = normalizeId(discoveredIds[service]);
     if (!current && discovered) externalIds[service] = discovered;
   }
   return { ...target, externalIds };
