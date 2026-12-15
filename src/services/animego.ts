@@ -51,10 +51,20 @@ export class AnimeGoCatalogProvider implements StreamingCatalogProvider {
     return payload;
   }
 
-  async getEpisodeVoices(animeId: string, signal?: AbortSignal, titleUrl?: string): Promise<StreamingVoice[]> {
+  async getEpisodeVoices(
+    animeId: string,
+    signal?: AbortSignal,
+    titleUrl?: string,
+    episodeNumber = 1,
+    episodeId?: string,
+  ): Promise<StreamingVoice[]> {
     if (!/^\d+$/.test(animeId)) throw new Error("Некорректный AnimeGO title ID.");
+    if (!Number.isSafeInteger(episodeNumber) || episodeNumber < 1) throw new Error("Некорректный номер эпизода AnimeGO.");
+    if (episodeId && !/^\d+$/.test(episodeId)) throw new Error("Некорректный AnimeGO episode ID.");
     const params = new URLSearchParams();
     if (titleUrl) params.set("referer", titleUrl);
+    if (episodeNumber > 1) params.set("episode", String(episodeNumber));
+    if (episodeId) params.set("episodeId", episodeId);
     const suffix = params.size ? "?" + params.toString() : "";
     const payload = await request<{ voices: StreamingVoice[] }>(
       "/api/animego/episode/" + encodeURIComponent(animeId) + suffix,
