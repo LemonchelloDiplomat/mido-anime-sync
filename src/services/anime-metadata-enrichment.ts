@@ -177,7 +177,9 @@ export async function discoverExternalIdEnrichment(
   anime: AnimeIdentity,
   providers: AnimeMetadataLookupProvider[],
   searchText = "",
+  options: { session?: CatalogueLookupSession } = {},
 ): Promise<MetadataEnrichmentReport> {
+  const session = options.session ?? createCatalogueLookupSession();
   const manualSearchTerm = searchText.trim();
   const searchIdentity: AnimeIdentity = {
     ...anime,
@@ -198,7 +200,7 @@ export async function discoverExternalIdEnrichment(
     const found = new Map<string, AnimeIdentity>();
     for (const title of titles) {
       try {
-        const rows = await provider.searchByTitle(title);
+        const rows = await session.search(provider, title);
         for (const row of rows) {
           const externalId = getIdentityExternalIds(row)[provider.service]?.trim();
           if (externalId) found.set(externalId, row);
@@ -858,6 +860,7 @@ export interface AutomaticMetadataEnrichmentResult {
 export async function autoEnrichAnimeMetadata(
   anime: AnimeIdentity,
   providers: AnimeMetadataLookupProvider[] = createDefaultMetadataLookupProviders(),
+  session?: CatalogueLookupSession,
 ): Promise<AutomaticMetadataEnrichmentResult> {
   let current: AnimeIdentity = {
     ...anime,
@@ -871,7 +874,7 @@ export async function autoEnrichAnimeMetadata(
     // Search even when an ID is already known: the provider's title result can
     // refresh missing metadata, while the exact same-provider ID is required
     // before that result is trusted as the existing link.
-    const report = await discoverExternalIdEnrichment(current, [provider]);
+    const report = await discoverExternalIdEnrichment(current, [provider], "", { session });
     errors.push(...report.errors);
     const safeCandidates = report.candidates.filter((candidate) => candidate.automaticEligible);
     if (safeCandidates.length > 1) {
