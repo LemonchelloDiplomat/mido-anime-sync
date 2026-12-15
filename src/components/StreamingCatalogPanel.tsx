@@ -110,7 +110,7 @@ export function StreamingCatalogPanel({query:initialQuery="",onImport,isInLibrar
   async function retryFallback(){
     if(!player||fallbackBusy||episodeBusy!==null)return;
     setFallbackBusy(true);
-    try{await playEpisode(player.episodeNumber,player.source,[],[player.playerProvider]);}
+    try{await playEpisode(player.episodeNumber,player.source,[],[player.source+":"+player.playerProvider]);}
     finally{setFallbackBusy(false);}
   }
 
