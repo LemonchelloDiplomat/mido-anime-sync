@@ -6365,3 +6365,105 @@ body {
   font:inherit;
 }
 .mido-player-loading { margin:0; padding:8px 0; color:#b9a3f0; font-size:10px; }
+
+
+/* Full-page catalogue detail view. */
+.mido-catalog:has(.mido-catalog-detail-page) > .mido-catalog-header,
+.mido-catalog:has(.mido-catalog-detail-page) > .mido-catalog-toolbar,
+.mido-catalog:has(.mido-catalog-detail-page) > .mido-catalog-layout {
+  display: none;
+}
+.mido-catalog-detail-page {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  padding: clamp(16px, 2.4vw, 34px);
+  overflow: visible;
+  color: #f0edf7;
+  background: #111019;
+}
+.mido-catalog-detail-content {
+  display: grid;
+  gap: 20px;
+  width: min(1120px, 100%);
+  margin: 0 auto;
+}
+.mido-detail-back {
+  justify-self: start;
+  min-height: 38px;
+  padding: 0 13px;
+  border: 1px solid #55456f;
+  border-radius: 8px;
+  background: #282137;
+  color: #e1d5f8;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.mido-detail-back:hover { background: #342747; }
+.mido-detail-kicker {
+  margin-top: -12px;
+  color: #a995d4;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+}
+.mido-catalog-detail-page .mido-detail-hero {
+  grid-template-columns: minmax(150px, 210px) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(18px, 3vw, 32px);
+}
+.mido-catalog-detail-page .mido-detail-hero > img {
+  width: 100%;
+  max-width: 210px;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+}
+.mido-catalog-detail-page .mido-detail-hero h2 {
+  overflow-wrap: anywhere;
+  font-size: clamp(22px, 3vw, 34px);
+  line-height: 1.2;
+}
+.mido-catalog-detail-page .mido-detail-hero p { font-size: 13px; line-height: 1.5; }
+.mido-catalog-detail-page .mido-detail-facts span,
+.mido-catalog-detail-page .mido-anime-genres span { font-size: 11px; }
+.mido-catalog-detail-page .mido-detail-description {
+  max-width: 100%;
+  margin: 0;
+  padding: 18px 20px;
+  border: 1px solid #302b40;
+  border-radius: 12px;
+  background: #191823;
+}
+.mido-catalog-detail-page .mido-detail-description h3 {
+  margin: 0 0 9px;
+  color: #e8def8;
+  font-size: 14px;
+}
+.mido-catalog-detail-page .mido-detail-description p {
+  margin: 0;
+  color: #c0bbca;
+  font-size: 13px;
+  line-height: 1.75;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.mido-catalog-detail-page .mido-detail-playback { gap: 16px; }
+.mido-catalog-detail-page .mido-player-frame iframe,
+.mido-catalog-detail-page .mido-player-frame video {
+  width: 100%;
+  max-height: min(68vh, 720px);
+  min-height: 240px;
+}
+@media (max-width: 720px) {
+  .mido-catalog-detail-page { padding: 16px 12px 28px; }
+  .mido-catalog-detail-page .mido-detail-hero { grid-template-columns: 96px minmax(0, 1fr); gap: 14px; }
+  .mido-catalog-detail-page .mido-detail-hero > img { width: 96px; }
+  .mido-catalog-detail-page .mido-detail-hero h2 { font-size: 19px; }
+  .mido-catalog-detail-page .mido-detail-playback { padding: 12px; }
+}
+@media (max-width: 420px) {
+  .mido-catalog-detail-page .mido-detail-hero { grid-template-columns: 76px minmax(0, 1fr); gap: 11px; }
+  .mido-catalog-detail-page .mido-detail-hero > img { width: 76px; }
+}
