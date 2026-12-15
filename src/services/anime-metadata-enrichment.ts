@@ -570,6 +570,17 @@ const ANILIST_IDENTITY_SEARCH_QUERY = `
         tags { name category rank isGeneralSpoiler isMediaSpoiler isAdult }
         studios { nodes { id name isAnimationStudio } }
         staff { edges { role node { id name { full } } } }
+        characters(sort: ROLE, perPage: 25) {
+          edges {
+            role
+            node {
+              id
+              name { full native }
+              image { large }
+              voiceActors { id name { full } languageV2 }
+            }
+          }
+        }
         coverImage { extraLarge large }
       }
     }
@@ -638,6 +649,38 @@ function mapAniListLookupRow(row: Record<string, unknown>): AnimeIdentity | null
       ...(readString(record.role) ? { role: readString(record.role)! } : {}),
     }];
   });
+  const characterEdges = Array.isArray(readRecord(row.characters).edges)
+    ? readRecord(row.characters).edges as unknown[]
+    : [];
+  const characters = characterEdges.flatMap((edge) => {
+    const characterEdge = readRecord(edge);
+    const character = readRecord(characterEdge.node);
+    const name = readString(readRecord(character.name).full);
+    if (!name) return [];
+    const characterId = readNumber(character.id);
+    const nativeName = readString(readRecord(character.name).native);
+    const imageUrl = readString(readRecord(character.image).large);
+    const voiceActors = (Array.isArray(character.voiceActors) ? character.voiceActors : []).flatMap((value) => {
+      const voiceActor = readRecord(value);
+      const actorName = readString(readRecord(voiceActor.name).full);
+      if (!actorName) return [];
+      const actorId = readNumber(voiceActor.id);
+      return [{
+        name: actorName,
+        ...(actorId !== undefined ? { externalId: String(actorId) } : {}),
+        ...(readString(voiceActor.languageV2) ? { language: readString(voiceActor.languageV2)! } : {}),
+        role: "Voice Actor",
+      }];
+    });
+    return [{
+      name,
+      ...(nativeName ? { nativeName } : {}),
+      ...(characterId !== undefined ? { externalId: String(characterId) } : {}),
+      ...(readString(characterEdge.role) ? { role: readString(characterEdge.role)! } : {}),
+      ...(imageUrl ? { imageUrl } : {}),
+      ...(voiceActors.length ? { voiceActors } : {}),
+    }];
+  });
   const rawTags = Array.isArray(row.tags) ? row.tags : [];
   const tags = rawTags.flatMap((value) => {
     const tag = readRecord(value);
@@ -698,6 +741,7 @@ function mapAniListLookupRow(row: Record<string, unknown>): AnimeIdentity | null
     ...(tags.length ? { tags } : {}),
     ...(studios.length ? { studios } : {}),
     ...(staff.length ? { staff } : {}),
+    ...(characters.length ? { characters } : {}),
     ...(averageScore !== undefined ? { averageScore: averageScore / 10 } : {}),
     ...(averageScore !== undefined || meanScore !== undefined || popularity !== undefined || favorites !== undefined
       ? { providerScores: { anilist: {
