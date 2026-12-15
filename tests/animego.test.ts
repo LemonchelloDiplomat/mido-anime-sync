@@ -518,12 +518,12 @@ describe("AnimeGO public catalog adapter", () => {
     expect(response.json().items).toHaveLength(2);
     expect(fetcher).toHaveBeenNthCalledWith(
       1,
-      "https://animego.me/search/all?q=",
+      "https://animego.me/search/all?q=Shunkashuutou+Daikousha%3A+Haru+no+Mai",
       expect.anything(),
     );
     expect(fetcher).toHaveBeenNthCalledWith(
       2,
-      "https://animego.me/search/anime?q=",
+      "https://animego.me/search/anime?q=Shunkashuutou+Daikousha%3A+Haru+no+Mai",
       expect.anything(),
     );
   });
