@@ -387,6 +387,21 @@ describe("AnimeGO public catalog adapter", () => {
     expect(parseAnimeGoVoices(payload)).toEqual(parsed.voices);
   });
 
+  it("extracts episode and player metadata from data attributes without depending on element classes or button tags", () => {
+    const payload = {
+      data: {
+        content: `
+          <li data-episode="901" data-episode-number="1" data-episode-title="Episode one"></li>
+          <button data-player="https://kodikplayer.com/seria/one" data-translation-title="AniDUB" data-provider-title="Kodik"></button>
+          <div data-player="https://aniboom.one/embed/two" data-translation-title="AniLibria" data-provider-title="Aniboom"></div>
+        `,
+      },
+    };
+    const parsed = parseAnimeGoPlayer(payload, "https://animego.me/anime/test-123");
+    expect(parsed.episodes).toMatchObject([{ externalId: "901", number: 1, title: "Episode one" }]);
+    expect(parsed.voices.map((voice) => voice.playerName)).toEqual(["Kodik", "Aniboom"]);
+  });
+
   it("proxies catalog search through the local server and declares account sync unsupported", async () => {
     const fetcher = vi.fn(async () => ({
       ok: true,
