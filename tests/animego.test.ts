@@ -494,6 +494,42 @@ describe("AnimeGO public catalog adapter", () => {
     expect(parseAnimeGoVoices(payload)).toEqual(parsed.voices);
   });
 
+  it("associates the provider embeds in the real /player/{animeId} layout with its active episode only", () => {
+    const payload = {
+      status: "success",
+      data: {
+        content: `
+          <div class="scroll-snap-slide player-video-bar__item active"
+               data-episode-number="1" data-episode="31"
+               data-anime-player-episodes-target="episode"></div>
+          <div class="scroll-snap-slide player-video-bar__item"
+               data-episode-number="2" data-episode="32"
+               data-anime-player-episodes-target="episode"></div>
+          <button data-player="//aniboom.one/embed/PQmM3xGXDlG?episode=1&amp;translation=1&amp;episodes=1"
+                  data-provider="24" data-provider-slug="aniboom"
+                  data-ptranslation="6" data-translation-id="6"
+                  data-provider-title="AniBoom" data-translation-title="Студийная Банда">AniBoom</button>
+          <button data-player="//kodikplayer.com/seria/9902/hash/720p"
+                  data-provider="19" data-provider-slug="kodik"
+                  data-ptranslation="2" data-translation-id="2"
+                  data-provider-title="Kodik" data-translation-title="AniLibria">Kodik</button>
+        `,
+      },
+    };
+    const parsed = parseAnimeGoPlayer(payload, "https://animego.me/anime/shingeki-no-kyojin-16");
+    expect(parsed.episodes).toMatchObject([
+      { externalId: "31", number: 1 },
+      { externalId: "32", number: 2 },
+    ]);
+    expect(parsed.voices).toHaveLength(2);
+    expect(parsed.voices.map((voice) => voice.episodeIds)).toEqual([["31"], ["31"]]);
+    expect(parsed.voices[0]).toMatchObject({
+      name: "Студийная Банда",
+      playerName: "AniBoom",
+      playerUrl: "https://aniboom.one/embed/PQmM3xGXDlG?episode=1&translation=1&episodes=1",
+    });
+  });
+
   it("extracts episode and player metadata from data attributes without depending on element classes or button tags", () => {
     const payload = {
       data: {
