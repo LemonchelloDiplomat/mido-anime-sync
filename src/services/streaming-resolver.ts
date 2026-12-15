@@ -373,7 +373,7 @@ async function resolveFromProvider(
 
   let voices = episode.voiceTracks ?? [];
   if (!voices.some((voice) => Boolean(voice.playerUrl)) && source === "animego") {
-    const episodeVoices = await animeGo.getEpisodeVoices(episode.externalId, signal);
+    const episodeVoices = await animeGo.getEpisodeVoices(details.externalId, signal, details.url);
     if (episodeVoices.some((voice) => Boolean(voice.playerUrl))) voices = episodeVoices;
   }
   if (!voices.some((voice) => Boolean(voice.playerUrl))) {
