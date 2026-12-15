@@ -822,8 +822,15 @@ export async function handleAnimeGoRequest(request, response, url, deps) {
     }
     const episodeMatch = url.pathname.match(/^\/api\/animego\/episode\/(\d+)$/);
     if (episodeMatch) {
-      // Observed browser contract: GET /player/{animeId}, not /player/videos/{episodeId}.
+      // AnimeGO's initial player request returns the active episode's tracks.
+      // Later episodes use the observed /player/{animeId}/continuation/{number} contract.
       const animeId = episodeMatch[1];
+      const episodeNumber = Number(url.searchParams.get("episode") || "1");
+      const episodeId = url.searchParams.get("episodeId") || "";
+      if (!Number.isSafeInteger(episodeNumber) || episodeNumber < 1 ||
+          (episodeId && !/^\d+$/.test(episodeId))) {
+        return sendJson(response, 400, { error: "Некорректный номер или ID эпизода AnimeGO." });
+      }
       const requestedReferer = url.searchParams.get("referer") || "";
       let referer = SITE + "/";
       if (requestedReferer) {
@@ -835,7 +842,10 @@ export async function handleAnimeGoRequest(request, response, url, deps) {
           }
         } catch { /* Fall back to the safe site root. */ }
       }
-      const player = await requestAnimeGoImpl(SITE + "/player/" + encodeURIComponent(animeId), {
+      const playerPath = episodeNumber > 1
+        ? "/player/" + encodeURIComponent(animeId) + "/continuation/" + episodeNumber
+        : "/player/" + encodeURIComponent(animeId);
+      const player = await requestAnimeGoImpl(SITE + playerPath, {
         headers: {
           ...headers,
           Accept: "application/json",
@@ -846,7 +856,7 @@ export async function handleAnimeGoRequest(request, response, url, deps) {
       });
       if (!player.ok) throw new Error("AnimeGO player: HTTP " + player.status);
       const payload = typeof player.json === "function" ? await player.json() : JSON.parse(await player.text());
-      const voices = parseAnimeGoVoices(payload);
+      const voices = parseAnimeGoVoices(payload, episodeId ? [episodeId] : []);
       return sendJson(response, 200, { voices });
     }
     const metadataMatch = url.pathname.match(/^\/api\/animego\/anime\/([^/]+)\/metadata$/);
