@@ -234,12 +234,19 @@ async function resolveFromProvider(
   excludePlayers: string[] = [],
 ): Promise<EpisodePlayerResult | null> {
   const externalId = await resolveProviderId(source, anime, signal);
-  if (!externalId) return null;
+  if (!externalId) {
+    throw new Error("тайтл не найден: поиск по названию не дал точного совпадения в каталоге.");
+  }
+
   const details = await getProviderDetails(source, externalId, signal);
-  const episode = details.seasons
-    .flatMap((season) => season.episodes)
-    .find((item) => item.number === episodeNumber);
-  if (!episode) return null;
+  const allEpisodes = details.seasons.flatMap((season) => season.episodes);
+  const episode = allEpisodes.find((item) => item.number === episodeNumber);
+  if (!episode) {
+    const available = allEpisodes.map((item) => item.number).filter(Number.isFinite);
+    throw new Error(available.length
+      ? `серия ${episodeNumber} не найдена; источник вернул серии: ${available.slice(0, 12).join(", ")}${available.length > 12 ? "…" : ""}.`
+      : "тайтл найден, но AnimeGO не вернул список серий.");
+  }
 
   let voices = episode.voiceTracks ?? [];
   if (!voices.some((voice) => Boolean(voice.playerUrl)) && source === "animego") {
@@ -255,6 +262,11 @@ async function resolveFromProvider(
   const stableVoices = sortStreamingVoices(voices).filter((voice) =>
     !excludePlayers.includes(source + ":" + getPlayerProviderName(voice)),
   );
+  if (!stableVoices.length) {
+    throw new Error(voices.length
+      ? `серия ${episodeNumber} найдена, но дорожки не содержат доступных URL плеера (получено дорожек: ${voices.length}).`
+      : `серия ${episodeNumber} найдена, но AnimeGO не вернул ни одной дорожки плеера.`);
+  }
   voices = stableVoices;
   const selectedVoice = stableVoices[0];
   if (!selectedVoice?.playerUrl) return null;
