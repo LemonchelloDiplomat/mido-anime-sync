@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AnimeIdentity } from "../src/core/types.js";
-import { clearStreamingResolverSessionCache, explainAnimeGoSearchMatches, getAnimeGoSearchQueries, getKnownCrossServiceIds, isDirectMediaUrl, matchStreamingSearchTitle, normalizeStreamingTitle, resolveStreamingIds, sortStreamingVoices, streamingResolverCapabilities } from "../src/services/streaming-resolver.js";
+import { clearStreamingResolverSessionCache, explainAnimeGoSearchMatches, getAnimeGoSearchQueries, getPlaybackAttemptOrder, getKnownCrossServiceIds, isDirectMediaUrl, matchStreamingSearchTitle, normalizeStreamingTitle, resolveStreamingIds, sortStreamingVoices, streamingResolverCapabilities } from "../src/services/streaming-resolver.js";
 
 const anime: AnimeIdentity = {
   id: "anilist:1",
@@ -52,6 +52,12 @@ describe("streaming resolver identity matching", () => {
     expect(matchStreamingSearchTitle(attackOnTitan, [
       { provider: "animego", externalId: "aot-alias", url: "/", title: "進撃の巨人 Season 1", alternativeTitles: [], year: 2013 },
     ])?.externalId).toBe("aot-alias");
+  });
+
+  it("does not silently fall back from AnimeGO when no reliable title is found", () => {
+    expect(getPlaybackAttemptOrder("animego", true)).toEqual(["animego"]);
+    expect(getPlaybackAttemptOrder("yummyanime", true)).toEqual(["yummyanime", "animego", "anixart"]);
+    expect(getPlaybackAttemptOrder("yummyanime", false)).toEqual(["yummyanime"]);
   });
 
   it("never sends short initialisms such as AoT and SnK as standalone AnimeGO searches", () => {
