@@ -96,11 +96,11 @@ export function StreamingCatalogPanel({query:initialQuery="",onImport,isInLibrar
     catch(reason){setActionMessage(reason instanceof Error?reason.message:"Не удалось добавить аниме.");}
     finally{setAdding(false);}
   }
-  async function playEpisode(number:number,source:PlaybackProviderPreference=preferred,excludeSources:PlaybackProviderPreference[]=[]){
+  async function playEpisode(number:number,source:PlaybackProviderPreference=preferred,excludeSources:PlaybackProviderPreference[]=[],excludePlayers:string[]=[]){
     if(!selected||episodeBusy!==null)return;
     setEpisodeBusy(number);setEpisodeError("");setPlayerMessage("");setPlayerTimedOut(false);
     try{
-      const result=await resolveEpisodePlayer(selected,number,source,{excludeSources});
+      const result=await resolveEpisodePlayer(selected,number,source,{excludeSources,excludePlayers});
       setPlayerLoaded(result.playerType==="direct");
       setPlayer(result);
       setPlayerMessage((source===result.source?"Источник просмотра: ":"Источник автоматически изменён на ")+providerName[result.source]+".");
@@ -110,7 +110,7 @@ export function StreamingCatalogPanel({query:initialQuery="",onImport,isInLibrar
   async function retryFallback(){
     if(!player||fallbackBusy||episodeBusy!==null)return;
     setFallbackBusy(true);
-    try{await playEpisode(player.episodeNumber,preferred,[player.source]);}
+    try{await playEpisode(player.episodeNumber,player.source,[],[player.playerProvider]);}
     finally{setFallbackBusy(false);}
   }
 
