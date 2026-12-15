@@ -547,7 +547,7 @@ describe("AnimeGO public catalog adapter", () => {
     expect(response.status).toBe(200);
     expect(response.json().items).toMatchObject([{ title: "Атака титанов", externalId: "shingeki-no-kyojin-2013-16498" }]);
     expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(String(fetcher.mock.calls[1][0])).toContain("/search/anime?");
+    expect(String(fetcher.mock.calls[1]?.[0])).toContain("/search/anime?");
   });
 
   it("exposes AnimeGO movie player variants as a synthetic film episode", async () => {
