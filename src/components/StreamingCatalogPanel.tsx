@@ -101,7 +101,8 @@ export function StreamingCatalogPanel({query:initialQuery="",onImport,locale="ru
     finally{setFallbackBusy(false);}
   }
 
-  const years=Array.from({length:46},(_,i)=>new Date().getFullYear()+1-i);
+  const currentYear=new Date().getFullYear();
+  const years=Array.from({length:currentYear+2-1960},(_,i)=>currentYear+1-i);
   const episodeCount=selected?Math.max(0,selected.episodes??0):0;
   const rating=selected?.averageScore&&selected.averageScore>0?selected.averageScore.toFixed(1):null;
 
