@@ -50,11 +50,15 @@ function normalizedTitle(value: string): string {
 }
 
 function animeTitles(anime: AnimeIdentity): string[] {
+  // AniList may expose the provider's catalog title only as native/Russian text
+  // or in synonyms. Keep all primary title forms before a bounded synonym tail.
   return [...new Set([
     anime.titles.romaji,
     anime.titles.english,
+    anime.titles.russian,
+    anime.titles.native,
     ...anime.titles.synonyms,
-  ].filter((value): value is string => Boolean(value?.trim())))].slice(0, 3);
+  ].filter((value): value is string => Boolean(value?.trim())))].slice(0, 12);
 }
 
 function hasExactMalIdentity(candidate: StreamingTitle, malId: string | null): boolean {
@@ -70,12 +74,19 @@ export function matchStreamingSearchTitle(
   const exactMal = candidates.find((candidate) => hasExactMalIdentity(candidate, malId));
   if (exactMal) return exactMal;
 
-  const expectedTitles = new Set(animeTitles(anime).map(normalizedTitle).filter(Boolean));
-  if (!expectedTitles.size) return null;
+  const expectedTitles = animeTitles(anime).map(normalizedTitle).filter(Boolean);
+  if (!expectedTitles.length) return null;
   return candidates.find((candidate) => {
     if (anime.year && candidate.year && anime.year !== candidate.year) return false;
-    return [candidate.title, ...candidate.alternativeTitles]
-      .some((title) => expectedTitles.has(normalizedTitle(title)));
+    const candidateTitles = [candidate.title, ...candidate.alternativeTitles]
+      .map(normalizedTitle)
+      .filter(Boolean);
+    return candidateTitles.some((candidateTitle) => expectedTitles.some((expected) =>
+      candidateTitle === expected ||
+      // Search cards often append season/format text to the displayed title.
+      // Accept the complete requested title as a phrase, never a loose token hit.
+      candidateTitle.includes(expected),
+    ));
   }) ?? null;
 }
 
