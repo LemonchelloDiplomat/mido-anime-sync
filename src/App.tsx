@@ -38,7 +38,7 @@ import { validateSnapshot } from "./storage/snapshot-validation.js";
 import { DEFAULT_LIBRARY_FILTERS, filterLibrary, type LibraryFilters } from "./core/library-filter.js";
 import { sharesAnimeIdentity } from "./core/catalog-identity.js";
 import { getAnimeSeasonEvidence } from "./core/matching.js";
-import { aniListMetadataProvider, fetchAniListAnimeDetails, fetchKitsuAnimeHeroImage, getAniListMetadataCandidates, isDistinctHeroImage, searchAniListAnime, type AniListAnimeDetails } from "./services/anilist.js";
+import { aniListMetadataProvider, fetchAniListAnimeDetails, fetchKitsuAnimeHeroImage, getAniListMetadataCandidates, isDistinctHeroImage, type AniListAnimeDetails } from "./services/anilist.js";
 import { parseMyAnimeListXml, readMyAnimeListExport } from "./services/myanimelist-import.js";
 import { connectIntegration, disconnectIntegration, getIntegrationStatus, fetchAccountList, updateAccountEntry, deleteAccountEntry, type IntegrationStatus } from "./services/integrations-api.js";
 import { parseMyAnimeListApiList } from "./services/myanimelist-account.js";
@@ -488,10 +488,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [searchPageOpen, setSearchPageOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [catalogResults, setCatalogResults] = useState<AnimeIdentity[]>([]);
-  const [catalogLoading, setCatalogLoading] = useState(false);
-  const [catalogError, setCatalogError] = useState("");
-  const [hideAnimeInMyLists, setHideAnimeInMyLists] = useState(false);
   const [addingCatalogId, setAddingCatalogId] = useState<string | null>(null);
   const [catalogActionMessage, setCatalogActionMessage] = useState("");
   const [selectedAnime, setSelectedAnime] = useState<AnimeIdentity | null>(null);
@@ -803,39 +799,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   }, [searchPageOpen, selectedAnime]);
 
   useEffect(() => {
-    const query = searchQuery.trim();
-    if (!searchPageOpen || query.length < 2) {
-      setCatalogResults([]);
-      setCatalogLoading(false);
-      setCatalogError("");
-      return;
-    }
-
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => {
-      setCatalogLoading(true);
-      setCatalogError("");
-      void searchAniListAnime(query, controller.signal)
-        .then((results) => {
-          setCatalogResults(results);
-        })
-        .catch((err: unknown) => {
-          if (err instanceof Error && err.name === "AbortError") return;
-          setCatalogError(err instanceof Error ? err.message : translate(appLocale, "common", "aniListSearchFailed"));
-          setCatalogResults([]);
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setCatalogLoading(false);
-        });
-    }, 350);
-
-    return () => {
-      window.clearTimeout(timeoutId);
-      controller.abort();
-    };
-  }, [searchPageOpen, searchQuery]);
-
-  useEffect(() => {
     if (!selectedAnime) {
       setAnimeDetails(null);
       setHeroImage(null);
@@ -920,7 +883,8 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     : undefined;
 
   async function addCatalogAnime(anime: AnimeIdentity) {
-    if (!repository || addingCatalogId) return;
+    if (!repository) throw new Error("Локальная библиотека ещё загружается.");
+    if (addingCatalogId) throw new Error("Дождись завершения предыдущего добавления.");
 
     setAddingCatalogId(anime.id);
     setCatalogActionMessage("");
@@ -970,7 +934,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           : translate(appLocale, "library", "catalogAddedToPlan"));
       }
     } catch (err) {
-      setCatalogError(err instanceof Error ? err.message : translate(appLocale, "common", "addAnimeFailed"));
+      const message = err instanceof Error ? err.message : translate(appLocale, "common", "addAnimeFailed");
+      setCatalogActionMessage(message);
+      throw err;
     } finally {
       setAddingCatalogId(null);
     }
@@ -4376,7 +4342,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       </div>
                     ) : (
                       <div className="anime-detail-inline-controls">
-                        <button type="button" className="add-button" disabled={addingCatalogId !== null} onClick={() => void addCatalogAnime(selectedDisplayAnime)}>
+                        <button type="button" className="add-button" disabled={addingCatalogId !== null} onClick={() => void addCatalogAnime(selectedDisplayAnime).catch(() => undefined)}>
                           {addingCatalogId === selectedDisplayAnime.id ? translate(appLocale, "library", "adding") : "＋ " + translate(appLocale, "library", "addToMyLibrary")}
                         </button>
                         {catalogActionMessage && <span className="catalog-action-inline" role="status">{catalogActionMessage}</span>}
