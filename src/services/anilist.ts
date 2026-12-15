@@ -57,6 +57,7 @@ const BROWSE_FALLBACK_QUERY = `
         seasonYear
         startDate { year month day }
         averageScore
+        description
         genres
         coverImage { extraLarge large }
       }
@@ -957,7 +958,8 @@ export async function browseAniListAnime(
   // AniList unexpectedly answers an unfiltered first-page request with an
   // empty catalogue, retry once with a minimal schema-safe query before
   // presenting an empty catalogue to the user.
-  let resolvedPageData = pageData;
+  let resolvedMedia = pageData.media;
+  let resolvedPageInfo = pageData.pageInfo;
   const isUnfilteredFirstPage = page === 1 &&
     !filters.query?.trim() &&
     !(filters.genres?.length) &&
@@ -998,13 +1000,14 @@ export async function browseAniListAnime(
     if (!fallbackPage || !Array.isArray(fallbackPage.media) || !fallbackPage.pageInfo) {
       throw new Error("AniList вернул пустой ответ даже на упрощённый запрос каталога.");
     }
-    resolvedPageData = fallbackPage;
+    resolvedMedia = fallbackPage.media;
+    resolvedPageInfo = fallbackPage.pageInfo;
   }
   const result: AniListBrowseResult = {
-    items: resolvedPageData.media.map(mapMedia),
-    page: Number(resolvedPageData.pageInfo.currentPage) || page,
-    hasNextPage: Boolean(resolvedPageData.pageInfo.hasNextPage),
-    total: Number(resolvedPageData.pageInfo.total) || 0,
+    items: resolvedMedia.map(mapMedia),
+    page: Number(resolvedPageInfo.currentPage) || page,
+    hasNextPage: Boolean(resolvedPageInfo.hasNextPage),
+    total: Number(resolvedPageInfo.total) || 0,
   };
   if (isUnfilteredFirstPage && result.items.length === 0 && result.total === 0) {
     throw new Error("AniList дважды вернул пустой список для популярного каталога. Это не похоже на отсутствие аниме: проверь доступ к AniList и открой диагностику сети.");
