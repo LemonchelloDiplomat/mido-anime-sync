@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Grid2X2, LayoutGrid, List, LoaderCircle, Play, Plus, Search, SlidersHorizontal, Star, X } from "lucide-react";
 import type { AnimeIdentity } from "../core/types.js";
 import { browseAniListAnime, type AniListBrowseFilters } from "../services/anilist.js";
@@ -57,26 +57,38 @@ export function StreamingCatalogPanel({query:initialQuery="",onImport,locale="ru
   const [fallbackBusy,setFallbackBusy]=useState(false);
   const [preferred,setPreferred]=useState<PlaybackProviderPreference>(getPlaybackProviderPreference);
   const [fallbackEnabled]=useState(getPlaybackFallbackEnabled);
+  const moreControllerRef=useRef<AbortController|null>(null);
 
-  useEffect(()=>{if(!player||player.playerType!=="iframe"||playerLoaded)return;const timer=window.setTimeout(()=>{setPlayerTimedOut(true);void retryFallback();},15000);return()=>window.clearTimeout(timer);},[player,playerLoaded]);
+  useEffect(()=>{if(!player||player.playerType!=="iframe"||playerLoaded)return;const timer=window.setTimeout(()=>{setPlayerTimedOut(true);if(fallbackEnabled)void retryFallback();},15000);return()=>window.clearTimeout(timer);},[player,playerLoaded,fallbackEnabled]);
 
   const filters=useMemo<AniListBrowseFilters>(()=>({...(query.trim()?{query:query.trim()}:{}),perPage:PAGE_SIZE,genres,...(format?{format}:{}),...(status?{status}:{}),...(year?{year:Number(year)}:{}),sort}),[query,genres,format,status,year,sort]);
 
   useEffect(()=>{
-    let active=true; const controller=new AbortController(); setLoading(true); setError(""); setPage(1);
+    let active=true; const controller=new AbortController(); moreControllerRef.current?.abort(); moreControllerRef.current=null; setMoreLoading(false); setLoading(true); setError(""); setPage(1);
     const timer=window.setTimeout(()=>{void browseAniListAnime({...filters,page:1},controller.signal).then(result=>{
       if(!active)return;setItems(result.items);setHasNext(result.hasNextPage);setTotal(result.total);
     }).catch(reason=>{if(!active||(reason instanceof Error&&reason.name==="AbortError"))return;setItems([]);setHasNext(false);setError(reason instanceof Error?reason.message:"Не удалось загрузить каталог.");}).finally(()=>{if(active)setLoading(false);});},query.trim()?280:0);
-    return()=>{active=false;controller.abort();window.clearTimeout(timer);};
+    return()=>{active=false;controller.abort();moreControllerRef.current?.abort();moreControllerRef.current=null;window.clearTimeout(timer);};
   },[filters,catalogRetry]);
 
   useEffect(()=>{try{window.localStorage.setItem(GRID_KEY,grid);}catch{/* optional preference */}},[grid]);
 
   async function loadMore(){
-    if(moreLoading||!hasNext)return;setMoreLoading(true);setError("");
-    try{const next=page+1;const result=await browseAniListAnime({...filters,page:next});setItems(current=>[...current,...result.items.filter(item=>!current.some(old=>old.id===item.id))]);setPage(next);setHasNext(result.hasNextPage);setTotal(result.total);}
-    catch(reason){setError(reason instanceof Error?reason.message:"Не удалось загрузить следующую страницу.");}
-    finally{setMoreLoading(false);}
+    if(moreLoading||!hasNext)return;
+    const controller=new AbortController();
+    const next=page+1;
+    moreControllerRef.current=controller;
+    setMoreLoading(true);setError("");
+    try{
+      const result=await browseAniListAnime({...filters,page:next},controller.signal);
+      if(controller.signal.aborted||moreControllerRef.current!==controller)return;
+      setItems(current=>[...current,...result.items.filter(item=>!current.some(old=>old.id===item.id))]);
+      setPage(next);setHasNext(result.hasNextPage);setTotal(result.total);
+    }catch(reason){
+      if(!controller.signal.aborted&&moreControllerRef.current===controller)setError(reason instanceof Error?reason.message:"Не удалось загрузить следующую страницу.");
+    }finally{
+      if(moreControllerRef.current===controller){moreControllerRef.current=null;setMoreLoading(false);}
+    }
   }
   async function addSelected(){
     if(!selected||adding)return;setAdding(true);setActionMessage("");
