@@ -6157,7 +6157,7 @@ body {
 
 
 /* ===== Catalog discovery redesign ===== */
-.mido-catalog-page { position: relative; inset: auto; z-index: auto; padding: 0; background: transparent; overflow: visible; }
+.mido-catalog-page { padding: 0; }
 .mido-catalog { width: min(1540px, 100%); margin: 0 auto; padding: 34px 38px 56px; color: #f1eff8; }
 .mido-catalog-header { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; margin-bottom:24px; }
 .mido-catalog-header h1 { margin:7px 0 8px; font-size:30px; letter-spacing:-.8px; }
