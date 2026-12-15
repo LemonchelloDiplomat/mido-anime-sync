@@ -119,8 +119,7 @@ async function resolveProviderId(
     const existing = anime.externalIds[source]?.trim();
     if (existing) {
       try {
-        if (source === "animego") await animeGo.getTitle(existing, signal);
-        else await getYummyAnimeTitle(existing, signal);
+        await getProviderDetails(source, existing, signal ?? createRequestSignal());
         return existing;
       } catch {
         // A stale stored provider ID must not prevent title-based recovery.
@@ -148,8 +147,10 @@ export function resolveStreamingIds(
 
   const task = (async (): Promise<ResolvedStreamingIds> => {
     // Keep network pressure low on older machines: resolve one provider at a time.
-    const animego = await resolveProviderId("animego", anime, signal);
-    const yummyanime = await resolveProviderId("yummyanime", anime, signal);
+    let animego: string | null = null;
+    let yummyanime: string | null = null;
+    try { animego = await resolveProviderId("animego", anime, signal); } catch { /* Continue to the next source. */ }
+    try { yummyanime = await resolveProviderId("yummyanime", anime, signal); } catch { /* Preserve any successful AnimeGO resolution. */ }
     return {
       animego,
       yummyanime,
