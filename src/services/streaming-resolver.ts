@@ -35,6 +35,7 @@ export type EpisodePlayerResult = {
   quality: string | null;
   isDirectStream: boolean;
   fallbackReason?: string;
+  fallbackFrom?: PlaybackSourceId;
 };
 
 const animeGo = new AnimeGoCatalogProvider();
@@ -306,7 +307,7 @@ export async function resolveEpisodePlayer(
     }
     try {
       const result = await resolveFromProvider(source, anime, episodeNumber, createRequestSignal(signal), excludePlayers);
-      if (result) return source === preferredSource ? result : { ...result, fallbackReason: errors.join(" ") };
+      if (result) return source === preferredSource ? result : { ...result, fallbackReason: errors.join(" "), fallbackFrom: preferredSource };
       errors.push(source === "animego"
         ? "AnimeGO: тайтл, серия или дорожка плеера не найдены."
         : "YummyAnime: тайтл, серия или дорожка плеера не найдены.");
