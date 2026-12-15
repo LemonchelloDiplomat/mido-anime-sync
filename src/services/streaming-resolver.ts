@@ -29,6 +29,11 @@ export type EpisodePlayerResult = {
   voices: StreamingVoice[];
   selectedVoice: StreamingVoice;
   playerType: "iframe" | "direct";
+  playerProvider: string;
+  translation: string;
+  embedUrl: string;
+  quality: string | null;
+  isDirectStream: boolean;
 };
 
 const animeGo = new AnimeGoCatalogProvider();
@@ -226,13 +231,29 @@ async function resolveFromProvider(
   const selectedVoice = stableVoices[0];
   if (!selectedVoice?.playerUrl) return null;
 
+  const isDirectStream = isDirectMediaUrl(selectedVoice.playerUrl);
+  let playerProvider = selectedVoice.playerName?.trim() || "Сайт";
+  if (playerProvider === "Сайт") {
+    try {
+      const hostname = new URL(selectedVoice.playerUrl).hostname.toLowerCase();
+      if (hostname.includes("kodik")) playerProvider = "Kodik";
+      else if (hostname.includes("aniboom")) playerProvider = "Aniboom";
+      else if (hostname.includes("cvh")) playerProvider = "CVH";
+      else if (hostname.includes("alloha")) playerProvider = "Alloha";
+    } catch { /* retain the generic provider label */ }
+  }
   return {
     url: selectedVoice.playerUrl,
     source,
     episodeNumber,
     voices,
     selectedVoice,
-    playerType: isDirectMediaUrl(selectedVoice.playerUrl) ? "direct" : "iframe",
+    playerType: isDirectStream ? "direct" : "iframe",
+    playerProvider,
+    translation: selectedVoice.name,
+    embedUrl: selectedVoice.playerUrl,
+    quality: null,
+    isDirectStream,
   };
 }
 
