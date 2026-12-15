@@ -874,7 +874,7 @@ export async function autoEnrichAnimeMetadata(
     // Search even when an ID is already known: the provider's title result can
     // refresh missing metadata, while the exact same-provider ID is required
     // before that result is trusted as the existing link.
-    const report = await discoverExternalIdEnrichment(current, [provider], "", { session });
+    const report = await discoverExternalIdEnrichment(current, [provider], "", session ? { session } : {});
     errors.push(...report.errors);
     const safeCandidates = report.candidates.filter((candidate) => candidate.automaticEligible);
     if (safeCandidates.length > 1) {
