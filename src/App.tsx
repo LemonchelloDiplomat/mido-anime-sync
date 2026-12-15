@@ -1388,8 +1388,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           .some((provider) => !ids[provider as keyof typeof ids]?.trim());
         const missingMetadata = !anime.format || anime.format === "UNKNOWN" ||
           anime.episodes == null || !anime.synopsis?.trim() || !anime.posterUrl ||
-          !anime.genres?.length || !anime.studios?.length || !anime.sourceMaterial ||
-          !anime.ageRating || !anime.season || !anime.bannerUrl;
+          !anime.bannerUrl || !anime.averageScore || !anime.genres?.length ||
+          !anime.themes?.length || !anime.studios?.length || !anime.staff?.length ||
+          !anime.characters?.length || !anime.sourceMaterial || !anime.ageRating ||
+          !anime.season || !anime.durationMinutes;
         return missingCatalogIds || missingMetadata;
       });
 
