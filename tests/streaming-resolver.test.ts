@@ -71,9 +71,11 @@ describe("streaming resolver identity matching", () => {
     const result = explainAnimeGoSearchMatches(anime, [
       { provider: "animego", externalId: "close", url: "/", title: "Frieren Beyond Journey", alternativeTitles: [], year: 2023 },
     ]);
-    expect(result[0].accepted).toBe(false);
-    expect(result[0].reason).toContain("close candidate");
-    expect(result[0].score).toBeGreaterThanOrEqual(0.6);
+    expect(result).toHaveLength(1);
+    const candidate = result[0]!;
+    expect(candidate.accepted).toBe(false);
+    expect(candidate.reason).toContain("close candidate");
+    expect(candidate.score).toBeGreaterThanOrEqual(0.6);
   });
 
   it("uses a stored AnimeGO external ID before issuing title search requests", async () => {
