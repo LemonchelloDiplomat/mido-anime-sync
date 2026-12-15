@@ -755,7 +755,7 @@ export async function handleAnimeGoRequest(request, response, url, deps) {
           }),
         });
         if (page.ok) accepted.push(...ranked);
-        if (ranked.length) break;
+        if (ranked.some(({ score }) => score >= 0.6)) break;
         if (!page.ok && page.status !== 404) {
           logAnimeGoSearch("route-error", { route, status: page.status });
         }
