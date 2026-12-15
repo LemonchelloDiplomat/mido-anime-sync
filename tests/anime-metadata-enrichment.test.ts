@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnimeIdentity, ServiceId } from "../src/core/types.js";
 import {
   applyApprovedMetadataEnrichment,
+  autoEnrichAnimeMetadata,
   discoverExternalIdEnrichment,
   type AnimeMetadataLookupProvider,
   shikimoriTitleLookupProvider,
@@ -104,6 +105,61 @@ describe("external ID metadata enrichment", () => {
       "anilist", "myanimelist", "shikimori", "animego", "yummyanime",
     ]);
     expect(createDefaultMetadataLookupProviders().map((provider) => provider.service)).not.toContain("anixart");
+  });
+
+  it("promotes a legacy provider-keyed ID and automatically enriches a unique localized-title match", async () => {
+    const source = anime("animego:214", "animego", "214", {
+      titles: { russian: "Атака титанов", synonyms: [] },
+      externalIds: {},
+      year: 2013,
+      format: "TV",
+    });
+    const candidate = anime("anilist:999", "anilist", "999", {
+      titles: {
+        romaji: "Shingeki no Kyojin",
+        english: "Attack on Titan",
+        synonyms: ["Атака титанов"],
+      },
+      externalIds: { anilist: "999", myanimelist: "16498" },
+      genres: ["Action", "Drama"],
+      synopsis: "Humanity fights for survival.",
+      bannerUrl: "https://example.test/banner.jpg",
+    });
+    const result = await autoEnrichAnimeMetadata(source, [{
+      service: "anilist",
+      searchByTitle: async () => [candidate],
+    }]);
+
+    expect(result.anime.id).toBe("animego:214");
+    expect(result.anime.externalIds).toMatchObject({
+      animego: "214",
+      anilist: "999",
+      myanimelist: "16498",
+    });
+    expect(result.anime.titles.russian).toBe("Атака титанов");
+    expect(result.anime.genres).toContain("Action");
+    expect(result.anime.synopsis).toBe("Humanity fights for survival.");
+    expect(result.anime.bannerUrl).toBe("https://example.test/banner.jpg");
+    expect(result.linkedProviders).toEqual(["anilist"]);
+    expect(result.ambiguousProviders).toEqual([]);
+  });
+
+  it("does not automatically link multiple equally strong catalogue candidates", async () => {
+    const source = anime("animego:214", "animego", "214", {
+      titles: { russian: "Атака титанов", synonyms: [] },
+      externalIds: {},
+    });
+    const candidates = ["999", "1000"].map((id) => anime("anilist:" + id, "anilist", id, {
+      titles: { english: "Attack on Titan", synonyms: ["Атака титанов"] },
+    }));
+    const result = await autoEnrichAnimeMetadata(source, [{
+      service: "anilist",
+      searchByTitle: async () => candidates,
+    }]);
+
+    expect(result.anime.externalIds.anilist).toBeUndefined();
+    expect(result.ambiguousProviders).toEqual(["anilist"]);
+    expect(result.linkedProviders).toEqual([]);
   });
 
   it("discovers missing provider IDs using title, year and format evidence", async () => {
