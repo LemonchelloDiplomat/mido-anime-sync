@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AnimeIdentity } from "../src/core/types.js";
-import { clearStreamingResolverSessionCache, explainAnimeGoSearchMatches, getAnimeGoSearchQueries, getPlaybackAttemptOrder, getKnownCrossServiceIds, isDirectMediaUrl, matchStreamingSearchTitle, normalizeStreamingTitle, resolveStreamingIds, sortStreamingVoices, streamingResolverCapabilities } from "../src/services/streaming-resolver.js";
+import { clearStreamingResolverSessionCache, explainAnimeGoSearchMatches, getAnimeGoSearchQueries, getPlaybackAttemptOrder, getKnownCrossServiceIds, isDirectMediaUrl, matchStreamingSearchTitle, normalizeStreamingTitle, resolveEpisodePlayer, resolveStreamingIds, sortStreamingVoices, streamingResolverCapabilities } from "../src/services/streaming-resolver.js";
 
 const anime: AnimeIdentity = {
   id: "anilist:1",
@@ -147,4 +147,44 @@ describe("streaming resolver identity matching", () => {
     expect(getKnownCrossServiceIds(anime)).toEqual({ mal: "52991", shikimori: null });
     expect(streamingResolverCapabilities).toMatchObject({ animego: true, yummyanime: true, anixart: false });
   });
+  it("reuses voice tracks from title details instead of requesting the AnimeGO player endpoint twice", async () => {
+    clearStreamingResolverSessionCache();
+    const calls: string[] = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes("/api/animego/anime/16")) {
+        return new Response(JSON.stringify({
+          provider: "animego",
+          externalId: "16",
+          url: "https://animego.me/anime/shingeki-no-kyojin-16",
+          title: "Атака титанов",
+          alternativeTitles: ["Shingeki no Kyojin"],
+          seasons: [{
+            number: 1,
+            title: "Основной сезон",
+            episodes: [{ externalId: "16", number: 1, title: "1 серия", url: "https://animego.me/anime/shingeki-no-kyojin-16", seasonNumber: 1 }],
+          }],
+          voices: [{
+            externalId: "77:Aniboom:1",
+            name: "Оригинал",
+            playerName: "Aniboom",
+            playerUrl: "https://aniboom.one/embed/example",
+          }],
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      throw new Error("unexpected request " + url);
+    }) as typeof fetch;
+    try {
+      const result = await resolveEpisodePlayer(anime, 1, "animego", { animegoExternalId: "16" });
+      expect(result.selectedVoice.name).toBe("Оригинал");
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toContain("/api/animego/anime/16");
+    } finally {
+      globalThis.fetch = originalFetch;
+      clearStreamingResolverSessionCache();
+    }
+  });
+
 });
