@@ -279,22 +279,22 @@ function animeGoSimilarity(query, candidate) {
 
 export function inspectAnimeGoSearchHtml(html) {
   const source = String(html || "");
-  const containerPattern = /<(div|article)\\b[^>]*>/gi;
+  const containerPattern = /<(div|article)\b[^>]*>/gi;
   const containers = [];
   let match;
   while ((match = containerPattern.exec(source))) {
-    const classes = attr(match[0], "class").split(/\\s+/u);
+    const classes = attr(match[0], "class").split(/\s+/u);
     if (classes.includes("ani-grid__item") ||
         (match[1].toLowerCase() === "article" && classes.includes("catalog-result"))) {
       containers.push({ index: match.index });
     }
   }
-  const animeLinks = [...source.matchAll(/<a\\b[^>]*href\\s*=\\s*(?:"([^"]+)"|'([^']+)'|([^\\s>]+))[^>]*>([\\s\\S]*?)<\\/a>/gi)]
+  const animeLinks = [...source.matchAll(/<a\b[^>]*href\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))[^>]*>([\s\S]*?)<\/a>/gi)]
     .map((entry) => {
       const href = decodeHtml(entry[1] || entry[2] || entry[3] || "");
       let pathname = "";
       try { pathname = new URL(href, SITE).pathname; } catch {}
-      if (!/^\\/anime\\/[^/]+\\/?$/u.test(pathname)) return null;
+      if (!/^\/anime\/[^/]+\/?$/u.test(pathname)) return null;
       const openingTag = entry[0].slice(0, entry[0].indexOf(">") + 1);
       return { title: attr(openingTag, "title") || stripTags(entry[4]) || "", url: safeUrl(href) };
     }).filter(Boolean);
@@ -314,11 +314,11 @@ export function inspectAnimeGoSearchHtml(html) {
 
 export function parseAnimeGoSearch(html) {
   const source = String(html || "");
-  const tagPattern = /<(div|article)\\b[^>]*>/gi;
+  const tagPattern = /<(div|article)\b[^>]*>/gi;
   const cardStarts = [];
   let tagMatch;
   while ((tagMatch = tagPattern.exec(source))) {
-    const classes = attr(tagMatch[0], "class").split(/\\s+/u);
+    const classes = attr(tagMatch[0], "class").split(/\s+/u);
     if (classes.includes("ani-grid__item") ||
         (tagMatch[1].toLowerCase() === "article" && classes.includes("catalog-result"))) {
       cardStarts.push(tagMatch.index);
@@ -328,30 +328,30 @@ export function parseAnimeGoSearch(html) {
   const seen = new Set();
   for (let index = 0; index < cardStarts.length; index += 1) {
     const card = source.slice(cardStarts[index], cardStarts[index + 1] ?? source.length);
-    const anchors = [...card.matchAll(/<a\\b[^>]*>([\\s\\S]*?)<\\/a>/gi)];
+    const anchors = [...card.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)];
     for (const anchor of anchors) {
       const openingTag = anchor[0].slice(0, anchor[0].indexOf(">") + 1);
       const href = attr(openingTag, "href");
       const selectedUrl = safeUrl(href);
       if (!selectedUrl || seen.has(selectedUrl)) continue;
       const pathname = new URL(selectedUrl).pathname;
-      if (!/^\\/anime\\/[^/]+\\/?$/u.test(pathname)) continue;
+      if (!/^\/anime\/[^/]+\/?$/u.test(pathname)) continue;
       const slug = pathname.split("/").filter(Boolean).at(-1) || "";
-      if (/^(top-250|ongoing|random|season-\\d{4})$/i.test(slug)) continue;
-      const image = card.match(/<img\\b[^>]*>/i)?.[0] || "";
-      const titleFromSlug = slug.replace(/-\\d+$/, "").replace(/[-_]+/g, " ").trim();
+      if (/^(top-250|ongoing|random|season-\d{4})$/i.test(slug)) continue;
+      const image = card.match(/<img\b[^>]*>/i)?.[0] || "";
+      const titleFromSlug = slug.replace(/-\d+$/, "").replace(/[-_]+/g, " ").trim();
       const title = attr(openingTag, "title") || attr(image, "alt") || stripTags(anchor[1]) || titleFromSlug;
       if (!title || title.length < 2) continue;
       const aliases = [...new Set([
         attr(image, "alt"),
-        ...[...card.matchAll(/<a\\b[^>]*>/gi)].map((entry) => attr(entry[0], "title")),
+        ...[...card.matchAll(/<a\b[^>]*>/gi)].map((entry) => attr(entry[0], "title")),
       ].filter((alias) => alias && alias !== title))];
       const plainText = stripTags(card);
-      const yearMatch = (slug + " " + plainText).match(/\\b(19|20)\\d{2}\\b/);
+      const yearMatch = (slug + " " + plainText).match(/\b(19|20)\d{2}\b/);
       const format = /фильм|movie/i.test(plainText) ? "MOVIE"
-        : /\\bova\\b/i.test(plainText) ? "OVA"
-        : /\\bona\\b/i.test(plainText) ? "ONA"
-        : /\\btv\\b|сериал|сезон/i.test(plainText) ? "TV"
+        : /\bova\b/i.test(plainText) ? "OVA"
+        : /\bona\b/i.test(plainText) ? "ONA"
+        : /\btv\b|сериал|сезон/i.test(plainText) ? "TV"
         : undefined;
       const rating = ratingFromCard(card);
       results.push({
