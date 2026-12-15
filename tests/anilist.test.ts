@@ -150,7 +150,7 @@ describe("AniList public catalog discovery", () => {
     });
   });
 
-  it("passes catalogue filters, sorting, pagination and abort signal to AniList", async () => {
+  it("passes catalogue filters, sorting and pagination and composes the abort signal with a timeout", async () => {
     const controller = new AbortController();
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({
@@ -169,7 +169,11 @@ describe("AniList public catalog discovery", () => {
       search: "Frieren", page: 3, perPage: 30, genres: ["Fantasy", "Drama"],
       format: "TV", status: "FINISHED", year: 2023, sort: ["SCORE_DESC"],
     });
-    expect(request?.signal).toBe(controller.signal);
+    expect(request?.signal).toBeInstanceOf(AbortSignal);
+    expect(request?.signal).not.toBe(controller.signal);
+    expect(request?.signal?.aborted).toBe(false);
+    controller.abort();
+    expect(request?.signal?.aborted).toBe(true);
     expect(result.hasNextPage).toBe(false);
   });
 
