@@ -39,7 +39,7 @@ const RESOLUTION_TIMEOUT_MS = 18_000;
 const ANIXART_UNAVAILABLE = "Anixart playback is not available in this build: its former web/CVH adapter was removed and no supported player API is currently integrated.";
 
 function normalizedTitle(value: string): string {
-  return value.normalize("NFKC").toLocaleLowerCase().replace(/[\\p{P}\\p{S}\\s]+/gu, "");
+  return value.normalize("NFKC").toLocaleLowerCase().replace(/[\p{P}\p{S}\s]+/gu, "");
 }
 
 function animeTitles(anime: AnimeIdentity): string[] {
@@ -183,7 +183,7 @@ export function isDirectMediaUrl(value: string): boolean {
   try {
     const url = new URL(value);
     if (url.protocol !== "https:" && url.protocol !== "http:") return false;
-    return /\\.(mp4|m4v|webm)(?:$|[?#])/i.test(url.href);
+    return /\.(mp4|m4v|webm)(?:$|[?#])/i.test(url.href);
   } catch {
     return false;
   }
