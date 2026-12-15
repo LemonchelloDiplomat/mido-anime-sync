@@ -824,10 +824,9 @@ export async function autoEnrichAnimeMetadata(
   const errors: Array<{ provider: ServiceId; message: string }> = [];
 
   for (const provider of providers) {
-    // Existing links are already authoritative. Until a provider exposes a
-    // verified get-by-ID method, do not spend a title-search request trying
-    // to rediscover the same link.
-    if (getIdentityExternalIds(current)[provider.service]?.trim()) continue;
+    // Search even when an ID is already known: the provider's title result can
+    // refresh missing metadata, while the exact same-provider ID is required
+    // before that result is trusted as the existing link.
     const report = await discoverExternalIdEnrichment(current, [provider]);
     errors.push(...report.errors);
     const safeCandidates = report.candidates.filter((candidate) => candidate.automaticEligible);
