@@ -423,6 +423,20 @@ export function getAnimeGoSearchSuggestions(anime: AnimeIdentity) {
  * Each provider is requested only when reached; no full provider catalogs or
  * season lists are fetched up front.
  */
+export function getPlaybackAttemptOrder(
+  preferredSource: PlaybackSourceId,
+  fallbackEnabled: boolean,
+): PlaybackSourceId[] {
+  // An AnimeGO miss is never allowed to silently switch the user to another site.
+  // YummyAnime remains available through its explicit source button; configured
+  // fallback continues to work when another provider is the preferred source.
+  if (preferredSource === "animego") return ["animego"];
+  const fallbackOrder = getPlaybackProviderOrder();
+  return fallbackEnabled
+    ? [preferredSource, ...fallbackOrder.filter((source) => source !== preferredSource)]
+    : [preferredSource];
+}
+
 export async function resolveEpisodePlayer(
   anime: AnimeIdentity,
   episodeNumber: number,
@@ -433,10 +447,7 @@ export async function resolveEpisodePlayer(
   if (!Number.isSafeInteger(episodeNumber) || episodeNumber < 1) {
     throw new Error("Укажи корректный номер серии.");
   }
-  const fallbackOrder = getPlaybackProviderOrder();
-  const order: PlaybackSourceId[] = getPlaybackFallbackEnabled()
-    ? [preferredSource, ...fallbackOrder.filter((source) => source !== preferredSource)]
-    : [preferredSource];
+  const order = getPlaybackAttemptOrder(preferredSource, getPlaybackFallbackEnabled());
   const errors: string[] = [];
 
   for (const source of order) {
