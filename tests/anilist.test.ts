@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { browseAniListAnime, searchAniListAnime } from "../src/services/anilist.js";
+import { browseAniListAnime, clearAniListBrowseCache, searchAniListAnime } from "../src/services/anilist.js";
 
 const sampleMedia = {
   id: 154587,
@@ -25,6 +25,7 @@ const sampleMedia = {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  clearAniListBrowseCache();
 });
 
 describe("AniList catalogue search", () => {
@@ -179,6 +180,17 @@ describe("AniList public catalog discovery", () => {
 
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ errors: [{ message: "Invalid filter" }] }), { status: 200 }));
     await expect(browseAniListAnime()).rejects.toThrow("Invalid filter");
+  });
+
+  it("reuses a recent discovery page from the in-memory session cache", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({
+        data: { Page: { pageInfo: { hasNextPage: false, currentPage: 1, total: 1 }, media: [sampleMedia] } },
+      }), { status: 200 }),
+    );
+    await browseAniListAnime();
+    await browseAniListAnime();
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it("does not convert malformed GraphQL payloads into an empty catalogue", async () => {
