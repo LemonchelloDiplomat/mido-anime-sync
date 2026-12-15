@@ -3,6 +3,7 @@ import type { AnimeIdentity, ServiceId } from "../src/core/types.js";
 import {
   applyApprovedMetadataEnrichment,
   autoEnrichAnimeMetadata,
+  createLocalCatalogueLookupProvider,
   discoverExternalIdEnrichment,
   type AnimeMetadataLookupProvider,
   shikimoriTitleLookupProvider,
@@ -142,6 +143,51 @@ describe("external ID metadata enrichment", () => {
     expect(result.anime.bannerUrl).toBe("https://example.test/banner.jpg");
     expect(result.linkedProviders).toEqual(["anilist"]);
     expect(result.ambiguousProviders).toEqual([]);
+  });
+
+  it("uses imported Anixart rows as a local catalogue source without network access", async () => {
+    const importedAnixart = anime("anixart:1952", "anixart", "1952", {
+      titles: { russian: "Атака титанов", synonyms: ["Attack on Titan"] },
+      externalIds: { anixart: "1952" },
+      year: 2013,
+      format: "TV",
+      genres: ["Action", "Drama"],
+      ageRating: "R17",
+      providerScores: {
+        anixart: {
+          averageScore: { value: 4.5, scale: 5, normalizedValue: 90, kind: "average" },
+        },
+      },
+    });
+    const provider = createLocalCatalogueLookupProvider("anixart", [importedAnixart]);
+    const rows = await provider.searchByTitle("Атака титанов");
+
+    expect(rows).toEqual([importedAnixart]);
+    expect(await provider.searchByTitle("One Piece")).toEqual([]);
+  });
+
+  it("automatically attaches an imported Anixart ID and metadata to a unique matching library title", async () => {
+    const source = anime("animego:214", "animego", "214", {
+      titles: { russian: "Атака титанов", synonyms: [] },
+      externalIds: {},
+      year: 2013,
+      format: "TV",
+    });
+    const importedAnixart = anime("anixart:1952", "anixart", "1952", {
+      titles: { russian: "Атака титанов", synonyms: ["Attack on Titan"] },
+      externalIds: { anixart: "1952" },
+      year: 2013,
+      format: "TV",
+      genres: ["Action", "Drama"],
+    });
+    const result = await autoEnrichAnimeMetadata(source, [
+      createLocalCatalogueLookupProvider("anixart", [importedAnixart]),
+    ]);
+
+    expect(result.anime.id).toBe("animego:214");
+    expect(result.anime.externalIds).toMatchObject({ animego: "214", anixart: "1952" });
+    expect(result.anime.genres).toEqual(expect.arrayContaining(["Action", "Drama"]));
+    expect(result.linkedProviders).toEqual(["anixart"]);
   });
 
   it("does not automatically link multiple equally strong catalogue candidates", async () => {
