@@ -281,7 +281,7 @@ function mapMedia(media: AniListMedia): AnimeIdentity {
     ...(media.duration != null ? { durationMinutes: media.duration } : {}),
     ...(media.countryOfOrigin ? { countryOfOrigin: media.countryOfOrigin } : {}),
     ...(media.source ? { sourceMaterial: media.source } : {}),
-    ...(media.description ? { synopsis: media.description } : {}),
+    ...(media.description ? { synopsis: media.description.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() } : {}),
     ...(media.bannerImage ? { bannerUrl: media.bannerImage } : {}),
     tags: (media.tags ?? []).map((tag) => ({
       name: tag.name,
