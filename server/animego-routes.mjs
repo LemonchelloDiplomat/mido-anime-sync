@@ -664,14 +664,7 @@ export async function handleAnimeGoRequest(request, response, url, deps) {
       const query = String(url.searchParams.get("q") || "").trim();
       if (query.length < 2 || query.length > 120) return sendJson(response, 400, { error: "Поисковый запрос должен содержать от 2 до 120 символов." });
       const searchQuery = new URLSearchParams({ q: query }).toString();
-      let page = await requestAnimeGoImpl(SITE + "/search/anime?" + searchQuery, { headers });
-      // AnimeGO mirrors have used both routes. Retry the alternate public search route on 404.
-      if (page.status === 404) {
-        page = await requestAnimeGoImpl(SITE + "/search/all?" + searchQuery, { headers });
-      }
-      if (!page.ok) throw new Error("AnimeGO: HTTP " + page.status);
-      const parsedItems = parseAnimeGoSearch(await page.text());
-      const rankedItems = parsedItems
+      const rankSearchPage = (html) => parseAnimeGoSearch(html)
         .map((item) => ({
           item,
           score: Math.max(...[item.title, ...(item.alternativeTitles || [])]
@@ -680,7 +673,34 @@ export async function handleAnimeGoRequest(request, response, url, deps) {
         .filter((entry) => entry.score >= 0.24)
         .sort((a, b) => b.score - a.score)
         .map((entry) => entry.item);
-      return sendJson(response, 200, { items: rankedItems.slice(0, 20), page: 1, hasNextPage: false });
+
+      // AnimeGO sometimes serves an HTTP 200 page with no usable cards from
+      // /search/anime (for example, a stale/variant template). A successful
+      // status is not proof that the search route returned catalog results.
+      const primary = await requestAnimeGoImpl(SITE + "/search/anime?" + searchQuery, { headers });
+      let rankedItems = [];
+      let primaryError = null;
+      if (primary.ok) {
+        rankedItems = rankSearchPage(await primary.text());
+      } else if (primary.status !== 404) {
+        primaryError = new Error("AnimeGO: HTTP " + primary.status);
+      }
+
+      if (!rankedItems.length) {
+        const alternate = await requestAnimeGoImpl(SITE + "/search/all?" + searchQuery, { headers });
+        if (alternate.ok) {
+          rankedItems = rankSearchPage(await alternate.text());
+        } else if (primaryError) {
+          throw primaryError;
+        } else if (primary.status === 404) {
+          throw new Error("AnimeGO: HTTP " + alternate.status);
+        }
+      }
+      return sendJson(response, 200, {
+        items: [...new Map(rankedItems.map((item) => [item.externalId, item])).values()].slice(0, 20),
+        page: 1,
+        hasNextPage: false,
+      });
     }
     const episodeMatch = url.pathname.match(/^\/api\/animego\/episode\/(\d+)$/);
     if (episodeMatch) {
