@@ -214,7 +214,16 @@ async function resolveFromProvider(
     );
     if (titleVoices.some((voice) => Boolean(voice.playerUrl))) voices = titleVoices;
   }
-  const selectedVoice = voices.find((voice) => Boolean(voice.playerUrl));
+  const stableVoices = voices
+    .filter((voice) => Boolean(voice.playerUrl))
+    .slice()
+    .sort((left, right) =>
+      (left.playerName ?? "").localeCompare(right.playerName ?? "", "ru", { numeric: true, sensitivity: "base" }) ||
+      left.name.localeCompare(right.name, "ru", { numeric: true, sensitivity: "base" }) ||
+      left.externalId.localeCompare(right.externalId),
+    );
+  voices = stableVoices;
+  const selectedVoice = stableVoices[0];
   if (!selectedVoice?.playerUrl) return null;
 
   return {
