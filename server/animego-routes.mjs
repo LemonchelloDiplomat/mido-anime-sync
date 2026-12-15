@@ -698,8 +698,16 @@ export async function handleAnimeGoRequest(request, response, url, deps) {
       const query = String(url.searchParams.get("q") || "").trim();
       if (query.length < 2 || query.length > 120) return sendJson(response, 400, { error: "Поисковый запрос должен содержать от 2 до 120 символов." });
       const searchQuery = new URLSearchParams({ q: query }).toString();
-      const searchHeaders = {
+      const ajaxSearchHeaders = {
         ...headers,
+        Accept: "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+        Referer: SITE + "/",
+        "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.8",
+      };
+      const compatibilitySearchHeaders = {
+        ...headers,
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         Referer: SITE + "/",
         "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.8",
       };
@@ -714,21 +722,24 @@ export async function handleAnimeGoRequest(request, response, url, deps) {
 
       // /search/all is the current public search-form route. Keep /search/anime
       // as a compatibility fallback for older mirrors/templates.
-      const routes = ["/search/all", "/search/anime"];
+      const routes = [
+        { path: "/search/all", query: searchQuery + "&navbar=true", headers: ajaxSearchHeaders, mode: "ajax-json" },
+        { path: "/search/anime", query: searchQuery, headers: compatibilitySearchHeaders, mode: "legacy-html" },
+      ];
       const accepted = [];
       const attempts = [];
-      for (const route of routes) {
-        const target = SITE + route + "?" + searchQuery;
+      for (const searchRoute of routes) {
+        const target = SITE + searchRoute.path + "?" + searchRoute.query;
         logAnimeGoSearch("request", {
-          method: "GET", url: target, query,
-          headers: searchHeaders,
+          method: "GET", url: target, query, mode: searchRoute.mode,
+          headers: searchRoute.headers,
         });
-        const page = await requestAnimeGoImpl(target, { headers: searchHeaders });
+        const page = await requestAnimeGoImpl(target, { headers: searchRoute.headers });
         const html = page.ok ? await page.text() : "";
         const ranked = page.ok ? rankSearchPage(html) : [];
         const parsed = inspectAnimeGoSearchHtml(html);
         attempts.push({
-          route, status: page.status, htmlLength: html.length,
+          route: searchRoute.path, mode: searchRoute.mode, status: page.status, htmlLength: html.length,
           resultContainerCount: parsed.resultContainerCount,
           parsedResultCount: parsed.parsedResultCount,
           rankedCandidateCount: ranked.length,
