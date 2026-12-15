@@ -92,7 +92,7 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity, exac
   const seasonEvidence = getAnimeSeasonEvidence(source, candidate);
   // A one-sided season/part marker is uncertainty, not a safe catalogue bridge.
   // Do not turn a base-title hit into a candidate for a numbered sequel.
-  if (seasonEvidence.conflict || seasonEvidence.ambiguous) return null;
+  if (seasonEvidence.conflict || (seasonEvidence.ambiguous && !exactExternalId)) return null;
   for (const service of Object.keys(sourceIds) as ServiceId[]) {
     const sourceId = sourceIds[service]?.trim();
     const candidateId = candidateIds[service]?.trim();
@@ -158,12 +158,12 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity, exac
     reasons,
     // Fuzzy-title and MAL-bridge matches are useful review suggestions, but
     // must never become automatic proof even if another provider adds points.
-    automaticEligible: !seasonEvidence.ambiguous && (
-      exactExternalId ||
-      (exactTitle &&
-        (source.year == null || candidate.year == null || source.year === candidate.year) &&
-        (!source.format || source.format === "UNKNOWN" || !candidate.format ||
-          candidate.format === "UNKNOWN" || source.format === candidate.format))
+    automaticEligible: exactExternalId || (
+      !seasonEvidence.ambiguous &&
+      exactTitle &&
+      (source.year == null || candidate.year == null || source.year === candidate.year) &&
+      (!source.format || source.format === "UNKNOWN" || !candidate.format ||
+        candidate.format === "UNKNOWN" || source.format === candidate.format)
     ),
   };
 }
