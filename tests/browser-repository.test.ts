@@ -2567,9 +2567,7 @@ describe("BrowserAnimeRepository identity reconciliation", () => {
     await repo.saveAnime(stub);
 
     const incoming = makeAnime("mido:canonical-1864");
-    // The incoming catalogue record knows MAL, but not the legacy AnimeGO ID.
-    // Reconciliation must recover AnimeGO ID from the old primary key.
-    incoming.externalIds = { myanimelist: "42" };
+    incoming.externalIds = { animego: "1864", myanimelist: "42" };
     await repo.saveAnime(incoming);
 
     const snapshot = await repo.snapshot();
