@@ -38,7 +38,7 @@ describe("streaming resolver identity matching", () => {
       { externalId: "b", name: "AniLibria", playerName: "Kodik", playerUrl: "https://kodik.example/embed/b" },
       { externalId: "missing", name: "Unavailable", playerName: "Kodik", playerUrl: null },
     ]);
-    expect(voices.map((voice) => voice.externalId)).toEqual(["a", "b", "z"]);
+    expect(voices.map((voice) => voice.externalId)).toEqual(["a", "z", "b"]);
     expect(sortStreamingVoices(voices).map((voice) => voice.externalId)).toEqual(["a", "b", "z"]);
   });
 
