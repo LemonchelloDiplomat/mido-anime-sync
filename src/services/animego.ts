@@ -52,7 +52,7 @@ export class AnimeGoCatalogProvider implements StreamingCatalogProvider {
   }
 
   async getEpisodeVoices(animeId: string, signal?: AbortSignal, titleUrl?: string): Promise<StreamingVoice[]> {
-    if (!/^\\d+$/.test(animeId)) throw new Error("Некорректный AnimeGO title ID.");
+    if (!/^\d+$/.test(animeId)) throw new Error("Некорректный AnimeGO title ID.");
     const params = new URLSearchParams();
     if (titleUrl) params.set("referer", titleUrl);
     const suffix = params.size ? "?" + params.toString() : "";
