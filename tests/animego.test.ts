@@ -186,6 +186,55 @@ describe("AnimeGO public catalog adapter", () => {
     });
   });
 
+  it("parses the observed AnimeGO navbar AJAX HTML fragment", () => {
+    const html = `
+      <div class="d-grid gap-2">
+        <div class="mw-0">
+          <h4>Аниме <span class="badge">2</span></h4>
+          <div class="navbar_search-list list-group py-3">
+            <a href="/anime/shingeki-no-kyojin-16" class="ajax-search__item d-flex list-group-item">
+              <div class="me-3 position-relative">
+                <div class="rating-badge positive">9.2</div>
+                <span class="ajax-search__item-picture"><img src="https://img.animego.me/v/250x350/anime/60/poster" alt="Атака титанов"></span>
+              </div>
+              <div class="ajax-search__item-body">
+                <div class="ajax-search__item-title h5">Атака титанов</div>
+                <div class="fw-lighter small">Shingeki no Kyojin</div>
+                <div class="ajax-search__item-genres"><span>Сериал</span> / <span>2013</span></div>
+              </div>
+            </a>
+            <a href="/anime/ataka-titanov-final-1613" class="ajax-search__item d-flex">
+              <div class="rating-badge positive">9.0</div>
+              <img src="https://img.animego.me/final.jpg" alt="Атака титанов: Финал">
+              <div class="ajax-search__item-title">Атака титанов: Финал</div>
+              <div class="fw-lighter small">Shingeki no Kyojin: The Final Season</div>
+              <div class="ajax-search__item-genres"><span>Сериал</span> / <span>2020</span></div>
+            </a>
+          </div>
+        </div>
+        <a href="/person/19269-yukiya-ataka" class="ajax-search__item"><div class="ajax-search__item-title">Юкия Атака</div></a>
+      </div>`;
+    const items = parseAnimeGoSearch(html);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({
+      externalId: "shingeki-no-kyojin-16",
+      title: "Атака титанов",
+      alternativeTitles: ["Shingeki no Kyojin"],
+      year: 2013,
+      format: "TV",
+      rating: 9.2,
+      posterUrl: "https://img.animego.me/v/250x350/anime/60/poster",
+    });
+    expect(items[1]).toMatchObject({
+      externalId: "ataka-titanov-final-1613",
+      title: "Атака титанов: Финал",
+      alternativeTitles: ["Shingeki no Kyojin: The Final Season"],
+      year: 2020,
+      format: "TV",
+      rating: 9,
+    });
+  });
+
   it("parses AnimeGO results when the card class changes and links have no numeric suffix", () => {
     const html = `
       <article class="catalog-result">
@@ -639,7 +688,7 @@ describe("AnimeGO public catalog adapter", () => {
       playerUrl: "https://kodikplayer.com/seria/123/hash/720p",
     });
     expect(fetcher).toHaveBeenCalledWith(
-      "https://animego.me/player/videos/555",
+      "https://animego.me/player/555",
       expect.objectContaining({ headers: expect.objectContaining({ "X-Requested-With": "XMLHttpRequest" }) }),
     );
   });
