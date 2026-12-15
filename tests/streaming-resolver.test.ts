@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AnimeIdentity } from "../src/core/types.js";
-import { getKnownCrossServiceIds, matchStreamingSearchTitle, sortStreamingVoices, streamingResolverCapabilities } from "../src/services/streaming-resolver.js";
+import { getKnownCrossServiceIds, isDirectMediaUrl, matchStreamingSearchTitle, sortStreamingVoices, streamingResolverCapabilities } from "../src/services/streaming-resolver.js";
 
 const anime: AnimeIdentity = {
   id: "anilist:1",
@@ -29,6 +29,13 @@ describe("streaming resolver identity matching", () => {
       { provider: "yummyanime", externalId: "good", url: "/", title: "Frieren: Beyond Journey's End", alternativeTitles: [], year: 2023 },
     ]);
     expect(result?.externalId).toBe("good");
+  });
+
+  it("recognizes MP4 and HLS URLs as direct streams but rejects unsafe schemes", () => {
+    expect(isDirectMediaUrl("https://cdn.example/video.mp4?token=abc")).toBe(true);
+    expect(isDirectMediaUrl("https://cdn.example/master.m3u8")).toBe(true);
+    expect(isDirectMediaUrl("javascript:alert(1)")).toBe(false);
+    expect(isDirectMediaUrl("https://player.example/embed/123")).toBe(false);
   });
 
   it("sorts available player translations in a stable provider/name order", () => {
