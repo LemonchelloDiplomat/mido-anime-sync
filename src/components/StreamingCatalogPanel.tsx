@@ -117,10 +117,10 @@ export function StreamingCatalogPanel({query:initialQuery="",onImport,isInLibrar
     if(!input)return null;
     try{
       const url=new URL(input);
-      if(url.protocol!=="https:"||!/(^|\\.)animego\\.me$/i.test(url.hostname))return null;
-      return url.pathname.match(/^\\/anime\\/([\\p{L}\\p{N}-]+)\\/?$/u)?.[1]??null;
+      if(url.protocol!=="https:"||!/(^|\.)animego\.me$/i.test(url.hostname))return null;
+      return url.pathname.match(/^\/anime\/([\p{L}\p{N}-]+)\/?$/u)?.[1]??null;
     }catch{
-      return /^[\\p{L}\\p{N}-]+$/u.test(input)?input:null;
+      return /^[\p{L}\p{N}-]+$/u.test(input)?input:null;
     }
   }
   async function retryFallback(){
