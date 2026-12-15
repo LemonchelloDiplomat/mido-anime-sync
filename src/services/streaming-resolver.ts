@@ -50,8 +50,8 @@ export function normalizeStreamingTitle(value: string): string {
   return value.normalize("NFKC")
     .toLocaleLowerCase("ru")
     .replace(/ё/g, "е")
-    .replace(/\b(?:season|сезон|tv)\s*[-:]?\s*\d+\b/giu, " ")
-    .replace(/\b\d+\s*(?:сезон|season|tv)\b/giu, " ")
+    .replace(/(?:^|\s)(?:season|сезон|tv)\s*[-:]?\s*\d+\s*$/iu, " ")
+    .replace(/(?:^|\s)\d+\s*(?:сезон|season|tv)\s*$/iu, " ")
     .replace(/[\p{P}\p{S}\s]+/gu, "");
 }
 
@@ -91,8 +91,8 @@ export function explainAnimeGoSearchMatches(
     ));
     const tokens = (value: string) => value.normalize("NFKC").toLocaleLowerCase("ru")
       .replace(/ё/g, "е")
-      .replace(/\b(?:season|сезон|tv)\s*[-:]?\s*\d+\b/giu, " ")
-      .replace(/\b\d+\s*(?:сезон|season|tv)\b/giu, " ")
+      .replace(/(?:^|\s)(?:season|сезон|tv)\s*[-:]?\s*\d+\s*$/iu, " ")
+      .replace(/(?:^|\s)\d+\s*(?:сезон|season|tv)\s*$/iu, " ")
       .match(/[\p{L}\p{N}]{2,}/gu) || [];
     const score = exact ? 1 : phrase ? 0.96 : actual.reduce((best, item) => {
       const candidateTokens = tokens(item.title);
