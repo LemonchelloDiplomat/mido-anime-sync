@@ -246,7 +246,7 @@ async function resolveFromProvider(
     if (titleVoices.some((voice) => Boolean(voice.playerUrl))) voices = titleVoices;
   }
   const stableVoices = sortStreamingVoices(voices).filter((voice) =>
-    !excludePlayers.includes(getPlayerProviderName(voice)),
+    !excludePlayers.includes(source + ":" + getPlayerProviderName(voice)),
   );
   voices = stableVoices;
   const selectedVoice = stableVoices[0];
