@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AnimeIdentity } from "../src/core/types.js";
-import { getKnownCrossServiceIds, matchStreamingSearchTitle, streamingResolverCapabilities } from "../src/services/streaming-resolver.js";
+import { getKnownCrossServiceIds, matchStreamingSearchTitle, sortStreamingVoices, streamingResolverCapabilities } from "../src/services/streaming-resolver.js";
 
 const anime: AnimeIdentity = {
   id: "anilist:1",
@@ -29,6 +29,17 @@ describe("streaming resolver identity matching", () => {
       { provider: "yummyanime", externalId: "good", url: "/", title: "Frieren: Beyond Journey's End", alternativeTitles: [], year: 2023 },
     ]);
     expect(result?.externalId).toBe("good");
+  });
+
+  it("sorts available player translations in a stable provider/name order", () => {
+    const voices = sortStreamingVoices([
+      { externalId: "z", name: "AniDUB", playerName: "Kodik", playerUrl: "https://kodik.example/embed/z" },
+      { externalId: "a", name: "2x2", playerName: "CVH", playerUrl: "https://cvh.example/embed/a" },
+      { externalId: "b", name: "AniLibria", playerName: "Kodik", playerUrl: "https://kodik.example/embed/b" },
+      { externalId: "missing", name: "Unavailable", playerName: "Kodik", playerUrl: null },
+    ]);
+    expect(voices.map((voice) => voice.externalId)).toEqual(["a", "b", "z"]);
+    expect(sortStreamingVoices(voices).map((voice) => voice.externalId)).toEqual(["a", "b", "z"]);
   });
 
   it("keeps MAL and Shikimori IDs distinct instead of assuming they are interchangeable", () => {
