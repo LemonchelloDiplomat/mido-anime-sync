@@ -178,6 +178,20 @@ describe("BrowserAnimeRepository external ID-only updates", () => {
     expect(await repo.getSourceEntries(anime.id)).toEqual(beforeEntries);
   });
 
+  it("preserves a provider ID encoded in the legacy primary key", async () => {
+    const repo = await createRepository();
+    const legacy = makeAnime("animego:162");
+    legacy.externalIds = {};
+    await repo.saveAnime(legacy);
+
+    await repo.updateAnimeExternalIds(legacy.id, { anilist: "777" });
+
+    expect(await repo.getAnime(legacy.id)).toMatchObject({
+      id: "animego:162",
+      externalIds: { animego: "162", anilist: "777" },
+    });
+  });
+
   it("rejects an ID already assigned to another local anime", async () => {
     const repo = await createRepository();
     const owner = makeAnime("id-owner");
