@@ -180,4 +180,16 @@ describe("AniList public catalog discovery", () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ errors: [{ message: "Invalid filter" }] }), { status: 200 }));
     await expect(browseAniListAnime()).rejects.toThrow("Invalid filter");
   });
+
+  it("does not convert malformed GraphQL payloads into an empty catalogue", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ data: { Page: {} } }), { status: 200 }),
+    );
+    await expect(browseAniListAnime()).rejects.toThrow(/неполный ответ/i);
+  });
+
+  it("explains network failures separately from a genuinely empty result", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(browseAniListAnime()).rejects.toThrow(/подключиться к AniList GraphQL/i);
+  });
 });
