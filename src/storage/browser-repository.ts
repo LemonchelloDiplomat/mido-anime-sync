@@ -951,7 +951,7 @@ export class BrowserAnimeRepository {
     const store = transaction.objectStore("anime");
     const existing = await store.get(animeId);
     if (!existing) { await transaction.done; throw new Error(`Unknown animeId: ${animeId}`); }
-    const nextIds = { ...existing.externalIds };
+    const nextIds = { ...getIdentityExternalIds(existing) };
     for (const [rawService, rawId] of Object.entries(externalIds)) {
       const service = rawService as ServiceId, incomingId = rawId?.trim();
       if (!incomingId) continue;
