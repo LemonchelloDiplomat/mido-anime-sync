@@ -59,7 +59,7 @@ export function StreamingCatalogPanel({query:initialQuery="",onImport,locale="ru
   const [fallbackEnabled]=useState(getPlaybackFallbackEnabled);
   const moreControllerRef=useRef<AbortController|null>(null);
 
-  useEffect(()=>{if(!player||player.playerType!=="iframe"||playerLoaded)return;const timer=window.setTimeout(()=>{setPlayerTimedOut(true);if(fallbackEnabled)void retryFallback();},15000);return()=>window.clearTimeout(timer);},[player,playerLoaded,fallbackEnabled]);
+  useEffect(()=>{if(!player||player.playerType!=="iframe"||playerLoaded)return;const timer=window.setTimeout(()=>{setPlayerTimedOut(true);if(fallbackEnabled)void retryFallback();},15000);return()=>window.clearTimeout(timer);},[player,playerLoaded,fallbackEnabled,preferred]);
 
   const filters=useMemo<AniListBrowseFilters>(()=>({...(query.trim()?{query:query.trim()}:{}),perPage:PAGE_SIZE,genres,...(format?{format}:{}),...(status?{status}:{}),...(year?{year:Number(year)}:{}),sort}),[query,genres,format,status,year,sort]);
 
