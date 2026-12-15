@@ -170,6 +170,14 @@ describe("AnimeGO public catalog adapter", () => {
     }]);
   });
 
+  it("does not treat arbitrary anime links outside result containers as search results", () => {
+    const html = `
+      <nav><a href="/anime/shingeki-no-kyojin">Атака титанов</a></nav>
+      <footer><a href="/anime/random">Случайное</a></footer>
+    `;
+    expect(parseAnimeGoSearch(html)).toEqual([]);
+  });
+
   it("extracts an explicit catalog rating without inventing one when absent", () => {
     const html = `
       <div class="ani-grid__item">
