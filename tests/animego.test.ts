@@ -87,8 +87,8 @@ describe("AnimeGO DNS adapter", () => {
     );
     expect(handled).toBe(true);
     expect(captured).toHaveLength(1);
-    expect(captured[0].url).toBe("https://animego.me/player/16");
-    expect(captured[0].options.headers).toMatchObject({
+    expect(captured[0]!.url).toBe("https://animego.me/player/16");
+    expect(captured[0]!.options.headers).toMatchObject({
       Accept: "application/json",
       "X-Requested-With": "XMLHttpRequest",
       Referer: "https://animego.me/anime/shingeki-no-kyojin-16",
@@ -559,8 +559,11 @@ describe("AnimeGO public catalog adapter", () => {
     expect(response.json().items).toHaveLength(2);
     expect(fetcher).toHaveBeenNthCalledWith(
       1,
-      "https://animego.me/search/all?q=Shunkashuutou+Daikousha%3A+Haru+no+Mai",
-      expect.anything(),
+      "https://animego.me/search/all?q=Shunkashuutou+Daikousha%3A+Haru+no+Mai&navbar=true",
+      expect.objectContaining({ headers: expect.objectContaining({
+        Accept: "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+      }) }),
     );
     expect(fetcher).toHaveBeenNthCalledWith(
       2,
