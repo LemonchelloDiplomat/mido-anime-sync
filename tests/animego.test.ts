@@ -65,6 +65,39 @@ describe("AnimeGO DNS adapter", () => {
 });
 
 
+  it("requests the observed AnimeGO player endpoint by title ID with AJAX headers and title referer", async () => {
+    const captured: Array<{ url: string; options: any }> = [];
+    const payload = { data: { content: '<button data-player="https://aniboom.one/embed/example" data-translation-title="Оригинал" data-provider-title="Aniboom"></button>' } };
+    const response = responseCapture();
+    const handled = await handleAnimeGoRequest(
+      { method: "GET" } as any,
+      response as any,
+      new URL("http://localhost/api/animego/episode/16?referer=" + encodeURIComponent("https://animego.me/anime/shingeki-no-kyojin-16")),
+      {
+        sendJson(target: any, status: number, body: unknown) {
+          target.writeHead(status);
+          target.end(JSON.stringify(body));
+          return true;
+        },
+        request: async (url: string, options: any) => {
+          captured.push({ url, options });
+          return { ok: true, status: 200, json: async () => payload };
+        },
+      } as any,
+    );
+    expect(handled).toBe(true);
+    expect(captured).toHaveLength(1);
+    expect(captured[0].url).toBe("https://animego.me/player/16");
+    expect(captured[0].options.headers).toMatchObject({
+      Accept: "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+      Referer: "https://animego.me/anime/shingeki-no-kyojin-16",
+    });
+    expect(response.json().voices).toMatchObject([
+      { name: "Оригинал", playerName: "Aniboom", playerUrl: "https://aniboom.one/embed/example" },
+    ]);
+  });
+
 describe("AnimeGO title detail metadata", () => {
   it("extracts catalog fields from visible AnimeGO detail labels", () => {
     const html = `
