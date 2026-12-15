@@ -34,6 +34,7 @@ export type EpisodePlayerResult = {
   embedUrl: string;
   quality: string | null;
   isDirectStream: boolean;
+  fallbackReason?: string;
 };
 
 const animeGo = new AnimeGoCatalogProvider();
@@ -133,7 +134,7 @@ async function resolveProviderId(
     return searchProviderId(source, anime, createRequestSignal(signal));
   })();
   providerIdCache.set(cacheKey, task);
-  void task.catch(() => providerIdCache.delete(cacheKey));
+  void task.then((value) => { if (!value) providerIdCache.delete(cacheKey); }).catch(() => providerIdCache.delete(cacheKey));
   return task;
 }
 
@@ -164,7 +165,12 @@ export function resolveStreamingIds(
     };
   })();
   idCache.set(key, task);
-  void task.catch(() => idCache.delete(key));
+  void task.then((value) => {
+    // A missing provider ID may be a transient website/network failure. Do not
+    // pin a negative result for the whole app session; allow the next attempt
+    // to retry AnimeGO instead of silently falling back to YummyAnime forever.
+    if (!value.animego || !value.yummyanime) idCache.delete(key);
+  }).catch(() => idCache.delete(key));
   return task;
 }
 
@@ -300,7 +306,7 @@ export async function resolveEpisodePlayer(
     }
     try {
       const result = await resolveFromProvider(source, anime, episodeNumber, createRequestSignal(signal), excludePlayers);
-      if (result) return result;
+      if (result) return source === preferredSource ? result : { ...result, fallbackReason: errors.join(" ") };
       errors.push(source === "animego"
         ? "AnimeGO: тайтл, серия или дорожка плеера не найдены."
         : "YummyAnime: тайтл, серия или дорожка плеера не найдены.");
