@@ -2,8 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { Grid2X2, LayoutGrid, List, LoaderCircle, Play, Plus, Search, SlidersHorizontal, Star, X } from "lucide-react";
 import type { AnimeIdentity } from "../core/types.js";
 import { browseAniListAnime, type AniListBrowseFilters } from "../services/anilist.js";
-import { AnimeGoCatalogProvider } from "../services/animego.js";
-import { getYummyAnimeTitle, searchYummyAnime } from "../services/yummyanime-api.js";
 import { getPlaybackProviderPreference, setPlaybackProviderPreference, type PlaybackProviderPreference } from "../services/catalog-preferences.js";
 import { isDirectMediaUrl, resolveEpisodePlayer, type EpisodePlayerResult } from "../services/streaming-resolver.js";
 import type { AppLocale } from "../i18n.js";
@@ -26,7 +24,7 @@ function readGrid(): GridMode {
 }
 function titleOf(a: AnimeIdentity) { return a.titles.russian||a.titles.english||a.titles.romaji||a.titles.native||a.titles.synonyms[0]||"Без названия"; }
 function subtitleOf(a: AnimeIdentity) { return a.titles.romaji||a.titles.native||a.titles.english||""; }
-function formatOf(a: AnimeIdentity) { return ({TV:"Сериал",TV_SHORT:"Короткий сериал",MOVIE:"Фильм",OVA:"OVA",ONA:"ONA",SPECIAL:"Спешл"} as Record<string,string>)[a.format??""]??"Аниме"; }
+function formatOf(a: AnimeIdentity) { return ({TV:"Сериал",TV_SHORT:"Короткий сериал",MOVIE:"Фильм",OVA:"OVA",ONA:"ONA",SPECIAL:"Спешл",MUSIC:"Музыкальное"} as Record<string,string>)[a.format??""]??"Аниме"; }
 function releaseStatusOf(a: AnimeIdentity) { return a.releaseStatus==="ONGOING"?"Онгоинг":a.releaseStatus==="RELEASED"?"Вышел":a.releaseStatus==="ANNOUNCED"?"Анонс":null; }
 
 export function StreamingCatalogPanel({query:initialQuery="",onImport,locale="ru"}:Props) {
@@ -129,7 +127,7 @@ export function StreamingCatalogPanel({query:initialQuery="",onImport,locale="ru
       </aside>}
       <div className="mido-catalog-results">
         <div className="mido-results-heading"><div><strong>{query.trim()?"Результаты поиска":"Популярное аниме"}</strong><span>{items.length} из {total.toLocaleString(locale==="ru"?"ru-RU":"en-US")}</span></div><span>{SORTS.find(([v])=>v===sort)?.[1]}</span></div>
-        {loading?<div className={"mido-anime-grid mode-"+grid}>{Array.from({length:12},(_,i)=><div className="mido-anime-skeleton" key={i}><span/><i/><i/></div>)}</div>:error&&items.length===0?<div className="mido-catalog-error" role="alert"><strong>Не удалось загрузить каталог</strong><p>{error}</p><button type="button" onClick={()=>setCatalogRetry(value=>value+1)}>Повторить</button></div>:items.length===0?<div className="mido-catalog-empty"><strong>Ничего не найдено</strong><span>Измени запрос или ослабь фильтры.</span></div>:<div className={"mido-anime-grid mode-"+grid}>{items.map(anime=>{
+        {error&&items.length>0&&<div className="mido-catalog-error" role="alert"><p>{error}</p><button type="button" onClick={()=>setCatalogRetry(value=>value+1)}>Повторить загрузку</button></div>}{loading?<div className={"mido-anime-grid mode-"+grid}>{Array.from({length:12},(_,i)=><div className="mido-anime-skeleton" key={i}><span/><i/><i/></div>)}</div>:error&&items.length===0?<div className="mido-catalog-error" role="alert"><strong>Не удалось загрузить каталог</strong><p>{error}</p><button type="button" onClick={()=>setCatalogRetry(value=>value+1)}>Повторить</button></div>:items.length===0?<div className="mido-catalog-empty"><strong>Ничего не найдено</strong><span>Измени запрос или ослабь фильтры.</span></div>:<div className={"mido-anime-grid mode-"+grid}>{items.map(anime=>{
           const score=anime.averageScore&&anime.averageScore>0?(anime.averageScore).toFixed(1):null;
           return <button type="button" className="mido-anime-card" key={anime.id} onClick={()=>{setSelected(anime);setPlayer(null);setPlayerTimedOut(false);setEpisodeError("");setPlayerMessage("");setActionMessage("");}}>
             <span className="mido-anime-poster-wrap">{anime.posterUrl?<img src={anime.posterUrl} alt="" loading="lazy" decoding="async"/>:<span className="mido-anime-poster-fallback">✦</span>}{score&&<span className="mido-anime-rating"><Star size={11} fill="currentColor"/>{score}</span>}</span>
