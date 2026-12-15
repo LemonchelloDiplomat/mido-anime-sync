@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AnimeIdentity } from "../src/core/types.js";
-import { clearStreamingResolverSessionCache, explainAnimeGoSearchMatches, getKnownCrossServiceIds, isDirectMediaUrl, matchStreamingSearchTitle, normalizeStreamingTitle, resolveStreamingIds, sortStreamingVoices, streamingResolverCapabilities } from "../src/services/streaming-resolver.js";
+import { clearStreamingResolverSessionCache, explainAnimeGoSearchMatches, getAnimeGoSearchQueries, getKnownCrossServiceIds, isDirectMediaUrl, matchStreamingSearchTitle, normalizeStreamingTitle, resolveStreamingIds, sortStreamingVoices, streamingResolverCapabilities } from "../src/services/streaming-resolver.js";
 
 const anime: AnimeIdentity = {
   id: "anilist:1",
@@ -52,6 +52,18 @@ describe("streaming resolver identity matching", () => {
     expect(matchStreamingSearchTitle(attackOnTitan, [
       { provider: "animego", externalId: "aot-alias", url: "/", title: "進撃の巨人 Season 1", alternativeTitles: [], year: 2013 },
     ])?.externalId).toBe("aot-alias");
+  });
+
+  it("never sends short initialisms such as AoT and SnK as standalone AnimeGO searches", () => {
+    const attackOnTitan: AnimeIdentity = {
+      id: "anilist:16498",
+      titles: { romaji: "Shingeki no Kyojin", english: "Attack on Titan", russian: "Атака титанов",
+        native: "進撃の巨人", synonyms: ["AoT", "SnK", "Attack on Titan Season One"] },
+      externalIds: { anilist: "16498", myanimelist: "16498" },
+    };
+    expect(getAnimeGoSearchQueries(attackOnTitan)).toEqual([
+      "Shingeki no Kyojin", "Attack on Titan", "Атака титанов", "進撃の巨人", "Attack on Titan Season One",
+    ]);
   });
 
   it("does not match a provider title from a different known release year", () => {
