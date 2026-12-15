@@ -51,6 +51,7 @@ export function StreamingCatalogPanel({query:initialQuery="",onImport,isInLibrar
   const [episodeSelection,setEpisodeSelection]=useState(1);
   const [episodeError,setEpisodeError]=useState("");
   const [animeGoSuggestions,setAnimeGoSuggestions]=useState<ReturnType<typeof getAnimeGoSearchSuggestions>>([]);
+  const [manualAnimeGoInput,setManualAnimeGoInput]=useState("");
   const [playerMessage,setPlayerMessage]=useState("");
   const [player,setPlayer]=useState<Player|null>(null);
   const [playerLoaded,setPlayerLoaded]=useState(false);
@@ -111,6 +112,17 @@ export function StreamingCatalogPanel({query:initialQuery="",onImport,isInLibrar
       setEpisodeError(reason instanceof Error?reason.message:"Не удалось найти плеер.");
     }finally{setEpisodeBusy(null);}
   }
+  function manualAnimeGoId(value:string):string|null {
+    const input=value.trim();
+    if(!input)return null;
+    try{
+      const url=new URL(input);
+      if(url.protocol!=="https:"||!/(^|\\.)animego\\.me$/i.test(url.hostname))return null;
+      return url.pathname.match(/^\\/anime\\/([\\p{L}\\p{N}-]+)\\/?$/u)?.[1]??null;
+    }catch{
+      return /^[\\p{L}\\p{N}-]+$/u.test(input)?input:null;
+    }
+  }
   async function retryFallback(){
     if(!player||fallbackBusy||episodeBusy!==null)return;
     setFallbackBusy(true);
@@ -167,7 +179,16 @@ export function StreamingCatalogPanel({query:initialQuery="",onImport,isInLibrar
         <section className="mido-detail-playback"><div><h3>Смотреть в Mido</h3><p>Приоритет: {providerName[preferred]}. {fallbackEnabled?"Если серия или плеер недоступны, Mido попробует следующие источники.":"Автоматический резервный поиск отключён в настройках."}</p></div>
           {episodeCount>0?<div className="mido-detail-episodes"><label>Серия<select value={episodeSelection} onChange={event=>setEpisodeSelection(Number(event.target.value))}>{Array.from({length:episodeCount},(_,i)=>i+1).map(n=><option key={n} value={n}>{n}</option>)}</select></label><button type="button" onClick={()=>void playEpisode(episodeSelection)} disabled={episodeBusy!==null}>{episodeBusy===episodeSelection?<LoaderCircle size={13} className="mido-spin"/>:<Play size={12}/>} Смотреть</button></div>:<p>Количество серий пока неизвестно.</p>}
           <div className="mido-player-sources" aria-label="Выбор источника просмотра"><button type="button" onClick={()=>void playEpisode(player?.episodeNumber??episodeSelection,"animego")} disabled={episodeBusy!==null}>AnimeGO</button><button type="button" onClick={()=>void playEpisode(player?.episodeNumber??episodeSelection,"yummyanime")} disabled={episodeBusy!==null}>YummyAnime</button><button type="button" disabled title="Поддерживаемый Anixart-плеер пока не подключён">Anixart · скоро</button></div>
-          {episodeError&&<p className="mido-player-error" role="alert">{episodeError}</p>}{animeGoSuggestions.length>0&&<div className="mido-player-message mido-animego-suggestions" role="group" aria-label="Возможные совпадения AnimeGO"><strong>Возможно, это нужный тайтл?</strong><span>AnimeGO вернул близкие варианты. Проверь название перед запуском:</span>{animeGoSuggestions.map(candidate=><button type="button" key={candidate.externalId} disabled={episodeBusy!==null} onClick={()=>void playEpisode(episodeSelection,"animego",[],[],candidate.externalId)}>{candidate.title} · совпадение {Math.round(candidate.score*100)}%</button>)}</div>}{playerMessage&&<p className="mido-player-message" role="status">{playerMessage}</p>}
+          {episodeError&&<p className="mido-player-error" role="alert">{episodeError}</p>}{animeGoSuggestions.length>0&&<div className="mido-player-message mido-animego-suggestions" role="group" aria-label="Возможные совпадения AnimeGO"><strong>Возможно, это нужный тайтл?</strong><span>AnimeGO вернул близкие варианты. Проверь название перед запуском:</span>{animeGoSuggestions.map(candidate=><button type="button" key={candidate.externalId} disabled={episodeBusy!==null} onClick={()=>void playEpisode(episodeSelection,"animego",[],[],candidate.externalId)}>Подтвердить «{candidate.title}» · совпадение {Math.round(candidate.score*100)}%</button>)}</div>}<div className="mido-player-manual-animego">
+            <label>Вставить ссылку или ID AnimeGO
+              <input type="text" value={manualAnimeGoInput} onChange={event=>setManualAnimeGoInput(event.target.value)} placeholder="https://animego.me/anime/... или slug"/>
+            </label>
+            <button type="button" disabled={episodeBusy!==null||!manualAnimeGoInput.trim()} onClick={()=>{
+              const id=manualAnimeGoId(manualAnimeGoInput);
+              if(!id){setEpisodeError("Введи ID или ссылку вида https://animego.me/anime/slug.");return;}
+              void playEpisode(episodeSelection,"animego",[],[],id);
+            }}>Открыть AnimeGO по ID</button>
+          </div>{playerMessage&&<p className="mido-player-message" role="status">{playerMessage}</p>}
           {player&&<div className="mido-player-frame"><div><strong>{titleOf(selected)} · Серия {player.episodeNumber}</strong><span>{providerName[player.source]} · {player.playerProvider} · {player.translation}</span><button type="button" onClick={()=>void retryFallback()} disabled={fallbackBusy}>{fallbackBusy?"Ищем...":"Другой источник"}</button><a href={player.url} target="_blank" rel="noreferrer">Открыть отдельно</a></div>{player.voices.some(v=>v.playerUrl)&&<label className="mido-player-voice">Плеер<select disabled={[...new Set(player.voices.filter(v=>v.playerUrl).map(v=>v.playerName||"Сайт"))].length<=1} value={player.selectedVoice.playerName||"Сайт"} onChange={event=>{const voice=player.voices.find(item=>item.playerUrl&&(item.playerName||"Сайт")===event.target.value);if(voice?.playerUrl)setPlayer({...player,url:voice.playerUrl,embedUrl:voice.playerUrl,selectedVoice:voice,translation:voice.name,playerProvider:voice.playerName||"Сайт",isDirectStream:isDirectMediaUrl(voice.playerUrl),playerType:isDirectMediaUrl(voice.playerUrl)?"direct":"iframe"});setPlayerLoaded(false);setPlayerTimedOut(false);}}>{[...new Set(player.voices.filter(v=>v.playerUrl).map(v=>v.playerName||"Сайт"))].map(name=><option key={name} value={name}>{name}</option>)}</select></label>}{player.voices.some(v=>v.playerUrl)&&<label className="mido-player-voice">Озвучка<select disabled={player.voices.filter(v=>v.playerUrl).length<=1} value={player.selectedVoice.externalId} onChange={event=>{const voice=player.voices.find(item=>item.externalId===event.target.value);if(voice?.playerUrl)setPlayer({...player,url:voice.playerUrl,embedUrl:voice.playerUrl,selectedVoice:voice,translation:voice.name,playerProvider:voice.playerName||"Сайт",isDirectStream:isDirectMediaUrl(voice.playerUrl),playerType:isDirectMediaUrl(voice.playerUrl)?"direct":"iframe"});setPlayerLoaded(false);setPlayerTimedOut(false);}}>{player.voices.filter(v=>v.playerUrl).map(voice=><option key={voice.externalId} value={voice.externalId}>{voice.name}{voice.playerName?" · "+voice.playerName:""}</option>)}</select></label>}{player.playerType==="direct"?<video key={player.url} src={player.url} controls playsInline onError={()=>{setEpisodeError("Прямой поток не удалось воспроизвести. Проверяем резервный источник…");void retryFallback();}}/>:<><iframe key={player.url} src={player.url} title={titleOf(selected)+" episode "+player.episodeNumber} allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" onLoad={()=>setPlayerLoaded(true)} onError={()=>{setPlayerLoaded(true);void retryFallback();}}/>{!playerLoaded&&!playerTimedOut&&<p className="mido-player-loading">Подключаем плеер…</p>}</>}{playerTimedOut&&<p className="mido-player-error" role="status">Встроенный плеер не подтвердил загрузку за 15 секунд. Некоторые сайты блокируют iframe или не сообщают об ошибке. Попробуй открыть отдельно или переключить источник.</p>}{player.playerType==="iframe"&&<small className="mido-detail-message">Загрузка iframe не подтверждает, что видео действительно воспроизводится. Если плеер пустой или показывает ошибку, переключи источник либо открой его отдельно.</small>}</div>}
           {preferred==="anixart"&&<small className="mido-detail-message">Anixart сейчас не имеет подключённого поддерживаемого адаптера воспроизведения. При включённом резервном поиске Mido проверит AnimeGO и YummyAnime.</small>}
         </section>
