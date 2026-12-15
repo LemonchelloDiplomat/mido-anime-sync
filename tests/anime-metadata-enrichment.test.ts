@@ -268,6 +268,8 @@ describe("external ID metadata enrichment", () => {
       const request = JSON.parse(String(init?.body ?? "{}")) as { query?: string; variables?: Record<string, unknown> };
       expect(request.query).toContain("idMal");
       expect(request.query).toContain("staff");
+      expect(request.query).toContain("characters");
+      expect(request.query).toContain("voiceActors");
       expect(request.query).toContain("tags");
       expect(request.query).toContain("meanScore");
       expect(request.query).toContain("bannerImage");
@@ -303,6 +305,19 @@ describe("external ID metadata enrichment", () => {
         ],
         studios: { nodes: [{ id: 7, name: "Studio Example", isAnimationStudio: true }] },
         staff: { edges: [{ role: "Director", node: { id: 8, name: { full: "Example Director" } } }] },
+        characters: { edges: [{
+          role: "MAIN",
+          node: {
+            id: 900,
+            name: { full: "Example Hero", native: "主人公" },
+            image: { large: "https://example.test/hero.jpg" },
+            voiceActors: [{
+              id: 901,
+              name: { full: "Example Voice Actor" },
+              languageV2: "Japanese",
+            }],
+          },
+        }] },
         coverImage: { extraLarge: "https://example.test/poster.jpg", large: "https://example.test/poster-small.jpg" },
       }] } } }), { status: 200 });
     });
@@ -332,6 +347,19 @@ describe("external ID metadata enrichment", () => {
       demographics: ["Shounen"],
       studios: [{ name: "Studio Example", externalId: "7" }],
       staff: [{ name: "Example Director", externalId: "8", role: "Director" }],
+      characters: [{
+        name: "Example Hero",
+        nativeName: "主人公",
+        externalId: "900",
+        role: "MAIN",
+        imageUrl: "https://example.test/hero.jpg",
+        voiceActors: [{
+          name: "Example Voice Actor",
+          externalId: "901",
+          language: "Japanese",
+          role: "Voice Actor",
+        }],
+      }],
       providerScores: {
         anilist: {
           averageScore: { value: 82, scale: 100, normalizedValue: 82, kind: "average" },
