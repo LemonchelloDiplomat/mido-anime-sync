@@ -42,6 +42,28 @@ const BROWSE_QUERY = `
   }
 `;
 
+const BROWSE_FALLBACK_QUERY = `
+  query BrowseAnimeFallback($page: Int!, $perPage: Int!, $sort: [MediaSort]!) {
+    Page(page: $page, perPage: $perPage) {
+      pageInfo { hasNextPage currentPage lastPage total }
+      media(type: ANIME, sort: $sort, isAdult: false) {
+        id
+        idMal
+        title { romaji english native }
+        synonyms
+        format
+        status
+        episodes
+        seasonYear
+        startDate { year month day }
+        averageScore
+        genres
+        coverImage { extraLarge large }
+      }
+    }
+  }
+`;
+
 const SEARCH_QUERY = `
   query SearchAnime($search: String!, $page: Int!, $perPage: Int!) {
     Page(page: $page, perPage: $perPage) {
@@ -931,12 +953,62 @@ export async function browseAniListAnime(
   if (!pageData || !Array.isArray(pageData.media) || !pageData.pageInfo) {
     throw new Error("AniList вернул неполный ответ: отсутствуют Page.media или Page.pageInfo. Проверь GraphQL-запрос.");
   }
+  // The full discovery query requests rich staff/tag/studio metadata. If
+  // AniList unexpectedly answers an unfiltered first-page request with an
+  // empty catalogue, retry once with a minimal schema-safe query before
+  // presenting an empty catalogue to the user.
+  let resolvedPageData = pageData;
+  const isUnfilteredFirstPage = page === 1 &&
+    !filters.query?.trim() &&
+    !(filters.genres?.length) &&
+    !filters.format && !filters.status && !filters.year;
+  if (isUnfilteredFirstPage && pageData.media.length === 0 && Number(pageData.pageInfo.total) === 0) {
+    const fallbackResponse = await withCatalogueRateLimit(
+      "anilist",
+      () => fetch(ANILIST_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          query: BROWSE_FALLBACK_QUERY,
+          variables: { page, perPage, sort: [filters.sort ?? "POPULARITY_DESC"] },
+        }),
+        signal: requestSignal,
+      }),
+      (result) => result.status,
+      (result) => result.headers.get("Retry-After"),
+      requestSignal,
+    );
+    if (fallbackResponse.status === 429) {
+      throw new Error("AniList временно ограничил частоту запросов. Попробуй через минуту.");
+    }
+    if (!fallbackResponse.ok) {
+      throw new Error(`AniList вернул HTTP ${fallbackResponse.status} при повторном запросе каталога.`);
+    }
+    let fallbackPayload: AniListSearchResponse;
+    try {
+      fallbackPayload = await fallbackResponse.json() as AniListSearchResponse;
+    } catch {
+      throw new Error("AniList вернул некорректный JSON при повторном запросе каталога.");
+    }
+    if (fallbackPayload.errors?.length) {
+      throw new Error("Повторный запрос AniList завершился ошибкой: " +
+        fallbackPayload.errors.map((item) => item.message || "GraphQL error").join("; "));
+    }
+    const fallbackPage = fallbackPayload.data?.Page;
+    if (!fallbackPage || !Array.isArray(fallbackPage.media) || !fallbackPage.pageInfo) {
+      throw new Error("AniList вернул пустой ответ даже на упрощённый запрос каталога.");
+    }
+    resolvedPageData = fallbackPage;
+  }
   const result: AniListBrowseResult = {
-    items: pageData.media.map(mapMedia),
-    page: Number(pageData.pageInfo.currentPage) || page,
-    hasNextPage: Boolean(pageData.pageInfo.hasNextPage),
-    total: Number(pageData.pageInfo.total) || 0,
+    items: resolvedPageData.media.map(mapMedia),
+    page: Number(resolvedPageData.pageInfo.currentPage) || page,
+    hasNextPage: Boolean(resolvedPageData.pageInfo.hasNextPage),
+    total: Number(resolvedPageData.pageInfo.total) || 0,
   };
+  if (isUnfilteredFirstPage && result.items.length === 0 && result.total === 0) {
+    throw new Error("AniList дважды вернул пустой список для популярного каталога. Это не похоже на отсутствие аниме: проверь доступ к AniList и открой диагностику сети.");
+  }
   if (browseCache.size >= 12) {
     const oldestKey = browseCache.keys().next().value;
     if (oldestKey) browseCache.delete(oldestKey);
