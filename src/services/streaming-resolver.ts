@@ -87,7 +87,7 @@ export function explainAnimeGoSearchMatches(
       .filter((item) => item.normalized);
     const exact = actual.some((item) => expected.some((wanted) => item.normalized === wanted.normalized));
     const phrase = actual.some((item) => expected.some((wanted) =>
-      item.normalized.length >= 5 && item.normalized.includes(wanted.normalized),
+      wanted.normalized.length >= 10 && item.normalized.includes(wanted.normalized),
     ));
     const tokens = (value: string) => value.normalize("NFKC").toLocaleLowerCase("ru")
       .replace(/ё/g, "е")
@@ -136,7 +136,7 @@ export function matchStreamingSearchTitle(
       candidateTitle === expected ||
       // Search cards often append season/format text to the displayed title.
       // Accept the complete requested title as a phrase, never a loose token hit.
-      candidateTitle.includes(expected),
+      expected.length >= 10 && candidateTitle.includes(expected),
     ));
   }) ?? null;
 }
