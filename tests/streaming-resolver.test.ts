@@ -238,7 +238,8 @@ describe("streaming resolver identity matching", () => {
       expect(result.url).toContain("episode=2");
       expect(calls).toHaveLength(2);
       expect(calls[0]).toContain("/api/animego/anime/16");
-      expect(calls[1]).toContain("/api/animego/episode/16?episode=2");
+      expect(calls[1]).toContain("/api/animego/episode/16?referer=");
+      expect(calls[1]).toContain("episode=2");
       expect(calls[1]).toContain("episodeId=32");
       expect(calls.some((url) => url.includes("/embed/episode-1"))).toBe(false);
     } finally {
