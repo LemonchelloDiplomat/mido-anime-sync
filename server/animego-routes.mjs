@@ -805,7 +805,7 @@ export async function handleAnimeGoRequest(request, response, url, deps) {
         if (page.ok) accepted.push(...ranked);
         if (ranked.some(({ score }) => score >= 0.9)) break;
         if (!page.ok && page.status !== 404) {
-          logAnimeGoSearch("route-error", { route, status: page.status });
+          logAnimeGoSearch("route-error", { route: searchRoute.path, status: page.status });
         }
       }
       const deduped = [...new Map(accepted.map(({ item }) => [item.externalId, item])).values()];
