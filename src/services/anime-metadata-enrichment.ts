@@ -60,6 +60,28 @@ function titleSet(anime: AnimeIdentity): Set<string> {
     .map(normalizeAnimeTitle).filter(Boolean));
 }
 
+/**
+ * Reuses provider rows already imported into the local library as a lookup
+ * source. This is how Anixart account data can enrich other providers without
+ * inventing an unauthenticated public search endpoint.
+ */
+export function createLocalCatalogueLookupProvider(
+  service: ServiceId,
+  identities: readonly AnimeIdentity[],
+): AnimeMetadataLookupProvider {
+  return {
+    service,
+    async searchByTitle(title) {
+      const normalized = normalizeAnimeTitle(title);
+      if (!normalized) return [];
+      return identities.filter((anime) =>
+        Boolean(getIdentityExternalIds(anime)[service]?.trim()) &&
+        titleSet(anime).has(normalized)
+      );
+    },
+  };
+}
+
 function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity, exactIdService?: ServiceId) {
   const sourceTitles = titleSet(source);
   const candidateTitles = titleSet(candidate);
