@@ -198,6 +198,13 @@ export async function discoverExternalIdEnrichment(
           const externalId = getIdentityExternalIds(row)[provider.service]?.trim();
           if (externalId) found.set(externalId, row);
         }
+        // A unique exact match from the preferred localized title is enough
+        // to stop querying aliases. Keep every result from that response so
+        // same-title season ambiguity is still detected below.
+        const hasStrongMatch = [...found.values()].some((row) =>
+          evaluateCandidate(searchIdentity, row)?.automaticEligible
+        );
+        if (hasStrongMatch) break;
       } catch (error) {
         errors.push({
           provider: provider.service,
@@ -812,6 +819,10 @@ export async function autoEnrichAnimeMetadata(
   const errors: Array<{ provider: ServiceId; message: string }> = [];
 
   for (const provider of providers) {
+    // Existing links are already authoritative. Until a provider exposes a
+    // verified get-by-ID method, do not spend a title-search request trying
+    // to rediscover the same link.
+    if (getIdentityExternalIds(current)[provider.service]?.trim()) continue;
     const report = await discoverExternalIdEnrichment(current, [provider]);
     errors.push(...report.errors);
     const safeCandidates = report.candidates.filter((candidate) => candidate.automaticEligible);
