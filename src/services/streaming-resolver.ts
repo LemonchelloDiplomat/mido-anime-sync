@@ -7,7 +7,7 @@ import type {
   StreamingTitleDetails,
   StreamingVoice,
 } from "./streaming-provider.js";
-import type { PlaybackProviderPreference } from "./catalog-preferences.js";
+import { getPlaybackFallbackEnabled, getPlaybackProviderOrder, type PlaybackProviderPreference } from "./catalog-preferences.js";
 
 export type PlaybackSourceId = PlaybackProviderPreference;
 export type ResolvedStreamingIds = {
@@ -30,6 +30,7 @@ export type EpisodePlayerResult = {
 const animeGo = new AnimeGoCatalogProvider();
 const idCache = new Map<string, Promise<ResolvedStreamingIds>>();
 const titleCache = new Map<string, Promise<StreamingTitleDetails>>();
+const providerIdCache = new Map<string, Promise<string | null>>();
 const RESOLUTION_TIMEOUT_MS = 18_000;
 const ANIXART_UNAVAILABLE = "Anixart playback is not available in this build: its former web/CVH adapter was removed and no supported player API is currently integrated.";
 
@@ -100,17 +101,25 @@ async function resolveProviderId(
   anime: AnimeIdentity,
   signal?: AbortSignal,
 ): Promise<string | null> {
-  const existing = anime.externalIds[source]?.trim();
-  if (existing) {
-    try {
-      if (source === "animego") await animeGo.getTitle(existing, signal);
-      else await getYummyAnimeTitle(existing, signal);
-      return existing;
-    } catch {
-      // A stale stored provider ID must not prevent title-based recovery.
+  const cacheKey = identityKey(anime) + ":" + source;
+  const cached = providerIdCache.get(cacheKey);
+  if (cached) return cached;
+  const task = (async () => {
+    const existing = anime.externalIds[source]?.trim();
+    if (existing) {
+      try {
+        if (source === "animego") await animeGo.getTitle(existing, signal);
+        else await getYummyAnimeTitle(existing, signal);
+        return existing;
+      } catch {
+        // A stale stored provider ID must not prevent title-based recovery.
+      }
     }
-  }
-  return searchProviderId(source, anime, createRequestSignal(signal));
+    return searchProviderId(source, anime, createRequestSignal(signal));
+  })();
+  providerIdCache.set(cacheKey, task);
+  void task.catch(() => providerIdCache.delete(cacheKey));
+  return task;
 }
 
 /**
@@ -127,10 +136,9 @@ export function resolveStreamingIds(
   if (cached) return cached;
 
   const task = (async (): Promise<ResolvedStreamingIds> => {
-    const [animego, yummyanime] = await Promise.all([
-      resolveProviderId("animego", anime, signal),
-      resolveProviderId("yummyanime", anime, signal),
-    ]);
+    // Keep network pressure low on older machines: resolve one provider at a time.
+    const animego = await resolveProviderId("animego", anime, signal);
+    const yummyanime = await resolveProviderId("yummyanime", anime, signal);
     return {
       animego,
       yummyanime,
@@ -221,10 +229,10 @@ export async function resolveEpisodePlayer(
   if (!Number.isSafeInteger(episodeNumber) || episodeNumber < 1) {
     throw new Error("Укажи корректный номер серии.");
   }
-  const order: PlaybackSourceId[] = [
-    preferredSource,
-    ...(["animego", "yummyanime", "anixart"] as const).filter((source) => source !== preferredSource),
-  ];
+  const fallbackOrder = getPlaybackProviderOrder();
+  const order: PlaybackSourceId[] = getPlaybackFallbackEnabled()
+    ? [preferredSource, ...fallbackOrder.filter((source) => source !== preferredSource)]
+    : [preferredSource];
   const errors: string[] = [];
 
   for (const source of order) {
@@ -252,6 +260,7 @@ export async function resolveEpisodePlayer(
 export function clearStreamingResolverSessionCache(): void {
   idCache.clear();
   titleCache.clear();
+  providerIdCache.clear();
 }
 
 export const streamingResolverCapabilities = {
