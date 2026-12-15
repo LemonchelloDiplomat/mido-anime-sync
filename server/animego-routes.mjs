@@ -553,9 +553,11 @@ function playerContent(payload) {
 export function parseAnimeGoVoices(payload) {
   const content = playerContent(payload);
   const voices = [];
-  const buttonPattern = /<button\b[^>]*>/gi;
+  // AnimeGO has rendered player choices as buttons and generic elements across site revisions.
+  // The stable contract is data-player, not the tag name.
+  const playerPattern = /<[a-z][\w:-]*\b[^>]*\bdata-player\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)[^>]*>/gi;
   let match;
-  while ((match = buttonPattern.exec(content))) {
+  while ((match = playerPattern.exec(content))) {
     const tag = match[0];
     const rawEmbed = attr(tag, "data-player").trim();
     const name = decodeHtml(attr(tag, "data-translation-title")).replace(/\s*\(ошибка\)\s*$/i, "").trim();
@@ -577,18 +579,20 @@ export function parseAnimeGoVoices(payload) {
 export function parseAnimeGoPlayer(payload, titleUrl) {
   const content = playerContent(payload);
   const episodes = [];
-  const episodePattern = /<([a-z][\w:-]*)\b([^>]*\bclass\s*=\s*(['"])[^'"]*\bplayer-video-bar__item\b[^'"]*\3[^>]*)>/gi;
+  // Keep discovery tied to data attributes, not a presentation-only CSS class.
+  const episodePattern = /<[a-z][\w:-]*\b[^>]*>/gi;
   let match;
   while ((match = episodePattern.exec(content))) {
-    const number = Number(attr(match[2], "data-episode-number"));
-    const id = attr(match[2], "data-episode");
+    const tag = match[0];
+    const number = Number(attr(tag, "data-episode-number"));
+    const id = attr(tag, "data-episode");
     if (!Number.isFinite(number) || number <= 0 || !/^\d+$/.test(id)) continue;
     episodes.push({
       externalId: id,
       number,
-      title: attr(match[2], "data-episode-title") || null,
+      title: attr(tag, "data-episode-title") || null,
       url: titleUrl,
-      seasonNumber: Number(attr(match[2], "data-season")) || 1,
+      seasonNumber: Number(attr(tag, "data-season")) || 1,
     });
   }
   episodes.sort((a, b) => a.seasonNumber - b.seasonNumber || a.number - b.number);
