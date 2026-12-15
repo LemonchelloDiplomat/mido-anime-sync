@@ -719,6 +719,7 @@ export async function handleAnimeGoRequest(request, response, url, deps) {
           score: Math.max(...[item.title, ...(item.alternativeTitles || [])]
             .map((candidate) => animeGoSimilarity(query, candidate))),
         }))
+        .filter((entry) => entry.score >= 0.24)
         .sort((a, b) => b.score - a.score);
 
       // /search/all is the current public search-form route. Keep /search/anime
