@@ -237,10 +237,13 @@ function mergeAnimeForReconciliation(
   source: AnimeIdentity,
   externalIdsToAdd: Partial<Record<ServiceId, string>> = {},
 ): AnimeIdentity {
-  for (const [service, sourceId] of Object.entries(source.externalIds)) {
-    const targetId =
-      target.externalIds[service as keyof typeof target.externalIds];
+  const targetExternalIds = getIdentityExternalIds(target);
+  const sourceExternalIds = getIdentityExternalIds(source);
 
+  // Promote provider IDs that older imports stored only in the primary key
+  // (for example "animego:16") before combining records.
+  for (const [service, sourceId] of Object.entries(sourceExternalIds)) {
+    const targetId = targetExternalIds[service as ServiceId];
     if (targetId && sourceId && targetId !== sourceId) {
       throw new Error(
         `External ID conflict for ${service}: ${targetId} vs ${sourceId}`,
@@ -251,8 +254,8 @@ function mergeAnimeForReconciliation(
   for (const [service, rawId] of Object.entries(externalIdsToAdd)) {
     const externalId = rawId?.trim();
     if (!externalId) continue;
-    const targetId = target.externalIds[service as ServiceId]?.trim();
-    const sourceId = source.externalIds[service as ServiceId]?.trim();
+    const targetId = targetExternalIds[service as ServiceId]?.trim();
+    const sourceId = sourceExternalIds[service as ServiceId]?.trim();
     if ((targetId && targetId !== externalId) || (sourceId && sourceId !== externalId)) {
       throw new Error(
         `External ID conflict for ${service}: proposed ${externalId} conflicts with an existing identity`,
@@ -291,8 +294,8 @@ function mergeAnimeForReconciliation(
     },
 
     externalIds: {
-      ...source.externalIds,
-      ...target.externalIds,
+      ...sourceExternalIds,
+      ...targetExternalIds,
       ...Object.fromEntries(
         Object.entries(externalIdsToAdd).filter(([, value]) => Boolean(value?.trim())),
       ),
