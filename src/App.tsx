@@ -4280,102 +4280,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       </main>
 
       {searchPageOpen && (
-        <div className="search-page">
-          <header className="search-page-header">
-            <div>
-              <span className="catalog-eyebrow">{translate(appLocale, "library", "catalogEyebrow")}</span>
-              <h1>{translate(appLocale, "library", "catalogTitle")}</h1>
-            </div>
-            <span className="catalog-source-label">AniList · AnimeGO · Anixart · YummyAnime</span>
-          </header>
-          <div className="search-page-content">
-            <div className="search-input-wrap">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="10.8" cy="10.8" r="6.8" />
-                <path d="m16 16 5 5" />
-              </svg>
-              <input autoFocus className="search-input" type="search" aria-label={translate(appLocale, "library", "searchCatalogAriaLabel")} placeholder={translate(appLocale, "library", "searchCatalogPlaceholder")} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
-            </div>
-            <div className="search-results-heading"><h2>{translate(appLocale, "library", "alreadyInLibrary")}</h2><span>{searchResults.length}</span></div>
-            {searchQuery.trim().length < 2 ? (
-              <div className="catalog-hint">{translate(appLocale, "library", "catalogSearchHint")}</div>
-            ) : searchResults.length === 0 ? (
-              <div className="catalog-hint">{translate(appLocale, "library", "libraryNoMatches")}</div>
-            ) : (
-              <div className="anime-catalog-grid">
-                {searchResults.map(({ anime, entry }) => {
-                  const title = anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? translate(appLocale, "library", "noTitle");
-                  return (
-                    <AnimeCard
-                      key={anime.id}
-                      posterUrl={anime.posterUrl}
-                      title={title}
-                      altTitle={anime.titles.romaji ?? anime.titles.native}
-                      format={anime.format === "MOVIE" ? "Movie" : "TV"}
-                      formatLabel={translate(appLocale, "library", anime.format === "MOVIE" ? "formatMovie" : "formatTv")}
-                      year={anime.year}
-                      userStatus={entry?.sourceMetadata?.statusKnown === false ? null : getAnimeCardStatus(entry?.status)}
-                      statusLabel={getAnimeCardStatusLabel(appLocale, entry?.sourceMetadata?.statusKnown === false ? null : getAnimeCardStatus(entry?.status))}
-                      userScore={entry?.score == null ? null : entry.score / 10}
-                      progress={getAnimeCardProgress(entry, anime.episodes)}
-                      onClick={anime.externalIds.anilist ? () => openAnimeDetails(anime) : undefined}
-                    />
-                  );
-                })}
-              </div>
-            )}
-
-            <div className="catalog-heading-row">
-              <div className="search-results-heading"><h2>{translate(appLocale, "library", "anilistResults")}</h2><span>{catalogResults.filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local }) => local.id === anime.id || (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) || (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist))).length}</span></div>
-              <label className="catalog-hide-toggle"><input type="checkbox" checked={hideAnimeInMyLists} onChange={(event) => setHideAnimeInMyLists(event.target.checked)} /> {translate(appLocale, "library", "hideInMyLists")}</label>
-            </div>
-            {catalogLoading && <p className="catalog-hint">{translate(appLocale, "library", "searchAniList")}</p>}
-            {catalogError && <p className="catalog-error" role="alert">{catalogError}</p>}
-            {catalogActionMessage && <p className="catalog-success" role="status">{catalogActionMessage}</p>}
-            {searchQuery.trim().length >= 2 && !catalogLoading && !catalogError && catalogResults.length === 0 && <p className="catalog-hint">{translate(appLocale, "library", "anilistNoResults")}</p>}
-            {catalogResults.length > 0 && (
-              <div className="anime-catalog-grid">
-                {catalogResults
-                  .filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local }) =>
-                    local.id === anime.id ||
-                    (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) ||
-                    (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist)
-                  ))
-                  .map((anime) => {
-                    const existing = library.find(({ anime: local }) =>
-                      local.id === anime.id ||
-                      (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) ||
-                      (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist)
-                    );
-                    const title = anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? translate(appLocale, "library", "noTitle");
-                    return (
-                      <AnimeCard
-                        key={anime.id}
-                        posterUrl={anime.posterUrl}
-                        title={title}
-                        altTitle={anime.titles.romaji ?? anime.titles.native}
-                        format={anime.format === "MOVIE" ? "Movie" : "TV"}
-                        formatLabel={translate(appLocale, "library", anime.format === "MOVIE" ? "formatMovie" : "formatTv")}
-                        year={anime.year}
-                        userStatus={existing?.entry?.sourceMetadata?.statusKnown === false ? null : getAnimeCardStatus(existing?.entry?.status)}
-                        statusLabel={getAnimeCardStatusLabel(appLocale, existing?.entry?.sourceMetadata?.statusKnown === false ? null : getAnimeCardStatus(existing?.entry?.status))}
-                        userScore={existing?.entry?.score == null ? null : existing.entry.score / 10}
-                        progress={getAnimeCardProgress(existing?.entry, anime.episodes)}
-                        onClick={() => openAnimeDetails(anime)}
-                        actions={
-                          <button className="catalog-add-button" disabled={addingCatalogId !== null} onClick={() => void addCatalogAnime(anime)}>
-                            {addingCatalogId === anime.id ? translate(appLocale, "library", "saving") : pendingWatchEvent ? translate(appLocale, "library", "addAndSelectWatch") : existing?.entry ? translate(appLocale, "library", "updateData") : existing ? translate(appLocale, "library", "addToList") : translate(appLocale, "library", "addToLibrary")}
-                          </button>
-                        }
-                      />
-                    );
-                  })}
-              </div>
-            )}
-            <Suspense fallback={<div className="empty-state">{translate(appLocale, "common", "loadingCatalog")}</div>}>
-              <StreamingCatalogPanel query={searchQuery} onImport={addCatalogAnime} locale={appLocale} accountManager={activeStreamingRuntime?.accounts ?? null} />
-            </Suspense>
-          </div>
+        <div className="search-page mido-catalog-page">
+          <Suspense fallback={<div className="empty-state">Загружаем каталог...</div>}>
+            <StreamingCatalogPanel onImport={addCatalogAnime} locale={appLocale} />
+          </Suspense>
         </div>
       )}
 
