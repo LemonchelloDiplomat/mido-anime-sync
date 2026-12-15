@@ -31,6 +31,36 @@ describe("streaming resolver identity matching", () => {
     expect(result?.externalId).toBe("good");
   });
 
+  it("uses Russian/native AniList titles and later synonyms when matching provider catalogs", () => {
+    const attackOnTitan: AnimeIdentity = {
+      id: "anilist:16498",
+      year: 2013,
+      titles: {
+        romaji: "Shingeki no Kyojin",
+        english: "Attack on Titan",
+        russian: "Атака титанов",
+        native: "進撃の巨人",
+        synonyms: ["Shingeki no Kyojin Season 1", "Attack on Titan Season One", "Атака титанов: Первый сезон", "進撃の巨人 Season 1"],
+      },
+      externalIds: { anilist: "16498", myanimelist: "16498" },
+    };
+
+    expect(matchStreamingSearchTitle(attackOnTitan, [
+      { provider: "animego", externalId: "aot-s1", url: "/", title: "Атака титанов", alternativeTitles: [], year: 2013 },
+    ])?.externalId).toBe("aot-s1");
+
+    expect(matchStreamingSearchTitle(attackOnTitan, [
+      { provider: "animego", externalId: "aot-alias", url: "/", title: "進撃の巨人 Season 1", alternativeTitles: [], year: 2013 },
+    ])?.externalId).toBe("aot-alias");
+  });
+
+  it("does not match a provider title from a different known release year", () => {
+    const result = matchStreamingSearchTitle(anime, [
+      { provider: "animego", externalId: "wrong-year", url: "/", title: "Sousou no Frieren", alternativeTitles: [], year: 2022 },
+    ]);
+    expect(result).toBeNull();
+  });
+
   it("recognizes MP4 and HLS URLs as direct streams but rejects unsafe schemes", () => {
     expect(isDirectMediaUrl("https://cdn.example/video.mp4?token=abc")).toBe(true);
     expect(isDirectMediaUrl("https://cdn.example/master.m3u8")).toBe(true);
