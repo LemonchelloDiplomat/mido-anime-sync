@@ -68,7 +68,8 @@ import { reconcileUnfinishedSyncOperations } from "./core/sync-recovery.js";
 import { mergeSharedMetadataIntoProviderMetadata } from "./core/shared-entry-metadata.js";
 import { reconcileInterruptedSyncSessions } from "./core/sync-session-recovery.js";
 import { mergeAnimeMetadata } from "./core/anime-metadata.js";
-import { createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "./services/anime-metadata-enrichment.js";
+import { autoEnrichAnimeMetadata, createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "./services/anime-metadata-enrichment.js";
+import { getIdentityExternalIds } from "./core/catalog-identity.js";
 import { getProviderLabel, getProviderServiceId } from "./core/provider-capabilities.js";
 import { createWatchSourceEntry, findExactAnimeTitleMatches, validateWatchEvent, type WatchEvent } from "./core/watch-events.js";
 import { getYummyAnimeStatus, updateYummyAnimePersonalState } from "./services/yummyanime-api.js";
@@ -1380,21 +1381,21 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     try {
       const currentItems = await db.getAll();
       const identities = currentItems.map((item) => item.anime);
-      const validMalIds = new Set(
-        identities
-          .map((anime) => anime.externalIds.myanimelist)
-          .filter((id): id is string => Boolean(id && /^\d+$/.test(id))),
-      );
-      if (validMalIds.size === 0) {
-        setMetadataProgress(null);
-        setMetadataEnrichmentError(translate(appLocale, "common", "metadataNoMalIds"));
-        return;
-      }
+      const providers = createDefaultMetadataLookupProviders();
+      const targets = identities.filter((anime) => {
+        const ids = getIdentityExternalIds(anime);
+        const missingCatalogIds = ["anilist", "myanimelist", "shikimori", "yummyanime"]
+          .some((provider) => !ids[provider as keyof typeof ids]?.trim());
+        const missingMetadata = !anime.format || anime.format === "UNKNOWN" ||
+          anime.episodes == null || !anime.synopsis?.trim() || !anime.posterUrl ||
+          !anime.genres?.length || !anime.studios?.length || !anime.sourceMaterial ||
+          !anime.ageRating || !anime.season || !anime.bannerUrl;
+        return missingCatalogIds || missingMetadata;
+      });
 
-      const total = getAniListMetadataCandidates(identities).length;
-      if (total === 0) {
+      if (targets.length === 0) {
         setMetadataProgress({
-          provider: aniListMetadataProvider.name,
+          provider: "Все каталоги",
           completed: 0,
           total: 0,
           matched: 0,
@@ -1404,29 +1405,58 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         return;
       }
 
+      let cursor = 0;
+      let completed = 0;
+      let matched = 0;
+      let failed = 0;
+      const total = targets.length;
       setMetadataProgress({
-        provider: aniListMetadataProvider.name,
+        provider: "AniList · MAL · Shikimori · AnimeGO · YummyAnime",
         completed: 0,
         total,
         matched: 0,
         missing: 0,
       });
 
-      await aniListMetadataProvider.enrich(identities, {
-        onBatch: async (batch) => {
-          for (const match of batch.matches) {
-            await db.updateAnimeMetadata(match.animeId, match.metadata);
+      const worker = async () => {
+        while (cursor < targets.length) {
+          const anime = targets[cursor++];
+          if (!anime) continue;
+          try {
+            const result = await autoEnrichAnimeMetadata(anime, providers);
+            if (result.changed) {
+              await db.updateAnimeMetadata(anime.id, result.anime);
+              matched += 1;
+            }
+            if (result.errors.length > 0) failed += result.errors.length;
+          } catch {
+            failed += 1;
+          } finally {
+            completed += 1;
+            setMetadataProgress({
+              provider: "AniList · MAL · Shikimori · AnimeGO · YummyAnime",
+              completed,
+              total,
+              matched,
+              missing: Math.max(0, completed - matched),
+            });
           }
+        }
+      };
 
-          setMetadataProgress((previous) => ({
-            provider: aniListMetadataProvider.name,
-            completed: batch.completed,
-            total: batch.total,
-            matched: (previous?.matched ?? 0) + batch.matched,
-            missing: (previous?.missing ?? 0) + batch.missing,
-          }));
-        },
-      });
+      // Keep catalogue traffic bounded. Each title can query several providers,
+      // and failed requests are retried on the next explicit enrichment run.
+      await Promise.all(Array.from({ length: Math.min(2, total) }, () => worker()));
+
+      if (failed > 0 && matched === 0) {
+        setMetadataEnrichmentError(
+          `Не удалось получить метаданные из каталогов. Ошибок запросов: ${failed}. Можно повторить обновление позже.`,
+        );
+      } else if (failed > 0) {
+        setMetadataEnrichmentError(
+          `Обновление завершено частично. Успешно обогащено: ${matched}; ошибок запросов: ${failed}.`,
+        );
+      }
 
       await refreshLibrary();
     } catch (err) {
