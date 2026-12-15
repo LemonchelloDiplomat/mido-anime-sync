@@ -194,6 +194,18 @@ export function isDirectMediaUrl(value: string): boolean {
   }
 }
 
+/** Stable provider/translation ordering; never depend on upstream response order. */
+export function sortStreamingVoices(voices: readonly StreamingVoice[]): StreamingVoice[] {
+  return voices
+    .filter((voice) => Boolean(voice.playerUrl))
+    .slice()
+    .sort((left, right) =>
+      (left.playerName ?? "").localeCompare(right.playerName ?? "", "ru", { numeric: true, sensitivity: "base" }) ||
+      left.name.localeCompare(right.name, "ru", { numeric: true, sensitivity: "base" }) ||
+      left.externalId.localeCompare(right.externalId),
+    );
+}
+
 async function resolveFromProvider(
   source: "animego" | "yummyanime",
   anime: AnimeIdentity,
@@ -219,14 +231,7 @@ async function resolveFromProvider(
     );
     if (titleVoices.some((voice) => Boolean(voice.playerUrl))) voices = titleVoices;
   }
-  const stableVoices = voices
-    .filter((voice) => Boolean(voice.playerUrl))
-    .slice()
-    .sort((left, right) =>
-      (left.playerName ?? "").localeCompare(right.playerName ?? "", "ru", { numeric: true, sensitivity: "base" }) ||
-      left.name.localeCompare(right.name, "ru", { numeric: true, sensitivity: "base" }) ||
-      left.externalId.localeCompare(right.externalId),
-    );
+  const stableVoices = sortStreamingVoices(voices);
   voices = stableVoices;
   const selectedVoice = stableVoices[0];
   if (!selectedVoice?.playerUrl) return null;
