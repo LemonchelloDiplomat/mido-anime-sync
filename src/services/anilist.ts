@@ -932,6 +932,10 @@ export async function browseAniListAnime(
     hasNextPage: Boolean(pageData.pageInfo.hasNextPage),
     total: Number(pageData.pageInfo.total) || 0,
   };
+  if (browseCache.size >= 12) {
+    const oldestKey = browseCache.keys().next().value;
+    if (oldestKey) browseCache.delete(oldestKey);
+  }
   browseCache.set(cacheKey, { expiresAt: Date.now() + BROWSE_CACHE_TTL_MS, result });
   return structuredClone(result);
 }
