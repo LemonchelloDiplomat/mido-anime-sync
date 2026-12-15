@@ -61,7 +61,7 @@ function normalizedTitle(value: string): string {
 
 function animeTitles(anime: AnimeIdentity): string[] {
   // AniList may expose the provider's catalog title only as native/Russian text
-  // or in synonyms. Search every available title variant, with primary forms first.
+  // or in synonyms. Preserve full variants in their original priority order.
   return [...new Set([
     anime.titles.romaji,
     anime.titles.english,
@@ -69,6 +69,14 @@ function animeTitles(anime: AnimeIdentity): string[] {
     anime.titles.native,
     ...anime.titles.synonyms,
   ].filter((value): value is string => Boolean(value?.trim())))];
+}
+
+/** Short initialisms such as AoT/SnK are unsafe standalone AnimeGO queries. */
+export function getAnimeGoSearchQueries(anime: AnimeIdentity): string[] {
+  return animeTitles(anime).filter((title) => {
+    const normalized = normalizeStreamingTitle(title);
+    return normalized.length >= 4 && !/^[a-z]{2,3}$/iu.test(title.trim());
+  });
 }
 
 function hasExactMalIdentity(candidate: StreamingTitle, malId: string | null): boolean {
@@ -163,7 +171,7 @@ export async function debugAnimeGoSearch(input: string | AnimeIdentity) {
   const anime: AnimeIdentity = typeof input === "string"
     ? { id: "debug:animego", titles: { romaji: input, synonyms: [] }, externalIds: {} }
     : input;
-  const queries = animeTitles(anime);
+  const queries = getAnimeGoSearchQueries(anime);
   const attempts: Array<{ query: string; candidates: StreamingTitle[]; matches: ReturnType<typeof explainAnimeGoSearchMatches> }> = [];
   for (const query of queries) {
     if (query.trim().length < 2) continue;
@@ -200,7 +208,7 @@ async function searchProviderId(
   anime: AnimeIdentity,
   signal: AbortSignal,
 ): Promise<string | null> {
-  const names = animeTitles(anime);
+  const names = source === "animego" ? getAnimeGoSearchQueries(anime) : animeTitles(anime);
   for (const query of names) {
     if (query.trim().length < 2) continue;
     const result: StreamingSearchResult = source === "animego"
@@ -216,7 +224,7 @@ async function searchProviderId(
         .sort((left, right) => right.score - left.score));
       if (import.meta.env.DEV) {
         console.groupCollapsed("[AnimeGO resolver] " + query);
-        console.info("All AniList title variants", animeTitles(anime));
+        console.info("Full AniList title variants", names);
         console.table(explanations);
         console.groupEnd();
       }
