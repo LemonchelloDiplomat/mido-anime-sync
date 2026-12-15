@@ -888,7 +888,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
 
     setAddingCatalogId(anime.id);
     setCatalogActionMessage("");
-    setCatalogError("");
 
     try {
       const currentItems = await repository.getAll();
@@ -3328,8 +3327,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   onClick={() => {
                     setSearchQuery(pendingWatchEvent.title);
                     setCatalogActionMessage("");
-                    setCatalogError("");
-                    setHideAnimeInMyLists(false);
                     setSelectedAnime(null);
                     setSearchPageOpen(true);
                   }}
