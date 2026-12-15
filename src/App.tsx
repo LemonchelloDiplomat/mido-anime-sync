@@ -1453,6 +1453,38 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       // and failed requests are retried on the next explicit enrichment run.
       await Promise.all(Array.from({ length: Math.min(2, total) }, () => worker()));
 
+      // Second pass: if MAL/Shikimori resolved a MAL ID from a localized title,
+      // use AniList's exact MAL-ID lookup instead of relying on title search.
+      // This is important for Russian-only library records such as Attack on Titan.
+      const afterTitleLookup = (await db.getAll()).map((item) => item.anime);
+      const aniListTotal = getAniListMetadataCandidates(afterTitleLookup).length;
+      if (aniListTotal > 0) {
+        let aniListCompleted = 0;
+        setMetadataProgress({
+          provider: "AniList по точному MAL ID",
+          completed: 0,
+          total: aniListTotal,
+          matched,
+          missing: 0,
+        });
+        await aniListMetadataProvider.enrich(afterTitleLookup, {
+          onBatch: async (batch) => {
+            for (const match of batch.matches) {
+              await db.updateAnimeMetadata(match.animeId, match.metadata);
+            }
+            aniListCompleted = batch.completed;
+            matched += batch.matched;
+            setMetadataProgress({
+              provider: "AniList по точному MAL ID",
+              completed: aniListCompleted,
+              total: batch.total,
+              matched,
+              missing: Math.max(0, aniListCompleted - batch.matched),
+            });
+          },
+        });
+      }
+
       if (failed > 0 && matched === 0) {
         setMetadataEnrichmentError(
           `Не удалось получить метаданные из каталогов. Ошибок запросов: ${failed}. Можно повторить обновление позже.`,
