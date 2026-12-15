@@ -20,7 +20,7 @@ export type ResolvedStreamingIds = {
   shikimori: string | null;
 };
 
-export type ResolveEpisodePlayerOptions = { signal?: AbortSignal; excludeSources?: PlaybackSourceId[] };
+export type ResolveEpisodePlayerOptions = { signal?: AbortSignal; excludeSources?: PlaybackSourceId[]; excludePlayers?: string[] };
 
 export type EpisodePlayerResult = {
   url: string;
@@ -194,6 +194,19 @@ export function isDirectMediaUrl(value: string): boolean {
   }
 }
 
+function getPlayerProviderName(voice: StreamingVoice): string {
+  const label = voice.playerName?.trim() || "";
+  if (label) return label;
+  try {
+    const hostname = new URL(voice.playerUrl || "").hostname.toLowerCase();
+    if (hostname.includes("kodik")) return "Kodik";
+    if (hostname.includes("aniboom")) return "Aniboom";
+    if (hostname.includes("cvh")) return "CVH";
+    if (hostname.includes("alloha")) return "Alloha";
+  } catch { /* fall through to generic label */ }
+  return "Сайт";
+}
+
 /** Stable provider/translation ordering; never depend on upstream response order. */
 export function sortStreamingVoices(voices: readonly StreamingVoice[]): StreamingVoice[] {
   return voices
@@ -211,6 +224,7 @@ async function resolveFromProvider(
   anime: AnimeIdentity,
   episodeNumber: number,
   signal: AbortSignal,
+  excludePlayers: string[] = [],
 ): Promise<EpisodePlayerResult | null> {
   const externalId = await resolveProviderId(source, anime, signal);
   if (!externalId) return null;
@@ -231,22 +245,15 @@ async function resolveFromProvider(
     );
     if (titleVoices.some((voice) => Boolean(voice.playerUrl))) voices = titleVoices;
   }
-  const stableVoices = sortStreamingVoices(voices);
+  const stableVoices = sortStreamingVoices(voices).filter((voice) =>
+    !excludePlayers.includes(getPlayerProviderName(voice)),
+  );
   voices = stableVoices;
   const selectedVoice = stableVoices[0];
   if (!selectedVoice?.playerUrl) return null;
 
   const isDirectStream = isDirectMediaUrl(selectedVoice.playerUrl);
-  let playerProvider = selectedVoice.playerName?.trim() || "Сайт";
-  if (playerProvider === "Сайт") {
-    try {
-      const hostname = new URL(selectedVoice.playerUrl).hostname.toLowerCase();
-      if (hostname.includes("kodik")) playerProvider = "Kodik";
-      else if (hostname.includes("aniboom")) playerProvider = "Aniboom";
-      else if (hostname.includes("cvh")) playerProvider = "CVH";
-      else if (hostname.includes("alloha")) playerProvider = "Alloha";
-    } catch { /* retain the generic provider label */ }
-  }
+  const playerProvider = getPlayerProviderName(selectedVoice);
   return {
     url: selectedVoice.playerUrl,
     source,
@@ -274,7 +281,7 @@ export async function resolveEpisodePlayer(
   preferredSource: PlaybackSourceId,
   options: ResolveEpisodePlayerOptions = {},
 ): Promise<EpisodePlayerResult> {
-  const { signal, excludeSources = [] } = options;
+  const { signal, excludeSources = [], excludePlayers = [] } = options;
   if (!Number.isSafeInteger(episodeNumber) || episodeNumber < 1) {
     throw new Error("Укажи корректный номер серии.");
   }
@@ -292,7 +299,7 @@ export async function resolveEpisodePlayer(
       continue;
     }
     try {
-      const result = await resolveFromProvider(source, anime, episodeNumber, createRequestSignal(signal));
+      const result = await resolveFromProvider(source, anime, episodeNumber, createRequestSignal(signal), excludePlayers);
       if (result) return result;
       errors.push(source === "animego"
         ? "AnimeGO: тайтл, серия или дорожка плеера не найдены."
