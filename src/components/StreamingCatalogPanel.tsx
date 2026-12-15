@@ -146,18 +146,19 @@ export function StreamingCatalogPanel({query:initialQuery="",onImport,locale="ru
           const score=anime.averageScore&&anime.averageScore>0?(anime.averageScore).toFixed(1):null;
           return <button type="button" className="mido-anime-card" key={anime.id} onClick={()=>{setSelected(anime);setEpisodeSelection(1);setPlayer(null);setPlayerTimedOut(false);setEpisodeError("");setPlayerMessage("");setActionMessage("");}}>
             <span className="mido-anime-poster-wrap">{anime.posterUrl?<img src={anime.posterUrl} alt="" loading="lazy" decoding="async"/>:<span className="mido-anime-poster-fallback">✦</span>}{score&&<span className="mido-anime-rating"><Star size={11} fill="currentColor"/>{score}</span>}</span>
-            <span className="mido-anime-card-copy"><strong>{titleOf(anime)}</strong>{grid!=="compact"&&<span className="mido-anime-meta">{anime.year??"Год неизвестен"} · {formatOf(anime)}</span>}{grid!=="compact"&&<span className="mido-anime-genres">{(anime.genres??[]).slice(0,2).join(" · ")}</span>}{grid==="detailed"&&<span className="mido-anime-synopsis">{(anime.synopsis??"Описание пока отсутствует").replace(/<[^>]*>/g," ").slice(0,160)}</span>}</span>
+            <span className="mido-anime-card-copy"><strong>{titleOf(anime)}</strong>{grid!=="compact"&&<span className="mido-anime-meta">{anime.year??"Год неизвестен"} · {formatOf(anime)}</span>}{grid!=="compact"&&<span className="mido-anime-genres">{(anime.genres??[]).slice(0,2).join(" · ")}</span>}{grid==="detailed"&&anime.synopsis&&<span className="mido-anime-synopsis">{anime.synopsis.slice(0,160)}{anime.synopsis.length>160?"…":""}</span>}</span>
             {grid==="detailed"&&<span className="mido-card-watch"><Play size={13} fill="currentColor"/> Смотреть</span>}
           </button>;
         })}</div>}
         {!loading&&hasNext&&<div className="mido-load-more"><button type="button" onClick={()=>void loadMore()} disabled={moreLoading}>{moreLoading?<><LoaderCircle size={15} className="mido-spin"/> Загружаем...</>:"Загрузить ещё"}</button></div>}
       </div>
     </div>
-    {selected&&<div className="mido-catalog-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setSelected(null);}}>
-      <section className="mido-catalog-detail-modal" role="dialog" aria-modal="true" aria-labelledby="mido-catalog-detail-title">
-        <header><span>ПОДРОБНОСТИ ТАЙТЛА</span><button type="button" aria-label="Закрыть" onClick={()=>setSelected(null)}><X size={19}/></button></header>
+    {selected&&<main className="mido-catalog-detail-page" aria-labelledby="mido-catalog-detail-title">
+      <section className="mido-catalog-detail-content">
+        <button type="button" className="mido-detail-back" onClick={()=>setSelected(null)}>← Назад в каталог</button>
+        <div className="mido-detail-kicker">MIDO DISCOVERY · СТРАНИЦА ТАЙТЛА</div>
         <div className="mido-detail-hero">{selected.posterUrl&&<img src={selected.posterUrl} alt="" loading="lazy"/>}<div><h2 id="mido-catalog-detail-title">{titleOf(selected)}</h2>{subtitleOf(selected)&&<p>{subtitleOf(selected)}</p>}<div className="mido-detail-facts"><span>{selected.year??"Год неизвестен"}</span><span>{formatOf(selected)}</span>{releaseStatusOf(selected)&&<span>{releaseStatusOf(selected)}</span>}{episodeCount>0&&<span>{episodeCount} эп.</span>}{rating&&<span className="mido-detail-rating"><Star size={13} fill="currentColor"/> {rating}</span>}</div><div className="mido-anime-genres">{(selected.genres??[]).map(g=><span key={g}>{g}</span>)}</div><button type="button" className="mido-add-library" disabled={adding} onClick={()=>void addSelected()}>{adding?<LoaderCircle size={15} className="mido-spin"/>:<Plus size={15}/>} {adding?"Добавляем...":"Добавить в библиотеку"}</button>{actionMessage&&<small className="mido-detail-message" role="status">{actionMessage}</small>}</div></div>
-        <p className="mido-detail-description">{(selected.synopsis??"Описание пока отсутствует.").replace(/<[^>]*>/g," ")}</p>
+        {selected.synopsis&&<section className="mido-detail-description"><h3>Описание</h3><p>{selected.synopsis}</p></section>}
         <section className="mido-detail-playback"><div><h3>Смотреть в Mido</h3><p>Приоритет: {providerName[preferred]}. {fallbackEnabled?"Если серия или плеер недоступны, Mido попробует следующие источники.":"Автоматический резервный поиск отключён в настройках."}</p></div>
           {episodeCount>0?<div className="mido-detail-episodes"><label>Серия<select value={episodeSelection} onChange={event=>setEpisodeSelection(Number(event.target.value))}>{Array.from({length:episodeCount},(_,i)=>i+1).map(n=><option key={n} value={n}>{n}</option>)}</select></label><button type="button" onClick={()=>void playEpisode(episodeSelection)} disabled={episodeBusy!==null}>{episodeBusy===episodeSelection?<LoaderCircle size={13} className="mido-spin"/>:<Play size={12}/>} Смотреть</button></div>:<p>Количество серий пока неизвестно.</p>}
           <div className="mido-player-sources" aria-label="Выбор источника просмотра"><button type="button" onClick={()=>void playEpisode(player?.episodeNumber??episodeSelection,"animego")} disabled={episodeBusy!==null}>AnimeGO</button><button type="button" onClick={()=>void playEpisode(player?.episodeNumber??episodeSelection,"yummyanime")} disabled={episodeBusy!==null}>YummyAnime</button><button type="button" disabled title="Поддерживаемый Anixart-плеер пока не подключён">Anixart · скоро</button></div>
@@ -166,6 +167,6 @@ export function StreamingCatalogPanel({query:initialQuery="",onImport,locale="ru
           {preferred==="anixart"&&<small className="mido-detail-message">Anixart сейчас не имеет подключённого поддерживаемого адаптера воспроизведения. При включённом резервном поиске Mido проверит AnimeGO и YummyAnime.</small>}
         </section>
       </section>
-    </div>}
+    </main>}
   </section>;
 }
