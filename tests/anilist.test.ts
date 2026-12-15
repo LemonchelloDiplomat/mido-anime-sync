@@ -186,6 +186,37 @@ describe("AniList public catalog discovery", () => {
     await expect(browseAniListAnime()).rejects.toThrow("Invalid filter");
   });
 
+  it("retries an unexpectedly empty unfiltered catalogue with a minimal AniList query", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        data: { Page: { pageInfo: { hasNextPage: false, currentPage: 1, total: 0 }, media: [] } },
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        data: { Page: { pageInfo: { hasNextPage: true, currentPage: 1, total: 8123 }, media: [sampleMedia] } },
+      }), { status: 200 }));
+
+    const result = await browseAniListAnime();
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const fallbackBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body));
+    expect(fallbackBody.query).toContain("BrowseAnimeFallback");
+    expect(fallbackBody.query).not.toContain("staff");
+    expect(result).toMatchObject({ total: 8123, hasNextPage: true });
+    expect(result.items).toHaveLength(1);
+  });
+
+  it("reports a suspiciously empty popular catalogue instead of showing a false no-results state", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        data: { Page: { pageInfo: { hasNextPage: false, currentPage: 1, total: 0 }, media: [] } },
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        data: { Page: { pageInfo: { hasNextPage: false, currentPage: 1, total: 0 }, media: [] } },
+      }), { status: 200 }));
+
+    await expect(browseAniListAnime()).rejects.toThrow(/дважды вернул пустой список/i);
+  });
+
   it("reuses a recent discovery page from the in-memory session cache", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({
