@@ -314,56 +314,71 @@ export function inspectAnimeGoSearchHtml(html) {
 
 export function parseAnimeGoSearch(html) {
   const source = String(html || "");
-  const tagPattern = /<(div|article)\b[^>]*>/gi;
-  const cardStarts = [];
-  let tagMatch;
-  while ((tagMatch = tagPattern.exec(source))) {
-    const classes = attr(tagMatch[0], "class").split(/\s+/u);
-    if (classes.includes("ani-grid__item") ||
-        (tagMatch[1].toLowerCase() === "article" && classes.includes("catalog-result"))) {
-      cardStarts.push(tagMatch.index);
-    }
-  }
   const results = [];
   const seen = new Set();
-  for (let index = 0; index < cardStarts.length; index += 1) {
-    const card = source.slice(cardStarts[index], cardStarts[index + 1] ?? source.length);
-    const anchors = [...card.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)];
-    for (const anchor of anchors) {
-      const openingTag = anchor[0].slice(0, anchor[0].indexOf(">") + 1);
-      const href = attr(openingTag, "href");
-      const selectedUrl = safeUrl(href);
-      if (!selectedUrl || seen.has(selectedUrl)) continue;
-      const pathname = new URL(selectedUrl).pathname;
-      if (!/^\/anime\/[^/]+\/?$/u.test(pathname)) continue;
-      const slug = pathname.split("/").filter(Boolean).at(-1) || "";
-      if (/^(top-250|ongoing|random|season-\d{4})$/i.test(slug)) continue;
-      const image = card.match(/<img\b[^>]*>/i)?.[0] || "";
-      const titleFromSlug = slug.replace(/-\d+$/, "").replace(/[-_]+/g, " ").trim();
-      const title = attr(openingTag, "title") || attr(image, "alt") || stripTags(anchor[1]) || titleFromSlug;
-      if (!title || title.length < 2) continue;
-      const aliases = [...new Set([
-        attr(image, "alt"),
-        ...[...card.matchAll(/<a\b[^>]*>/gi)].map((entry) => attr(entry[0], "title")),
-      ].filter((alias) => alias && alias !== title))];
-      const plainText = stripTags(card);
-      const yearMatch = (slug + " " + plainText).match(/\b(19|20)\d{2}\b/);
-      const format = /фильм|movie/i.test(plainText) ? "MOVIE"
-        : /\bova\b/i.test(plainText) ? "OVA"
-        : /\bona\b/i.test(plainText) ? "ONA"
-        : /\btv\b|сериал|сезон/i.test(plainText) ? "TV"
-        : undefined;
-      const rating = ratingFromCard(card);
-      results.push({
-        provider: "animego", externalId: slug, url: selectedUrl, title,
-        alternativeTitles: aliases.slice(0, 8), posterUrl: posterFromCard(card),
-        ...(yearMatch ? { year: Number(yearMatch[0]) } : {}),
-        ...(format ? { format } : {}),
-        ...(rating !== null ? { rating } : {}),
-      });
-      seen.add(selectedUrl);
-      break;
+  const cards = [];
+  // Current AnimeGO navbar search returns a JSON envelope whose data.content
+  // contains anchors with the ajax-search__item class.
+  const ajaxCardPattern = /<a\\b[^>]*class\\s*=\\s*(?:"[^"]*\\bajax-search__item\\b[^"]*"|'[^']*\\bajax-search__item\\b[^']*')[^>]*>[\\s\\S]*?<\\/a>/gi;
+  cards.push(...[...source.matchAll(ajaxCardPattern)].map((match) => match[0]));
+  // Keep support for the full catalog HTML and older site templates.
+  if (!cards.length) {
+    const tagPattern = /<(div|article)\\b[^>]*>/gi;
+    const cardStarts = [];
+    let tagMatch;
+    while ((tagMatch = tagPattern.exec(source))) {
+      const classes = attr(tagMatch[0], "class").split(/\\s+/u);
+      if (classes.includes("ani-grid__item") ||
+          (tagMatch[1].toLowerCase() === "article" && classes.includes("catalog-result"))) {
+        cardStarts.push(tagMatch.index);
+      }
     }
+    for (let index = 0; index < cardStarts.length; index += 1) {
+      cards.push(source.slice(cardStarts[index], cardStarts[index + 1] ?? source.length));
+    }
+  }
+
+  for (const card of cards) {
+    const anchorMatch = card.match(/<a\\b[^>]*>[\\s\\S]*?<\\/a>/i);
+    if (!anchorMatch) continue;
+    const openingTag = anchorMatch[0].slice(0, anchorMatch[0].indexOf(">") + 1);
+    const href = attr(openingTag, "href");
+    const selectedUrl = safeUrl(href);
+    if (!selectedUrl || seen.has(selectedUrl)) continue;
+    const pathname = new URL(selectedUrl).pathname;
+    if (!/^\\/anime\\/[^/]+\\/?$/u.test(pathname)) continue;
+    const slug = pathname.split("/").filter(Boolean).at(-1) || "";
+    if (/^(top-250|ongoing|random|season-\\d{4})$/i.test(slug)) continue;
+
+    const image = card.match(/<img\\b[^>]*>/i)?.[0] || "";
+    const titleElement = card.match(/<[^>]*class\\s*=\\s*(?:"[^"]*\\bajax-search__item-title\\b[^"]*"|'[^']*\\bajax-search__item-title\\b[^']*')[^>]*>([\\s\\S]*?)<\\/[^>]+>/i);
+    const subtitleElement = card.match(/<div\\b[^>]*class\\s*=\\s*(?:"[^"]*\\bsmall\\b[^"]*"|'[^']*\\bsmall\\b[^']*')[^>]*>([\\s\\S]*?)<\\/div>/i);
+    const titleFromSlug = slug.replace(/-\\d+$/, "").replace(/[-_]+/g, " ").trim();
+    const title = stripTags(titleElement?.[1] || "") || attr(openingTag, "title") ||
+      attr(image, "alt") || stripTags(anchorMatch[0].slice(openingTag.length)) || titleFromSlug;
+    if (!title || title.length < 2) continue;
+
+    const aliases = [...new Set([
+      stripTags(subtitleElement?.[1] || ""),
+      attr(image, "alt"),
+      ...[...card.matchAll(/<a\\b[^>]*>/gi)].map((entry) => attr(entry[0], "title")),
+    ].map((value) => String(value || "").trim()).filter((value) => value && value !== title))];
+    const plainText = stripTags(card);
+    const yearMatch = (slug + " " + plainText).match(/\\b(19|20)\\d{2}\\b/);
+    const format = /фильм|movie/i.test(plainText) ? "MOVIE"
+      : /\\bova\\b/i.test(plainText) ? "OVA"
+      : /\\bona\\b/i.test(plainText) ? "ONA"
+      : /\\btv\\b|сериал|сезон/i.test(plainText) ? "TV"
+      : undefined;
+    const rating = ratingFromCard(card);
+    results.push({
+      provider: "animego", externalId: slug, url: selectedUrl, title,
+      alternativeTitles: aliases.slice(0, 8), posterUrl: posterFromCard(card),
+      ...(yearMatch ? { year: Number(yearMatch[0]) } : {}),
+      ...(format ? { format } : {}),
+      ...(rating !== null ? { rating } : {}),
+    });
+    seen.add(selectedUrl);
   }
   return results.slice(0, 30);
 }
@@ -735,7 +750,32 @@ export async function handleAnimeGoRequest(request, response, url, deps) {
           headers: searchRoute.headers,
         });
         const page = await requestAnimeGoImpl(target, { headers: searchRoute.headers });
-        const html = page.ok ? await page.text() : "";
+        let html = "";
+        if (page.ok) {
+          if (searchRoute.mode === "ajax-json") {
+            try {
+              const payload = typeof page.json === "function"
+                ? await page.json()
+                : JSON.parse(await page.text());
+              if (payload?.status === "success" && typeof payload?.data?.content === "string") {
+                html = payload.data.content;
+              } else {
+                logAnimeGoSearch("unexpected-json", {
+                  route: searchRoute.path,
+                  status: payload?.status ?? null,
+                  hasContent: typeof payload?.data?.content === "string",
+                });
+              }
+            } catch (error) {
+              logAnimeGoSearch("json-parse-error", {
+                route: searchRoute.path,
+                message: error instanceof Error ? error.message : String(error),
+              });
+            }
+          } else {
+            html = await page.text();
+          }
+        }
         const ranked = page.ok ? rankSearchPage(html) : [];
         const parsed = inspectAnimeGoSearchHtml(html);
         attempts.push({
