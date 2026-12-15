@@ -153,6 +153,23 @@ describe("AnimeGO public catalog adapter", () => {
     });
   });
 
+  it("parses AnimeGO results when the card class changes and links have no numeric suffix", () => {
+    const html = `
+      <article class="catalog-result">
+        <a href="/anime/shingeki-no-kyojin" title="Атака титанов">
+          <img alt="Attack on Titan" src="/attack-on-titan.jpg">
+        </a>
+        <span>TV · 2013</span>
+      </article>`;
+    const items = parseAnimeGoSearch(html);
+    expect(items).toMatchObject([{
+      title: "Атака титанов",
+      externalId: "shingeki-no-kyojin",
+      year: 2013,
+      alternativeTitles: ["Attack on Titan"],
+    }]);
+  });
+
   it("extracts an explicit catalog rating without inventing one when absent", () => {
     const html = `
       <div class="ani-grid__item">
@@ -478,7 +495,7 @@ describe("AnimeGO public catalog adapter", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it("retries AnimeGO search on the alternate route when the primary route returns 404", async () => {
+  it("retries AnimeGO search on the compatibility route when the current route returns 404", async () => {
     const fallbackSearchHtml = `
       <div class="ani-grid__item">
         <a title="Shunkashuutou Daikousha: Haru no Mai" href="/anime/shunkashuutou-haru-9001"><img alt="Agents of the Four Seasons" src="/spring.jpg"></a>
@@ -501,17 +518,17 @@ describe("AnimeGO public catalog adapter", () => {
     expect(response.json().items).toHaveLength(2);
     expect(fetcher).toHaveBeenNthCalledWith(
       1,
-      "https://animego.me/search/anime?q=Shunkashuutou+Daikousha%3A+Haru+no+Mai",
+      "https://animego.me/search/all?q=",
       expect.anything(),
     );
     expect(fetcher).toHaveBeenNthCalledWith(
       2,
-      "https://animego.me/search/all?q=Shunkashuutou+Daikousha%3A+Haru+no+Mai",
+      "https://animego.me/search/anime?q=",
       expect.anything(),
     );
   });
 
-  it("retries the alternate AnimeGO search route when the primary route returns HTTP 200 without matching cards", async () => {
+  it("retries the compatibility AnimeGO route when the current route returns HTTP 200 without matching cards", async () => {
     const alternateHtml = `
       <div class="ani-grid__item">
         <a title="Атака титанов" href="/anime/shingeki-no-kyojin-2013-16498">
@@ -530,7 +547,7 @@ describe("AnimeGO public catalog adapter", () => {
     expect(response.status).toBe(200);
     expect(response.json().items).toMatchObject([{ title: "Атака титанов", externalId: "shingeki-no-kyojin-2013-16498" }]);
     expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(String(fetcher.mock.calls[1][0])).toContain("/search/all?");
+    expect(String(fetcher.mock.calls[1][0])).toContain("/search/anime?");
   });
 
   it("exposes AnimeGO movie player variants as a synthetic film episode", async () => {
