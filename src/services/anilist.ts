@@ -850,6 +850,13 @@ export interface AniListBrowseResult {
   total: number;
 }
 
+const BROWSE_CACHE_TTL_MS = 3 * 60 * 1000;
+const browseCache = new Map<string, { expiresAt: number; result: AniListBrowseResult }>();
+
+export function clearAniListBrowseCache(): void {
+  browseCache.clear();
+}
+
 /** Public discovery feed. It is independent from the user's personal library. */
 export async function browseAniListAnime(
   filters: AniListBrowseFilters = {},
@@ -857,6 +864,19 @@ export async function browseAniListAnime(
 ): Promise<AniListBrowseResult> {
   const page = Math.max(1, Math.floor(filters.page ?? 1));
   const perPage = Math.max(12, Math.min(30, Math.floor(filters.perPage ?? 24)));
+  const cacheKey = JSON.stringify({
+    query: filters.query?.trim() ?? "",
+    page,
+    perPage,
+    genres: [...(filters.genres ?? [])].sort(),
+    format: filters.format ?? null,
+    status: filters.status ?? null,
+    year: filters.year ?? null,
+    sort: filters.sort ?? "POPULARITY_DESC",
+  });
+  const cached = browseCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return structuredClone(cached.result);
+  if (cached) browseCache.delete(cacheKey);
   let response: Response;
   try {
     response = await withCatalogueRateLimit(
@@ -906,10 +926,12 @@ export async function browseAniListAnime(
   if (!pageData || !Array.isArray(pageData.media) || !pageData.pageInfo) {
     throw new Error("AniList вернул неполный ответ: отсутствуют Page.media или Page.pageInfo. Проверь GraphQL-запрос.");
   }
-  return {
+  const result: AniListBrowseResult = {
     items: pageData.media.map(mapMedia),
     page: Number(pageData.pageInfo.currentPage) || page,
     hasNextPage: Boolean(pageData.pageInfo.hasNextPage),
     total: Number(pageData.pageInfo.total) || 0,
   };
+  browseCache.set(cacheKey, { expiresAt: Date.now() + BROWSE_CACHE_TTL_MS, result });
+  return structuredClone(result);
 }
