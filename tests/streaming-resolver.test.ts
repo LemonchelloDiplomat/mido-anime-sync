@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AnimeIdentity } from "../src/core/types.js";
-import { matchStreamingSearchTitle, streamingResolverCapabilities } from "../src/services/streaming-resolver.js";
+import { getKnownCrossServiceIds, matchStreamingSearchTitle, streamingResolverCapabilities } from "../src/services/streaming-resolver.js";
 
 const anime: AnimeIdentity = {
   id: "anilist:1",
@@ -31,11 +31,8 @@ describe("streaming resolver identity matching", () => {
     expect(result?.externalId).toBe("good");
   });
 
-  it("does not synthesize a Shikimori ID from the MAL bridge", () => {
-    expect(streamingResolverCapabilities).toMatchObject({
-      animego: true,
-      yummyanime: true,
-      anixart: false,
-    });
+  it("keeps MAL and Shikimori IDs distinct instead of assuming they are interchangeable", () => {
+    expect(getKnownCrossServiceIds(anime)).toEqual({ mal: "52991", shikimori: null });
+    expect(streamingResolverCapabilities).toMatchObject({ animego: true, yummyanime: true, anixart: false });
   });
 });
