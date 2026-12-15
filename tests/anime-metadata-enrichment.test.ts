@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnimeIdentity, ServiceId } from "../src/core/types.js";
 import {
   applyApprovedMetadataEnrichment,
+  autoEnrichAnimeMetadata,
+  createLocalCatalogueLookupProvider,
   discoverExternalIdEnrichment,
   type AnimeMetadataLookupProvider,
   shikimoriTitleLookupProvider,
@@ -104,6 +106,106 @@ describe("external ID metadata enrichment", () => {
       "anilist", "myanimelist", "shikimori", "animego", "yummyanime",
     ]);
     expect(createDefaultMetadataLookupProviders().map((provider) => provider.service)).not.toContain("anixart");
+  });
+
+  it("promotes a legacy provider-keyed ID and automatically enriches a unique localized-title match", async () => {
+    const source = anime("animego:214", "animego", "214", {
+      titles: { russian: "Атака титанов", synonyms: [] },
+      externalIds: {},
+      year: 2013,
+      format: "TV",
+    });
+    const candidate = anime("anilist:999", "anilist", "999", {
+      titles: {
+        romaji: "Shingeki no Kyojin",
+        english: "Attack on Titan",
+        synonyms: ["Атака титанов"],
+      },
+      externalIds: { anilist: "999", myanimelist: "16498" },
+      genres: ["Action", "Drama"],
+      synopsis: "Humanity fights for survival.",
+      bannerUrl: "https://example.test/banner.jpg",
+    });
+    const result = await autoEnrichAnimeMetadata(source, [{
+      service: "anilist",
+      searchByTitle: async () => [candidate],
+    }]);
+
+    expect(result.anime.id).toBe("animego:214");
+    expect(result.anime.externalIds).toMatchObject({
+      animego: "214",
+      anilist: "999",
+      myanimelist: "16498",
+    });
+    expect(result.anime.titles.russian).toBe("Атака титанов");
+    expect(result.anime.genres).toContain("Action");
+    expect(result.anime.synopsis).toBe("Humanity fights for survival.");
+    expect(result.anime.bannerUrl).toBe("https://example.test/banner.jpg");
+    expect(result.linkedProviders).toEqual(["anilist"]);
+    expect(result.ambiguousProviders).toEqual([]);
+  });
+
+  it("uses imported Anixart rows as a local catalogue source without network access", async () => {
+    const importedAnixart = anime("anixart:1952", "anixart", "1952", {
+      titles: { russian: "Атака титанов", synonyms: ["Attack on Titan"] },
+      externalIds: { anixart: "1952" },
+      year: 2013,
+      format: "TV",
+      genres: ["Action", "Drama"],
+      ageRating: "R17",
+      providerScores: {
+        anixart: {
+          averageScore: { value: 4.5, scale: 5, normalizedValue: 90, kind: "average" },
+        },
+      },
+    });
+    const provider = createLocalCatalogueLookupProvider("anixart", [importedAnixart]);
+    const rows = await provider.searchByTitle("Атака титанов");
+
+    expect(rows).toEqual([importedAnixart]);
+    expect(await provider.searchByTitle("One Piece")).toEqual([]);
+  });
+
+  it("automatically attaches an imported Anixart ID and metadata to a unique matching library title", async () => {
+    const source = anime("animego:214", "animego", "214", {
+      titles: { russian: "Атака титанов", synonyms: [] },
+      externalIds: {},
+      year: 2013,
+      format: "TV",
+    });
+    const importedAnixart = anime("anixart:1952", "anixart", "1952", {
+      titles: { russian: "Атака титанов", synonyms: ["Attack on Titan"] },
+      externalIds: { anixart: "1952" },
+      year: 2013,
+      format: "TV",
+      genres: ["Action", "Drama"],
+    });
+    const result = await autoEnrichAnimeMetadata(source, [
+      createLocalCatalogueLookupProvider("anixart", [importedAnixart]),
+    ]);
+
+    expect(result.anime.id).toBe("animego:214");
+    expect(result.anime.externalIds).toMatchObject({ animego: "214", anixart: "1952" });
+    expect(result.anime.genres).toEqual(expect.arrayContaining(["Action", "Drama"]));
+    expect(result.linkedProviders).toEqual(["anixart"]);
+  });
+
+  it("does not automatically link multiple equally strong catalogue candidates", async () => {
+    const source = anime("animego:214", "animego", "214", {
+      titles: { russian: "Атака титанов", synonyms: [] },
+      externalIds: {},
+    });
+    const candidates = ["999", "1000"].map((id) => anime("anilist:" + id, "anilist", id, {
+      titles: { english: "Attack on Titan", synonyms: ["Атака титанов"] },
+    }));
+    const result = await autoEnrichAnimeMetadata(source, [{
+      service: "anilist",
+      searchByTitle: async () => candidates,
+    }]);
+
+    expect(result.anime.externalIds.anilist).toBeUndefined();
+    expect(result.ambiguousProviders).toEqual(["anilist"]);
+    expect(result.linkedProviders).toEqual([]);
   });
 
   it("discovers missing provider IDs using title, year and format evidence", async () => {
@@ -212,6 +314,8 @@ describe("external ID metadata enrichment", () => {
       const request = JSON.parse(String(init?.body ?? "{}")) as { query?: string; variables?: Record<string, unknown> };
       expect(request.query).toContain("idMal");
       expect(request.query).toContain("staff");
+      expect(request.query).toContain("characters");
+      expect(request.query).toContain("voiceActors");
       expect(request.query).toContain("tags");
       expect(request.query).toContain("meanScore");
       expect(request.query).toContain("bannerImage");
@@ -247,6 +351,19 @@ describe("external ID metadata enrichment", () => {
         ],
         studios: { nodes: [{ id: 7, name: "Studio Example", isAnimationStudio: true }] },
         staff: { edges: [{ role: "Director", node: { id: 8, name: { full: "Example Director" } } }] },
+        characters: { edges: [{
+          role: "MAIN",
+          node: {
+            id: 900,
+            name: { full: "Example Hero", native: "主人公" },
+            image: { large: "https://example.test/hero.jpg" },
+            voiceActors: [{
+              id: 901,
+              name: { full: "Example Voice Actor" },
+              languageV2: "Japanese",
+            }],
+          },
+        }] },
         coverImage: { extraLarge: "https://example.test/poster.jpg", large: "https://example.test/poster-small.jpg" },
       }] } } }), { status: 200 });
     });
@@ -276,6 +393,19 @@ describe("external ID metadata enrichment", () => {
       demographics: ["Shounen"],
       studios: [{ name: "Studio Example", externalId: "7" }],
       staff: [{ name: "Example Director", externalId: "8", role: "Director" }],
+      characters: [{
+        name: "Example Hero",
+        nativeName: "主人公",
+        externalId: "900",
+        role: "MAIN",
+        imageUrl: "https://example.test/hero.jpg",
+        voiceActors: [{
+          name: "Example Voice Actor",
+          externalId: "901",
+          language: "Japanese",
+          role: "Voice Actor",
+        }],
+      }],
       providerScores: {
         anilist: {
           averageScore: { value: 82, scale: 100, normalizedValue: 82, kind: "average" },

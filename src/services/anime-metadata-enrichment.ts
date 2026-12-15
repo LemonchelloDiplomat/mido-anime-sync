@@ -1,4 +1,5 @@
 import { createAnimeProviderScore, mergeAnimeMetadata } from "../core/anime-metadata.js";
+import { getIdentityExternalIds } from "../core/catalog-identity.js";
 import { attachResolvedExternalIds } from "../core/external-id-resolver.js";
 import { getAnimeSeasonEvidence, normalizeAnimeTitle } from "../core/matching.js";
 import type { AnimeFormat, AnimeIdentity, ServiceId } from "../core/types.js";
@@ -19,6 +20,8 @@ export interface MetadataEnrichmentCandidate {
   score: number;
   reasons: string[];
   status: "suggested" | "review";
+  /** Strong enough to apply automatically when this is the only safe provider candidate. */
+  automaticEligible: boolean;
 }
 
 export interface MetadataEnrichmentReport {
@@ -48,21 +51,53 @@ export function getCatalogueProviderErrorMessage(error: unknown): string {
 
 function titleSet(anime: AnimeIdentity): Set<string> {
   return new Set([
+    anime.titles.russian,
     anime.titles.english,
     anime.titles.romaji,
     anime.titles.native,
-    anime.titles.russian,
     ...anime.titles.synonyms,
   ].filter((value): value is string => Boolean(value?.trim()))
     .map(normalizeAnimeTitle).filter(Boolean));
 }
 
-function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
+/**
+ * Reuses provider rows already imported into the local library as a lookup
+ * source. This is how Anixart account data can enrich other providers without
+ * inventing an unauthenticated public search endpoint.
+ */
+export function createLocalCatalogueLookupProvider(
+  service: ServiceId,
+  identities: readonly AnimeIdentity[],
+): AnimeMetadataLookupProvider {
+  return {
+    service,
+    async searchByTitle(title) {
+      const normalized = normalizeAnimeTitle(title);
+      if (!normalized) return [];
+      return identities.filter((anime) =>
+        Boolean(getIdentityExternalIds(anime)[service]?.trim()) &&
+        titleSet(anime).has(normalized)
+      );
+    },
+  };
+}
+
+function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity, exactIdService?: ServiceId) {
   const sourceTitles = titleSet(source);
   const candidateTitles = titleSet(candidate);
   const exactTitle = [...sourceTitles].some((title) => candidateTitles.has(title));
-  const sourceMalId = source.externalIds.myanimelist?.trim();
-  const candidateMalId = candidate.externalIds.myanimelist?.trim();
+  const sourceIds = getIdentityExternalIds(source);
+  const candidateIds = getIdentityExternalIds(candidate);
+  const sourceMalId = sourceIds.myanimelist?.trim();
+  const candidateMalId = candidateIds.myanimelist?.trim();
+  // Only the ID of the catalogue currently being queried is an exact bridge.
+  // A shared MAL ID across different catalogues remains review-only because
+  // MAL can group entries that another provider splits into separate seasons.
+  const exactExternalId = Boolean(
+    exactIdService &&
+    sourceIds[exactIdService]?.trim() &&
+    sourceIds[exactIdService]?.trim() === candidateIds[exactIdService]?.trim()
+  );
   const sharedMalId = Boolean(sourceMalId && candidateMalId && sourceMalId === candidateMalId);
   const similarity = Math.max(0, ...[...sourceTitles].flatMap((left) =>
     [...candidateTitles].map((right) => titleSimilarity(left, right))));
@@ -79,19 +114,22 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
   const seasonEvidence = getAnimeSeasonEvidence(source, candidate);
   // A one-sided season/part marker is uncertainty, not a safe catalogue bridge.
   // Do not turn a base-title hit into a candidate for a numbered sequel.
-  if (seasonEvidence.conflict || seasonEvidence.ambiguous) return null;
-  for (const service of Object.keys(source.externalIds) as ServiceId[]) {
-    const sourceId = source.externalIds[service]?.trim();
-    const candidateId = candidate.externalIds[service]?.trim();
+  if (seasonEvidence.conflict || (seasonEvidence.ambiguous && !exactExternalId)) return null;
+  for (const service of Object.keys(sourceIds) as ServiceId[]) {
+    const sourceId = sourceIds[service]?.trim();
+    const candidateId = candidateIds[service]?.trim();
     if (sourceId && candidateId && sourceId !== candidateId) return null;
   }
 
   // A shared MAL ID can bridge different localized titles, but it is not
   // sufficient by itself: MAL may group seasons that another catalogue splits.
-  if (!exactTitle && !sharedMalId && !fuzzyTitle) return null;
+  if (!exactTitle && !sharedMalId && !fuzzyTitle && !exactExternalId) return null;
 
   let score = 0;
-  if (exactTitle) {
+  if (exactExternalId) {
+    score += 100;
+    reasons.push("Совпадает точный ID в одном и том же сервисе");
+  } else if (exactTitle) {
     score += 60;
     reasons.push("Совпадает нормализованное название или синоним");
   } else if (sharedMalId) {
@@ -142,7 +180,13 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
     reasons,
     // Fuzzy-title and MAL-bridge matches are useful review suggestions, but
     // must never become automatic proof even if another provider adds points.
-    automaticEligible: exactTitle && !seasonEvidence.ambiguous,
+    automaticEligible: exactExternalId || (
+      !seasonEvidence.ambiguous &&
+      exactTitle &&
+      (source.year == null || candidate.year == null || source.year === candidate.year) &&
+      (!source.format || source.format === "UNKNOWN" || !candidate.format ||
+        candidate.format === "UNKNOWN" || source.format === candidate.format)
+    ),
   };
 }
 
@@ -155,12 +199,17 @@ export async function discoverExternalIdEnrichment(
   anime: AnimeIdentity,
   providers: AnimeMetadataLookupProvider[],
   searchText = "",
+  options: { session?: CatalogueLookupSession } = {},
 ): Promise<MetadataEnrichmentReport> {
+  const session = options.session ?? createCatalogueLookupSession();
   const manualSearchTerm = searchText.trim();
-  const searchIdentity: AnimeIdentity = manualSearchTerm ? {
+  const searchIdentity: AnimeIdentity = {
     ...anime,
-    titles: { ...anime.titles, synonyms: [...new Set([...anime.titles.synonyms, manualSearchTerm])] },
-  } : anime;
+    externalIds: getIdentityExternalIds(anime),
+    ...(manualSearchTerm ? {
+      titles: { ...anime.titles, synonyms: [...new Set([...anime.titles.synonyms, manualSearchTerm])] },
+    } : {}),
+  };
   const candidates: MetadataEnrichmentCandidate[] = [];
   const skippedProviders: ServiceId[] = [];
   const errors: Array<{ provider: ServiceId; message: string }> = [];
@@ -173,11 +222,18 @@ export async function discoverExternalIdEnrichment(
     const found = new Map<string, AnimeIdentity>();
     for (const title of titles) {
       try {
-        const rows = await provider.searchByTitle(title);
+        const rows = await session.search(provider, title);
         for (const row of rows) {
-          const externalId = row.externalIds[provider.service]?.trim();
+          const externalId = getIdentityExternalIds(row)[provider.service]?.trim();
           if (externalId) found.set(externalId, row);
         }
+        // A unique exact match from the preferred localized title is enough
+        // to stop querying aliases. Keep every result from that response so
+        // same-title season ambiguity is still detected below.
+        const hasStrongMatch = [...found.values()].some((row) =>
+          evaluateCandidate(searchIdentity, row, provider.service)?.automaticEligible
+        );
+        if (hasStrongMatch) break;
       } catch (error) {
         errors.push({
           provider: provider.service,
@@ -188,7 +244,7 @@ export async function discoverExternalIdEnrichment(
     }
 
     for (const [externalId, row] of found) {
-      const evaluation = evaluateCandidate(searchIdentity, row);
+      const evaluation = evaluateCandidate(searchIdentity, row, provider.service);
       if (!evaluation) continue;
       candidates.push({
         provider: provider.service,
@@ -196,7 +252,8 @@ export async function discoverExternalIdEnrichment(
         anime: row,
         score: evaluation.score,
         reasons: evaluation.reasons,
-        status: evaluation.score === 100 ? "suggested" : "review",
+        status: evaluation.automaticEligible ? "suggested" : "review",
+        automaticEligible: evaluation.automaticEligible,
       });
     }
   }
@@ -212,10 +269,10 @@ export function applyApprovedMetadataEnrichment(
   approved: boolean,
 ): AnimeIdentity {
   if (!approved) throw new Error("Обогащение внешнего ID требует явного подтверждения.");
-  if (!evaluateCandidate(target, candidate.anime)) {
+  if (!evaluateCandidate(target, candidate.anime, candidate.provider)) {
     throw new Error("Кандидат больше не проходит проверку идентичности. Обнови результаты обогащения.");
   }
-  const candidateId = candidate.anime.externalIds[candidate.provider]?.trim();
+  const candidateId = getIdentityExternalIds(candidate.anime)[candidate.provider]?.trim();
   if (!candidateId || candidateId !== candidate.externalId) {
     throw new Error("Кандидат не содержит ожидаемый внешний ID провайдера.");
   }
@@ -537,6 +594,17 @@ const ANILIST_IDENTITY_SEARCH_QUERY = `
         tags { name category rank isGeneralSpoiler isMediaSpoiler isAdult }
         studios { nodes { id name isAnimationStudio } }
         staff { edges { role node { id name { full } } } }
+        characters(sort: ROLE, perPage: 25) {
+          edges {
+            role
+            node {
+              id
+              name { full native }
+              image { large }
+              voiceActors { id name { full } languageV2 }
+            }
+          }
+        }
         coverImage { extraLarge large }
       }
     }
@@ -605,6 +673,38 @@ function mapAniListLookupRow(row: Record<string, unknown>): AnimeIdentity | null
       ...(readString(record.role) ? { role: readString(record.role)! } : {}),
     }];
   });
+  const characterEdges = Array.isArray(readRecord(row.characters).edges)
+    ? readRecord(row.characters).edges as unknown[]
+    : [];
+  const characters = characterEdges.flatMap((edge) => {
+    const characterEdge = readRecord(edge);
+    const character = readRecord(characterEdge.node);
+    const name = readString(readRecord(character.name).full);
+    if (!name) return [];
+    const characterId = readNumber(character.id);
+    const nativeName = readString(readRecord(character.name).native);
+    const imageUrl = readString(readRecord(character.image).large);
+    const voiceActors = (Array.isArray(character.voiceActors) ? character.voiceActors : []).flatMap((value) => {
+      const voiceActor = readRecord(value);
+      const actorName = readString(readRecord(voiceActor.name).full);
+      if (!actorName) return [];
+      const actorId = readNumber(voiceActor.id);
+      return [{
+        name: actorName,
+        ...(actorId !== undefined ? { externalId: String(actorId) } : {}),
+        ...(readString(voiceActor.languageV2) ? { language: readString(voiceActor.languageV2)! } : {}),
+        role: "Voice Actor",
+      }];
+    });
+    return [{
+      name,
+      ...(nativeName ? { nativeName } : {}),
+      ...(characterId !== undefined ? { externalId: String(characterId) } : {}),
+      ...(readString(characterEdge.role) ? { role: readString(characterEdge.role)! } : {}),
+      ...(imageUrl ? { imageUrl } : {}),
+      ...(voiceActors.length ? { voiceActors } : {}),
+    }];
+  });
   const rawTags = Array.isArray(row.tags) ? row.tags : [];
   const tags = rawTags.flatMap((value) => {
     const tag = readRecord(value);
@@ -665,6 +765,7 @@ function mapAniListLookupRow(row: Record<string, unknown>): AnimeIdentity | null
     ...(tags.length ? { tags } : {}),
     ...(studios.length ? { studios } : {}),
     ...(staff.length ? { staff } : {}),
+    ...(characters.length ? { characters } : {}),
     ...(averageScore !== undefined ? { averageScore: averageScore / 10 } : {}),
     ...(averageScore !== undefined || meanScore !== undefined || popularity !== undefined || favorites !== undefined
       ? { providerScores: { anilist: {
@@ -762,6 +863,66 @@ export function createDefaultMetadataLookupProviders(additional: AnimeMetadataLo
     yummyAnimeTitleLookupProvider,
   ];
   return [...defaults.filter((provider) => !additional.some((item) => item.service === provider.service)), ...additional];
+}
+
+export interface AutomaticMetadataEnrichmentResult {
+  anime: AnimeIdentity;
+  changed: boolean;
+  linkedProviders: ServiceId[];
+  ambiguousProviders: ServiceId[];
+  errors: Array<{ provider: ServiceId; message: string }>;
+}
+
+/**
+ * Enriches one existing library identity from every supported catalogue.
+ * Only an exact same-provider ID or a unique, title-compatible candidate can
+ * be applied automatically. Fuzzy titles and cross-season matches remain
+ * review-only. Personal list state is never part of this operation.
+ */
+export async function autoEnrichAnimeMetadata(
+  anime: AnimeIdentity,
+  providers: AnimeMetadataLookupProvider[] = createDefaultMetadataLookupProviders(),
+  session?: CatalogueLookupSession,
+): Promise<AutomaticMetadataEnrichmentResult> {
+  let current: AnimeIdentity = {
+    ...anime,
+    externalIds: getIdentityExternalIds(anime),
+  };
+  const linkedProviders: ServiceId[] = [];
+  const ambiguousProviders: ServiceId[] = [];
+  const errors: Array<{ provider: ServiceId; message: string }> = [];
+
+  for (const provider of providers) {
+    // Search even when an ID is already known: the provider's title result can
+    // refresh missing metadata, while the exact same-provider ID is required
+    // before that result is trusted as the existing link.
+    const report = await discoverExternalIdEnrichment(current, [provider], "", session ? { session } : {});
+    errors.push(...report.errors);
+    const safeCandidates = report.candidates.filter((candidate) => candidate.automaticEligible);
+    if (safeCandidates.length > 1) {
+      ambiguousProviders.push(provider.service);
+      continue;
+    }
+    const candidate = safeCandidates[0];
+    if (!candidate) continue;
+
+    const existingId = getIdentityExternalIds(current)[provider.service]?.trim();
+    if (existingId && existingId !== candidate.externalId) continue;
+
+    const beforeId = existingId;
+    current = applyApprovedMetadataEnrichment(current, candidate, true);
+    if (!beforeId && getIdentityExternalIds(current)[provider.service]) {
+      linkedProviders.push(provider.service);
+    }
+  }
+
+  return {
+    anime: current,
+    changed: JSON.stringify(current) !== JSON.stringify(anime),
+    linkedProviders,
+    ambiguousProviders,
+    errors,
+  };
 }
 
 export interface CatalogueIdentityMatch {
@@ -1072,7 +1233,7 @@ export async function discoverSharedCatalogueMatches(
       for (const title of catalogueTitles(candidate).slice(0, 1)) {
         for (const row of await search(title)) {
           const id = row.externalIds[provider.service]?.trim();
-          const evaluation = evaluateCandidate(candidate, row);
+          const evaluation = evaluateCandidate(candidate, row, provider.service);
           if (id && evaluation) {
             candidateIds.set(id, Math.max(candidateIds.get(id) ?? 0, evaluation.score));
             if (evaluation.automaticEligible) candidateStrongIds.add(id);

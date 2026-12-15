@@ -80,6 +80,16 @@ export interface AnimeStaffMember {
   language?: string | null;
 }
 
+/** Character metadata is separate from production staff; voice actors are credits attached to a character. */
+export interface AnimeCharacter {
+  name: string;
+  nativeName?: string | null;
+  externalId?: string | null;
+  role?: string | null;
+  imageUrl?: string | null;
+  voiceActors?: AnimeStaffMember[];
+}
+
 export interface AnimeIdentity {
   id: string;
   year?: number | null;
@@ -111,6 +121,7 @@ export interface AnimeIdentity {
   producers?: AnimeCompany[];
   licensors?: AnimeCompany[];
   staff?: AnimeStaffMember[];
+  characters?: AnimeCharacter[];
   providerScores?: Partial<Record<ServiceId, AnimeProviderMetrics>>;
   /** Bounded JSON-safe provider payloads retain fields not yet mapped to the common model. */
   providerMetadata?: Partial<Record<ServiceId, Record<string, unknown>>>;

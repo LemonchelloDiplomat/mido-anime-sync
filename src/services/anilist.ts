@@ -7,6 +7,64 @@ import type { CatalogMetadataProvider } from "./catalog-provider.js";
 import { withCatalogueRateLimit } from "./catalogue-request-queue.js";
 
 const ANILIST_ENDPOINT = "https://graphql.anilist.co";
+const BROWSE_QUERY = `
+  query BrowseAnime($search: String, $page: Int!, $perPage: Int!, $genres: [String], $format: MediaFormat, $status: MediaStatus, $year: Int, $sort: [MediaSort]!) {
+    Page(page: $page, perPage: $perPage) {
+      pageInfo { hasNextPage currentPage lastPage total }
+      media(search: $search, genre_in: $genres, format: $format, status: $status, seasonYear: $year, type: ANIME, sort: $sort, isAdult: false) {
+        id
+        idMal
+        title { romaji english native }
+        synonyms
+        format
+        status
+        episodes
+        seasonYear
+        startDate { year month day }
+        averageScore
+        description
+        endDate { year month day }
+        season
+        duration
+        countryOfOrigin
+        source
+        bannerImage
+        meanScore
+        popularity
+        favourites
+        tags { name rank isGeneralSpoiler isMediaSpoiler isAdult category }
+        studios { nodes { id name isAnimationStudio } }
+        staff { edges { role node { id name { full } } } }
+        genres
+        coverImage { extraLarge large }
+      }
+    }
+  }
+`;
+
+const BROWSE_FALLBACK_QUERY = `
+  query BrowseAnimeFallback($page: Int!, $perPage: Int!, $sort: [MediaSort]!) {
+    Page(page: $page, perPage: $perPage) {
+      pageInfo { hasNextPage currentPage lastPage total }
+      media(type: ANIME, sort: $sort, isAdult: false) {
+        id
+        idMal
+        title { romaji english native }
+        synonyms
+        format
+        status
+        episodes
+        seasonYear
+        startDate { year month day }
+        averageScore
+        description
+        genres
+        coverImage { extraLarge large }
+      }
+    }
+  }
+`;
+
 const SEARCH_QUERY = `
   query SearchAnime($search: String!, $page: Int!, $perPage: Int!) {
     Page(page: $page, perPage: $perPage) {
@@ -95,6 +153,7 @@ interface AniListSearchResponse {
   data?: {
     Page?: {
       media?: AniListMedia[];
+      pageInfo?: { hasNextPage?: boolean; currentPage?: number; lastPage?: number; total?: number };
     };
   };
   errors?: Array<{ message?: string }>;
@@ -222,7 +281,7 @@ function mapMedia(media: AniListMedia): AnimeIdentity {
     ...(media.duration != null ? { durationMinutes: media.duration } : {}),
     ...(media.countryOfOrigin ? { countryOfOrigin: media.countryOfOrigin } : {}),
     ...(media.source ? { sourceMaterial: media.source } : {}),
-    ...(media.description ? { synopsis: media.description } : {}),
+    ...(media.description ? { synopsis: media.description.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() } : {}),
     ...(media.bannerImage ? { bannerUrl: media.bannerImage } : {}),
     tags: (media.tags ?? []).map((tag) => ({
       name: tag.name,
@@ -794,4 +853,169 @@ export async function fetchAniListAnimeDetails(
         anime: mapMedia(edge.node),
       })),
   };
+}
+
+export interface AniListBrowseFilters {
+  query?: string;
+  page?: number;
+  perPage?: number;
+  genres?: string[];
+  format?: "TV" | "TV_SHORT" | "MOVIE" | "SPECIAL" | "OVA" | "ONA" | "MUSIC";
+  status?: "RELEASING" | "FINISHED" | "NOT_YET_RELEASED" | "HIATUS" | "CANCELLED";
+  year?: number;
+  sort?: "POPULARITY_DESC" | "SCORE_DESC" | "START_DATE_DESC" | "FAVOURITES_DESC" | "TRENDING_DESC" | "TITLE_ROMAJI";
+}
+
+export interface AniListBrowseResult {
+  items: AnimeIdentity[];
+  page: number;
+  hasNextPage: boolean;
+  total: number;
+}
+
+const BROWSE_CACHE_TTL_MS = 3 * 60 * 1000;
+const browseCache = new Map<string, { expiresAt: number; result: AniListBrowseResult }>();
+
+export function clearAniListBrowseCache(): void {
+  browseCache.clear();
+}
+
+/** Public discovery feed. It is independent from the user's personal library. */
+export async function browseAniListAnime(
+  filters: AniListBrowseFilters = {},
+  signal?: AbortSignal,
+): Promise<AniListBrowseResult> {
+  const page = Math.max(1, Math.floor(filters.page ?? 1));
+  const perPage = Math.max(12, Math.min(30, Math.floor(filters.perPage ?? 24)));
+  const cacheKey = JSON.stringify({
+    query: filters.query?.trim() ?? "",
+    page,
+    perPage,
+    genres: [...(filters.genres ?? [])].sort(),
+    format: filters.format ?? null,
+    status: filters.status ?? null,
+    year: filters.year ?? null,
+    sort: filters.sort ?? "POPULARITY_DESC",
+  });
+  const cached = browseCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return structuredClone(cached.result);
+  if (cached) browseCache.delete(cacheKey);
+  let response: Response;
+  const timeoutSignal = AbortSignal.timeout(20_000);
+  const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+  try {
+    response = await withCatalogueRateLimit(
+      "anilist",
+      () => fetch(ANILIST_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          query: BROWSE_QUERY,
+          variables: {
+            search: filters.query?.trim().length ? filters.query.trim().slice(0, 100) : null,
+            page,
+            perPage,
+            genres: filters.genres?.length ? filters.genres : null,
+            format: filters.format ?? null,
+            status: filters.status ?? null,
+            year: filters.year ?? null,
+            sort: [filters.sort ?? "POPULARITY_DESC"],
+          },
+        }),
+        signal: requestSignal,
+      }),
+      (result) => result.status,
+      (result) => result.headers.get("Retry-After"),
+      requestSignal,
+    );
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    if (timeoutSignal.aborted) {
+      throw new Error("AniList не ответил за 20 секунд. Проверь соединение и повтори загрузку каталога.");
+    }
+    const detail = error instanceof Error ? error.message : "неизвестная сетевая ошибка";
+    throw new Error(
+      `Не удалось подключиться к AniList GraphQL. Проверь интернет, доступ WebView2 к graphql.anilist.co и настройки сети/CORS. Подробности: ${detail}`,
+    );
+  }
+  if (response.status === 429) throw new Error("AniList временно ограничил частоту запросов. Попробуй через минуту.");
+  if (!response.ok) throw new Error(`AniList вернул ошибку HTTP ${response.status}.`);
+
+  let payload: AniListSearchResponse;
+  try {
+    payload = (await response.json()) as AniListSearchResponse;
+  } catch {
+    throw new Error("AniList вернул некорректный JSON вместо ответа каталога.");
+  }
+  if (payload.errors?.length) {
+    throw new Error(payload.errors.map((item) => item.message || "GraphQL error").join("; "));
+  }
+  const pageData = payload.data?.Page;
+  if (!pageData || !Array.isArray(pageData.media) || !pageData.pageInfo) {
+    throw new Error("AniList вернул неполный ответ: отсутствуют Page.media или Page.pageInfo. Проверь GraphQL-запрос.");
+  }
+  // The full discovery query requests rich staff/tag/studio metadata. If
+  // AniList unexpectedly answers an unfiltered first-page request with an
+  // empty catalogue, retry once with a minimal schema-safe query before
+  // presenting an empty catalogue to the user.
+  let resolvedMedia = pageData.media;
+  let resolvedPageInfo = pageData.pageInfo;
+  const isUnfilteredFirstPage = page === 1 &&
+    !filters.query?.trim() &&
+    !(filters.genres?.length) &&
+    !filters.format && !filters.status && !filters.year;
+  if (isUnfilteredFirstPage && pageData.media.length === 0 && Number(pageData.pageInfo.total) === 0) {
+    const fallbackResponse = await withCatalogueRateLimit(
+      "anilist",
+      () => fetch(ANILIST_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          query: BROWSE_FALLBACK_QUERY,
+          variables: { page, perPage, sort: [filters.sort ?? "POPULARITY_DESC"] },
+        }),
+        signal: requestSignal,
+      }),
+      (result) => result.status,
+      (result) => result.headers.get("Retry-After"),
+      requestSignal,
+    );
+    if (fallbackResponse.status === 429) {
+      throw new Error("AniList временно ограничил частоту запросов. Попробуй через минуту.");
+    }
+    if (!fallbackResponse.ok) {
+      throw new Error(`AniList вернул HTTP ${fallbackResponse.status} при повторном запросе каталога.`);
+    }
+    let fallbackPayload: AniListSearchResponse;
+    try {
+      fallbackPayload = await fallbackResponse.json() as AniListSearchResponse;
+    } catch {
+      throw new Error("AniList вернул некорректный JSON при повторном запросе каталога.");
+    }
+    if (fallbackPayload.errors?.length) {
+      throw new Error("Повторный запрос AniList завершился ошибкой: " +
+        fallbackPayload.errors.map((item) => item.message || "GraphQL error").join("; "));
+    }
+    const fallbackPage = fallbackPayload.data?.Page;
+    if (!fallbackPage || !Array.isArray(fallbackPage.media) || !fallbackPage.pageInfo) {
+      throw new Error("AniList вернул пустой ответ даже на упрощённый запрос каталога.");
+    }
+    resolvedMedia = fallbackPage.media;
+    resolvedPageInfo = fallbackPage.pageInfo;
+  }
+  const result: AniListBrowseResult = {
+    items: resolvedMedia.map(mapMedia),
+    page: Number(resolvedPageInfo.currentPage) || page,
+    hasNextPage: Boolean(resolvedPageInfo.hasNextPage),
+    total: Number(resolvedPageInfo.total) || 0,
+  };
+  if (isUnfilteredFirstPage && result.items.length === 0 && result.total === 0) {
+    throw new Error("AniList дважды вернул пустой список для популярного каталога. Это не похоже на отсутствие аниме: проверь доступ к AniList и открой диагностику сети.");
+  }
+  if (browseCache.size >= 12) {
+    const oldestKey = browseCache.keys().next().value;
+    if (oldestKey) browseCache.delete(oldestKey);
+  }
+  browseCache.set(cacheKey, { expiresAt: Date.now() + BROWSE_CACHE_TTL_MS, result });
+  return structuredClone(result);
 }

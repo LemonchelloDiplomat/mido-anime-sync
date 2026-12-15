@@ -6154,3 +6154,321 @@ body {
     transition: none;
   }
 }
+
+
+/* ===== Catalog discovery redesign ===== */
+.mido-catalog-page { padding: 0; }
+.mido-catalog { width: min(1540px, 100%); margin: 0 auto; padding: 34px 38px 56px; color: #f1eff8; }
+.mido-catalog-header { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; margin-bottom:24px; }
+.mido-catalog-header h1 { margin:7px 0 8px; font-size:30px; letter-spacing:-.8px; }
+.mido-catalog-header p { margin:0; color:#9693a7; font-size:13px; }
+.mido-catalog-header-meta { display:grid; gap:6px; justify-items:end; color:#858195; font-size:11px; }
+.mido-catalog-total { color:#c6b2ff; font-size:14px; font-weight:700; }
+.mido-catalog-toolbar { display:flex; align-items:center; gap:12px; padding:13px; margin-bottom:17px; background:#191823; border:1px solid #302b40; border-radius:13px; }
+.mido-catalog-search { display:flex; align-items:center; gap:10px; flex:1; min-width:160px; padding:0 12px; height:42px; color:#a99acb; background:#11111a; border:1px solid #302c3d; border-radius:9px; }
+.mido-catalog-search input { width:100%; min-width:0; border:0; outline:0; color:#f4f0ff; background:transparent; font:inherit; font-size:12px; }
+.mido-catalog-search input::placeholder { color:#777386; }
+.mido-catalog-search button,.mido-catalog-detail-modal>header button { display:grid; place-items:center; padding:5px; border:0; color:#aaa4bb; background:transparent; }
+.mido-filter-toggle,.mido-grid-switcher button { display:flex; align-items:center; justify-content:center; gap:8px; height:40px; padding:0 12px; border:1px solid #393247; border-radius:9px; color:#c5bdd8; background:#211e2b; font-size:11px; }
+.mido-filter-toggle.is-active,.mido-grid-switcher button.is-active { color:#e4d8ff; background:#392b55; border-color:#7657aa; }
+.mido-grid-switcher { display:flex; gap:4px; padding:3px; border:1px solid #302b40; border-radius:10px; background:#11111a; }
+.mido-grid-switcher button { width:35px; height:34px; padding:0; border:0; background:transparent; }
+.mido-catalog-layout { display:grid; grid-template-columns:250px minmax(0,1fr); gap:18px; align-items:start; }
+.mido-catalog-layout.filters-collapsed { grid-template-columns:minmax(0,1fr); }
+.mido-catalog-filters { position:sticky; top:16px; display:grid; gap:17px; max-height:calc(100vh - 32px); overflow:auto; padding:17px; background:#191823; border:1px solid #302b40; border-radius:13px; scrollbar-width:thin; }
+.mido-filter-heading { display:flex; justify-content:space-between; align-items:center; }
+.mido-filter-heading strong { font-size:13px; }
+.mido-filter-heading button { padding:0; border:0; color:#b69aff; background:transparent; font-size:10px; }
+.mido-filter-section h3 { margin:0 0 10px; color:#aaa4b9; font-size:11px; font-weight:600; }
+.mido-genre-list { display:grid; grid-template-columns:1fr 1fr; gap:9px 7px; }
+.mido-genre-list label { display:flex; align-items:center; gap:7px; color:#c4bfd0; font-size:10px; cursor:pointer; }
+.mido-genre-list input { width:13px; height:13px; margin:0; accent-color:#9b78ed; }
+.mido-filter-field { display:grid; gap:7px; color:#aaa4b9; font-size:10px; }
+.mido-filter-field select { width:100%; height:35px; padding:0 9px; color:#e5e0ef; background:#11111a; border:1px solid #343044; border-radius:7px; font:inherit; }
+.mido-filter-provider { display:grid; grid-template-columns:1fr 1fr; gap:7px; padding-top:14px; border-top:1px solid #302b40; }
+.mido-filter-provider strong,.mido-filter-provider small { grid-column:1/-1; }
+.mido-filter-provider strong { font-size:11px; }
+.mido-filter-provider small { color:#888397; font-size:9px; line-height:1.5; }
+.mido-provider-chip { padding:6px 7px; border-radius:6px; font-size:9px; text-align:center; }
+.mido-provider-chip.active { color:#cdb9ff; background:#302544; }
+.mido-provider-chip.unavailable { grid-column:1/-1; color:#aaa3b4; background:#24222b; }
+.mido-catalog-results { min-width:0; }
+.mido-results-heading { display:flex; align-items:center; justify-content:space-between; margin:2px 1px 13px; color:#898598; font-size:10px; }
+.mido-results-heading>div { display:flex; align-items:baseline; gap:10px; }
+.mido-results-heading strong { color:#eeebf6; font-size:14px; }
+.mido-anime-grid { display:grid; gap:15px; }
+.mido-anime-grid.mode-compact { grid-template-columns:repeat(6,minmax(0,1fr)); gap:11px; }
+.mido-anime-grid.mode-standard { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.mido-anime-grid.mode-detailed { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.mido-anime-card { display:flex; flex-direction:column; min-width:0; padding:0; overflow:hidden; text-align:left; color:inherit; background:#191823; border:1px solid #302b40; border-radius:11px; transition:border-color .16s ease,background .16s ease; }
+.mido-anime-card:hover { border-color:#7659a8; background:#211e2d; }
+.mido-anime-poster-wrap { position:relative; display:block; width:100%; aspect-ratio:3/4; overflow:hidden; background:#242130; }
+.mido-anime-poster-wrap img { width:100%; height:100%; display:block; object-fit:cover; }
+.mido-anime-poster-fallback { display:grid; width:100%; height:100%; place-items:center; color:#a88adf; font-size:30px; background:linear-gradient(145deg,#342746,#1b1a27); }
+.mido-anime-rating { position:absolute; top:7px; left:7px; display:flex; align-items:center; gap:4px; padding:4px 6px; color:#f7e9a7; background:#15121dcc; border:1px solid #ffffff1c; border-radius:6px; font-size:10px; font-weight:700; }
+.mido-anime-card-copy { display:grid; gap:5px; min-width:0; padding:10px 10px 12px; }
+.mido-anime-card-copy strong { display:-webkit-box; overflow:hidden; -webkit-line-clamp:2; -webkit-box-orient:vertical; color:#eeeaf6; font-size:11px; line-height:1.4; }
+.mido-anime-meta,.mido-anime-genres { overflow:hidden; color:#8e899d; font-size:9px; text-overflow:ellipsis; white-space:nowrap; }
+.mido-anime-synopsis { display:-webkit-box; overflow:hidden; color:#aaa4b5; font-size:9px; line-height:1.5; -webkit-line-clamp:3; -webkit-box-orient:vertical; }
+.mode-compact .mido-anime-card-copy { padding:8px; }
+.mode-compact .mido-anime-card-copy strong { font-size:10px; -webkit-line-clamp:2; }
+.mode-compact .mido-anime-rating { top:5px; left:5px; font-size:9px; }
+.mode-detailed .mido-anime-card { display:grid; grid-template-columns:116px minmax(0,1fr); grid-template-rows:1fr auto; min-height:174px; }
+.mode-detailed .mido-anime-poster-wrap { grid-row:1/3; height:100%; aspect-ratio:auto; }
+.mode-detailed .mido-anime-card-copy { align-content:start; padding:13px 13px 6px; }
+.mode-detailed .mido-anime-card-copy strong { font-size:12px; }
+.mido-card-watch { display:flex; align-items:center; gap:6px; margin:0 13px 12px; color:#cbb5ff; font-size:10px; }
+.mido-anime-skeleton { overflow:hidden; border:1px solid #302b40; border-radius:11px; background:#191823; }
+.mido-anime-skeleton span { display:block; width:100%; aspect-ratio:3/4; background:linear-gradient(100deg,#242230 20%,#302c3b 40%,#242230 60%); background-size:200% 100%; animation:mido-shimmer 1.5s linear infinite; }
+.mido-anime-skeleton i { display:block; height:8px; margin:10px; border-radius:5px; background:#302d3b; }
+.mido-anime-skeleton i:last-child { width:55%; margin-top:7px; }
+@keyframes mido-shimmer { to { background-position-x:-200%; } }
+.mido-catalog-error,.mido-player-error { padding:11px 13px; color:#f0a7b2; background:#38232d; border:1px solid #69404e; border-radius:8px; font-size:11px; }
+.mido-catalog-empty { display:grid; gap:7px; justify-items:center; padding:55px 20px; color:#928da1; background:#191823; border:1px dashed #393345; border-radius:12px; font-size:11px; }
+.mido-catalog-empty strong { color:#f1edf8; font-size:14px; }
+.mido-load-more { display:flex; justify-content:center; padding:22px; }
+.mido-load-more button,.mido-add-library { display:flex; align-items:center; justify-content:center; gap:8px; min-height:38px; padding:0 16px; color:#f5efff; background:#7651c7; border:1px solid #9271dc; border-radius:8px; font-size:11px; font-weight:600; }
+.mido-load-more button:hover,.mido-add-library:hover { background:#8964d8; }
+.mido-spin { animation:mido-spin .9s linear infinite; }
+@keyframes mido-spin { to { transform:rotate(360deg); } }
+.mido-detail-hero { display:grid; grid-template-columns:150px minmax(0,1fr); gap:20px; }
+.mido-detail-hero>img { width:150px; aspect-ratio:3/4; object-fit:cover; border-radius:9px; }
+.mido-detail-hero h2 { margin:2px 0 6px; font-size:22px; }
+.mido-detail-hero p { margin:0 0 12px; color:#aaa4b7; font-size:11px; }
+.mido-detail-facts { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+.mido-detail-facts span { padding:5px 8px; color:#c9c2d5; background:#292635; border-radius:6px; font-size:10px; }
+.mido-detail-rating { display:flex; align-items:center; gap:4px; color:#f0d77d!important; }
+.mido-anime-genres { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 13px; white-space:normal; }
+.mido-anime-genres span { padding:5px 8px; color:#cdbbfa; background:#302641; border-radius:6px; font-size:9px; }
+.mido-detail-message { display:block; margin-top:8px; color:#a99fc0; font-size:10px; }
+.mido-detail-description { margin:18px 0; color:#c0bbca; font-size:11px; line-height:1.7; }
+.mido-detail-playback { display:grid; gap:12px; padding:16px; background:#12121b; border:1px solid #302b40; border-radius:11px; }
+.mido-detail-playback h3 { margin:0 0 5px; font-size:14px; }
+.mido-detail-playback p { margin:0; color:#9993a8; font-size:10px; line-height:1.5; }
+.mido-detail-episodes { display:flex; flex-wrap:wrap; gap:7px; }
+.mido-detail-episodes button { display:flex; align-items:center; gap:6px; padding:8px 10px; color:#d7c8f7; background:#2b233a; border:1px solid #48365f; border-radius:7px; font-size:10px; }
+.mido-detail-episodes button:disabled { opacity:.6; }
+.mido-player-message { color:#b9a3f0!important; }
+.mido-animego-suggestions { display:grid; gap:7px; padding:10px 12px; border:1px solid #584273; border-radius:9px; background:#211b2d; }
+.mido-animego-suggestions strong { color:#e5d8ff; font-size:11px; }
+.mido-animego-suggestions span { color:#a69eb5; font-size:10px; }
+.mido-animego-suggestions button { width:fit-content; max-width:100%; padding:7px 10px; color:#e5d8ff; background:#332647; border:1px solid #705596; border-radius:7px; font-size:10px; text-align:left; }
+.mido-animego-suggestions button:disabled { opacity:.6; }
+.mido-player-frame { display:grid; gap:9px; }
+.mido-player-frame>div { display:flex; align-items:center; flex-wrap:wrap; gap:10px; font-size:10px; }
+.mido-player-frame>div span { color:#a69eb5; }
+.mido-player-frame>div button { margin-left:auto; padding:7px 9px; color:#d9c7ff; background:#2e2540; border:1px solid #584273; border-radius:7px; font-size:9px; }
+.mido-player-frame iframe { width:100%; aspect-ratio:16/9; border:0; border-radius:8px; background:#000; }
+@media(max-width:1250px) { .mido-anime-grid.mode-compact { grid-template-columns:repeat(5,minmax(0,1fr)); } .mido-anime-grid.mode-standard { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media(max-width:980px) { .mido-catalog { padding:24px 20px 40px; } .mido-catalog-layout { grid-template-columns:220px minmax(0,1fr); } .mido-anime-grid.mode-compact { grid-template-columns:repeat(4,minmax(0,1fr)); } .mido-anime-grid.mode-standard { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:720px) { .mido-catalog-header { align-items:flex-start; flex-direction:column; } .mido-catalog-header-meta { justify-items:start; } .mido-catalog-layout { grid-template-columns:1fr; } .mido-catalog-filters { position:static; max-height:none; } .mido-anime-grid.mode-compact { grid-template-columns:repeat(3,minmax(0,1fr)); } .mido-anime-grid.mode-detailed { grid-template-columns:1fr; } .mido-catalog-toolbar { flex-wrap:wrap; } .mido-catalog-search { flex-basis:100%; } }
+@media(max-width:480px) { .mido-catalog { padding:18px 12px 30px; } .mido-catalog-header h1 { font-size:24px; } .mido-anime-grid.mode-standard { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; } .mido-anime-grid.mode-compact { grid-template-columns:repeat(2,minmax(0,1fr)); } .mido-detail-hero { grid-template-columns:90px minmax(0,1fr); gap:12px; } .mido-detail-hero>img { width:90px; } .mido-detail-hero h2 { font-size:16px; } }
+
+
+.mido-source-select { display:grid; gap:3px; min-width:132px; color:#8f899f; font-size:9px; }
+.mido-source-select select { width:100%; height:34px; padding:0 9px; color:#e2d9f5; background:#211e2b; border:1px solid #393247; border-radius:8px; font:inherit; font-size:10px; }
+@media(max-width:720px) { .mido-source-select { flex:1; } }
+
+
+/* Catalog reliability and playback controls. */
+.mido-catalog-filters {
+  top: 12px;
+  max-height: calc(100vh - 24px);
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.mido-catalog-error p { margin: 7px 0 10px; line-height: 1.55; }
+.mido-catalog-error button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid #8b6acb;
+  border-radius: 7px;
+  background: #7651c7;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.mido-player-sources { display:flex; flex-wrap:wrap; gap:7px; }
+.mido-player-sources button {
+  min-height:32px;
+  padding:0 11px;
+  border:1px solid #51416e;
+  border-radius:7px;
+  background:#292238;
+  color:#d7c7f5;
+  font-size:10px;
+}
+.mido-player-sources button:disabled { opacity:.42; cursor:not-allowed; }
+.mido-player-voice { display:flex; align-items:center; gap:10px; color:#a69eb5; font-size:10px; }
+.mido-player-voice select {
+  min-width:160px;
+  min-height:30px;
+  padding:0 8px;
+  border:1px solid #393247;
+  border-radius:7px;
+  background:#211e2b;
+  color:#e2d9f5;
+  font:inherit;
+}
+.mido-player-frame video { display:block; width:100%; max-height:65vh; aspect-ratio:16/9; background:#000; border-radius:8px; }
+.mido-player-frame>div a {
+  margin-left:auto;
+  padding:7px 9px;
+  border:1px solid #584273;
+  border-radius:7px;
+  background:#2e2540;
+  color:#d9c7ff;
+  font-size:9px;
+  text-decoration:none;
+}
+.mido-playback-order { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
+.mido-playback-order li {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  min-height:40px;
+  padding:6px 9px;
+  border:1px solid var(--border-color, #393247);
+  border-radius:8px;
+  background:rgba(255,255,255,.025);
+  color:var(--text-primary, #eeeaf6);
+  font-size:12px;
+}
+.mido-playback-order li>div { display:flex; gap:5px; }
+.mido-playback-order button {
+  display:grid;
+  place-items:center;
+  width:29px;
+  height:29px;
+  border:1px solid #51416e;
+  border-radius:6px;
+  background:#292238;
+  color:#d7c7f5;
+}
+.mido-playback-order button:disabled { opacity:.35; cursor:not-allowed; }
+@media(max-width:720px) {
+  .mido-catalog-filters { max-height:none; }
+  .mido-player-voice { align-items:flex-start; flex-direction:column; }
+  .mido-player-voice select { width:100%; }
+}
+
+.mido-detail-episodes { align-items:center; }
+.mido-detail-episodes label { display:flex; align-items:center; gap:8px; color:#a69eb5; font-size:10px; }
+.mido-detail-episodes select {
+  min-width:88px;
+  min-height:34px;
+  padding:0 9px;
+  border:1px solid #48365f;
+  border-radius:7px;
+  background:#211e2b;
+  color:#e6ddf7;
+  font:inherit;
+}
+.mido-player-loading { margin:0; padding:8px 0; color:#b9a3f0; font-size:10px; }
+
+
+/* Full-page catalogue detail view. */
+.mido-catalog:has(.mido-catalog-detail-page) > .mido-catalog-header,
+.mido-catalog:has(.mido-catalog-detail-page) > .mido-catalog-toolbar,
+.mido-catalog:has(.mido-catalog-detail-page) > .mido-catalog-layout {
+  display: none;
+}
+.mido-catalog-detail-page {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  max-height: calc(100vh - 120px);
+  padding: clamp(16px, 2.4vw, 34px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: #f0edf7;
+  background: #111019;
+}
+.mido-catalog-detail-content {
+  display: grid;
+  gap: 20px;
+  width: min(1120px, 100%);
+  margin: 0 auto;
+}
+.mido-detail-back {
+  justify-self: start;
+  min-height: 38px;
+  padding: 0 13px;
+  border: 1px solid #55456f;
+  border-radius: 8px;
+  background: #282137;
+  color: #e1d5f8;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.mido-detail-back:hover { background: #342747; }
+.mido-detail-kicker {
+  margin-top: -12px;
+  color: #a995d4;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+}
+.mido-catalog-detail-page .mido-detail-hero {
+  grid-template-columns: minmax(150px, 210px) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(18px, 3vw, 32px);
+}
+.mido-catalog-detail-page .mido-detail-hero > img {
+  width: 100%;
+  max-width: 210px;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+}
+.mido-catalog-detail-page .mido-detail-hero h2 {
+  overflow-wrap: anywhere;
+  font-size: clamp(22px, 3vw, 34px);
+  line-height: 1.2;
+}
+.mido-catalog-detail-page .mido-detail-hero p { font-size: 13px; line-height: 1.5; }
+.mido-catalog-detail-page .mido-detail-facts span,
+.mido-catalog-detail-page .mido-anime-genres span { font-size: 11px; }
+.mido-catalog-detail-page .mido-detail-description {
+  max-width: 100%;
+  margin: 0;
+  padding: 18px 20px;
+  border: 1px solid #302b40;
+  border-radius: 12px;
+  background: #191823;
+}
+.mido-catalog-detail-page .mido-detail-description h3 {
+  margin: 0 0 9px;
+  color: #e8def8;
+  font-size: 14px;
+}
+.mido-catalog-detail-page .mido-detail-description p {
+  margin: 0;
+  color: #c0bbca;
+  font-size: 13px;
+  line-height: 1.75;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.mido-catalog-detail-page .mido-detail-playback { gap: 16px; }
+.mido-catalog-detail-page .mido-player-frame iframe,
+.mido-catalog-detail-page .mido-player-frame video {
+  width: 100%;
+  max-height: min(68vh, 720px);
+  min-height: 240px;
+}
+@media (max-width: 720px) {
+  .mido-catalog-detail-page { padding: 16px 12px 28px; }
+  .mido-catalog-detail-page .mido-detail-hero { grid-template-columns: 96px minmax(0, 1fr); gap: 14px; }
+  .mido-catalog-detail-page .mido-detail-hero > img { width: 96px; }
+  .mido-catalog-detail-page .mido-detail-hero h2 { font-size: 19px; }
+  .mido-catalog-detail-page .mido-detail-playback { padding: 12px; }
+}
+@media (max-width: 420px) {
+  .mido-catalog-detail-page .mido-detail-hero { grid-template-columns: 76px minmax(0, 1fr); gap: 11px; }
+  .mido-catalog-detail-page .mido-detail-hero > img { width: 76px; }
+}

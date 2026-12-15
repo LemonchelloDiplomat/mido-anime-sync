@@ -38,7 +38,7 @@ import { validateSnapshot } from "./storage/snapshot-validation.js";
 import { DEFAULT_LIBRARY_FILTERS, filterLibrary, type LibraryFilters } from "./core/library-filter.js";
 import { sharesAnimeIdentity } from "./core/catalog-identity.js";
 import { getAnimeSeasonEvidence } from "./core/matching.js";
-import { aniListMetadataProvider, fetchAniListAnimeDetails, fetchKitsuAnimeHeroImage, getAniListMetadataCandidates, isDistinctHeroImage, searchAniListAnime, type AniListAnimeDetails } from "./services/anilist.js";
+import { aniListMetadataProvider, fetchAniListAnimeDetails, fetchKitsuAnimeHeroImage, getAniListMetadataCandidates, isDistinctHeroImage, type AniListAnimeDetails } from "./services/anilist.js";
 import { parseMyAnimeListXml, readMyAnimeListExport } from "./services/myanimelist-import.js";
 import { connectIntegration, disconnectIntegration, getIntegrationStatus, fetchAccountList, updateAccountEntry, deleteAccountEntry, type IntegrationStatus } from "./services/integrations-api.js";
 import { parseMyAnimeListApiList } from "./services/myanimelist-account.js";
@@ -68,7 +68,8 @@ import { reconcileUnfinishedSyncOperations } from "./core/sync-recovery.js";
 import { mergeSharedMetadataIntoProviderMetadata } from "./core/shared-entry-metadata.js";
 import { reconcileInterruptedSyncSessions } from "./core/sync-session-recovery.js";
 import { mergeAnimeMetadata } from "./core/anime-metadata.js";
-import { createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "./services/anime-metadata-enrichment.js";
+import { autoEnrichAnimeMetadata, createCatalogueLookupSession, createDefaultMetadataLookupProviders, createLocalCatalogueLookupProvider, discoverSharedCatalogueMatches } from "./services/anime-metadata-enrichment.js";
+import { getIdentityExternalIds } from "./core/catalog-identity.js";
 import { getProviderLabel, getProviderServiceId } from "./core/provider-capabilities.js";
 import { createWatchSourceEntry, findExactAnimeTitleMatches, validateWatchEvent, type WatchEvent } from "./core/watch-events.js";
 import { getYummyAnimeStatus, updateYummyAnimePersonalState } from "./services/yummyanime-api.js";
@@ -488,10 +489,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [searchPageOpen, setSearchPageOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [catalogResults, setCatalogResults] = useState<AnimeIdentity[]>([]);
-  const [catalogLoading, setCatalogLoading] = useState(false);
-  const [catalogError, setCatalogError] = useState("");
-  const [hideAnimeInMyLists, setHideAnimeInMyLists] = useState(false);
   const [addingCatalogId, setAddingCatalogId] = useState<string | null>(null);
   const [catalogActionMessage, setCatalogActionMessage] = useState("");
   const [selectedAnime, setSelectedAnime] = useState<AnimeIdentity | null>(null);
@@ -803,39 +800,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
   }, [searchPageOpen, selectedAnime]);
 
   useEffect(() => {
-    const query = searchQuery.trim();
-    if (!searchPageOpen || query.length < 2) {
-      setCatalogResults([]);
-      setCatalogLoading(false);
-      setCatalogError("");
-      return;
-    }
-
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => {
-      setCatalogLoading(true);
-      setCatalogError("");
-      void searchAniListAnime(query, controller.signal)
-        .then((results) => {
-          setCatalogResults(results);
-        })
-        .catch((err: unknown) => {
-          if (err instanceof Error && err.name === "AbortError") return;
-          setCatalogError(err instanceof Error ? err.message : translate(appLocale, "common", "aniListSearchFailed"));
-          setCatalogResults([]);
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setCatalogLoading(false);
-        });
-    }, 350);
-
-    return () => {
-      window.clearTimeout(timeoutId);
-      controller.abort();
-    };
-  }, [searchPageOpen, searchQuery]);
-
-  useEffect(() => {
     if (!selectedAnime) {
       setAnimeDetails(null);
       setHeroImage(null);
@@ -920,11 +884,11 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     : undefined;
 
   async function addCatalogAnime(anime: AnimeIdentity) {
-    if (!repository || addingCatalogId) return;
+    if (!repository) throw new Error("Локальная библиотека ещё загружается.");
+    if (addingCatalogId) throw new Error("Дождись завершения предыдущего добавления.");
 
     setAddingCatalogId(anime.id);
     setCatalogActionMessage("");
-    setCatalogError("");
 
     try {
       const currentItems = await repository.getAll();
@@ -970,7 +934,9 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           : translate(appLocale, "library", "catalogAddedToPlan"));
       }
     } catch (err) {
-      setCatalogError(err instanceof Error ? err.message : translate(appLocale, "common", "addAnimeFailed"));
+      const message = err instanceof Error ? err.message : translate(appLocale, "common", "addAnimeFailed");
+      setCatalogActionMessage(message);
+      throw err;
     } finally {
       setAddingCatalogId(null);
     }
@@ -1415,21 +1381,26 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     try {
       const currentItems = await db.getAll();
       const identities = currentItems.map((item) => item.anime);
-      const validMalIds = new Set(
-        identities
-          .map((anime) => anime.externalIds.myanimelist)
-          .filter((id): id is string => Boolean(id && /^\d+$/.test(id))),
-      );
-      if (validMalIds.size === 0) {
-        setMetadataProgress(null);
-        setMetadataEnrichmentError(translate(appLocale, "common", "metadataNoMalIds"));
-        return;
-      }
+      const providers = createDefaultMetadataLookupProviders([
+        createLocalCatalogueLookupProvider("anixart", identities),
+      ]);
+      const catalogueSession = createCatalogueLookupSession();
+      const targets = identities.filter((anime) => {
+        const ids = getIdentityExternalIds(anime);
+        const missingCatalogIds = ["anilist", "myanimelist", "shikimori", "yummyanime", "anixart"]
+          .some((provider) => !ids[provider as keyof typeof ids]?.trim());
+        const missingMetadata = !anime.format || anime.format === "UNKNOWN" ||
+          anime.episodes == null || !anime.synopsis?.trim() || !anime.posterUrl ||
+          !anime.bannerUrl || !anime.averageScore || !anime.genres?.length ||
+          !anime.themes?.length || !anime.studios?.length || !anime.staff?.length ||
+          !anime.characters?.length || !anime.sourceMaterial || !anime.ageRating ||
+          !anime.season || !anime.durationMinutes;
+        return missingCatalogIds || missingMetadata;
+      });
 
-      const total = getAniListMetadataCandidates(identities).length;
-      if (total === 0) {
+      if (targets.length === 0) {
         setMetadataProgress({
-          provider: aniListMetadataProvider.name,
+          provider: "Все каталоги",
           completed: 0,
           total: 0,
           matched: 0,
@@ -1439,29 +1410,90 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
         return;
       }
 
+      let cursor = 0;
+      let completed = 0;
+      let matched = 0;
+      let failed = 0;
+      const total = targets.length;
       setMetadataProgress({
-        provider: aniListMetadataProvider.name,
+        provider: "AniList · MAL · Shikimori · AnimeGO · YummyAnime · Anixart",
         completed: 0,
         total,
         matched: 0,
         missing: 0,
       });
 
-      await aniListMetadataProvider.enrich(identities, {
-        onBatch: async (batch) => {
-          for (const match of batch.matches) {
-            await db.updateAnimeMetadata(match.animeId, match.metadata);
+      const worker = async () => {
+        while (cursor < targets.length) {
+          const anime = targets[cursor++];
+          if (!anime) continue;
+          try {
+            const result = await autoEnrichAnimeMetadata(anime, providers, catalogueSession);
+            if (result.changed) {
+              await db.updateAnimeMetadata(anime.id, result.anime);
+              matched += 1;
+            }
+            if (result.errors.length > 0) failed += result.errors.length;
+          } catch {
+            failed += 1;
+          } finally {
+            completed += 1;
+            setMetadataProgress({
+              provider: "AniList · MAL · Shikimori · AnimeGO · YummyAnime · Anixart",
+              completed,
+              total,
+              matched,
+              missing: Math.max(0, completed - matched),
+            });
           }
+        }
+      };
 
-          setMetadataProgress((previous) => ({
-            provider: aniListMetadataProvider.name,
-            completed: batch.completed,
-            total: batch.total,
-            matched: (previous?.matched ?? 0) + batch.matched,
-            missing: (previous?.missing ?? 0) + batch.missing,
-          }));
-        },
-      });
+      // Keep catalogue traffic bounded. Each title can query several providers,
+      // and failed requests are retried on the next explicit enrichment run.
+      await Promise.all(Array.from({ length: Math.min(2, total) }, () => worker()));
+
+      // Second pass: if MAL/Shikimori resolved a MAL ID from a localized title,
+      // use AniList's exact MAL-ID lookup instead of relying on title search.
+      // This is important for Russian-only library records such as Attack on Titan.
+      const afterTitleLookup = (await db.getAll()).map((item) => item.anime);
+      const aniListTotal = getAniListMetadataCandidates(afterTitleLookup).length;
+      if (aniListTotal > 0) {
+        let aniListCompleted = 0;
+        setMetadataProgress({
+          provider: "AniList по точному MAL ID",
+          completed: 0,
+          total: aniListTotal,
+          matched,
+          missing: 0,
+        });
+        await aniListMetadataProvider.enrich(afterTitleLookup, {
+          onBatch: async (batch) => {
+            for (const match of batch.matches) {
+              await db.updateAnimeMetadata(match.animeId, match.metadata);
+            }
+            aniListCompleted = batch.completed;
+            matched += batch.matched;
+            setMetadataProgress({
+              provider: "AniList по точному MAL ID",
+              completed: aniListCompleted,
+              total: batch.total,
+              matched,
+              missing: Math.max(0, aniListCompleted - batch.matched),
+            });
+          },
+        });
+      }
+
+      if (failed > 0 && matched === 0) {
+        setMetadataEnrichmentError(
+          `Не удалось получить метаданные из каталогов. Ошибок запросов: ${failed}. Можно повторить обновление позже.`,
+        );
+      } else if (failed > 0) {
+        setMetadataEnrichmentError(
+          `Обновление завершено частично. Успешно обогащено: ${matched}; ошибок запросов: ${failed}.`,
+        );
+      }
 
       await refreshLibrary();
     } catch (err) {
@@ -3362,8 +3394,6 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                   onClick={() => {
                     setSearchQuery(pendingWatchEvent.title);
                     setCatalogActionMessage("");
-                    setCatalogError("");
-                    setHideAnimeInMyLists(false);
                     setSelectedAnime(null);
                     setSearchPageOpen(true);
                   }}
@@ -4280,102 +4310,10 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       </main>
 
       {searchPageOpen && (
-        <div className="search-page">
-          <header className="search-page-header">
-            <div>
-              <span className="catalog-eyebrow">{translate(appLocale, "library", "catalogEyebrow")}</span>
-              <h1>{translate(appLocale, "library", "catalogTitle")}</h1>
-            </div>
-            <span className="catalog-source-label">AniList · AnimeGO · Anixart · YummyAnime</span>
-          </header>
-          <div className="search-page-content">
-            <div className="search-input-wrap">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="10.8" cy="10.8" r="6.8" />
-                <path d="m16 16 5 5" />
-              </svg>
-              <input autoFocus className="search-input" type="search" aria-label={translate(appLocale, "library", "searchCatalogAriaLabel")} placeholder={translate(appLocale, "library", "searchCatalogPlaceholder")} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
-            </div>
-            <div className="search-results-heading"><h2>{translate(appLocale, "library", "alreadyInLibrary")}</h2><span>{searchResults.length}</span></div>
-            {searchQuery.trim().length < 2 ? (
-              <div className="catalog-hint">{translate(appLocale, "library", "catalogSearchHint")}</div>
-            ) : searchResults.length === 0 ? (
-              <div className="catalog-hint">{translate(appLocale, "library", "libraryNoMatches")}</div>
-            ) : (
-              <div className="anime-catalog-grid">
-                {searchResults.map(({ anime, entry }) => {
-                  const title = anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? translate(appLocale, "library", "noTitle");
-                  return (
-                    <AnimeCard
-                      key={anime.id}
-                      posterUrl={anime.posterUrl}
-                      title={title}
-                      altTitle={anime.titles.romaji ?? anime.titles.native}
-                      format={anime.format === "MOVIE" ? "Movie" : "TV"}
-                      formatLabel={translate(appLocale, "library", anime.format === "MOVIE" ? "formatMovie" : "formatTv")}
-                      year={anime.year}
-                      userStatus={entry?.sourceMetadata?.statusKnown === false ? null : getAnimeCardStatus(entry?.status)}
-                      statusLabel={getAnimeCardStatusLabel(appLocale, entry?.sourceMetadata?.statusKnown === false ? null : getAnimeCardStatus(entry?.status))}
-                      userScore={entry?.score == null ? null : entry.score / 10}
-                      progress={getAnimeCardProgress(entry, anime.episodes)}
-                      onClick={anime.externalIds.anilist ? () => openAnimeDetails(anime) : undefined}
-                    />
-                  );
-                })}
-              </div>
-            )}
-
-            <div className="catalog-heading-row">
-              <div className="search-results-heading"><h2>{translate(appLocale, "library", "anilistResults")}</h2><span>{catalogResults.filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local }) => local.id === anime.id || (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) || (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist))).length}</span></div>
-              <label className="catalog-hide-toggle"><input type="checkbox" checked={hideAnimeInMyLists} onChange={(event) => setHideAnimeInMyLists(event.target.checked)} /> {translate(appLocale, "library", "hideInMyLists")}</label>
-            </div>
-            {catalogLoading && <p className="catalog-hint">{translate(appLocale, "library", "searchAniList")}</p>}
-            {catalogError && <p className="catalog-error" role="alert">{catalogError}</p>}
-            {catalogActionMessage && <p className="catalog-success" role="status">{catalogActionMessage}</p>}
-            {searchQuery.trim().length >= 2 && !catalogLoading && !catalogError && catalogResults.length === 0 && <p className="catalog-hint">{translate(appLocale, "library", "anilistNoResults")}</p>}
-            {catalogResults.length > 0 && (
-              <div className="anime-catalog-grid">
-                {catalogResults
-                  .filter((anime) => !hideAnimeInMyLists || !library.some(({ anime: local }) =>
-                    local.id === anime.id ||
-                    (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) ||
-                    (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist)
-                  ))
-                  .map((anime) => {
-                    const existing = library.find(({ anime: local }) =>
-                      local.id === anime.id ||
-                      (anime.externalIds.myanimelist != null && local.externalIds.myanimelist === anime.externalIds.myanimelist) ||
-                      (anime.externalIds.anilist != null && local.externalIds.anilist === anime.externalIds.anilist)
-                    );
-                    const title = anime.titles.english ?? anime.titles.romaji ?? anime.titles.native ?? translate(appLocale, "library", "noTitle");
-                    return (
-                      <AnimeCard
-                        key={anime.id}
-                        posterUrl={anime.posterUrl}
-                        title={title}
-                        altTitle={anime.titles.romaji ?? anime.titles.native}
-                        format={anime.format === "MOVIE" ? "Movie" : "TV"}
-                        formatLabel={translate(appLocale, "library", anime.format === "MOVIE" ? "formatMovie" : "formatTv")}
-                        year={anime.year}
-                        userStatus={existing?.entry?.sourceMetadata?.statusKnown === false ? null : getAnimeCardStatus(existing?.entry?.status)}
-                        statusLabel={getAnimeCardStatusLabel(appLocale, existing?.entry?.sourceMetadata?.statusKnown === false ? null : getAnimeCardStatus(existing?.entry?.status))}
-                        userScore={existing?.entry?.score == null ? null : existing.entry.score / 10}
-                        progress={getAnimeCardProgress(existing?.entry, anime.episodes)}
-                        onClick={() => openAnimeDetails(anime)}
-                        actions={
-                          <button className="catalog-add-button" disabled={addingCatalogId !== null} onClick={() => void addCatalogAnime(anime)}>
-                            {addingCatalogId === anime.id ? translate(appLocale, "library", "saving") : pendingWatchEvent ? translate(appLocale, "library", "addAndSelectWatch") : existing?.entry ? translate(appLocale, "library", "updateData") : existing ? translate(appLocale, "library", "addToList") : translate(appLocale, "library", "addToLibrary")}
-                          </button>
-                        }
-                      />
-                    );
-                  })}
-              </div>
-            )}
-            <Suspense fallback={<div className="empty-state">{translate(appLocale, "common", "loadingCatalog")}</div>}>
-              <StreamingCatalogPanel query={searchQuery} onImport={addCatalogAnime} locale={appLocale} accountManager={activeStreamingRuntime?.accounts ?? null} />
-            </Suspense>
-          </div>
+        <div className="search-page mido-catalog-page">
+          <Suspense fallback={<div className="empty-state">Загружаем каталог...</div>}>
+            <StreamingCatalogPanel query={pendingWatchEvent?.title ?? ""} onImport={addCatalogAnime} isInLibrary={(anime) => library.some((item) => sharesAnimeIdentity(anime, item.anime))} locale={appLocale} />
+          </Suspense>
         </div>
       )}
 
@@ -4468,7 +4406,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
                       </div>
                     ) : (
                       <div className="anime-detail-inline-controls">
-                        <button type="button" className="add-button" disabled={addingCatalogId !== null} onClick={() => void addCatalogAnime(selectedDisplayAnime)}>
+                        <button type="button" className="add-button" disabled={addingCatalogId !== null} onClick={() => void addCatalogAnime(selectedDisplayAnime).catch(() => undefined)}>
                           {addingCatalogId === selectedDisplayAnime.id ? translate(appLocale, "library", "adding") : "＋ " + translate(appLocale, "library", "addToMyLibrary")}
                         </button>
                         {catalogActionMessage && <span className="catalog-action-inline" role="status">{catalogActionMessage}</span>}

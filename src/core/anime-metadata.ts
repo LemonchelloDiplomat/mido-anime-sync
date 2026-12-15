@@ -1,4 +1,4 @@
-import type { AnimeIdentity, AnimeProviderScore, ServiceId } from "./types.js";
+import type { AnimeCharacter, AnimeIdentity, AnimeProviderScore, ServiceId } from "./types.js";
 import { getIdentityExternalIds } from "./catalog-identity.js";
 
 function mergeStringArrays(fallback?: string[], preferred?: string[]): string[] {
@@ -82,7 +82,7 @@ const ARRAY_FIELDS = ["genres", "themes", "demographics"] as const;
 const NAMED_FIELDS = ["studios", "producers", "licensors", "staff"] as const;
 const STRUCTURED_FIELDS = new Set([
   "id", "titles", "externalIds", ...ARRAY_FIELDS, "tags", ...NAMED_FIELDS,
-  "providerScores", "providerMetadata", "posterUrl", "posterSource",
+  "providerScores", "providerMetadata", "posterUrl", "posterSource", "characters",
 ]);
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -208,6 +208,27 @@ export function mergeAnimeMetadata(
     const values = mergeNamed(preferredOrder.map((record) => record[field]));
     if (values.length) Object.assign(merged, { [field]: values });
   }
+
+  const mergedCharacters = new Map<string, AnimeCharacter>();
+  for (const record of preferredOrder) {
+    for (const character of record.characters ?? []) {
+      const externalId = character.externalId?.trim();
+      const key = externalId
+        ? `id:${externalId}`
+        : `name:${character.name.trim().toLocaleLowerCase()}`;
+      const previous = mergedCharacters.get(key);
+      mergedCharacters.set(key, {
+        ...(previous ?? {}),
+        ...character,
+        name: character.name.trim() || previous?.name || "",
+        voiceActors: mergeNamed([
+          previous?.voiceActors,
+          character.voiceActors,
+        ]),
+      });
+    }
+  }
+  if (mergedCharacters.size) merged.characters = [...mergedCharacters.values()];
 
   merged.titles = mergeTitles(fallback.titles, preferred.titles);
   merged.externalIds = mergeExternalIds(fallback.externalIds, preferred.externalIds);

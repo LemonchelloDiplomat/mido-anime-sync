@@ -65,6 +65,39 @@ describe("AnimeGO DNS adapter", () => {
 });
 
 
+  it("requests the observed AnimeGO player endpoint by title ID with AJAX headers and title referer", async () => {
+    const captured: Array<{ url: string; options: any }> = [];
+    const payload = { data: { content: '<button data-player="https://aniboom.one/embed/example" data-translation-title="Оригинал" data-provider-title="Aniboom"></button>' } };
+    const response = responseCapture();
+    const handled = await handleAnimeGoRequest(
+      { method: "GET" } as any,
+      response as any,
+      new URL("http://localhost/api/animego/episode/16?referer=" + encodeURIComponent("https://animego.me/anime/shingeki-no-kyojin-16")),
+      {
+        sendJson(target: any, status: number, body: unknown) {
+          target.writeHead(status);
+          target.end(JSON.stringify(body));
+          return true;
+        },
+        request: async (url: string, options: any) => {
+          captured.push({ url, options });
+          return { ok: true, status: 200, json: async () => payload };
+        },
+      } as any,
+    );
+    expect(handled).toBe(true);
+    expect(captured).toHaveLength(1);
+    expect(captured[0]!.url).toBe("https://animego.me/player/16");
+    expect(captured[0]!.options.headers).toMatchObject({
+      Accept: "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+      Referer: "https://animego.me/anime/shingeki-no-kyojin-16",
+    });
+    expect(response.json().voices).toMatchObject([
+      { name: "Оригинал", playerName: "Aniboom", playerUrl: "https://aniboom.one/embed/example" },
+    ]);
+  });
+
 describe("AnimeGO title detail metadata", () => {
   it("extracts catalog fields from visible AnimeGO detail labels", () => {
     const html = `
@@ -151,6 +184,80 @@ describe("AnimeGO public catalog adapter", () => {
       url: "https://animego.me/anime/sample-title-1234",
       posterUrl: "https://animego.me/uploads/sample.jpg",
     });
+  });
+
+  it("parses the observed AnimeGO navbar AJAX HTML fragment", () => {
+    const html = `
+      <div class="d-grid gap-2">
+        <div class="mw-0">
+          <h4>Аниме <span class="badge">2</span></h4>
+          <div class="navbar_search-list list-group py-3">
+            <a href="/anime/shingeki-no-kyojin-16" class="ajax-search__item d-flex list-group-item">
+              <div class="me-3 position-relative">
+                <div class="rating-badge positive">9.2</div>
+                <span class="ajax-search__item-picture"><img src="https://img.animego.me/v/250x350/anime/60/poster" alt="Атака титанов"></span>
+              </div>
+              <div class="ajax-search__item-body">
+                <div class="ajax-search__item-title h5">Атака титанов</div>
+                <div class="fw-lighter small">Shingeki no Kyojin</div>
+                <div class="ajax-search__item-genres"><span>Сериал</span> / <span>2013</span></div>
+              </div>
+            </a>
+            <a href="/anime/ataka-titanov-final-1613" class="ajax-search__item d-flex">
+              <div class="rating-badge positive">9.0</div>
+              <img src="https://img.animego.me/final.jpg" alt="Атака титанов: Финал">
+              <div class="ajax-search__item-title">Атака титанов: Финал</div>
+              <div class="fw-lighter small">Shingeki no Kyojin: The Final Season</div>
+              <div class="ajax-search__item-genres"><span>Сериал</span> / <span>2020</span></div>
+            </a>
+          </div>
+        </div>
+        <a href="/person/19269-yukiya-ataka" class="ajax-search__item"><div class="ajax-search__item-title">Юкия Атака</div></a>
+      </div>`;
+    const items = parseAnimeGoSearch(html);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({
+      externalId: "shingeki-no-kyojin-16",
+      title: "Атака титанов",
+      alternativeTitles: ["Shingeki no Kyojin"],
+      year: 2013,
+      format: "TV",
+      rating: 9.2,
+      posterUrl: "https://img.animego.me/v/250x350/anime/60/poster",
+    });
+    expect(items[1]).toMatchObject({
+      externalId: "ataka-titanov-final-1613",
+      title: "Атака титанов: Финал",
+      alternativeTitles: ["Shingeki no Kyojin: The Final Season"],
+      year: 2020,
+      format: "TV",
+      rating: 9,
+    });
+  });
+
+  it("parses AnimeGO results when the card class changes and links have no numeric suffix", () => {
+    const html = `
+      <article class="catalog-result">
+        <a href="/anime/shingeki-no-kyojin" title="Атака титанов">
+          <img alt="Attack on Titan" src="/attack-on-titan.jpg">
+        </a>
+        <span>TV · 2013</span>
+      </article>`;
+    const items = parseAnimeGoSearch(html);
+    expect(items).toMatchObject([{
+      title: "Атака титанов",
+      externalId: "shingeki-no-kyojin",
+      year: 2013,
+      alternativeTitles: ["Attack on Titan"],
+    }]);
+  });
+
+  it("does not treat arbitrary anime links outside result containers as search results", () => {
+    const html = `
+      <nav><a href="/anime/shingeki-no-kyojin">Атака титанов</a></nav>
+      <footer><a href="/anime/random">Случайное</a></footer>
+    `;
+    expect(parseAnimeGoSearch(html)).toEqual([]);
   });
 
   it("extracts an explicit catalog rating without inventing one when absent", () => {
@@ -248,7 +355,7 @@ describe("AnimeGO public catalog adapter", () => {
 
   it("keeps Japanese search text intact when ranking AnimeGO results", async () => {
     const html = '<div class="ani-grid__item"><a title="葬送のフリーレン" href="/anime/sousou-no-frieren-9003"><img alt="葬送のフリーレン" src="/frieren.jpg"></a></div>';
-    const fetcher = vi.fn(async () => ({ ok: true, status: 200, async text() { return html; } }));
+    const fetcher = vi.fn(async () => ({ ok: true, status: 200, async json() { return { status: "success", data: { content: html } }; }, async text() { return ""; } }));
     const response = responseCapture();
     await handleAnimeGoRequest(
       { method: "GET" }, response,
@@ -279,7 +386,7 @@ describe("AnimeGO public catalog adapter", () => {
 
   it("ranks the matching romanized title above unrelated AnimeGO results", async () => {
     const relevantHtml = '<div class="ani-grid__item"><a title="Shunkashuutou Daikousha: Haru no Mai" href="/anime/shunkashuutou-daikousha-haru-no-mai-9001"><img alt="Agents of the Four Seasons: Dance of Spring" src="/spring.jpg"></a></div><div class="ani-grid__item"><a title="K-On!" href="/anime/k-on-9002"><img alt="K-On!" src="/kon.jpg"></a></div>';
-    const fetcher = vi.fn(async () => ({ ok: true, status: 200, async text() { return relevantHtml; } }));
+    const fetcher = vi.fn(async () => ({ ok: true, status: 200, async json() { return { status: "success", data: { content: relevantHtml } }; }, async text() { return ""; } }));
     const deps = { request: fetcher, sendJson(res: ReturnType<typeof responseCapture>, status: number, body: unknown) { res.writeHead(status); res.end(JSON.stringify(body)); } };
     const response = responseCapture();
     await handleAnimeGoRequest({ method: "GET" }, response, new URL("http://127.0.0.1/api/animego/search?q=Shunkashuutou+Daikousha%3A+Haru+no+Mai"), deps);
@@ -387,6 +494,57 @@ describe("AnimeGO public catalog adapter", () => {
     expect(parseAnimeGoVoices(payload)).toEqual(parsed.voices);
   });
 
+  it("associates the provider embeds in the real /player/{animeId} layout with its active episode only", () => {
+    const payload = {
+      status: "success",
+      data: {
+        content: `
+          <div class="scroll-snap-slide player-video-bar__item active"
+               data-episode-number="1" data-episode="31"
+               data-anime-player-episodes-target="episode"></div>
+          <div class="scroll-snap-slide player-video-bar__item"
+               data-episode-number="2" data-episode="32"
+               data-anime-player-episodes-target="episode"></div>
+          <button data-player="//aniboom.one/embed/PQmM3xGXDlG?episode=1&amp;translation=1&amp;episodes=1"
+                  data-provider="24" data-provider-slug="aniboom"
+                  data-ptranslation="6" data-translation-id="6"
+                  data-provider-title="AniBoom" data-translation-title="Студийная Банда">AniBoom</button>
+          <button data-player="//kodikplayer.com/seria/9902/hash/720p"
+                  data-provider="19" data-provider-slug="kodik"
+                  data-ptranslation="2" data-translation-id="2"
+                  data-provider-title="Kodik" data-translation-title="AniLibria">Kodik</button>
+        `,
+      },
+    };
+    const parsed = parseAnimeGoPlayer(payload, "https://animego.me/anime/shingeki-no-kyojin-16");
+    expect(parsed.episodes).toMatchObject([
+      { externalId: "31", number: 1 },
+      { externalId: "32", number: 2 },
+    ]);
+    expect(parsed.voices).toHaveLength(2);
+    expect(parsed.voices.map((voice) => voice.episodeIds)).toEqual([["31"], ["31"]]);
+    expect(parsed.voices[0]).toMatchObject({
+      name: "Студийная Банда",
+      playerName: "AniBoom",
+      playerUrl: "https://aniboom.one/embed/PQmM3xGXDlG?episode=1&translation=1&episodes=1",
+    });
+  });
+
+  it("extracts episode and player metadata from data attributes without depending on element classes or button tags", () => {
+    const payload = {
+      data: {
+        content: `
+          <li data-episode="901" data-episode-number="1" data-episode-title="Episode one"></li>
+          <button data-player="https://kodikplayer.com/seria/one" data-translation-title="AniDUB" data-provider-title="Kodik"></button>
+          <div data-player="https://aniboom.one/embed/two" data-translation-title="AniLibria" data-provider-title="Aniboom"></div>
+        `,
+      },
+    };
+    const parsed = parseAnimeGoPlayer(payload, "https://animego.me/anime/test-123");
+    expect(parsed.episodes).toMatchObject([{ externalId: "901", number: 1, title: "Episode one" }]);
+    expect(parsed.voices.map((voice) => voice.playerName)).toEqual(["Kodik", "Aniboom"]);
+  });
+
   it("proxies catalog search through the local server and declares account sync unsupported", async () => {
     const fetcher = vi.fn(async () => ({
       ok: true,
@@ -463,7 +621,7 @@ describe("AnimeGO public catalog adapter", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it("retries AnimeGO search on the alternate route when the primary route returns 404", async () => {
+  it("retries AnimeGO search on the compatibility route when the current route returns 404", async () => {
     const fallbackSearchHtml = `
       <div class="ani-grid__item">
         <a title="Shunkashuutou Daikousha: Haru no Mai" href="/anime/shunkashuutou-haru-9001"><img alt="Agents of the Four Seasons" src="/spring.jpg"></a>
@@ -486,14 +644,39 @@ describe("AnimeGO public catalog adapter", () => {
     expect(response.json().items).toHaveLength(2);
     expect(fetcher).toHaveBeenNthCalledWith(
       1,
-      "https://animego.me/search/anime?q=Shunkashuutou+Daikousha%3A+Haru+no+Mai",
-      expect.anything(),
+      "https://animego.me/search/all?q=Shunkashuutou+Daikousha%3A+Haru+no+Mai&navbar=true",
+      expect.objectContaining({ headers: expect.objectContaining({
+        Accept: "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+      }) }),
     );
     expect(fetcher).toHaveBeenNthCalledWith(
       2,
-      "https://animego.me/search/all?q=Shunkashuutou+Daikousha%3A+Haru+no+Mai",
+      "https://animego.me/search/anime?q=Shunkashuutou+Daikousha%3A+Haru+no+Mai",
       expect.anything(),
     );
+  });
+
+  it("retries the compatibility AnimeGO route when the current route returns HTTP 200 without matching cards", async () => {
+    const alternateHtml = `
+      <div class="ani-grid__item">
+        <a title="Атака титанов" href="/anime/shingeki-no-kyojin-2013-16498">
+          <img alt="Атака титанов" src="/attack-on-titan.jpg">
+        </a>
+      </div>`;
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, async text() { return "<html><body>Пустая выдача</body></html>"; } })
+      .mockResolvedValueOnce({ ok: true, status: 200, async text() { return alternateHtml; } });
+    const response = responseCapture();
+    await handleAnimeGoRequest(
+      { method: "GET" }, response,
+      new URL("http://127.0.0.1/api/animego/search?q=" + encodeURIComponent("Атака титанов")),
+      { request: fetcher, sendJson(res: any, status: number, body: unknown) { res.writeHead(status); res.end(JSON.stringify(body)); } },
+    );
+    expect(response.status).toBe(200);
+    expect(response.json().items).toMatchObject([{ title: "Атака титанов", externalId: "shingeki-no-kyojin-2013-16498" }]);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(String(fetcher.mock.calls[1]?.[0])).toContain("/search/anime?");
   });
 
   it("exposes AnimeGO movie player variants as a synthetic film episode", async () => {
@@ -513,6 +696,63 @@ describe("AnimeGO public catalog adapter", () => {
     });
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
+  it("loads continuation player embeds for the selected AnimeGO episode", async () => {
+    const continuationPayload = {
+      status: "success",
+      data: {
+        numVideos: 6,
+        isWatched: true,
+        bookmarks: false,
+        content: `
+          <button data-player="//aniboom.one/embed/PQmM3xGXDlG?episode=2&amp;translation=1&amp;episodes=1"
+                  data-provider="24" data-provider-slug="aniboom"
+                  data-ptranslation="6" data-translation-id="6"
+                  data-provider-title="AniBoom" data-translation-title="Студийная Банда">AniBoom</button>
+          <button data-player="//kodikplayer.com/seria/9903/hash/720p?translations=false&amp;min_age=18"
+                  data-provider="19" data-provider-slug="kodik"
+                  data-ptranslation="2" data-translation-id="2"
+                  data-provider-title="Kodik" data-translation-title="AniLibria">Kodik</button>
+        `,
+      },
+    };
+    const fetcher = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      async json() { return continuationPayload; },
+      async text() { return ""; },
+    }));
+    const deps = { request: fetcher, sendJson(res: ReturnType<typeof responseCapture>, status: number, body: unknown) { res.writeHead(status); res.end(JSON.stringify(body)); } };
+    const response = responseCapture();
+    await handleAnimeGoRequest(
+      { method: "GET" },
+      response,
+      new URL("http://127.0.0.1/api/animego/episode/16?episode=2&episodeId=32&referer=https%3A%2F%2Fanimego.me%2Fanime%2Fshingeki-no-kyojin-16"),
+      deps,
+    );
+    expect(response.status).toBe(200);
+    expect(response.json().voices).toMatchObject([
+      {
+        name: "Студийная Банда",
+        playerName: "AniBoom",
+        playerUrl: "https://aniboom.one/embed/PQmM3xGXDlG?episode=2&translation=1&episodes=1",
+        episodeIds: ["32"],
+      },
+      {
+        name: "AniLibria",
+        playerName: "Kodik",
+        episodeIds: ["32"],
+      },
+    ]);
+    expect(fetcher).toHaveBeenCalledWith(
+      "https://animego.me/player/16/continuation/2",
+      expect.objectContaining({ headers: expect.objectContaining({
+        Accept: "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+        Referer: "https://animego.me/anime/shingeki-no-kyojin-16",
+      }) }),
+    );
+  });
+
   it("loads player embeds for an individual episode through the local proxy", async () => {
     const payload = {
       data: {
@@ -541,7 +781,7 @@ describe("AnimeGO public catalog adapter", () => {
       playerUrl: "https://kodikplayer.com/seria/123/hash/720p",
     });
     expect(fetcher).toHaveBeenCalledWith(
-      "https://animego.me/player/videos/555",
+      "https://animego.me/player/555",
       expect.objectContaining({ headers: expect.objectContaining({ "X-Requested-With": "XMLHttpRequest" }) }),
     );
   });

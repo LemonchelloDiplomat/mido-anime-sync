@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { searchAniListAnime } from "../src/services/anilist.js";
+import { browseAniListAnime, clearAniListBrowseCache, searchAniListAnime } from "../src/services/anilist.js";
 
 const sampleMedia = {
   id: 154587,
@@ -16,6 +16,7 @@ const sampleMedia = {
   seasonYear: 2023,
   startDate: { year: 2023, month: 9, day: 29 },
   averageScore: 91,
+  description: "<p>A quiet <strong>journey</strong> begins.</p>",
   genres: ["Приключения", "Драма", "Фэнтези"],
   coverImage: {
     extraLarge: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx154587-abc.jpg",
@@ -25,6 +26,7 @@ const sampleMedia = {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  clearAniListBrowseCache();
 });
 
 describe("AniList catalogue search", () => {
@@ -69,6 +71,7 @@ describe("AniList catalogue search", () => {
       posterUrl: sampleMedia.coverImage.extraLarge,
       posterSource: "AniList",
       averageScore: 9.1,
+      synopsis: "A quiet journey begins.",
       startDate: "2023-09-29",
       releaseStatus: "RELEASED",
     });
@@ -123,5 +126,120 @@ describe("AniList catalogue search", () => {
 
     await searchAniListAnime("Frieren", controller.signal);
     expect(fetchMock.mock.calls[0]?.[1]?.signal).toBe(controller.signal);
+  });
+});
+
+describe("AniList public catalog discovery", () => {
+  it("loads a populated first page without requiring a search query", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({
+        data: { Page: { pageInfo: { hasNextPage: true, total: 8123 }, media: [sampleMedia] } },
+      }), { status: 200 }),
+    );
+
+    const result = await browseAniListAnime();
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [, request] = fetchMock.mock.calls[0]!;
+    const body = JSON.parse(String(request?.body));
+    expect(body.variables).toMatchObject({
+      search: null, page: 1, perPage: 24, genres: null, format: null,
+      status: null, year: null, sort: ["POPULARITY_DESC"],
+    });
+    expect(result).toMatchObject({
+      page: 1, hasNextPage: true, total: 8123,
+      items: [{ id: "anilist:154587", externalIds: { anilist: "154587" } }],
+    });
+  });
+
+  it("passes catalogue filters, sorting and pagination and composes the abort signal with a timeout", async () => {
+    const controller = new AbortController();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({
+        data: { Page: { pageInfo: { hasNextPage: false, total: 1 }, media: [sampleMedia] } },
+      }), { status: 200 }),
+    );
+
+    const result = await browseAniListAnime({
+      query: "Frieren", page: 3, perPage: 30, genres: ["Fantasy", "Drama"],
+      format: "TV", status: "FINISHED", year: 2023, sort: "SCORE_DESC",
+    }, controller.signal);
+
+    const [, request] = fetchMock.mock.calls[0]!;
+    const body = JSON.parse(String(request?.body));
+    expect(body.variables).toEqual({
+      search: "Frieren", page: 3, perPage: 30, genres: ["Fantasy", "Drama"],
+      format: "TV", status: "FINISHED", year: 2023, sort: ["SCORE_DESC"],
+    });
+    expect(request?.signal).toBeInstanceOf(AbortSignal);
+    expect(request?.signal).not.toBe(controller.signal);
+    expect(request?.signal?.aborted).toBe(false);
+    controller.abort();
+    expect(request?.signal?.aborted).toBe(true);
+    expect(result.hasNextPage).toBe(false);
+  });
+
+  it("clamps page size and reports HTTP and GraphQL failures", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    fetchMock.mockResolvedValueOnce(new Response("", { status: 503 }));
+    await expect(browseAniListAnime({ perPage: 100 })).rejects.toThrow(/HTTP 503/);
+
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ errors: [{ message: "Invalid filter" }] }), { status: 200 }));
+    await expect(browseAniListAnime()).rejects.toThrow("Invalid filter");
+  });
+
+  it("retries an unexpectedly empty unfiltered catalogue with a minimal AniList query", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        data: { Page: { pageInfo: { hasNextPage: false, currentPage: 1, total: 0 }, media: [] } },
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        data: { Page: { pageInfo: { hasNextPage: true, currentPage: 1, total: 8123 }, media: [sampleMedia] } },
+      }), { status: 200 }));
+
+    const result = await browseAniListAnime();
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const fallbackBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body));
+    expect(fallbackBody.query).toContain("BrowseAnimeFallback");
+    expect(fallbackBody.query).not.toContain("staff");
+    expect(fallbackBody.query).toContain("description");
+    expect(result).toMatchObject({ total: 8123, hasNextPage: true });
+    expect(result.items).toHaveLength(1);
+  });
+
+  it("reports a suspiciously empty popular catalogue instead of showing a false no-results state", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        data: { Page: { pageInfo: { hasNextPage: false, currentPage: 1, total: 0 }, media: [] } },
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        data: { Page: { pageInfo: { hasNextPage: false, currentPage: 1, total: 0 }, media: [] } },
+      }), { status: 200 }));
+
+    await expect(browseAniListAnime()).rejects.toThrow(/дважды вернул пустой список/i);
+  });
+
+  it("reuses a recent discovery page from the in-memory session cache", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({
+        data: { Page: { pageInfo: { hasNextPage: false, currentPage: 1, total: 1 }, media: [sampleMedia] } },
+      }), { status: 200 }),
+    );
+    await browseAniListAnime();
+    await browseAniListAnime();
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("does not convert malformed GraphQL payloads into an empty catalogue", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ data: { Page: {} } }), { status: 200 }),
+    );
+    await expect(browseAniListAnime()).rejects.toThrow(/неполный ответ/i);
+  });
+
+  it("explains network failures separately from a genuinely empty result", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(browseAniListAnime()).rejects.toThrow(/подключиться к AniList GraphQL/i);
   });
 });

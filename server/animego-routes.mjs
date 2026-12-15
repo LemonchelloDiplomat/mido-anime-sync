@@ -2,6 +2,13 @@ import { Resolver } from "node:dns";
 import { get as httpsGet } from "node:https";
 
 const SITE = "https://animego.me";
+const ANIMEGO_DEBUG = process.env.MIDO_DEV_MODE === "1";
+
+function logAnimeGoSearch(stage, details) {
+  if (!ANIMEGO_DEBUG) return;
+  console.info("[AnimeGO search]", stage, JSON.stringify(details));
+}
+
 const DNS_SERVERS = ["1.1.1.1", "8.8.8.8"];
 const DNS_CACHE_TTL_MS = 5 * 60 * 1000;
 const TITLE_METADATA_CACHE_TTL_MS = 15 * 60 * 1000;
@@ -270,69 +277,111 @@ function animeGoSimilarity(query, candidate) {
   return Math.max(tokenScore * 0.82, dice);
 }
 
+export function inspectAnimeGoSearchHtml(html) {
+  const source = String(html || "");
+  const containerPattern = /<(div|article)\b[^>]*>/gi;
+  const containers = [];
+  let match;
+  while ((match = containerPattern.exec(source))) {
+    const classes = attr(match[0], "class").split(/\s+/u);
+    if (classes.includes("ani-grid__item") ||
+        (match[1].toLowerCase() === "article" && classes.includes("catalog-result"))) {
+      containers.push({ index: match.index });
+    }
+  }
+  const animeLinks = [...source.matchAll(/<a\b[^>]*href\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))[^>]*>([\s\S]*?)<\/a>/gi)]
+    .map((entry) => {
+      const href = decodeHtml(entry[1] || entry[2] || entry[3] || "");
+      let pathname = "";
+      try { pathname = new URL(href, SITE).pathname; } catch {}
+      if (!/^\/anime\/[^/]+\/?$/u.test(pathname)) return null;
+      const openingTag = entry[0].slice(0, entry[0].indexOf(">") + 1);
+      return { title: attr(openingTag, "title") || stripTags(entry[4]) || "", url: safeUrl(href) };
+    }).filter(Boolean);
+  const parsedItems = parseAnimeGoSearch(source);
+  return {
+    htmlLength: source.length,
+    resultContainerCount: containers.length,
+    parsedResultCount: parsedItems.length,
+    animeLinkCount: animeLinks.length,
+    resultTitles: parsedItems.slice(0, 30).map((item) => item.title),
+    animeLinks: animeLinks.slice(0, 20),
+    containerFragment: containers.length
+      ? source.slice(containers[0].index, Math.min(source.length, containers[0].index + 5000))
+      : source.slice(0, 1800),
+  };
+}
+
 export function parseAnimeGoSearch(html) {
-  // AnimeGO pages contain navigation links to /anime/... alongside actual search cards.
-  // Only inspect the dedicated ani-grid__item containers, never arbitrary page anchors.
-  const divTags = [...String(html || "").matchAll(/<div\b[^>]*>/gi)];
-  // Match the exact class token. A substring regex also matched
-  // "ani-grid__item-picture", which is a nested image wrapper, not a card.
-  const cardStarts = divTags
-    .filter((match) => attr(match[0], "class").split(/\s+/).includes("ani-grid__item"))
-    .map((match) => match.index);
+  const source = String(html || "");
   const results = [];
   const seen = new Set();
-
-  for (let index = 0; index < cardStarts.length; index += 1) {
-    const card = String(html).slice(cardStarts[index], cardStarts[index + 1] ?? String(html).length);
-    const anchors = [...card.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)];
-    let selectedAnchor = null;
-    let selectedUrl = null;
-    for (const anchor of anchors) {
-      const openingTag = anchor[0].slice(0, anchor[0].indexOf(">") + 1);
-      const href = attr(openingTag, "href");
-      const candidate = safeUrl(href);
-      if (!candidate) continue;
-      const pathname = new URL(candidate).pathname;
-      if (/^\/anime\/[\p{L}\p{N}-]+-\d+\/?$/u.test(pathname)) {
-        selectedAnchor = openingTag;
-        selectedUrl = candidate;
-        break;
+  const cards = [];
+  // Current AnimeGO navbar search returns a JSON envelope whose data.content
+  // contains anchors with the ajax-search__item class.
+  const ajaxCardPattern = /<a\b[^>]*class\s*=\s*(?:"[^"]*\bajax-search__item\b[^"]*"|'[^']*\bajax-search__item\b[^']*')[^>]*>[\s\S]*?<\/a>/gi;
+  cards.push(...[...source.matchAll(ajaxCardPattern)].map((match) => match[0]));
+  // Keep support for the full catalog HTML and older site templates.
+  if (!cards.length) {
+    const tagPattern = /<(div|article)\b[^>]*>/gi;
+    const cardStarts = [];
+    let tagMatch;
+    while ((tagMatch = tagPattern.exec(source))) {
+      const classes = attr(tagMatch[0], "class").split(/\s+/u);
+      if (classes.includes("ani-grid__item") ||
+          (tagMatch[1].toLowerCase() === "article" && classes.includes("catalog-result"))) {
+        cardStarts.push(tagMatch.index);
       }
     }
-    if (!selectedAnchor || !selectedUrl || seen.has(selectedUrl)) continue;
+    for (let index = 0; index < cardStarts.length; index += 1) {
+      cards.push(source.slice(cardStarts[index], cardStarts[index + 1] ?? source.length));
+    }
+  }
+
+  for (const card of cards) {
+    const anchorMatch = card.match(/<a\b[^>]*>[\s\S]*?<\/a>/i);
+    if (!anchorMatch) continue;
+    const openingTag = anchorMatch[0].slice(0, anchorMatch[0].indexOf(">") + 1);
+    const href = attr(openingTag, "href");
+    const selectedUrl = safeUrl(href);
+    if (!selectedUrl || seen.has(selectedUrl)) continue;
+    const pathname = new URL(selectedUrl).pathname;
+    if (!/^\/anime\/[^/]+\/?$/u.test(pathname)) continue;
+    const slug = pathname.split("/").filter(Boolean).at(-1) || "";
+    if (/^(top-250|ongoing|random|season-\d{4})$/i.test(slug)) continue;
 
     const image = card.match(/<img\b[^>]*>/i)?.[0] || "";
-    const slug = new URL(selectedUrl).pathname.split("/").filter(Boolean).at(-1) || selectedUrl;
+    const titleElement = card.match(/<[^>]*class\s*=\s*(?:"[^"]*\bajax-search__item-title\b[^"]*"|'[^']*\bajax-search__item-title\b[^']*')[^>]*>([\s\S]*?)<\/[^>]+>/i);
+    const subtitleElement = card.match(/<div\b[^>]*class\s*=\s*(?:"[^"]*\bsmall\b[^"]*"|'[^']*\bsmall\b[^']*')[^>]*>([\s\S]*?)<\/div>/i);
     const titleFromSlug = slug.replace(/-\d+$/, "").replace(/[-_]+/g, " ").trim();
-    const title = attr(selectedAnchor, "title") || attr(image, "alt") ||
-      anchors.map((anchor) => attr(anchor[0].slice(0, anchor[0].indexOf(">") + 1), "title") || stripTags(anchor[1]))
-        .find(Boolean) || titleFromSlug;
+    const title = stripTags(titleElement?.[1] || "") || attr(openingTag, "title") ||
+      attr(image, "alt") || stripTags(anchorMatch[0].slice(openingTag.length)) || titleFromSlug;
+    if (!title || title.length < 2) continue;
 
-    if (!title) continue;
-
-    const cardText = stripTags(card);
     const aliases = [...new Set([
-      title,
+      stripTags(subtitleElement?.[1] || ""),
       attr(image, "alt"),
       ...[...card.matchAll(/<a\b[^>]*>/gi)].map((entry) => attr(entry[0], "title")),
-      cardText,
-    ].filter(Boolean))];
-    const poster = posterFromCard(card);
+    ].map((value) => String(value || "").trim()).filter((value) => value && value !== title))];
+    const plainText = stripTags(card);
+    const yearMatch = (slug + " " + plainText).match(/\b(19|20)\d{2}\b/);
+    const format = /фильм|movie/i.test(plainText) ? "MOVIE"
+      : /\bova\b/i.test(plainText) ? "OVA"
+      : /\bona\b/i.test(plainText) ? "ONA"
+      : /\btv\b|сериал|сезон/i.test(plainText) ? "TV"
+      : undefined;
     const rating = ratingFromCard(card);
     results.push({
-      provider: "animego",
-      externalId: slug,
-      url: selectedUrl,
-      title,
-      alternativeTitles: aliases.filter((alias) => alias !== title).slice(0, 8),
-      posterUrl: poster,
+      provider: "animego", externalId: slug, url: selectedUrl, title,
+      alternativeTitles: aliases.slice(0, 8), posterUrl: posterFromCard(card),
+      ...(yearMatch ? { year: Number(yearMatch[0]) } : {}),
+      ...(format ? { format } : {}),
       ...(rating !== null ? { rating } : {}),
     });
     seen.add(selectedUrl);
   }
   return results.slice(0, 30);
 }
-
 function animeGoDetailField(html, label) {
   const heading = html.search(/<h1\b/i);
   const source = heading >= 0 ? html.slice(heading) : html;
@@ -550,12 +599,14 @@ function playerContent(payload) {
   return content;
 }
 
-export function parseAnimeGoVoices(payload) {
+export function parseAnimeGoVoices(payload, episodeIds = []) {
   const content = playerContent(payload);
   const voices = [];
-  const buttonPattern = /<button\b[^>]*>/gi;
+  // AnimeGO has rendered player choices as buttons and generic elements across site revisions.
+  // The stable contract is data-player, not the tag name.
+  const playerPattern = /<[a-z][\w:-]*\b[^>]*\bdata-player\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)[^>]*>/gi;
   let match;
-  while ((match = buttonPattern.exec(content))) {
+  while ((match = playerPattern.exec(content))) {
     const tag = match[0];
     const rawEmbed = attr(tag, "data-player").trim();
     const name = decodeHtml(attr(tag, "data-translation-title")).replace(/\s*\(ошибка\)\s*$/i, "").trim();
@@ -569,6 +620,7 @@ export function parseAnimeGoVoices(payload) {
       name,
       playerName,
       playerUrl: embed,
+      ...(episodeIds.length ? { episodeIds: [...episodeIds] } : {}),
     });
   }
   return voices;
@@ -577,23 +629,30 @@ export function parseAnimeGoVoices(payload) {
 export function parseAnimeGoPlayer(payload, titleUrl) {
   const content = playerContent(payload);
   const episodes = [];
-  const episodePattern = /<([a-z][\w:-]*)\b([^>]*\bclass\s*=\s*(['"])[^'"]*\bplayer-video-bar__item\b[^'"]*\3[^>]*)>/gi;
+  const activeEpisodeIds = [];
+  // Keep discovery tied to data attributes, not a presentation-only CSS class.
+  const episodePattern = /<[a-z][\w:-]*\b[^>]*>/gi;
   let match;
   while ((match = episodePattern.exec(content))) {
-    const number = Number(attr(match[2], "data-episode-number"));
-    const id = attr(match[2], "data-episode");
+    const tag = match[0];
+    const number = Number(attr(tag, "data-episode-number"));
+    const id = attr(tag, "data-episode");
     if (!Number.isFinite(number) || number <= 0 || !/^\d+$/.test(id)) continue;
+    if (attr(tag, "class").split(/\s+/u).includes("active") || attr(tag, "aria-current") === "true") {
+      activeEpisodeIds.push(id);
+    }
     episodes.push({
       externalId: id,
       number,
-      title: attr(match[2], "data-episode-title") || null,
+      title: attr(tag, "data-episode-title") || null,
       url: titleUrl,
-      seasonNumber: Number(attr(match[2], "data-season")) || 1,
+      seasonNumber: Number(attr(tag, "data-season")) || 1,
     });
   }
   episodes.sort((a, b) => a.seasonNumber - b.seasonNumber || a.number - b.number);
   const uniqueEpisodes = [...new Map(episodes.map((episode) => [episode.externalId, episode])).values()];
-  return { episodes: uniqueEpisodes, voices: parseAnimeGoVoices(payload) };
+  // The player choices belong to the active episode, not every episode in the title.
+  return { episodes: uniqueEpisodes, voices: parseAnimeGoVoices(payload, activeEpisodeIds) };
 }
 
 export async function handleAnimeGoRequest(request, response, url, deps) {
@@ -660,32 +719,144 @@ export async function handleAnimeGoRequest(request, response, url, deps) {
       const query = String(url.searchParams.get("q") || "").trim();
       if (query.length < 2 || query.length > 120) return sendJson(response, 400, { error: "Поисковый запрос должен содержать от 2 до 120 символов." });
       const searchQuery = new URLSearchParams({ q: query }).toString();
-      let page = await requestAnimeGoImpl(SITE + "/search/anime?" + searchQuery, { headers });
-      // AnimeGO mirrors have used both routes. Retry the alternate public search route on 404.
-      if (page.status === 404) {
-        page = await requestAnimeGoImpl(SITE + "/search/all?" + searchQuery, { headers });
-      }
-      if (!page.ok) throw new Error("AnimeGO: HTTP " + page.status);
-      const parsedItems = parseAnimeGoSearch(await page.text());
-      const rankedItems = parsedItems
+      const ajaxSearchHeaders = {
+        ...headers,
+        Accept: "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+        Referer: SITE + "/",
+        "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.8",
+      };
+      const compatibilitySearchHeaders = {
+        ...headers,
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        Referer: SITE + "/",
+        "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.8",
+      };
+      const rankSearchPage = (html) => parseAnimeGoSearch(html)
         .map((item) => ({
           item,
           score: Math.max(...[item.title, ...(item.alternativeTitles || [])]
             .map((candidate) => animeGoSimilarity(query, candidate))),
         }))
         .filter((entry) => entry.score >= 0.24)
-        .sort((a, b) => b.score - a.score)
-        .map((entry) => entry.item);
-      return sendJson(response, 200, { items: rankedItems.slice(0, 20), page: 1, hasNextPage: false });
+        .sort((a, b) => b.score - a.score);
+
+      // /search/all is the current public search-form route. Keep /search/anime
+      // as a compatibility fallback for older mirrors/templates.
+      const routes = [
+        { path: "/search/all", query: searchQuery + "&navbar=true", headers: ajaxSearchHeaders, mode: "ajax-json" },
+        { path: "/search/anime", query: searchQuery, headers: compatibilitySearchHeaders, mode: "legacy-html" },
+      ];
+      const accepted = [];
+      const attempts = [];
+      for (const searchRoute of routes) {
+        const target = SITE + searchRoute.path + "?" + searchRoute.query;
+        logAnimeGoSearch("request", {
+          method: "GET", url: target, query, mode: searchRoute.mode,
+          headers: searchRoute.headers,
+        });
+        const page = await requestAnimeGoImpl(target, { headers: searchRoute.headers });
+        let html = "";
+        if (page.ok) {
+          if (searchRoute.mode === "ajax-json") {
+            try {
+              const payload = typeof page.json === "function"
+                ? await page.json()
+                : JSON.parse(await page.text());
+              if (payload?.status === "success" && typeof payload?.data?.content === "string") {
+                html = payload.data.content;
+              } else {
+                logAnimeGoSearch("unexpected-json", {
+                  route: searchRoute.path,
+                  status: payload?.status ?? null,
+                  hasContent: typeof payload?.data?.content === "string",
+                });
+              }
+            } catch (error) {
+              logAnimeGoSearch("json-parse-error", {
+                route: searchRoute.path,
+                message: error instanceof Error ? error.message : String(error),
+              });
+            }
+          } else {
+            html = await page.text();
+          }
+        }
+        const ranked = page.ok ? rankSearchPage(html) : [];
+        const parsed = inspectAnimeGoSearchHtml(html);
+        attempts.push({
+          route: searchRoute.path, mode: searchRoute.mode, status: page.status, htmlLength: html.length,
+          resultContainerCount: parsed.resultContainerCount,
+          parsedResultCount: parsed.parsedResultCount,
+          rankedCandidateCount: ranked.length,
+          candidates: ranked.slice(0, 20).map(({ item, score }) => ({
+            title: item.title, url: item.url, year: item.year ?? null,
+            format: item.format ?? null, score: Number(score.toFixed(3)),
+          })),
+        });
+        logAnimeGoSearch("response", {
+          method: "GET", url: target, query, status: page.status,
+          responseLength: html.length,
+          resultContainerCount: parsed.resultContainerCount,
+          parsedResultCount: parsed.parsedResultCount,
+          rankedCandidateCount: ranked.length,
+          resultTitles: parsed.resultTitles,
+          candidates: attempts.at(-1).candidates,
+          ...(ranked.length ? {} : {
+            animeLinkCount: parsed.animeLinkCount,
+            animeLinks: parsed.animeLinks,
+            containerFragment: parsed.containerFragment,
+          }),
+        });
+        if (page.ok) accepted.push(...ranked);
+        if (ranked.some(({ score }) => score >= 0.9)) break;
+        if (!page.ok && page.status !== 404) {
+          logAnimeGoSearch("route-error", { route: searchRoute.path, status: page.status });
+        }
+      }
+      const deduped = [...new Map(accepted.map(({ item }) => [item.externalId, item])).values()];
+      return sendJson(response, 200, {
+        items: deduped.slice(0, 20), page: 1, hasNextPage: false,
+        ...(ANIMEGO_DEBUG ? { diagnostics: { query, attempts } } : {}),
+      });
     }
     const episodeMatch = url.pathname.match(/^\/api\/animego\/episode\/(\d+)$/);
     if (episodeMatch) {
-      const player = await requestAnimeGoImpl(SITE + "/player/videos/" + encodeURIComponent(episodeMatch[1]), {
-        headers: { ...headers, Accept: "application/json", "X-Requested-With": "XMLHttpRequest", Referer: SITE + "/" },
+      // AnimeGO's initial player request returns the active episode's tracks.
+      // Later episodes use the observed /player/{animeId}/continuation/{number} contract.
+      const animeId = episodeMatch[1];
+      const episodeNumber = Number(url.searchParams.get("episode") || "1");
+      const episodeId = url.searchParams.get("episodeId") || "";
+      if (!Number.isSafeInteger(episodeNumber) || episodeNumber < 1 ||
+          (episodeId && !/^\d+$/.test(episodeId))) {
+        return sendJson(response, 400, { error: "Некорректный номер или ID эпизода AnimeGO." });
+      }
+      const requestedReferer = url.searchParams.get("referer") || "";
+      let referer = SITE + "/";
+      if (requestedReferer) {
+        try {
+          const candidate = new URL(requestedReferer);
+          if (candidate.protocol === "https:" && candidate.hostname === "animego.me" &&
+              /^\/anime\/[\p{L}\p{N}-]+\/?$/u.test(candidate.pathname)) {
+            referer = candidate.toString();
+          }
+        } catch { /* Fall back to the safe site root. */ }
+      }
+      const playerPath = episodeNumber > 1
+        ? "/player/" + encodeURIComponent(animeId) + "/continuation/" + episodeNumber
+        : "/player/" + encodeURIComponent(animeId);
+      const player = await requestAnimeGoImpl(SITE + playerPath, {
+        headers: {
+          ...headers,
+          Accept: "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+          "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.8",
+          Referer: referer,
+        },
       });
       if (!player.ok) throw new Error("AnimeGO player: HTTP " + player.status);
       const payload = typeof player.json === "function" ? await player.json() : JSON.parse(await player.text());
-      const voices = parseAnimeGoVoices(payload);
+      const voices = parseAnimeGoVoices(payload, episodeId ? [episodeId] : []);
       return sendJson(response, 200, { voices });
     }
     const metadataMatch = url.pathname.match(/^\/api\/animego\/anime\/([^/]+)\/metadata$/);

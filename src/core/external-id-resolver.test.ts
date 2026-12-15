@@ -64,6 +64,26 @@ describe("Unified External ID Resolver", () => {
     expect(resolveExternalId(incoming, [local], { confirmedTargetId: "missing" }).status).toBe("review");
   });
 
+  it("resolves legacy provider IDs stored only in the primary key", () => {
+    const incoming = anime("anilist:999", { anilist: "999", animego: "214" });
+    const legacyLocal = anime("animego:214", {});
+    const result = resolveExternalId(incoming, [legacyLocal]);
+    expect(result.status).toBe("matched");
+    expect(result.sharedIds).toEqual([{ service: "animego", id: "214" }]);
+  });
+
+  it("promotes a legacy primary-key ID when attaching newly discovered IDs", () => {
+    const result = attachResolvedExternalIds(
+      anime("animego:214", {}),
+      anime("anilist:999", { anilist: "999", myanimelist: "123" }),
+    );
+    expect(result.externalIds).toEqual({
+      animego: "214",
+      anilist: "999",
+      myanimelist: "123",
+    });
+  });
+
   it("fills missing IDs without overwriting existing IDs", () => {
     const result = attachResolvedExternalIds(
       anime("animego:214", { animego: "214", anilist: "old" }),

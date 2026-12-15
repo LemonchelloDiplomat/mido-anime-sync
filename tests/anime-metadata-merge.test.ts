@@ -151,6 +151,49 @@ describe("anime metadata merge", () => {
     });
   });
 
+  it("merges character records and voice actors by stable IDs", () => {
+    const existing = anime({
+      characters: [{
+        name: "Eren Yeager",
+        externalId: "character-1",
+        role: "MAIN",
+        voiceActors: [{
+          name: "Japanese Actor",
+          externalId: "actor-jp",
+          language: "Japanese",
+          role: "Voice Actor",
+        }],
+      }],
+    });
+    const incoming = anime({
+      characters: [{
+        name: "Eren Yeager",
+        nativeName: "エレン・イェーガー",
+        externalId: "character-1",
+        role: "MAIN",
+        voiceActors: [{
+          name: "English Actor",
+          externalId: "actor-en",
+          language: "English",
+          role: "Voice Actor",
+        }],
+      }],
+    });
+
+    const merged = mergeAnimeMetadata(existing, incoming);
+    expect(merged.characters).toHaveLength(1);
+    expect(merged.characters?.[0]).toMatchObject({
+      name: "Eren Yeager",
+      nativeName: "エレン・イェーガー",
+      externalId: "character-1",
+      role: "MAIN",
+    });
+    expect(merged.characters?.[0]?.voiceActors).toEqual(expect.arrayContaining([
+      expect.objectContaining({ externalId: "actor-jp", language: "Japanese" }),
+      expect.objectContaining({ externalId: "actor-en", language: "English" }),
+    ]));
+  });
+
   it("retains non-score provider metrics when score values are unavailable", () => {
     const existing = anime({
       providerScores: { myanimelist: { rank: 42, members: 9000 } },
