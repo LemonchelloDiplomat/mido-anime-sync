@@ -319,15 +319,15 @@ export function parseAnimeGoSearch(html) {
   const cards = [];
   // Current AnimeGO navbar search returns a JSON envelope whose data.content
   // contains anchors with the ajax-search__item class.
-  const ajaxCardPattern = /<a\\b[^>]*class\\s*=\\s*(?:"[^"]*\\bajax-search__item\\b[^"]*"|'[^']*\\bajax-search__item\\b[^']*')[^>]*>[\\s\\S]*?<\\/a>/gi;
+  const ajaxCardPattern = /<a\b[^>]*class\s*=\s*(?:"[^"]*\bajax-search__item\b[^"]*"|'[^']*\bajax-search__item\b[^']*')[^>]*>[\s\S]*?<\/a>/gi;
   cards.push(...[...source.matchAll(ajaxCardPattern)].map((match) => match[0]));
   // Keep support for the full catalog HTML and older site templates.
   if (!cards.length) {
-    const tagPattern = /<(div|article)\\b[^>]*>/gi;
+    const tagPattern = /<(div|article)\b[^>]*>/gi;
     const cardStarts = [];
     let tagMatch;
     while ((tagMatch = tagPattern.exec(source))) {
-      const classes = attr(tagMatch[0], "class").split(/\\s+/u);
+      const classes = attr(tagMatch[0], "class").split(/\s+/u);
       if (classes.includes("ani-grid__item") ||
           (tagMatch[1].toLowerCase() === "article" && classes.includes("catalog-result"))) {
         cardStarts.push(tagMatch.index);
@@ -339,21 +339,21 @@ export function parseAnimeGoSearch(html) {
   }
 
   for (const card of cards) {
-    const anchorMatch = card.match(/<a\\b[^>]*>[\\s\\S]*?<\\/a>/i);
+    const anchorMatch = card.match(/<a\b[^>]*>[\s\S]*?<\/a>/i);
     if (!anchorMatch) continue;
     const openingTag = anchorMatch[0].slice(0, anchorMatch[0].indexOf(">") + 1);
     const href = attr(openingTag, "href");
     const selectedUrl = safeUrl(href);
     if (!selectedUrl || seen.has(selectedUrl)) continue;
     const pathname = new URL(selectedUrl).pathname;
-    if (!/^\\/anime\\/[^/]+\\/?$/u.test(pathname)) continue;
+    if (!/^\/anime\/[^/]+\/?$/u.test(pathname)) continue;
     const slug = pathname.split("/").filter(Boolean).at(-1) || "";
-    if (/^(top-250|ongoing|random|season-\\d{4})$/i.test(slug)) continue;
+    if (/^(top-250|ongoing|random|season-\d{4})$/i.test(slug)) continue;
 
-    const image = card.match(/<img\\b[^>]*>/i)?.[0] || "";
-    const titleElement = card.match(/<[^>]*class\\s*=\\s*(?:"[^"]*\\bajax-search__item-title\\b[^"]*"|'[^']*\\bajax-search__item-title\\b[^']*')[^>]*>([\\s\\S]*?)<\\/[^>]+>/i);
-    const subtitleElement = card.match(/<div\\b[^>]*class\\s*=\\s*(?:"[^"]*\\bsmall\\b[^"]*"|'[^']*\\bsmall\\b[^']*')[^>]*>([\\s\\S]*?)<\\/div>/i);
-    const titleFromSlug = slug.replace(/-\\d+$/, "").replace(/[-_]+/g, " ").trim();
+    const image = card.match(/<img\b[^>]*>/i)?.[0] || "";
+    const titleElement = card.match(/<[^>]*class\s*=\s*(?:"[^"]*\bajax-search__item-title\b[^"]*"|'[^']*\bajax-search__item-title\b[^']*')[^>]*>([\s\S]*?)<\/[^>]+>/i);
+    const subtitleElement = card.match(/<div\b[^>]*class\s*=\s*(?:"[^"]*\bsmall\b[^"]*"|'[^']*\bsmall\b[^']*')[^>]*>([\s\S]*?)<\/div>/i);
+    const titleFromSlug = slug.replace(/-\d+$/, "").replace(/[-_]+/g, " ").trim();
     const title = stripTags(titleElement?.[1] || "") || attr(openingTag, "title") ||
       attr(image, "alt") || stripTags(anchorMatch[0].slice(openingTag.length)) || titleFromSlug;
     if (!title || title.length < 2) continue;
@@ -361,14 +361,14 @@ export function parseAnimeGoSearch(html) {
     const aliases = [...new Set([
       stripTags(subtitleElement?.[1] || ""),
       attr(image, "alt"),
-      ...[...card.matchAll(/<a\\b[^>]*>/gi)].map((entry) => attr(entry[0], "title")),
+      ...[...card.matchAll(/<a\b[^>]*>/gi)].map((entry) => attr(entry[0], "title")),
     ].map((value) => String(value || "").trim()).filter((value) => value && value !== title))];
     const plainText = stripTags(card);
-    const yearMatch = (slug + " " + plainText).match(/\\b(19|20)\\d{2}\\b/);
+    const yearMatch = (slug + " " + plainText).match(/\b(19|20)\d{2}\b/);
     const format = /фильм|movie/i.test(plainText) ? "MOVIE"
-      : /\\bova\\b/i.test(plainText) ? "OVA"
-      : /\\bona\\b/i.test(plainText) ? "ONA"
-      : /\\btv\\b|сериал|сезон/i.test(plainText) ? "TV"
+      : /\bova\b/i.test(plainText) ? "OVA"
+      : /\bona\b/i.test(plainText) ? "ONA"
+      : /\btv\b|сериал|сезон/i.test(plainText) ? "TV"
       : undefined;
     const rating = ratingFromCard(card);
     results.push({
