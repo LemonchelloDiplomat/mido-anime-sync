@@ -4,7 +4,8 @@ import path from "node:path";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const node = process.execPath;
-const api = spawn(node, ["server/index.mjs"], { cwd: root, stdio: "inherit", env: process.env });
+const devEnv = { ...process.env, MIDO_DEV_MODE: "1" };
+const api = spawn(node, ["server/index.mjs"], { cwd: root, stdio: "inherit", env: devEnv });
 let vite;
 let stopping = false;
 
@@ -57,7 +58,7 @@ if (!apiReady) {
   vite = spawn(node, ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1"], {
     cwd: root,
     stdio: "inherit",
-    env: process.env,
+    env: devEnv,
   });
   vite.on("exit", (code) => {
     if (!stopping) stop(code || 0);
