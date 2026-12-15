@@ -376,16 +376,25 @@ async function resolveFromProvider(
     // The title-details request already reads AnimeGO's /player/{animeId}
     // response. Reuse those tracks first instead of immediately requesting
     // the exact same endpoint a second time for every selected episode.
-    const titleVoices = details.voices.filter((voice) =>
-      !voice.episodeIds?.length || voice.episodeIds.includes(episode.externalId),
-    );
+    const titleVoices = details.voices.filter((voice) => {
+      if (voice.episodeIds?.length) return voice.episodeIds.includes(episode.externalId);
+      // AnimeGO's /player/{animeId} HTML lists embeds for the active episode.
+      // When the markup has no active marker, do not assume those embeds work
+      // for every later episode. YummyAnime's title-level tracks keep legacy behavior.
+      return source !== "animego" || episode.number === 1;
+    });
     if (titleVoices.some((voice) => Boolean(voice.playerUrl))) voices = titleVoices;
   }
   // Retry the player endpoint only when the title-details response had no
   // usable voice URLs. This preserves recovery from a transient first failure.
   if (!voices.some((voice) => Boolean(voice.playerUrl)) && source === "animego") {
     const episodeVoices = await animeGo.getEpisodeVoices(details.externalId, signal, details.url);
-    if (episodeVoices.some((voice) => Boolean(voice.playerUrl))) voices = episodeVoices;
+    const matchingEpisodeVoices = episodeVoices.filter((voice) =>
+      voice.episodeIds?.length
+        ? voice.episodeIds.includes(episode.externalId)
+        : episode.number === 1,
+    );
+    if (matchingEpisodeVoices.some((voice) => Boolean(voice.playerUrl))) voices = matchingEpisodeVoices;
   }
   const stableVoices = sortStreamingVoices(voices).filter((voice) =>
     !excludePlayers.includes(source + ":" + getPlayerProviderName(voice)),
