@@ -99,7 +99,7 @@ export function StreamingCatalogPanel({query:initialQuery="",onImport,isInLibrar
   }
   async function playEpisode(number:number,source:PlaybackProviderPreference=preferred,excludeSources:PlaybackProviderPreference[]=[],excludePlayers:string[]=[],animegoExternalId?:string){
     if(!selected||episodeBusy!==null)return;
-    setEpisodeBusy(number);setEpisodeError("");setPlayerMessage("");setPlayerTimedOut(false);
+    setEpisodeBusy(number);setEpisodeError("");setPlayerMessage("");setPlayerTimedOut(false);if(animegoExternalId)setAnimeGoSuggestions([]);
     try{
       const result=await resolveEpisodePlayer(selected,number,source,{excludeSources,excludePlayers,...(animegoExternalId?{animegoExternalId}:{})});
       setPlayerLoaded(result.playerType==="direct");
