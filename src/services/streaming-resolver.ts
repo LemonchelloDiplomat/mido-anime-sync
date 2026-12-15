@@ -45,8 +45,17 @@ const providerIdCache = new Map<string, Promise<string | null>>();
 const RESOLUTION_TIMEOUT_MS = 18_000;
 const ANIXART_UNAVAILABLE = "Anixart playback is not available in this build: its former web/CVH adapter was removed and no supported player API is currently integrated.";
 
+export function normalizeStreamingTitle(value: string): string {
+  return value.normalize("NFKC")
+    .toLocaleLowerCase("ru")
+    .replace(/ё/g, "е")
+    .replace(/\\b(?:season|сезон|tv)\\s*[-:]?\\s*\\d+\\b/giu, " ")
+    .replace(/\\b\\d+\\s*(?:сезон|season|tv)\\b/giu, " ")
+    .replace(/[\\p{P}\\p{S}\\s]+/gu, "");
+}
+
 function normalizedTitle(value: string): string {
-  return value.normalize("NFKC").toLocaleLowerCase().replace(/[\p{P}\p{S}\s]+/gu, "");
+  return normalizeStreamingTitle(value);
 }
 
 function animeTitles(anime: AnimeIdentity): string[] {
@@ -66,6 +75,37 @@ function hasExactMalIdentity(candidate: StreamingTitle, malId: string | null): b
 }
 
 /** Match only a confirmed MAL identity or an exact normalized title with a compatible year. */
+export function explainAnimeGoSearchMatches(
+  anime: AnimeIdentity,
+  candidates: StreamingTitle[],
+): Array<{ title: string; externalId: string; url: string; score: number; reason: string; accepted: boolean }> {
+  const expected = animeTitles(anime).map((title) => ({ title, normalized: normalizedTitle(title) })).filter((item) => item.normalized);
+  return candidates.map((candidate) => {
+    const actual = [candidate.title, ...candidate.alternativeTitles]
+      .map((title) => ({ title, normalized: normalizedTitle(title) }))
+      .filter((item) => item.normalized);
+    const exact = actual.some((item) => expected.some((wanted) => item.normalized === wanted.normalized));
+    const phrase = actual.some((item) => expected.some((wanted) =>
+      item.normalized.length >= 5 && item.normalized.includes(wanted.normalized),
+    ));
+    const score = exact ? 1 : phrase ? 0.96 : actual.reduce((best, item) => {
+      const wantedTokens = expected.flatMap((entry) => entry.normalized.match(/[\\p{L}\\p{N}]{2,}/gu) || []);
+      const actualTokens = item.normalized.match(/[\\p{L}\\p{N}]{2,}/gu) || [];
+      const overlap = wantedTokens.filter((token) => actualTokens.some((other) => other === token)).length;
+      return Math.max(best, wantedTokens.length ? overlap / wantedTokens.length : 0);
+    }, 0);
+    const yearConflict = Boolean(anime.year && candidate.year && anime.year !== candidate.year);
+    const accepted = !yearConflict && (exact || phrase);
+    const reason = yearConflict ? `year mismatch: AniList ${anime.year}, AnimeGO ${candidate.year}`
+      : exact ? "exact normalized title"
+      : phrase ? "complete title phrase found"
+      : score >= 0.6 ? "close candidate, confirmation required"
+      : "no safe title match";
+    return { title: candidate.title, externalId: candidate.externalId, url: candidate.url,
+      score: Number(score.toFixed(3)), reason, accepted };
+  }).sort((left, right) => right.score - left.score);
+}
+
 export function matchStreamingSearchTitle(
   anime: AnimeIdentity,
   candidates: StreamingTitle[],
@@ -106,6 +146,42 @@ function identityKey(anime: AnimeIdentity): string {
   return anime.externalIds.anilist
     ? "anilist:" + anime.externalIds.anilist
     : anime.id;
+}
+
+export async function debugAnimeGoSearch(input: string | AnimeIdentity) {
+  const anime: AnimeIdentity = typeof input === "string"
+    ? { id: "debug:animego", titles: { romaji: input, synonyms: [] }, externalIds: {} }
+    : input;
+  const queries = animeTitles(anime);
+  const attempts: Array<{ query: string; candidates: StreamingTitle[]; matches: ReturnType<typeof explainAnimeGoSearchMatches> }> = [];
+  for (const query of queries) {
+    if (query.trim().length < 2) continue;
+    try {
+      const result = await animeGo.search({ query, page: 1 });
+      attempts.push({ query, candidates: result.items, matches: explainAnimeGoSearchMatches(anime, result.items) });
+    } catch (error) {
+      attempts.push({ query, candidates: [], matches: [] });
+      console.warn("[AnimeGO debug] request failed", { query, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  const report = {
+    titlesUsed: { ...anime.titles, externalIds: anime.externalIds, year: anime.year ?? null },
+    attempts: attempts.map(({ query, candidates, matches }) => ({
+      query, resultCount: candidates.length, matches,
+    })),
+  };
+  if (import.meta.env.DEV) {
+    console.groupCollapsed("[AnimeGO debug] " + (anime.titles.english || anime.titles.russian || anime.titles.romaji || "search"));
+    console.info("Title variants", report.titlesUsed);
+    console.table(attempts.flatMap((attempt) => attempt.matches.map((match) => ({ query: attempt.query, ...match }))));
+    console.info("Full report", report);
+    console.groupEnd();
+  }
+  return report;
+}
+
+if (import.meta.env.DEV && typeof window !== "undefined") {
+  (window as Window & { debugAnimeGoSearch?: typeof debugAnimeGoSearch }).debugAnimeGoSearch = debugAnimeGoSearch;
 }
 
 async function searchProviderId(
