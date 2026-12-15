@@ -279,12 +279,12 @@ function animeGoSimilarity(query, candidate) {
 
 export function inspectAnimeGoSearchHtml(html) {
   const source = String(html || "");
-  const animeLinks = [...source.matchAll(/<a\\b[^>]*href\\s*=\\s*(?:"([^"]+)"|'([^']+)'|([^\\s>]+))[^>]*>([\\s\\S]*?)<\\/a>/gi)]
+  const animeLinks = [...source.matchAll(/<a\b[^>]*href\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))[^>]*>([\s\S]*?)<\/a>/gi)]
     .map((match) => {
       const href = decodeHtml(match[1] || match[2] || match[3] || "");
       let pathname = "";
       try { pathname = new URL(href, SITE).pathname; } catch {}
-      if (!/^\\/anime\\/[^/]+\\/?$/u.test(pathname)) return null;
+      if (!/^\/anime\/[^/]+\/?$/u.test(pathname)) return null;
       const slug = pathname.split("/").filter(Boolean).at(-1) || "";
       const title = attr(match[0].slice(0, match[0].indexOf(">") + 1), "title") || stripTags(match[4]) || slug;
       return { title, url: safeUrl(href), slug };
@@ -300,9 +300,9 @@ export function inspectAnimeGoSearchHtml(html) {
 
 export function parseAnimeGoSearch(html) {
   const source = String(html || "");
-  const divTags = [...source.matchAll(/<div\\b[^>]*>/gi)];
+  const divTags = [...source.matchAll(/<div\b[^>]*>/gi)];
   const cardStarts = divTags
-    .filter((match) => attr(match[0], "class").split(/\\s+/).includes("ani-grid__item"))
+    .filter((match) => attr(match[0], "class").split(/\s+/).includes("ani-grid__item"))
     .map((match) => match.index);
   const results = [];
   const seen = new Set();
@@ -311,20 +311,20 @@ export function parseAnimeGoSearch(html) {
     const selectedUrl = safeUrl(href);
     if (!selectedUrl || seen.has(selectedUrl)) return;
     const pathname = new URL(selectedUrl).pathname;
-    if (!/^\\/anime\\/[^/]+\\/?$/u.test(pathname)) return;
+    if (!/^\/anime\/[^/]+\/?$/u.test(pathname)) return;
     const slug = pathname.split("/").filter(Boolean).at(-1) || "";
-    if (/^(top-250|ongoing|random|season-\\d{4})$/i.test(slug)) return;
+    if (/^(top-250|ongoing|random|season-\d{4})$/i.test(slug)) return;
     const anchorTag = anchorMatch[0].slice(0, anchorMatch[0].indexOf(">") + 1);
-    const image = card.match(/<img\\b[^>]*>/i)?.[0] || "";
-    const titleFromSlug = slug.replace(/-\\d+$/, "").replace(/[-_]+/g, " ").trim();
+    const image = card.match(/<img\b[^>]*>/i)?.[0] || "";
+    const titleFromSlug = slug.replace(/-\d+$/, "").replace(/[-_]+/g, " ").trim();
     const title = attr(anchorTag, "title") || attr(image, "alt") || stripTags(anchorMatch[2]) || titleFromSlug;
     if (!title || title.length < 2) return;
 
     const aliases = [...new Set([
       attr(image, "alt"),
-      ...[...card.matchAll(/<a\\b[^>]*>/gi)].map((entry) => attr(entry[0], "title")),
+      ...[...card.matchAll(/<a\b[^>]*>/gi)].map((entry) => attr(entry[0], "title")),
     ].filter((alias) => alias && alias !== title))];
-    const yearMatch = (slug + " " + stripTags(card)).match(/\\b(19|20)\\d{2}\\b/);
+    const yearMatch = (slug + " " + stripTags(card)).match(/\b(19|20)\d{2}\b/);
     const formatText = stripTags(card);
     const format = /фильм|movie/i.test(formatText) ? "MOVIE"
       : /ova/i.test(formatText) ? "OVA"
@@ -348,11 +348,11 @@ export function parseAnimeGoSearch(html) {
   // Preferred parser for the known catalog-card structure.
   for (let index = 0; index < cardStarts.length; index += 1) {
     const card = source.slice(cardStarts[index], cardStarts[index + 1] ?? source.length);
-    const anchors = [...card.matchAll(/<a\\b[^>]*>([\\s\\S]*?)<\\/a>/gi)];
+    const anchors = [...card.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)];
     for (const anchor of anchors) {
       const openingTag = anchor[0].slice(0, anchor[0].indexOf(">") + 1);
       const href = attr(openingTag, "href");
-      if (/^\\/anime\\/[^/]+\\/?$/u.test(new URL(safeUrl(href) || SITE).pathname)) {
+      if (/^\/anime\/[^/]+\/?$/u.test(new URL(safeUrl(href) || SITE).pathname)) {
         addCard(card, anchor, href);
         if (results.length && seen.has(safeUrl(href))) break;
       }
@@ -362,14 +362,14 @@ export function parseAnimeGoSearch(html) {
   // Fallback for changed templates: catalog links are still useful even if
   // AnimeGO renames/removes ani-grid__item and its child card classes.
   if (!results.length) {
-    const anchors = [...source.matchAll(/<a\\b[^>]*>([\\s\\S]*?)<\\/a>/gi)];
+    const anchors = [...source.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)];
     for (let index = 0; index < anchors.length; index += 1) {
       const anchor = anchors[index];
       const openingTag = anchor[0].slice(0, anchor[0].indexOf(">") + 1);
       const href = attr(openingTag, "href");
       let pathname = "";
       try { pathname = new URL(safeUrl(href) || SITE).pathname; } catch {}
-      if (!/^\\/anime\\/[^/]+\\/?$/u.test(pathname)) continue;
+      if (!/^\/anime\/[^/]+\/?$/u.test(pathname)) continue;
       const start = Math.max(0, anchor.index - 1800);
       const end = Math.min(source.length, (anchors[index + 1]?.index ?? anchor.index + 1800) + 1000);
       addCard(source.slice(start, end), anchor, href);
