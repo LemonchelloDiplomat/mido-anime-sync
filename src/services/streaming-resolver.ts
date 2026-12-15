@@ -75,7 +75,7 @@ function hasExactMalIdentity(candidate: StreamingTitle, malId: string | null): b
   return Boolean(malId && candidate.identity?.externalIds.myanimelist === malId);
 }
 
-/** Match only a confirmed MAL identity or an exact normalized title with a compatible year. */
+/** Accept only a confirmed MAL identity or a safe normalized title match with a compatible year. */
 export function explainAnimeGoSearchMatches(
   anime: AnimeIdentity,
   candidates: StreamingTitle[],
