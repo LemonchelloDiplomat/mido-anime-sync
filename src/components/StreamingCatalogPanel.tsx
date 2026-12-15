@@ -71,8 +71,8 @@ async function findEpisode(anime:AnimeIdentity,preferred:PlaybackProviderPrefere
   return null;
 }
 
-export function StreamingCatalogPanel({onImport,locale="ru"}:Props) {
-  const [query,setQuery]=useState("");
+export function StreamingCatalogPanel({query:initialQuery="",onImport,locale="ru"}:Props) {
+  const [query,setQuery]=useState(initialQuery);
   const [grid,setGrid]=useState<GridMode>(readGrid);
   const [filtersOpen,setFiltersOpen]=useState(true);
   const [genres,setGenres]=useState<string[]>([]);
