@@ -4245,7 +4245,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       {searchPageOpen && (
         <div className="search-page mido-catalog-page">
           <Suspense fallback={<div className="empty-state">Загружаем каталог...</div>}>
-            <StreamingCatalogPanel query={pendingWatchEvent?.title ?? ""} onImport={addCatalogAnime} locale={appLocale} />
+            <StreamingCatalogPanel query={pendingWatchEvent?.title ?? ""} onImport={addCatalogAnime} isInLibrary={(anime) => library.some((item) => sharesAnimeIdentity(anime, item.anime))} locale={appLocale} />
           </Suspense>
         </div>
       )}
