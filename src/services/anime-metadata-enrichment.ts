@@ -60,7 +60,7 @@ function titleSet(anime: AnimeIdentity): Set<string> {
     .map(normalizeAnimeTitle).filter(Boolean));
 }
 
-function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
+function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity, exactIdService?: ServiceId) {
   const sourceTitles = titleSet(source);
   const candidateTitles = titleSet(candidate);
   const exactTitle = [...sourceTitles].some((title) => candidateTitles.has(title));
@@ -68,8 +68,13 @@ function evaluateCandidate(source: AnimeIdentity, candidate: AnimeIdentity) {
   const candidateIds = getIdentityExternalIds(candidate);
   const sourceMalId = sourceIds.myanimelist?.trim();
   const candidateMalId = candidateIds.myanimelist?.trim();
-  const exactExternalId = (Object.keys(sourceIds) as ServiceId[]).some((service) =>
-    Boolean(sourceIds[service]?.trim() && sourceIds[service]?.trim() === candidateIds[service]?.trim())
+  // Only the ID of the catalogue currently being queried is an exact bridge.
+  // A shared MAL ID across different catalogues remains review-only because
+  // MAL can group entries that another provider splits into separate seasons.
+  const exactExternalId = Boolean(
+    exactIdService &&
+    sourceIds[exactIdService]?.trim() &&
+    sourceIds[exactIdService]?.trim() === candidateIds[exactIdService]?.trim()
   );
   const sharedMalId = Boolean(sourceMalId && candidateMalId && sourceMalId === candidateMalId);
   const similarity = Math.max(0, ...[...sourceTitles].flatMap((left) =>
@@ -202,7 +207,7 @@ export async function discoverExternalIdEnrichment(
         // to stop querying aliases. Keep every result from that response so
         // same-title season ambiguity is still detected below.
         const hasStrongMatch = [...found.values()].some((row) =>
-          evaluateCandidate(searchIdentity, row)?.automaticEligible
+          evaluateCandidate(searchIdentity, row, provider.service)?.automaticEligible
         );
         if (hasStrongMatch) break;
       } catch (error) {
@@ -215,7 +220,7 @@ export async function discoverExternalIdEnrichment(
     }
 
     for (const [externalId, row] of found) {
-      const evaluation = evaluateCandidate(searchIdentity, row);
+      const evaluation = evaluateCandidate(searchIdentity, row, provider.service);
       if (!evaluation) continue;
       candidates.push({
         provider: provider.service,
@@ -240,7 +245,7 @@ export function applyApprovedMetadataEnrichment(
   approved: boolean,
 ): AnimeIdentity {
   if (!approved) throw new Error("Обогащение внешнего ID требует явного подтверждения.");
-  if (!evaluateCandidate(target, candidate.anime)) {
+  if (!evaluateCandidate(target, candidate.anime, candidate.provider)) {
     throw new Error("Кандидат больше не проходит проверку идентичности. Обнови результаты обогащения.");
   }
   const candidateId = getIdentityExternalIds(candidate.anime)[candidate.provider]?.trim();
@@ -1160,7 +1165,7 @@ export async function discoverSharedCatalogueMatches(
       for (const title of catalogueTitles(candidate).slice(0, 1)) {
         for (const row of await search(title)) {
           const id = row.externalIds[provider.service]?.trim();
-          const evaluation = evaluateCandidate(candidate, row);
+          const evaluation = evaluateCandidate(candidate, row, provider.service);
           if (id && evaluation) {
             candidateIds.set(id, Math.max(candidateIds.get(id) ?? 0, evaluation.score));
             if (evaluation.automaticEligible) candidateStrongIds.add(id);
