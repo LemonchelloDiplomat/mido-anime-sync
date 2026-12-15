@@ -878,6 +878,8 @@ export async function browseAniListAnime(
   if (cached && cached.expiresAt > Date.now()) return structuredClone(cached.result);
   if (cached) browseCache.delete(cacheKey);
   let response: Response;
+  const timeoutSignal = AbortSignal.timeout(20_000);
+  const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
   try {
     response = await withCatalogueRateLimit(
       "anilist",
@@ -897,14 +899,17 @@ export async function browseAniListAnime(
             sort: [filters.sort ?? "POPULARITY_DESC"],
           },
         }),
-        ...(signal ? { signal } : {}),
+        signal: requestSignal,
       }),
       (result) => result.status,
       (result) => result.headers.get("Retry-After"),
-      signal,
+      requestSignal,
     );
   } catch (error) {
-    if (error instanceof Error && error.name === "AbortError") throw error;
+    if (signal?.aborted) throw error;
+    if (timeoutSignal.aborted) {
+      throw new Error("AniList не ответил за 20 секунд. Проверь соединение и повтори загрузку каталога.");
+    }
     const detail = error instanceof Error ? error.message : "неизвестная сетевая ошибка";
     throw new Error(
       `Не удалось подключиться к AniList GraphQL. Проверь интернет, доступ WebView2 к graphql.anilist.co и настройки сети/CORS. Подробности: ${detail}`,
