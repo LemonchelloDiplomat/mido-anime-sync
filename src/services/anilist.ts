@@ -7,6 +7,41 @@ import type { CatalogMetadataProvider } from "./catalog-provider.js";
 import { withCatalogueRateLimit } from "./catalogue-request-queue.js";
 
 const ANILIST_ENDPOINT = "https://graphql.anilist.co";
+const BROWSE_QUERY = `
+  query BrowseAnime($search: String, $page: Int!, $perPage: Int!, $genres: [String], $format: MediaFormat, $status: MediaStatus, $year: Int, $sort: [MediaSort]!) {
+    Page(page: $page, perPage: $perPage) {
+      pageInfo { hasNextPage total }
+      media(search: $search, genre_in: $genres, format: $format, status: $status, seasonYear: $year, type: ANIME, sort: $sort, isAdult: false) {
+        id
+        idMal
+        title { romaji english native }
+        synonyms
+        format
+        status
+        episodes
+        seasonYear
+        startDate { year month day }
+        averageScore
+        description
+        endDate { year month day }
+        season
+        duration
+        countryOfOrigin
+        source
+        bannerImage
+        meanScore
+        popularity
+        favourites
+        tags { name rank isGeneralSpoiler isMediaSpoiler isAdult category }
+        studios { nodes { id name isAnimationStudio } }
+        staff { edges { role node { id name { full } } } }
+        genres
+        coverImage { extraLarge large }
+      }
+    }
+  }
+`;
+
 const SEARCH_QUERY = `
   query SearchAnime($search: String!, $page: Int!, $perPage: Int!) {
     Page(page: $page, perPage: $perPage) {
@@ -95,6 +130,7 @@ interface AniListSearchResponse {
   data?: {
     Page?: {
       media?: AniListMedia[];
+      pageInfo?: { hasNextPage?: boolean; total?: number };
     };
   };
   errors?: Array<{ message?: string }>;
@@ -793,5 +829,67 @@ export async function fetchAniListAnimeDetails(
         relationType: edge.relationType,
         anime: mapMedia(edge.node),
       })),
+  };
+}
+
+export interface AniListBrowseFilters {
+  query?: string;
+  page?: number;
+  perPage?: number;
+  genres?: string[];
+  format?: "TV" | "MOVIE" | "OVA" | "ONA" | "SPECIAL";
+  status?: "RELEASING" | "FINISHED" | "NOT_YET_RELEASED";
+  year?: number;
+  sort?: "POPULARITY_DESC" | "SCORE_DESC" | "START_DATE_DESC" | "TRENDING_DESC";
+}
+
+export interface AniListBrowseResult {
+  items: AnimeIdentity[];
+  page: number;
+  hasNextPage: boolean;
+  total: number;
+}
+
+/** Public discovery feed. It is independent from the user's personal library. */
+export async function browseAniListAnime(
+  filters: AniListBrowseFilters = {},
+  signal?: AbortSignal,
+): Promise<AniListBrowseResult> {
+  const page = Math.max(1, Math.floor(filters.page ?? 1));
+  const perPage = Math.max(12, Math.min(30, Math.floor(filters.perPage ?? 24)));
+  const response = await withCatalogueRateLimit(
+    "anilist",
+    () => fetch(ANILIST_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        query: BROWSE_QUERY,
+        variables: {
+          search: filters.query?.trim().length ? filters.query.trim().slice(0, 100) : null,
+          page,
+          perPage,
+          genres: filters.genres?.length ? filters.genres : null,
+          format: filters.format ?? null,
+          status: filters.status ?? null,
+          year: filters.year ?? null,
+          sort: [filters.sort ?? "POPULARITY_DESC"],
+        },
+      }),
+      ...(signal ? { signal } : {}),
+    }),
+    (result) => result.status,
+    (result) => result.headers.get("Retry-After"),
+    signal,
+  );
+  if (response.status === 429) throw new Error("AniList временно ограничил частоту запросов. Попробуй через минуту.");
+  if (!response.ok) throw new Error(`AniList вернул ошибку HTTP ${response.status}.`);
+  const payload = (await response.json()) as AniListSearchResponse;
+  if (payload.errors?.length) throw new Error(payload.errors[0]?.message ?? "AniList не смог загрузить каталог.");
+  const pageData = payload.data?.Page;
+  return {
+    items: (pageData?.media ?? []).map(mapMedia),
+    page,
+    hasNextPage: Boolean(pageData?.pageInfo?.hasNextPage),
+    total: Number(pageData?.pageInfo?.total) || 0,
   };
 }
