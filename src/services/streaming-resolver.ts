@@ -61,7 +61,7 @@ function normalizedTitle(value: string): string {
 
 function animeTitles(anime: AnimeIdentity): string[] {
   // AniList may expose the provider's catalog title only as native/Russian text
-  // or in synonyms. Keep all primary title forms before a bounded synonym tail.
+  // or in synonyms. Search every available title variant, with primary forms first.
   return [...new Set([
     anime.titles.romaji,
     anime.titles.english,
