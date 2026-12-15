@@ -10,6 +10,8 @@ import type {
 import { getPlaybackFallbackEnabled, getPlaybackProviderOrder, type PlaybackProviderPreference } from "./catalog-preferences.js";
 
 export type PlaybackSourceId = PlaybackProviderPreference;
+export type KnownCrossServiceIds = { mal: string | null; shikimori: string | null };
+
 export type ResolvedStreamingIds = {
   animego: string | null;
   yummyanime: string | null;
@@ -73,6 +75,13 @@ export function matchStreamingSearchTitle(
 function createRequestSignal(signal?: AbortSignal): AbortSignal {
   const timeout = AbortSignal.timeout(RESOLUTION_TIMEOUT_MS);
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+export function getKnownCrossServiceIds(anime: AnimeIdentity): KnownCrossServiceIds {
+  return {
+    mal: anime.externalIds.myanimelist ?? null,
+    shikimori: anime.externalIds.shikimori ?? null,
+  };
 }
 
 function identityKey(anime: AnimeIdentity): string {
@@ -145,8 +154,7 @@ export function resolveStreamingIds(
       animego,
       yummyanime,
       anixart: anime.externalIds.anixart ?? null,
-      mal: anime.externalIds.myanimelist ?? null,
-      shikimori: anime.externalIds.shikimori ?? null,
+      ...getKnownCrossServiceIds(anime),
     };
   })();
   idCache.set(key, task);
@@ -174,7 +182,7 @@ export function isDirectMediaUrl(value: string): boolean {
   try {
     const url = new URL(value);
     if (url.protocol !== "https:" && url.protocol !== "http:") return false;
-    return /\\.(mp4|m4v|webm|m3u8)(?:$|[?#])/i.test(url.href);
+    return /\\.(mp4|m4v|webm)(?:$|[?#])/i.test(url.href);
   } catch {
     return false;
   }
