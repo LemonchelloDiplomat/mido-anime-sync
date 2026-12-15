@@ -18,6 +18,8 @@ export type ResolvedStreamingIds = {
   shikimori: string | null;
 };
 
+export type ResolveEpisodePlayerOptions = { signal?: AbortSignal; excludeSources?: PlaybackSourceId[] };
+
 export type EpisodePlayerResult = {
   url: string;
   source: PlaybackSourceId;
@@ -168,7 +170,7 @@ async function getProviderDetails(
   return task;
 }
 
-function isDirectMediaUrl(value: string): boolean {
+export function isDirectMediaUrl(value: string): boolean {
   try {
     const url = new URL(value);
     if (url.protocol !== "https:" && url.protocol !== "http:") return false;
@@ -224,8 +226,9 @@ export async function resolveEpisodePlayer(
   anime: AnimeIdentity,
   episodeNumber: number,
   preferredSource: PlaybackSourceId,
-  signal?: AbortSignal,
+  options: ResolveEpisodePlayerOptions = {},
 ): Promise<EpisodePlayerResult> {
+  const { signal, excludeSources = [] } = options;
   if (!Number.isSafeInteger(episodeNumber) || episodeNumber < 1) {
     throw new Error("Укажи корректный номер серии.");
   }
@@ -236,6 +239,7 @@ export async function resolveEpisodePlayer(
   const errors: string[] = [];
 
   for (const source of order) {
+    if (excludeSources.includes(source)) continue;
     if (signal?.aborted) throw new DOMException("Запрос отменён.", "AbortError");
     if (source === "anixart") {
       errors.push(ANIXART_UNAVAILABLE);
