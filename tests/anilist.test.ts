@@ -16,6 +16,7 @@ const sampleMedia = {
   seasonYear: 2023,
   startDate: { year: 2023, month: 9, day: 29 },
   averageScore: 91,
+  description: "<p>A quiet <strong>journey</strong> begins.</p>",
   genres: ["Приключения", "Драма", "Фэнтези"],
   coverImage: {
     extraLarge: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx154587-abc.jpg",
@@ -70,6 +71,7 @@ describe("AniList catalogue search", () => {
       posterUrl: sampleMedia.coverImage.extraLarge,
       posterSource: "AniList",
       averageScore: 9.1,
+      synopsis: "A quiet journey begins.",
       startDate: "2023-09-29",
       releaseStatus: "RELEASED",
     });
@@ -201,6 +203,7 @@ describe("AniList public catalog discovery", () => {
     const fallbackBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body));
     expect(fallbackBody.query).toContain("BrowseAnimeFallback");
     expect(fallbackBody.query).not.toContain("staff");
+    expect(fallbackBody.query).toContain("description");
     expect(result).toMatchObject({ total: 8123, hasNextPage: true });
     expect(result.items).toHaveLength(1);
   });
