@@ -6378,8 +6378,11 @@ body {
   width: 100%;
   min-width: 0;
   min-height: 100%;
+  max-height: calc(100vh - 120px);
   padding: clamp(16px, 2.4vw, 34px);
-  overflow: visible;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   color: #f0edf7;
   background: #111019;
 }
