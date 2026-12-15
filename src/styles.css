@@ -6261,3 +6261,8 @@ body {
 @media(max-width:980px) { .mido-catalog { padding:24px 20px 40px; } .mido-catalog-layout { grid-template-columns:220px minmax(0,1fr); } .mido-anime-grid.mode-compact { grid-template-columns:repeat(4,minmax(0,1fr)); } .mido-anime-grid.mode-standard { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:720px) { .mido-catalog-header { align-items:flex-start; flex-direction:column; } .mido-catalog-header-meta { justify-items:start; } .mido-catalog-layout { grid-template-columns:1fr; } .mido-catalog-filters { position:static; max-height:none; } .mido-anime-grid.mode-compact { grid-template-columns:repeat(3,minmax(0,1fr)); } .mido-anime-grid.mode-detailed { grid-template-columns:1fr; } .mido-catalog-toolbar { flex-wrap:wrap; } .mido-catalog-search { flex-basis:100%; } }
 @media(max-width:480px) { .mido-catalog { padding:18px 12px 30px; } .mido-catalog-header h1 { font-size:24px; } .mido-anime-grid.mode-standard { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; } .mido-anime-grid.mode-compact { grid-template-columns:repeat(2,minmax(0,1fr)); } .mido-detail-hero { grid-template-columns:90px minmax(0,1fr); gap:12px; } .mido-detail-hero>img { width:90px; } .mido-detail-hero h2 { font-size:16px; } .mido-catalog-detail-modal { padding:15px; } }
+
+
+.mido-source-select { display:grid; gap:3px; min-width:132px; color:#8f899f; font-size:9px; }
+.mido-source-select select { width:100%; height:34px; padding:0 9px; color:#e2d9f5; background:#211e2b; border:1px solid #393247; border-radius:8px; font:inherit; font-size:10px; }
+@media(max-width:720px) { .mido-source-select { flex:1; } }
