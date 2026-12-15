@@ -1,0 +1,262 @@
+import type { AnimeIdentity } from "../core/types.js";
+import { AnimeGoCatalogProvider } from "./animego.js";
+import { getYummyAnimeTitle, searchYummyAnime } from "./yummyanime-api.js";
+import type {
+  StreamingSearchResult,
+  StreamingTitle,
+  StreamingTitleDetails,
+  StreamingVoice,
+} from "./streaming-provider.js";
+import type { PlaybackProviderPreference } from "./catalog-preferences.js";
+
+export type PlaybackSourceId = PlaybackProviderPreference;
+export type ResolvedStreamingIds = {
+  animego: string | null;
+  yummyanime: string | null;
+  anixart: string | null;
+  mal: string | null;
+  shikimori: string | null;
+};
+
+export type EpisodePlayerResult = {
+  url: string;
+  source: PlaybackSourceId;
+  episodeNumber: number;
+  voices: StreamingVoice[];
+  selectedVoice: StreamingVoice;
+  playerType: "iframe" | "direct";
+};
+
+const animeGo = new AnimeGoCatalogProvider();
+const idCache = new Map<string, Promise<ResolvedStreamingIds>>();
+const titleCache = new Map<string, Promise<StreamingTitleDetails>>();
+const RESOLUTION_TIMEOUT_MS = 18_000;
+const ANIXART_UNAVAILABLE = "Anixart playback is not available in this build: its former web/CVH adapter was removed and no supported player API is currently integrated.";
+
+function normalizedTitle(value: string): string {
+  return value.normalize("NFKC").toLocaleLowerCase().replace(/[\\p{P}\\p{S}\\s]+/gu, "");
+}
+
+function animeTitles(anime: AnimeIdentity): string[] {
+  return [...new Set([
+    anime.titles.romaji,
+    anime.titles.english,
+    ...anime.titles.synonyms,
+  ].filter((value): value is string => Boolean(value?.trim())))].slice(0, 3);
+}
+
+function hasExactMalIdentity(candidate: StreamingTitle, malId: string | null): boolean {
+  return Boolean(malId && candidate.identity?.externalIds.myanimelist === malId);
+}
+
+/** Match only a confirmed MAL identity or an exact normalized title with a compatible year. */
+export function matchStreamingSearchTitle(
+  anime: AnimeIdentity,
+  candidates: StreamingTitle[],
+): StreamingTitle | null {
+  const malId = anime.externalIds.myanimelist ?? null;
+  const exactMal = candidates.find((candidate) => hasExactMalIdentity(candidate, malId));
+  if (exactMal) return exactMal;
+
+  const expectedTitles = new Set(animeTitles(anime).map(normalizedTitle).filter(Boolean));
+  if (!expectedTitles.size) return null;
+  return candidates.find((candidate) => {
+    if (anime.year && candidate.year && anime.year !== candidate.year) return false;
+    return [candidate.title, ...candidate.alternativeTitles]
+      .some((title) => expectedTitles.has(normalizedTitle(title)));
+  }) ?? null;
+}
+
+function createRequestSignal(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(RESOLUTION_TIMEOUT_MS);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+function identityKey(anime: AnimeIdentity): string {
+  return anime.externalIds.anilist
+    ? "anilist:" + anime.externalIds.anilist
+    : anime.id;
+}
+
+async function searchProviderId(
+  source: "animego" | "yummyanime",
+  anime: AnimeIdentity,
+  signal: AbortSignal,
+): Promise<string | null> {
+  const names = animeTitles(anime);
+  for (const query of names) {
+    if (query.trim().length < 2) continue;
+    const result: StreamingSearchResult = source === "animego"
+      ? await animeGo.search({ query, page: 1, signal })
+      : await searchYummyAnime(query, 1, signal);
+    const match = matchStreamingSearchTitle(anime, result.items);
+    if (match) return match.externalId;
+  }
+  return null;
+}
+
+async function resolveProviderId(
+  source: "animego" | "yummyanime",
+  anime: AnimeIdentity,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  const existing = anime.externalIds[source]?.trim();
+  if (existing) {
+    try {
+      if (source === "animego") await animeGo.getTitle(existing, signal);
+      else await getYummyAnimeTitle(existing, signal);
+      return existing;
+    } catch {
+      // A stale stored provider ID must not prevent title-based recovery.
+    }
+  }
+  return searchProviderId(source, anime, createRequestSignal(signal));
+}
+
+/**
+ * Resolve provider-native IDs lazily and cache the result for this app session.
+ * MAL is the cross-service identity bridge; a Shikimori ID is copied only when
+ * it is already present. AniList idMal is not assumed to equal a Shikimori ID.
+ */
+export function resolveStreamingIds(
+  anime: AnimeIdentity,
+  signal?: AbortSignal,
+): Promise<ResolvedStreamingIds> {
+  const key = identityKey(anime);
+  const cached = idCache.get(key);
+  if (cached) return cached;
+
+  const task = (async (): Promise<ResolvedStreamingIds> => {
+    const [animego, yummyanime] = await Promise.all([
+      resolveProviderId("animego", anime, signal),
+      resolveProviderId("yummyanime", anime, signal),
+    ]);
+    return {
+      animego,
+      yummyanime,
+      anixart: anime.externalIds.anixart ?? null,
+      mal: anime.externalIds.myanimelist ?? null,
+      shikimori: anime.externalIds.shikimori ?? null,
+    };
+  })();
+  idCache.set(key, task);
+  void task.catch(() => idCache.delete(key));
+  return task;
+}
+
+async function getProviderDetails(
+  source: "animego" | "yummyanime",
+  externalId: string,
+  signal: AbortSignal,
+): Promise<StreamingTitleDetails> {
+  const key = source + ":" + externalId;
+  const cached = titleCache.get(key);
+  if (cached) return cached;
+  const task = source === "animego"
+    ? animeGo.getTitle(externalId, signal)
+    : getYummyAnimeTitle(externalId, signal);
+  titleCache.set(key, task);
+  void task.catch(() => titleCache.delete(key));
+  return task;
+}
+
+function isDirectMediaUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+    return /\\.(mp4|m4v|webm|m3u8)(?:$|[?#])/i.test(url.href);
+  } catch {
+    return false;
+  }
+}
+
+async function resolveFromProvider(
+  source: "animego" | "yummyanime",
+  anime: AnimeIdentity,
+  episodeNumber: number,
+  signal: AbortSignal,
+): Promise<EpisodePlayerResult | null> {
+  const externalId = await resolveProviderId(source, anime, signal);
+  if (!externalId) return null;
+  const details = await getProviderDetails(source, externalId, signal);
+  const episode = details.seasons
+    .flatMap((season) => season.episodes)
+    .find((item) => item.number === episodeNumber);
+  if (!episode) return null;
+
+  let voices = episode.voiceTracks ?? [];
+  if (!voices.length && source === "animego") {
+    voices = await animeGo.getEpisodeVoices(episode.externalId, signal);
+  }
+  if (!voices.length) {
+    voices = details.voices.filter((voice) =>
+      !voice.episodeIds?.length || voice.episodeIds.includes(episode.externalId),
+    );
+  }
+  const selectedVoice = voices.find((voice) => Boolean(voice.playerUrl));
+  if (!selectedVoice?.playerUrl) return null;
+
+  return {
+    url: selectedVoice.playerUrl,
+    source,
+    episodeNumber,
+    voices,
+    selectedVoice,
+    playerType: isDirectMediaUrl(selectedVoice.playerUrl) ? "direct" : "iframe",
+  };
+}
+
+/**
+ * Tries the preferred source first, then the canonical fallback order.
+ * Anixart is explicitly skipped until a supported playback adapter exists.
+ * Each provider is requested only when reached; no full provider catalogs or
+ * season lists are fetched up front.
+ */
+export async function resolveEpisodePlayer(
+  anime: AnimeIdentity,
+  episodeNumber: number,
+  preferredSource: PlaybackSourceId,
+  signal?: AbortSignal,
+): Promise<EpisodePlayerResult> {
+  if (!Number.isSafeInteger(episodeNumber) || episodeNumber < 1) {
+    throw new Error("Укажи корректный номер серии.");
+  }
+  const order: PlaybackSourceId[] = [
+    preferredSource,
+    ...(["animego", "yummyanime", "anixart"] as const).filter((source) => source !== preferredSource),
+  ];
+  const errors: string[] = [];
+
+  for (const source of order) {
+    if (signal?.aborted) throw new DOMException("Запрос отменён.", "AbortError");
+    if (source === "anixart") {
+      errors.push(ANIXART_UNAVAILABLE);
+      continue;
+    }
+    try {
+      const result = await resolveFromProvider(source, anime, episodeNumber, createRequestSignal(signal));
+      if (result) return result;
+      errors.push(source === "animego"
+        ? "AnimeGO: тайтл, серия или дорожка плеера не найдены."
+        : "YummyAnime: тайтл, серия или дорожка плеера не найдены.");
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError" && signal?.aborted) throw error;
+      errors.push((source === "animego" ? "AnimeGO: " : "YummyAnime: ") +
+        (error instanceof Error ? error.message : "ошибка источника"));
+    }
+  }
+  throw new Error("Не удалось найти плеер для этой серии. " + errors.join(" "));
+}
+
+/** Test/session utility; never clears persisted library or account data. */
+export function clearStreamingResolverSessionCache(): void {
+  idCache.clear();
+  titleCache.clear();
+}
+
+export const streamingResolverCapabilities = {
+  animego: true,
+  yummyanime: true,
+  anixart: false,
+  anixartReason: ANIXART_UNAVAILABLE,
+} as const;
