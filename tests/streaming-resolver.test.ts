@@ -187,4 +187,64 @@ describe("streaming resolver identity matching", () => {
     }
   });
 
+  it("loads episode 2 continuation tracks instead of reusing episode 1 embeds", async () => {
+    clearStreamingResolverSessionCache();
+    const calls: string[] = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes("/api/animego/anime/16")) {
+        return new Response(JSON.stringify({
+          provider: "animego",
+          externalId: "16",
+          url: "https://animego.me/anime/shingeki-no-kyojin-16",
+          title: "Атака титанов",
+          alternativeTitles: ["Shingeki no Kyojin"],
+          seasons: [{
+            number: 1,
+            title: "Основной сезон",
+            episodes: [
+              { externalId: "31", number: 1, title: "To You, in 2000 Years", url: "https://animego.me/anime/shingeki-no-kyojin-16", seasonNumber: 1 },
+              { externalId: "32", number: 2, title: "That Day - The Fall of Shiganshina", url: "https://animego.me/anime/shingeki-no-kyojin-16", seasonNumber: 1 },
+            ],
+          }],
+          voices: [{
+            externalId: "1:AniBoom:1",
+            name: "AniDUB",
+            playerName: "AniBoom",
+            playerUrl: "https://aniboom.one/embed/episode-1",
+            episodeIds: ["31"],
+          }],
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url.includes("/api/animego/episode/16?")) {
+        return new Response(JSON.stringify({
+          voices: [{
+            externalId: "6:AniBoom:1",
+            name: "Студийная Банда",
+            playerName: "AniBoom",
+            playerUrl: "https://aniboom.one/embed/PQmM3xGXDlG?episode=2&translation=1&episodes=1",
+            episodeIds: ["32"],
+          }],
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      throw new Error("unexpected request " + url);
+    }) as typeof fetch;
+    try {
+      const result = await resolveEpisodePlayer(anime, 2, "animego", { animegoExternalId: "16" });
+      expect(result.episodeNumber).toBe(2);
+      expect(result.selectedVoice.name).toBe("Студийная Банда");
+      expect(result.url).toContain("episode=2");
+      expect(calls).toHaveLength(2);
+      expect(calls[0]).toContain("/api/animego/anime/16");
+      expect(calls[1]).toContain("/api/animego/episode/16?episode=2");
+      expect(calls[1]).toContain("episodeId=32");
+      expect(calls.some((url) => url.includes("/embed/episode-1"))).toBe(false);
+    } finally {
+      globalThis.fetch = originalFetch;
+      clearStreamingResolverSessionCache();
+    }
+  });
+
 });
