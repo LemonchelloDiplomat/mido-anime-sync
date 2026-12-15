@@ -93,8 +93,11 @@ export function StreamingCatalogPanel({onImport,locale="ru"}:Props) {
   const [episodeError,setEpisodeError]=useState("");
   const [playerMessage,setPlayerMessage]=useState("");
   const [player,setPlayer]=useState<Player|null>(null);
+  const [playerLoaded,setPlayerLoaded]=useState(false);
   const [fallbackBusy,setFallbackBusy]=useState(false);
   const preferred=getPlaybackProviderPreference();
+
+  useEffect(()=>{if(!player||playerLoaded)return;const timer=window.setTimeout(()=>{void retryFallback();},14000);return()=>window.clearTimeout(timer);},[player,playerLoaded]);
 
   const filters=useMemo<AniListBrowseFilters>(()=>({query:query.trim()||undefined,perPage:PAGE_SIZE,genres,format,status,year:year?Number(year):undefined,sort}),[query,genres,format,status,year,sort]);
 
@@ -126,7 +129,7 @@ export function StreamingCatalogPanel({onImport,locale="ru"}:Props) {
       const result=await findEpisode(selected,preferred,number,excluded);
       const voice=result?.voices.find(v=>v.playerUrl);
       if(!result||!voice?.playerUrl){setEpisodeError("Плеер или серия не найдены в доступных источниках.");return;}
-      setPlayer({url:voice.playerUrl,provider:result.provider,episode:number,voice:voice.name});
+      setPlayerLoaded(false);setPlayer({url:voice.playerUrl,provider:result.provider,episode:number,voice:voice.name});
       setPlayerMessage((preferred===result.provider?"Источник просмотра: ":"Приоритетный источник недоступен. Автоматически выбран: ")+providerName[result.provider]+".");
     }catch(reason){setEpisodeError(reason instanceof Error?reason.message:"Не удалось найти плеер.");}
     finally{setEpisodeBusy(null);}
@@ -184,7 +187,7 @@ export function StreamingCatalogPanel({onImport,locale="ru"}:Props) {
         <section className="mido-detail-playback"><div><h3>Смотреть в Mido</h3><p>Приоритет: {preferred==="animego"?"AnimeGO":preferred==="yummyanime"?"YummyAnime":"Anixart"}. Если серия недоступна, приложение проверит другой источник.</p></div>
           {episodeCount>0?<div className="mido-detail-episodes">{Array.from({length:Math.min(episodeCount,24)},(_,i)=>i+1).map(n=><button type="button" key={n} onClick={()=>void playEpisode(n)} disabled={episodeBusy!==null}>{episodeBusy===n?<LoaderCircle size={13} className="mido-spin"/>:<Play size={12}/>} Серия {n}</button>)}</div>:<p>Количество серий пока неизвестно.</p>}
           {episodeError&&<p className="mido-player-error" role="alert">{episodeError}</p>}{playerMessage&&<p className="mido-player-message" role="status">{playerMessage}</p>}
-          {player&&<div className="mido-player-frame"><div><strong>{titleOf(selected)} · Серия {player.episode}</strong><span>{providerName[player.provider]} · {player.voice}</span><button type="button" onClick={()=>void retryFallback()} disabled={fallbackBusy}>{fallbackBusy?"Ищем...":"Попробовать другой источник"}</button></div><iframe key={player.url} src={player.url} title={titleOf(selected)+" episode "+player.episode} allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/></div>}
+          {player&&<div className="mido-player-frame"><div><strong>{titleOf(selected)} · Серия {player.episode}</strong><span>{providerName[player.provider]} · {player.voice}</span><button type="button" onClick={()=>void retryFallback()} disabled={fallbackBusy}>{fallbackBusy?"Ищем...":"Попробовать другой источник"}</button></div><iframe key={player.url} src={player.url} title={titleOf(selected)+" episode "+player.episode} allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" onLoad={()=>setPlayerLoaded(true)} onError={()=>void retryFallback()}/></div>}
           {preferred==="anixart"&&<small className="mido-detail-message">Anixart сейчас доступен для импорта личных списков, но его каталог и веб-плеер не подключены. Воспроизведение проверяется через AnimeGO и YummyAnime.</small>}
         </section>
       </section>
