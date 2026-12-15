@@ -68,7 +68,7 @@ import { reconcileUnfinishedSyncOperations } from "./core/sync-recovery.js";
 import { mergeSharedMetadataIntoProviderMetadata } from "./core/shared-entry-metadata.js";
 import { reconcileInterruptedSyncSessions } from "./core/sync-session-recovery.js";
 import { mergeAnimeMetadata } from "./core/anime-metadata.js";
-import { autoEnrichAnimeMetadata, createCatalogueLookupSession, createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "./services/anime-metadata-enrichment.js";
+import { autoEnrichAnimeMetadata, createCatalogueLookupSession, createDefaultMetadataLookupProviders, createLocalCatalogueLookupProvider, discoverSharedCatalogueMatches } from "./services/anime-metadata-enrichment.js";
 import { getIdentityExternalIds } from "./core/catalog-identity.js";
 import { getProviderLabel, getProviderServiceId } from "./core/provider-capabilities.js";
 import { createWatchSourceEntry, findExactAnimeTitleMatches, validateWatchEvent, type WatchEvent } from "./core/watch-events.js";
@@ -1381,11 +1381,13 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
     try {
       const currentItems = await db.getAll();
       const identities = currentItems.map((item) => item.anime);
-      const providers = createDefaultMetadataLookupProviders();
+      const providers = createDefaultMetadataLookupProviders([
+        createLocalCatalogueLookupProvider("anixart", identities),
+      ]);
       const catalogueSession = createCatalogueLookupSession();
       const targets = identities.filter((anime) => {
         const ids = getIdentityExternalIds(anime);
-        const missingCatalogIds = ["anilist", "myanimelist", "shikimori", "yummyanime"]
+        const missingCatalogIds = ["anilist", "myanimelist", "shikimori", "yummyanime", "anixart"]
           .some((provider) => !ids[provider as keyof typeof ids]?.trim());
         const missingMetadata = !anime.format || anime.format === "UNKNOWN" ||
           anime.episodes == null || !anime.synopsis?.trim() || !anime.posterUrl ||
@@ -1414,7 +1416,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       let failed = 0;
       const total = targets.length;
       setMetadataProgress({
-        provider: "AniList · MAL · Shikimori · AnimeGO · YummyAnime",
+        provider: "AniList · MAL · Shikimori · AnimeGO · YummyAnime · Anixart",
         completed: 0,
         total,
         matched: 0,
@@ -1437,7 +1439,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           } finally {
             completed += 1;
             setMetadataProgress({
-              provider: "AniList · MAL · Shikimori · AnimeGO · YummyAnime",
+              provider: "AniList · MAL · Shikimori · AnimeGO · YummyAnime · Anixart",
               completed,
               total,
               matched,
