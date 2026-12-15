@@ -696,6 +696,63 @@ describe("AnimeGO public catalog adapter", () => {
     });
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
+  it("loads continuation player embeds for the selected AnimeGO episode", async () => {
+    const continuationPayload = {
+      status: "success",
+      data: {
+        numVideos: 6,
+        isWatched: true,
+        bookmarks: false,
+        content: `
+          <button data-player="//aniboom.one/embed/PQmM3xGXDlG?episode=2&amp;translation=1&amp;episodes=1"
+                  data-provider="24" data-provider-slug="aniboom"
+                  data-ptranslation="6" data-translation-id="6"
+                  data-provider-title="AniBoom" data-translation-title="Студийная Банда">AniBoom</button>
+          <button data-player="//kodikplayer.com/seria/9903/hash/720p?translations=false&amp;min_age=18"
+                  data-provider="19" data-provider-slug="kodik"
+                  data-ptranslation="2" data-translation-id="2"
+                  data-provider-title="Kodik" data-translation-title="AniLibria">Kodik</button>
+        `,
+      },
+    };
+    const fetcher = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      async json() { return continuationPayload; },
+      async text() { return ""; },
+    }));
+    const deps = { request: fetcher, sendJson(res: ReturnType<typeof responseCapture>, status: number, body: unknown) { res.writeHead(status); res.end(JSON.stringify(body)); } };
+    const response = responseCapture();
+    await handleAnimeGoRequest(
+      { method: "GET" },
+      response,
+      new URL("http://127.0.0.1/api/animego/episode/16?episode=2&episodeId=32&referer=https%3A%2F%2Fanimego.me%2Fanime%2Fshingeki-no-kyojin-16"),
+      deps,
+    );
+    expect(response.status).toBe(200);
+    expect(response.json().voices).toMatchObject([
+      {
+        name: "Студийная Банда",
+        playerName: "AniBoom",
+        playerUrl: "https://aniboom.one/embed/PQmM3xGXDlG?episode=2&translation=1&episodes=1",
+        episodeIds: ["32"],
+      },
+      {
+        name: "AniLibria",
+        playerName: "Kodik",
+        episodeIds: ["32"],
+      },
+    ]);
+    expect(fetcher).toHaveBeenCalledWith(
+      "https://animego.me/player/16/continuation/2",
+      expect.objectContaining({ headers: expect.objectContaining({
+        Accept: "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+        Referer: "https://animego.me/anime/shingeki-no-kyojin-16",
+      }) }),
+    );
+  });
+
   it("loads player embeds for an individual episode through the local proxy", async () => {
     const payload = {
       data: {
