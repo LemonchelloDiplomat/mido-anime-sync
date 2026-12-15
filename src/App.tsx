@@ -68,7 +68,7 @@ import { reconcileUnfinishedSyncOperations } from "./core/sync-recovery.js";
 import { mergeSharedMetadataIntoProviderMetadata } from "./core/shared-entry-metadata.js";
 import { reconcileInterruptedSyncSessions } from "./core/sync-session-recovery.js";
 import { mergeAnimeMetadata } from "./core/anime-metadata.js";
-import { autoEnrichAnimeMetadata, createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "./services/anime-metadata-enrichment.js";
+import { autoEnrichAnimeMetadata, createCatalogueLookupSession, createDefaultMetadataLookupProviders, discoverSharedCatalogueMatches } from "./services/anime-metadata-enrichment.js";
 import { getIdentityExternalIds } from "./core/catalog-identity.js";
 import { getProviderLabel, getProviderServiceId } from "./core/provider-capabilities.js";
 import { createWatchSourceEntry, findExactAnimeTitleMatches, validateWatchEvent, type WatchEvent } from "./core/watch-events.js";
@@ -1382,6 +1382,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
       const currentItems = await db.getAll();
       const identities = currentItems.map((item) => item.anime);
       const providers = createDefaultMetadataLookupProviders();
+      const catalogueSession = createCatalogueLookupSession();
       const targets = identities.filter((anime) => {
         const ids = getIdentityExternalIds(anime);
         const missingCatalogIds = ["anilist", "myanimelist", "shikimori", "yummyanime"]
@@ -1425,7 +1426,7 @@ function App({ streamingRuntime }: { streamingRuntime: StreamingRuntime | null }
           const anime = targets[cursor++];
           if (!anime) continue;
           try {
-            const result = await autoEnrichAnimeMetadata(anime, providers);
+            const result = await autoEnrichAnimeMetadata(anime, providers, catalogueSession);
             if (result.changed) {
               await db.updateAnimeMetadata(anime.id, result.anime);
               matched += 1;
