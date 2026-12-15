@@ -511,6 +511,28 @@ describe("AnimeGO public catalog adapter", () => {
     );
   });
 
+  it("retries the alternate AnimeGO search route when the primary route returns HTTP 200 without matching cards", async () => {
+    const alternateHtml = `
+      <div class="ani-grid__item">
+        <a title="Атака титанов" href="/anime/shingeki-no-kyojin-2013-16498">
+          <img alt="Атака титанов" src="/attack-on-titan.jpg">
+        </a>
+      </div>`;
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, async text() { return "<html><body>Пустая выдача</body></html>"; } })
+      .mockResolvedValueOnce({ ok: true, status: 200, async text() { return alternateHtml; } });
+    const response = responseCapture();
+    await handleAnimeGoRequest(
+      { method: "GET" }, response,
+      new URL("http://127.0.0.1/api/animego/search?q=" + encodeURIComponent("Атака титанов")),
+      { request: fetcher, sendJson(res: any, status: number, body: unknown) { res.writeHead(status); res.end(JSON.stringify(body)); } },
+    );
+    expect(response.status).toBe(200);
+    expect(response.json().items).toMatchObject([{ title: "Атака титанов", externalId: "shingeki-no-kyojin-2013-16498" }]);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(String(fetcher.mock.calls[1][0])).toContain("/search/all?");
+  });
+
   it("exposes AnimeGO movie player variants as a synthetic film episode", async () => {
     const filmHtml = '<link rel="canonical" href="https://animego.me/anime/naruto-posledniy-film-387"><h1>Наруто: Последний фильм</h1>';
     const playerPayload = { data: { content: '<button data-player="https://kodikplayer.com/seria/film387" data-translation-title="AniDUB" data-provider-title="Kodik" data-ptranslation="77">Play</button>' } };
