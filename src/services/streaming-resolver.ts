@@ -388,7 +388,9 @@ async function resolveFromProvider(
   // Retry the player endpoint only when the title-details response had no
   // usable voice URLs. This preserves recovery from a transient first failure.
   if (!voices.some((voice) => Boolean(voice.playerUrl)) && source === "animego") {
-    const episodeVoices = await animeGo.getEpisodeVoices(details.externalId, signal, details.url);
+    const episodeVoices = await animeGo.getEpisodeVoices(
+      details.externalId, signal, details.url, episode.number, episode.externalId,
+    );
     const matchingEpisodeVoices = episodeVoices.filter((voice) =>
       voice.episodeIds?.length
         ? voice.episodeIds.includes(episode.externalId)
