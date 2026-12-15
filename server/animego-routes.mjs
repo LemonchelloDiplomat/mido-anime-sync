@@ -599,7 +599,7 @@ function playerContent(payload) {
   return content;
 }
 
-export function parseAnimeGoVoices(payload) {
+export function parseAnimeGoVoices(payload, episodeIds = []) {
   const content = playerContent(payload);
   const voices = [];
   // AnimeGO has rendered player choices as buttons and generic elements across site revisions.
@@ -620,6 +620,7 @@ export function parseAnimeGoVoices(payload) {
       name,
       playerName,
       playerUrl: embed,
+      ...(episodeIds.length ? { episodeIds: [...episodeIds] } : {}),
     });
   }
   return voices;
@@ -628,6 +629,7 @@ export function parseAnimeGoVoices(payload) {
 export function parseAnimeGoPlayer(payload, titleUrl) {
   const content = playerContent(payload);
   const episodes = [];
+  const activeEpisodeIds = [];
   // Keep discovery tied to data attributes, not a presentation-only CSS class.
   const episodePattern = /<[a-z][\w:-]*\b[^>]*>/gi;
   let match;
@@ -636,6 +638,9 @@ export function parseAnimeGoPlayer(payload, titleUrl) {
     const number = Number(attr(tag, "data-episode-number"));
     const id = attr(tag, "data-episode");
     if (!Number.isFinite(number) || number <= 0 || !/^\d+$/.test(id)) continue;
+    if (attr(tag, "class").split(/\s+/u).includes("active") || attr(tag, "aria-current") === "true") {
+      activeEpisodeIds.push(id);
+    }
     episodes.push({
       externalId: id,
       number,
@@ -646,7 +651,8 @@ export function parseAnimeGoPlayer(payload, titleUrl) {
   }
   episodes.sort((a, b) => a.seasonNumber - b.seasonNumber || a.number - b.number);
   const uniqueEpisodes = [...new Map(episodes.map((episode) => [episode.externalId, episode])).values()];
-  return { episodes: uniqueEpisodes, voices: parseAnimeGoVoices(payload) };
+  // The player choices belong to the active episode, not every episode in the title.
+  return { episodes: uniqueEpisodes, voices: parseAnimeGoVoices(payload, activeEpisodeIds) };
 }
 
 export async function handleAnimeGoRequest(request, response, url, deps) {
