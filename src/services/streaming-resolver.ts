@@ -372,15 +372,20 @@ async function resolveFromProvider(
   }
 
   let voices = episode.voiceTracks ?? [];
-  if (!voices.some((voice) => Boolean(voice.playerUrl)) && source === "animego") {
-    const episodeVoices = await animeGo.getEpisodeVoices(details.externalId, signal, details.url);
-    if (episodeVoices.some((voice) => Boolean(voice.playerUrl))) voices = episodeVoices;
-  }
   if (!voices.some((voice) => Boolean(voice.playerUrl))) {
+    // The title-details request already reads AnimeGO's /player/{animeId}
+    // response. Reuse those tracks first instead of immediately requesting
+    // the exact same endpoint a second time for every selected episode.
     const titleVoices = details.voices.filter((voice) =>
       !voice.episodeIds?.length || voice.episodeIds.includes(episode.externalId),
     );
     if (titleVoices.some((voice) => Boolean(voice.playerUrl))) voices = titleVoices;
+  }
+  // Retry the player endpoint only when the title-details response had no
+  // usable voice URLs. This preserves recovery from a transient first failure.
+  if (!voices.some((voice) => Boolean(voice.playerUrl)) && source === "animego") {
+    const episodeVoices = await animeGo.getEpisodeVoices(details.externalId, signal, details.url);
+    if (episodeVoices.some((voice) => Boolean(voice.playerUrl))) voices = episodeVoices;
   }
   const stableVoices = sortStreamingVoices(voices).filter((voice) =>
     !excludePlayers.includes(source + ":" + getPlayerProviderName(voice)),
