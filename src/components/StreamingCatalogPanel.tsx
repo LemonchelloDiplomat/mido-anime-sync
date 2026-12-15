@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Grid2X2, LayoutGrid, List, LoaderCircle, Play, Plus, Search, SlidersHorizontal, Star, X } from "lucide-react";
 import type { AnimeIdentity } from "../core/types.js";
 import { browseAniListAnime, type AniListBrowseFilters } from "../services/anilist.js";
-import { getPlaybackProviderPreference, setPlaybackProviderPreference, type PlaybackProviderPreference } from "../services/catalog-preferences.js";
+import { getPlaybackFallbackEnabled, getPlaybackProviderPreference, setPlaybackProviderPreference, type PlaybackProviderPreference } from "../services/catalog-preferences.js";
 import { isDirectMediaUrl, resolveEpisodePlayer, type EpisodePlayerResult } from "../services/streaming-resolver.js";
 import type { AppLocale } from "../i18n.js";
 
@@ -56,6 +56,7 @@ export function StreamingCatalogPanel({query:initialQuery="",onImport,locale="ru
   const [playerTimedOut,setPlayerTimedOut]=useState(false);
   const [fallbackBusy,setFallbackBusy]=useState(false);
   const [preferred,setPreferred]=useState<PlaybackProviderPreference>(getPlaybackProviderPreference);
+  const [fallbackEnabled]=useState(getPlaybackFallbackEnabled);
 
   useEffect(()=>{if(!player||player.playerType!=="iframe"||playerLoaded)return;const timer=window.setTimeout(()=>{setPlayerTimedOut(true);void retryFallback();},15000);return()=>window.clearTimeout(timer);},[player,playerLoaded]);
 
@@ -145,7 +146,7 @@ export function StreamingCatalogPanel({query:initialQuery="",onImport,locale="ru
         <header><span>ПОДРОБНОСТИ ТАЙТЛА</span><button type="button" aria-label="Закрыть" onClick={()=>setSelected(null)}><X size={19}/></button></header>
         <div className="mido-detail-hero">{selected.posterUrl&&<img src={selected.posterUrl} alt="" loading="lazy"/>}<div><h2 id="mido-catalog-detail-title">{titleOf(selected)}</h2>{subtitleOf(selected)&&<p>{subtitleOf(selected)}</p>}<div className="mido-detail-facts"><span>{selected.year??"Год неизвестен"}</span><span>{formatOf(selected)}</span>{releaseStatusOf(selected)&&<span>{releaseStatusOf(selected)}</span>}{episodeCount>0&&<span>{episodeCount} эп.</span>}{rating&&<span className="mido-detail-rating"><Star size={13} fill="currentColor"/> {rating}</span>}</div><div className="mido-anime-genres">{(selected.genres??[]).map(g=><span key={g}>{g}</span>)}</div><button type="button" className="mido-add-library" disabled={adding} onClick={()=>void addSelected()}>{adding?<LoaderCircle size={15} className="mido-spin"/>:<Plus size={15}/>} {adding?"Добавляем...":"Добавить в библиотеку"}</button>{actionMessage&&<small className="mido-detail-message" role="status">{actionMessage}</small>}</div></div>
         <p className="mido-detail-description">{(selected.synopsis??"Описание пока отсутствует.").replace(/<[^>]*>/g," ")}</p>
-        <section className="mido-detail-playback"><div><h3>Смотреть в Mido</h3><p>Приоритет: {preferred==="animego"?"AnimeGO":preferred==="yummyanime"?"YummyAnime":"Anixart"}. Если серия недоступна, приложение проверит другой источник.</p></div>
+        <section className="mido-detail-playback"><div><h3>Смотреть в Mido</h3><p>Приоритет: {providerName[preferred]}. {fallbackEnabled?"Если серия или плеер недоступны, Mido попробует следующие источники.":"Автоматический резервный поиск отключён в настройках."}</p></div>
           {episodeCount>0?<div className="mido-detail-episodes"><label>Серия<select value={episodeSelection} onChange={event=>setEpisodeSelection(Number(event.target.value))}>{Array.from({length:episodeCount},(_,i)=>i+1).map(n=><option key={n} value={n}>{n}</option>)}</select></label><button type="button" onClick={()=>void playEpisode(episodeSelection)} disabled={episodeBusy!==null}>{episodeBusy===episodeSelection?<LoaderCircle size={13} className="mido-spin"/>:<Play size={12}/>} Смотреть</button></div>:<p>Количество серий пока неизвестно.</p>}
           <div className="mido-player-sources" aria-label="Выбор источника просмотра"><button type="button" onClick={()=>void playEpisode(player?.episodeNumber??episodeSelection,"animego")} disabled={episodeBusy!==null}>AnimeGO</button><button type="button" onClick={()=>void playEpisode(player?.episodeNumber??episodeSelection,"yummyanime")} disabled={episodeBusy!==null}>YummyAnime</button><button type="button" disabled title="Поддерживаемый Anixart-плеер пока не подключён">Anixart · скоро</button></div>
           {episodeError&&<p className="mido-player-error" role="alert">{episodeError}</p>}{playerMessage&&<p className="mido-player-message" role="status">{playerMessage}</p>}
