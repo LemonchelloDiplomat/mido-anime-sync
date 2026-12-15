@@ -6231,7 +6231,7 @@ body {
 .mido-load-more button:hover,.mido-add-library:hover { background:#8964d8; }
 .mido-spin { animation:mido-spin .9s linear infinite; }
 @keyframes mido-spin { to { transform:rotate(360deg); } }
-.mido-catalog-modal-backdrop { position:fixed; inset:0; z-index:80; display:grid; place-items:center; padding:22px; overflow:auto; background:#08070edb; backdrop-filter:blur(8px); }
+.mido-catalog-modal-backdrop { position:fixed; inset:0; z-index:80; display:grid; place-items:center; padding:22px; overflow:auto; background:#08070eeF; }
 .mido-catalog-detail-modal { width:min(980px,100%); max-height:calc(100vh - 44px); overflow:auto; padding:22px; color:#f0edf7; background:#191823; border:1px solid #48405c; border-radius:16px; box-shadow:0 24px 90px #000b; }
 .mido-catalog-detail-modal>header { display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; color:#a995d4; font-size:9px; letter-spacing:1.5px; }
 .mido-detail-hero { display:grid; grid-template-columns:150px minmax(0,1fr); gap:20px; }
@@ -6266,3 +6266,88 @@ body {
 .mido-source-select { display:grid; gap:3px; min-width:132px; color:#8f899f; font-size:9px; }
 .mido-source-select select { width:100%; height:34px; padding:0 9px; color:#e2d9f5; background:#211e2b; border:1px solid #393247; border-radius:8px; font:inherit; font-size:10px; }
 @media(max-width:720px) { .mido-source-select { flex:1; } }
+
+
+/* Catalog reliability and playback controls. */
+.mido-catalog-filters {
+  top: 12px;
+  max-height: calc(100vh - 24px);
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.mido-catalog-error p { margin: 7px 0 10px; line-height: 1.55; }
+.mido-catalog-error button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid #8b6acb;
+  border-radius: 7px;
+  background: #7651c7;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.mido-player-sources { display:flex; flex-wrap:wrap; gap:7px; }
+.mido-player-sources button {
+  min-height:32px;
+  padding:0 11px;
+  border:1px solid #51416e;
+  border-radius:7px;
+  background:#292238;
+  color:#d7c7f5;
+  font-size:10px;
+}
+.mido-player-sources button:disabled { opacity:.42; cursor:not-allowed; }
+.mido-player-voice { display:flex; align-items:center; gap:10px; color:#a69eb5; font-size:10px; }
+.mido-player-voice select {
+  min-width:160px;
+  min-height:30px;
+  padding:0 8px;
+  border:1px solid #393247;
+  border-radius:7px;
+  background:#211e2b;
+  color:#e2d9f5;
+  font:inherit;
+}
+.mido-player-frame video { display:block; width:100%; max-height:65vh; aspect-ratio:16/9; background:#000; border-radius:8px; }
+.mido-player-frame>div a {
+  margin-left:auto;
+  padding:7px 9px;
+  border:1px solid #584273;
+  border-radius:7px;
+  background:#2e2540;
+  color:#d9c7ff;
+  font-size:9px;
+  text-decoration:none;
+}
+.mido-playback-order { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
+.mido-playback-order li {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  min-height:40px;
+  padding:6px 9px;
+  border:1px solid var(--border-color, #393247);
+  border-radius:8px;
+  background:rgba(255,255,255,.025);
+  color:var(--text-primary, #eeeaf6);
+  font-size:12px;
+}
+.mido-playback-order li>div { display:flex; gap:5px; }
+.mido-playback-order button {
+  display:grid;
+  place-items:center;
+  width:29px;
+  height:29px;
+  border:1px solid #51416e;
+  border-radius:6px;
+  background:#292238;
+  color:#d7c7f5;
+}
+.mido-playback-order button:disabled { opacity:.35; cursor:not-allowed; }
+@media(max-width:720px) {
+  .mido-catalog-filters { max-height:none; }
+  .mido-player-voice { align-items:flex-start; flex-direction:column; }
+  .mido-player-voice select { width:100%; }
+}
