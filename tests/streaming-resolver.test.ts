@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AnimeIdentity } from "../src/core/types.js";
-import { getKnownCrossServiceIds, isDirectMediaUrl, matchStreamingSearchTitle, sortStreamingVoices, streamingResolverCapabilities } from "../src/services/streaming-resolver.js";
+import { clearStreamingResolverSessionCache, explainAnimeGoSearchMatches, getKnownCrossServiceIds, isDirectMediaUrl, matchStreamingSearchTitle, normalizeStreamingTitle, resolveStreamingIds, sortStreamingVoices, streamingResolverCapabilities } from "../src/services/streaming-resolver.js";
 
 const anime: AnimeIdentity = {
   id: "anilist:1",
@@ -59,6 +59,50 @@ describe("streaming resolver identity matching", () => {
       { provider: "animego", externalId: "wrong-year", url: "/", title: "Sousou no Frieren", alternativeTitles: [], year: 2022 },
     ]);
     expect(result).toBeNull();
+  });
+
+  it("normalizes ё/е and removes season suffixes without changing the core title", () => {
+    expect(normalizeStreamingTitle("Атака титанов: 1 сезон")).toBe(normalizeStreamingTitle("Атака титанов"));
+    expect(normalizeStreamingTitle("Ёжик в тумане")).toBe(normalizeStreamingTitle("Ежик в тумане"));
+    expect(normalizeStreamingTitle("Attack on Titan Season 1")).toBe(normalizeStreamingTitle("Attack on Titan"));
+  });
+
+  it("explains close AnimeGO candidates without silently accepting them", () => {
+    const result = explainAnimeGoSearchMatches(anime, [
+      { provider: "animego", externalId: "close", url: "/", title: "Frieren Beyond Journey", alternativeTitles: [], year: 2023 },
+    ]);
+    expect(result[0].accepted).toBe(false);
+    expect(result[0].reason).toContain("close candidate");
+    expect(result[0].score).toBeGreaterThanOrEqual(0.6);
+  });
+
+  it("uses a stored AnimeGO external ID before issuing title search requests", async () => {
+    clearStreamingResolverSessionCache();
+    const calls: string[] = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes("/api/animego/anime/direct-animego-id")) {
+        return new Response(JSON.stringify({
+          provider: "animego", externalId: "direct-animego-id", url: "https://animego.me/anime/direct-animego-id",
+          title: "Attack on Titan", alternativeTitles: [], seasons: [], voices: [],
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      throw new Error("unexpected request " + url);
+    }) as typeof fetch;
+    try {
+      const identity: AnimeIdentity = {
+        ...anime,
+        externalIds: { ...anime.externalIds, animego: "direct-animego-id" },
+      };
+      const result = await resolveStreamingIds(identity);
+      expect(result.animego).toBe("direct-animego-id");
+      expect(calls.some((url) => url.includes("/api/animego/search"))).toBe(false);
+    } finally {
+      globalThis.fetch = originalFetch;
+      clearStreamingResolverSessionCache();
+    }
   });
 
   it("recognizes MP4 and HLS URLs as direct streams but rejects unsafe schemes", () => {
