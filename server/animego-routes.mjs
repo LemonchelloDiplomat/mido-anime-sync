@@ -765,8 +765,27 @@ export async function handleAnimeGoRequest(request, response, url, deps) {
     }
     const episodeMatch = url.pathname.match(/^\/api\/animego\/episode\/(\d+)$/);
     if (episodeMatch) {
-      const player = await requestAnimeGoImpl(SITE + "/player/videos/" + encodeURIComponent(episodeMatch[1]), {
-        headers: { ...headers, Accept: "application/json", "X-Requested-With": "XMLHttpRequest", Referer: SITE + "/" },
+      // Observed browser contract: GET /player/{animeId}, not /player/videos/{episodeId}.
+      const animeId = episodeMatch[1];
+      const requestedReferer = url.searchParams.get("referer") || "";
+      let referer = SITE + "/";
+      if (requestedReferer) {
+        try {
+          const candidate = new URL(requestedReferer);
+          if (candidate.protocol === "https:" && candidate.hostname === "animego.me" &&
+              /^\/anime\/[\p{L}\p{N}-]+\/?$/u.test(candidate.pathname)) {
+            referer = candidate.toString();
+          }
+        } catch { /* Fall back to the safe site root. */ }
+      }
+      const player = await requestAnimeGoImpl(SITE + "/player/" + encodeURIComponent(animeId), {
+        headers: {
+          ...headers,
+          Accept: "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+          "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.8",
+          Referer: referer,
+        },
       });
       if (!player.ok) throw new Error("AnimeGO player: HTTP " + player.status);
       const payload = typeof player.json === "function" ? await player.json() : JSON.parse(await player.text());
