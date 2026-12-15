@@ -50,9 +50,9 @@ export function normalizeStreamingTitle(value: string): string {
   return value.normalize("NFKC")
     .toLocaleLowerCase("ru")
     .replace(/ё/g, "е")
-    .replace(/\\b(?:season|сезон|tv)\\s*[-:]?\\s*\\d+\\b/giu, " ")
-    .replace(/\\b\\d+\\s*(?:сезон|season|tv)\\b/giu, " ")
-    .replace(/[\\p{P}\\p{S}\\s]+/gu, "");
+    .replace(/\b(?:season|сезон|tv)\s*[-:]?\s*\d+\b/giu, " ")
+    .replace(/\b\d+\s*(?:сезон|season|tv)\b/giu, " ")
+    .replace(/[\p{P}\p{S}\s]+/gu, "");
 }
 
 function normalizedTitle(value: string): string {
@@ -90,8 +90,8 @@ export function explainAnimeGoSearchMatches(
       item.normalized.length >= 5 && item.normalized.includes(wanted.normalized),
     ));
     const score = exact ? 1 : phrase ? 0.96 : actual.reduce((best, item) => {
-      const wantedTokens = expected.flatMap((entry) => entry.normalized.match(/[\\p{L}\\p{N}]{2,}/gu) || []);
-      const actualTokens = item.normalized.match(/[\\p{L}\\p{N}]{2,}/gu) || [];
+      const wantedTokens = expected.flatMap((entry) => entry.normalized.match(/[\p{L}\p{N}]{2,}/gu) || []);
+      const actualTokens = item.normalized.match(/[\p{L}\p{N}]{2,}/gu) || [];
       const overlap = wantedTokens.filter((token) => actualTokens.some((other) => other === token)).length;
       return Math.max(best, wantedTokens.length ? overlap / wantedTokens.length : 0);
     }, 0);
