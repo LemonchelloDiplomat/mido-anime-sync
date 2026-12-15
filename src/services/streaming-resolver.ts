@@ -20,7 +20,7 @@ export type ResolvedStreamingIds = {
   shikimori: string | null;
 };
 
-export type ResolveEpisodePlayerOptions = { signal?: AbortSignal; excludeSources?: PlaybackSourceId[]; excludePlayers?: string[] };
+export type ResolveEpisodePlayerOptions = { signal?: AbortSignal; excludeSources?: PlaybackSourceId[]; excludePlayers?: string[]; animegoExternalId?: string };
 
 export type EpisodePlayerResult = {
   url: string;
@@ -42,6 +42,7 @@ const animeGo = new AnimeGoCatalogProvider();
 const idCache = new Map<string, Promise<ResolvedStreamingIds>>();
 const titleCache = new Map<string, Promise<StreamingTitleDetails>>();
 const providerIdCache = new Map<string, Promise<string | null>>();
+const lastAnimeGoSearchMatches = new Map<string, ReturnType<typeof explainAnimeGoSearchMatches>>();
 const RESOLUTION_TIMEOUT_MS = 18_000;
 const ANIXART_UNAVAILABLE = "Anixart playback is not available in this build: its former web/CVH adapter was removed and no supported player API is currently integrated.";
 
@@ -196,6 +197,20 @@ async function searchProviderId(
       ? await animeGo.search({ query, page: 1, signal })
       : await searchYummyAnime(query, 1, signal);
     const match = matchStreamingSearchTitle(anime, result.items);
+    if (source === "animego") {
+      const explanations = explainAnimeGoSearchMatches(anime, result.items);
+      const key = identityKey(anime);
+      const previous = lastAnimeGoSearchMatches.get(key) ?? [];
+      lastAnimeGoSearchMatches.set(key, [...previous, ...explanations]
+        .filter((item, index, all) => all.findIndex((other) => other.externalId === item.externalId) === index)
+        .sort((left, right) => right.score - left.score));
+      if (import.meta.env.DEV) {
+        console.groupCollapsed("[AnimeGO resolver] " + query);
+        console.info("All AniList title variants", animeTitles(anime));
+        console.table(explanations);
+        console.groupEnd();
+      }
+    }
     if (match) return match.externalId;
   }
   return null;
@@ -319,8 +334,11 @@ async function resolveFromProvider(
   episodeNumber: number,
   signal: AbortSignal,
   excludePlayers: string[] = [],
+  animegoExternalId?: string,
 ): Promise<EpisodePlayerResult | null> {
-  const externalId = await resolveProviderId(source, anime, signal);
+  const externalId = source === "animego" && animegoExternalId
+    ? animegoExternalId
+    : await resolveProviderId(source, anime, signal);
   if (!externalId) {
     throw new Error("тайтл не найден: поиск по названию не дал точного совпадения в каталоге.");
   }
@@ -375,6 +393,12 @@ async function resolveFromProvider(
   };
 }
 
+export function getAnimeGoSearchSuggestions(anime: AnimeIdentity) {
+  return (lastAnimeGoSearchMatches.get(identityKey(anime)) ?? [])
+    .filter((item) => !item.accepted && item.score >= 0.6 && !item.reason.startsWith("year mismatch"))
+    .slice(0, 3);
+}
+
 /**
  * Tries the preferred source first, then the canonical fallback order.
  * Anixart is explicitly skipped until a supported playback adapter exists.
@@ -387,7 +411,7 @@ export async function resolveEpisodePlayer(
   preferredSource: PlaybackSourceId,
   options: ResolveEpisodePlayerOptions = {},
 ): Promise<EpisodePlayerResult> {
-  const { signal, excludeSources = [], excludePlayers = [] } = options;
+  const { signal, excludeSources = [], excludePlayers = [], animegoExternalId } = options;
   if (!Number.isSafeInteger(episodeNumber) || episodeNumber < 1) {
     throw new Error("Укажи корректный номер серии.");
   }
@@ -405,7 +429,7 @@ export async function resolveEpisodePlayer(
       continue;
     }
     try {
-      const result = await resolveFromProvider(source, anime, episodeNumber, createRequestSignal(signal), excludePlayers);
+      const result = await resolveFromProvider(source, anime, episodeNumber, createRequestSignal(signal), excludePlayers, animegoExternalId);
       if (result) return source === preferredSource ? result : { ...result, fallbackReason: errors.join(" "), fallbackFrom: preferredSource };
       errors.push(source === "animego"
         ? "AnimeGO: тайтл, серия или дорожка плеера не найдены."
@@ -424,6 +448,7 @@ export function clearStreamingResolverSessionCache(): void {
   idCache.clear();
   titleCache.clear();
   providerIdCache.clear();
+  lastAnimeGoSearchMatches.clear();
 }
 
 export const streamingResolverCapabilities = {
