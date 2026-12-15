@@ -85,9 +85,9 @@ describe("streaming resolver identity matching", () => {
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
       calls.push(url);
-      if (url.includes("/api/animego/anime/direct-animego-id")) {
+      if (url.includes("/api/animego/anime/12345")) {
         return new Response(JSON.stringify({
-          provider: "animego", externalId: "direct-animego-id", url: "https://animego.me/anime/direct-animego-id",
+          provider: "animego", externalId: "12345", url: "https://animego.me/anime/12345",
           title: "Attack on Titan", alternativeTitles: [], seasons: [], voices: [],
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
@@ -96,10 +96,10 @@ describe("streaming resolver identity matching", () => {
     try {
       const identity: AnimeIdentity = {
         ...anime,
-        externalIds: { ...anime.externalIds, animego: "direct-animego-id" },
+        externalIds: { ...anime.externalIds, animego: "12345" },
       };
       const result = await resolveStreamingIds(identity);
-      expect(result.animego).toBe("direct-animego-id");
+      expect(result.animego).toBe("12345");
       expect(calls.some((url) => url.includes("/api/animego/search"))).toBe(false);
     } finally {
       globalThis.fetch = originalFetch;
