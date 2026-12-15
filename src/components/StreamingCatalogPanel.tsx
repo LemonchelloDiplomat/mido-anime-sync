@@ -100,7 +100,7 @@ export function StreamingCatalogPanel({onImport,locale="ru"}:Props) {
 
   useEffect(()=>{if(!player||playerLoaded)return;const timer=window.setTimeout(()=>{void retryFallback();},14000);return()=>window.clearTimeout(timer);},[player,playerLoaded]);
 
-  const filters=useMemo<AniListBrowseFilters>(()=>({query:query.trim()||undefined,perPage:PAGE_SIZE,genres,format,status,year:year?Number(year):undefined,sort}),[query,genres,format,status,year,sort]);
+  const filters=useMemo<AniListBrowseFilters>(()=>({...(query.trim()?{query:query.trim()}:{}),perPage:PAGE_SIZE,genres,...(format?{format}:{}),...(status?{status}:{}),...(year?{year:Number(year)}:{}),sort}),[query,genres,format,status,year,sort]);
 
   useEffect(()=>{
     let active=true; const controller=new AbortController(); setLoading(true); setError(""); setPage(1);
