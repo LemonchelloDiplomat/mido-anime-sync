@@ -10,7 +10,7 @@ const ANILIST_ENDPOINT = "https://graphql.anilist.co";
 const BROWSE_QUERY = `
   query BrowseAnime($search: String, $page: Int!, $perPage: Int!, $genres: [String], $format: MediaFormat, $status: MediaStatus, $year: Int, $sort: [MediaSort]!) {
     Page(page: $page, perPage: $perPage) {
-      pageInfo { hasNextPage total }
+      pageInfo { hasNextPage currentPage lastPage total }
       media(search: $search, genre_in: $genres, format: $format, status: $status, seasonYear: $year, type: ANIME, sort: $sort, isAdult: false) {
         id
         idMal
@@ -130,7 +130,7 @@ interface AniListSearchResponse {
   data?: {
     Page?: {
       media?: AniListMedia[];
-      pageInfo?: { hasNextPage?: boolean; total?: number };
+      pageInfo?: { hasNextPage?: boolean; currentPage?: number; lastPage?: number; total?: number };
     };
   };
   errors?: Array<{ message?: string }>;
@@ -837,10 +837,10 @@ export interface AniListBrowseFilters {
   page?: number;
   perPage?: number;
   genres?: string[];
-  format?: "TV" | "MOVIE" | "OVA" | "ONA" | "SPECIAL";
-  status?: "RELEASING" | "FINISHED" | "NOT_YET_RELEASED";
+  format?: "TV" | "TV_SHORT" | "MOVIE" | "SPECIAL" | "OVA" | "ONA" | "MUSIC";
+  status?: "RELEASING" | "FINISHED" | "NOT_YET_RELEASED" | "HIATUS" | "CANCELLED";
   year?: number;
-  sort?: "POPULARITY_DESC" | "SCORE_DESC" | "START_DATE_DESC" | "TRENDING_DESC";
+  sort?: "POPULARITY_DESC" | "SCORE_DESC" | "START_DATE_DESC" | "FAVOURITES_DESC" | "TRENDING_DESC" | "TITLE_ROMAJI";
 }
 
 export interface AniListBrowseResult {
@@ -857,39 +857,59 @@ export async function browseAniListAnime(
 ): Promise<AniListBrowseResult> {
   const page = Math.max(1, Math.floor(filters.page ?? 1));
   const perPage = Math.max(12, Math.min(30, Math.floor(filters.perPage ?? 24)));
-  const response = await withCatalogueRateLimit(
-    "anilist",
-    () => fetch(ANILIST_ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({
-        query: BROWSE_QUERY,
-        variables: {
-          search: filters.query?.trim().length ? filters.query.trim().slice(0, 100) : null,
-          page,
-          perPage,
-          genres: filters.genres?.length ? filters.genres : null,
-          format: filters.format ?? null,
-          status: filters.status ?? null,
-          year: filters.year ?? null,
-          sort: [filters.sort ?? "POPULARITY_DESC"],
-        },
+  let response: Response;
+  try {
+    response = await withCatalogueRateLimit(
+      "anilist",
+      () => fetch(ANILIST_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          query: BROWSE_QUERY,
+          variables: {
+            search: filters.query?.trim().length ? filters.query.trim().slice(0, 100) : null,
+            page,
+            perPage,
+            genres: filters.genres?.length ? filters.genres : null,
+            format: filters.format ?? null,
+            status: filters.status ?? null,
+            year: filters.year ?? null,
+            sort: [filters.sort ?? "POPULARITY_DESC"],
+          },
+        }),
+        ...(signal ? { signal } : {}),
       }),
-      ...(signal ? { signal } : {}),
-    }),
-    (result) => result.status,
-    (result) => result.headers.get("Retry-After"),
-    signal,
-  );
+      (result) => result.status,
+      (result) => result.headers.get("Retry-After"),
+      signal,
+    );
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") throw error;
+    const detail = error instanceof Error ? error.message : "неизвестная сетевая ошибка";
+    throw new Error(
+      `Не удалось подключиться к AniList GraphQL. Проверь интернет, доступ WebView2 к graphql.anilist.co и настройки сети/CORS. Подробности: ${detail}`,
+    );
+  }
   if (response.status === 429) throw new Error("AniList временно ограничил частоту запросов. Попробуй через минуту.");
   if (!response.ok) throw new Error(`AniList вернул ошибку HTTP ${response.status}.`);
-  const payload = (await response.json()) as AniListSearchResponse;
-  if (payload.errors?.length) throw new Error(payload.errors[0]?.message ?? "AniList не смог загрузить каталог.");
+
+  let payload: AniListSearchResponse;
+  try {
+    payload = (await response.json()) as AniListSearchResponse;
+  } catch {
+    throw new Error("AniList вернул некорректный JSON вместо ответа каталога.");
+  }
+  if (payload.errors?.length) {
+    throw new Error(payload.errors.map((item) => item.message || "GraphQL error").join("; "));
+  }
   const pageData = payload.data?.Page;
+  if (!pageData || !Array.isArray(pageData.media) || !pageData.pageInfo) {
+    throw new Error("AniList вернул неполный ответ: отсутствуют Page.media или Page.pageInfo. Проверь GraphQL-запрос.");
+  }
   return {
-    items: (pageData?.media ?? []).map(mapMedia),
-    page,
-    hasNextPage: Boolean(pageData?.pageInfo?.hasNextPage),
-    total: Number(pageData?.pageInfo?.total) || 0,
+    items: pageData.media.map(mapMedia),
+    page: Number(pageData.pageInfo.currentPage) || page,
+    hasNextPage: Boolean(pageData.pageInfo.hasNextPage),
+    total: Number(pageData.pageInfo.total) || 0,
   };
 }
