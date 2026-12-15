@@ -68,7 +68,7 @@ function animeTitles(anime: AnimeIdentity): string[] {
     anime.titles.russian,
     anime.titles.native,
     ...anime.titles.synonyms,
-  ].filter((value): value is string => Boolean(value?.trim())))].slice(0, 12);
+  ].filter((value): value is string => Boolean(value?.trim())))];
 }
 
 function hasExactMalIdentity(candidate: StreamingTitle, malId: string | null): boolean {
