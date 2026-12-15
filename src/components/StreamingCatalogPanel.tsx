@@ -103,7 +103,7 @@ export function StreamingCatalogPanel({query:initialQuery="",onImport,isInLibrar
       const result=await resolveEpisodePlayer(selected,number,source,{excludeSources,excludePlayers});
       setPlayerLoaded(result.playerType==="direct");
       setPlayer(result);
-      setPlayerMessage((source===result.source?"Источник просмотра: ":"Источник автоматически изменён на ")+providerName[result.source]+".");
+      setPlayerMessage(source===result.source?"Источник просмотра: "+providerName[result.source]+".":(result.fallbackReason?"AnimeGO не удалось запустить: "+result.fallbackReason+" ":"")+"Источник автоматически изменён на "+providerName[result.source]+".");
     }catch(reason){setEpisodeError(reason instanceof Error?reason.message:"Не удалось найти плеер.");}
     finally{setEpisodeBusy(null);}
   }
