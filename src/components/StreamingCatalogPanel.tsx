@@ -95,7 +95,7 @@ export function StreamingCatalogPanel({onImport,locale="ru"}:Props) {
   const [player,setPlayer]=useState<Player|null>(null);
   const [playerLoaded,setPlayerLoaded]=useState(false);
   const [fallbackBusy,setFallbackBusy]=useState(false);
-  const preferred=getPlaybackProviderPreference();
+  const [preferred,setPreferred]=useState<PlaybackProviderPreference>(getPlaybackProviderPreference);
 
   useEffect(()=>{if(!player||playerLoaded)return;const timer=window.setTimeout(()=>{void retryFallback();},14000);return()=>window.clearTimeout(timer);},[player,playerLoaded]);
 
@@ -148,6 +148,7 @@ export function StreamingCatalogPanel({onImport,locale="ru"}:Props) {
     <header className="mido-catalog-header"><div><span className="catalog-eyebrow">MIDO DISCOVERY</span><h1>Каталог аниме</h1><p>Открывай новые тайтлы, изучай детали и выбирай, где смотреть.</p></div><div className="mido-catalog-header-meta"><span className="mido-catalog-total">{total.toLocaleString(locale==="ru"?"ru-RU":"en-US")} тайтлов</span><span className="mido-catalog-source">Каталог AniList · Просмотр {preferred==="animego"?"AnimeGO":preferred==="yummyanime"?"YummyAnime":"Anixart с fallback"}</span></div></header>
     <div className="mido-catalog-toolbar">
       <label className="mido-catalog-search"><Search size={17}/><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Название аниме..." aria-label="Поиск по каталогу"/>{query&&<button type="button" onClick={()=>setQuery("")} aria-label="Очистить поиск"><X size={15}/></button>}</label>
+      <label className="mido-source-select"><span>Смотреть через</span><select value={preferred} onChange={e=>setPreferred(e.target.value as PlaybackProviderPreference)}><option value="animego">AnimeGO</option><option value="yummyanime">YummyAnime</option><option value="anixart">Anixart</option></select></label>
       <button type="button" className={"mido-filter-toggle"+(filtersOpen?" is-active":"")} onClick={()=>setFiltersOpen(v=>!v)}><SlidersHorizontal size={16}/> Фильтры</button>
       <div className="mido-grid-switcher" role="group" aria-label="Режим отображения">
         <button type="button" aria-label="Компактная сетка" aria-pressed={grid==="compact"} className={grid==="compact"?"is-active":""} onClick={()=>setGrid("compact")}><Grid2X2 size={17}/></button>
