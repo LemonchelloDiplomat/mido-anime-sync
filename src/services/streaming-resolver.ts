@@ -149,8 +149,8 @@ export function resolveStreamingIds(
     // Keep network pressure low on older machines: resolve one provider at a time.
     let animego: string | null = null;
     let yummyanime: string | null = null;
-    try { animego = await resolveProviderId("animego", anime, signal); } catch { /* Continue to the next source. */ }
-    try { yummyanime = await resolveProviderId("yummyanime", anime, signal); } catch { /* Preserve any successful AnimeGO resolution. */ }
+    try { animego = await resolveProviderId("animego", anime, signal); } catch (error) { if (signal?.aborted) throw error; /* Continue to the next source. */ }
+    try { yummyanime = await resolveProviderId("yummyanime", anime, signal); } catch (error) { if (signal?.aborted) throw error; /* Preserve any successful AnimeGO resolution. */ }
     return {
       animego,
       yummyanime,
