@@ -6351,3 +6351,17 @@ body {
   .mido-player-voice { align-items:flex-start; flex-direction:column; }
   .mido-player-voice select { width:100%; }
 }
+
+.mido-detail-episodes { align-items:center; }
+.mido-detail-episodes label { display:flex; align-items:center; gap:8px; color:#a69eb5; font-size:10px; }
+.mido-detail-episodes select {
+  min-width:88px;
+  min-height:34px;
+  padding:0 9px;
+  border:1px solid #48365f;
+  border-radius:7px;
+  background:#211e2b;
+  color:#e6ddf7;
+  font:inherit;
+}
+.mido-player-loading { margin:0; padding:8px 0; color:#b9a3f0; font-size:10px; }
