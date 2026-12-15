@@ -78,6 +78,7 @@ export function SettingsPanel({ locale, onLocaleChange }: Props) {
     { id: "appearance" as const, Icon: Palette },
     { id: "behavior" as const, Icon: SlidersHorizontal },
     { id: "data" as const, Icon: ShieldCheck },
+    { id: "playback" as const, Icon: PlayCircle },
     { id: "language" as const, Icon: Languages },
   ];
 
