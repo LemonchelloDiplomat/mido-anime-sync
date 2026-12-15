@@ -89,11 +89,21 @@ export function explainAnimeGoSearchMatches(
     const phrase = actual.some((item) => expected.some((wanted) =>
       item.normalized.length >= 5 && item.normalized.includes(wanted.normalized),
     ));
+    const tokens = (value: string) => value.normalize("NFKC").toLocaleLowerCase("ru")
+      .replace(/ё/g, "е")
+      .replace(/\b(?:season|сезон|tv)\s*[-:]?\s*\d+\b/giu, " ")
+      .replace(/\b\d+\s*(?:сезон|season|tv)\b/giu, " ")
+      .match(/[\p{L}\p{N}]{2,}/gu) || [];
     const score = exact ? 1 : phrase ? 0.96 : actual.reduce((best, item) => {
-      const wantedTokens = expected.flatMap((entry) => entry.normalized.match(/[\p{L}\p{N}]{2,}/gu) || []);
-      const actualTokens = item.normalized.match(/[\p{L}\p{N}]{2,}/gu) || [];
-      const overlap = wantedTokens.filter((token) => actualTokens.some((other) => other === token)).length;
-      return Math.max(best, wantedTokens.length ? overlap / wantedTokens.length : 0);
+      const candidateTokens = tokens(item.title);
+      const candidateScore = expected.reduce((variantBest, wanted) => {
+        const wantedTokens = tokens(wanted.title);
+        const overlap = wantedTokens.filter((token) => candidateTokens.some((other) =>
+          other === token || (token.length >= 5 && other.length >= 5 && (token.startsWith(other) || other.startsWith(token))),
+        )).length;
+        return Math.max(variantBest, wantedTokens.length ? overlap / wantedTokens.length : 0);
+      }, 0);
+      return Math.max(best, candidateScore);
     }, 0);
     const yearConflict = Boolean(anime.year && candidate.year && anime.year !== candidate.year);
     const accepted = !yearConflict && (exact || phrase);
