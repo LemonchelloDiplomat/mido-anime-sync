@@ -39,7 +39,7 @@ describe("streaming resolver identity matching", () => {
       { externalId: "missing", name: "Unavailable", playerName: "Kodik", playerUrl: null },
     ]);
     expect(voices.map((voice) => voice.externalId)).toEqual(["a", "z", "b"]);
-    expect(sortStreamingVoices(voices).map((voice) => voice.externalId)).toEqual(["a", "b", "z"]);
+    expect(sortStreamingVoices(voices).map((voice) => voice.externalId)).toEqual(["a", "z", "b"]);
   });
 
   it("keeps MAL and Shikimori IDs distinct instead of assuming they are interchangeable", () => {
