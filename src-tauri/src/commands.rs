@@ -59,35 +59,35 @@ struct SecretManifest {
     chunks: usize,
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "linux"))]
 fn keyring_entry(account: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new(KEYRING_SERVICE, account)
-        .map_err(|_| "Windows Credential Manager is unavailable.".to_string())
+        .map_err(|_| "System secure storage is unavailable.".to_string())
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "linux"))]
 fn read_keyring_value(account: &str) -> Result<Option<String>, String> {
     let entry = keyring_entry(account)?;
     match entry.get_password() {
         Ok(value) => Ok(Some(value)),
         Err(keyring::Error::NoEntry) => Ok(None),
-        Err(_) => Err("Windows Credential Manager read failed.".to_string()),
+        Err(_) => Err("System secure storage read failed.".to_string()),
     }
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "linux"))]
 fn write_keyring_value(account: &str, value: &str) -> Result<(), String> {
     keyring_entry(account)?
         .set_password(value)
-        .map_err(|_| "Windows Credential Manager write failed.".to_string())
+        .map_err(|_| "System secure storage write failed.".to_string())
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "linux"))]
 fn remove_keyring_value(account: &str) -> Result<(), String> {
     let entry = keyring_entry(account)?;
     match entry.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(_) => Err("Windows Credential Manager delete failed.".to_string()),
+        Err(_) => Err("System secure storage delete failed.".to_string()),
     }
 }
 
@@ -104,7 +104,7 @@ fn validate_secret_key(key: &str) -> Result<(), String> {
 #[tauri::command]
 pub fn streaming_secret_get(key: String) -> Result<Option<String>, String> {
     validate_secret_key(&key)?;
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
     {
         let manifest_key = format!("{key}:manifest");
         let Some(raw_manifest) = read_keyring_value(&manifest_key)? else {
@@ -128,9 +128,9 @@ pub fn streaming_secret_get(key: String) -> Result<Option<String>, String> {
             .map_err(|_| "Stored session data is not valid UTF-8.".to_string())?;
         return Ok(Some(value));
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
-        Err("Windows secure storage is unavailable on this platform.".to_string())
+        Err("Secure storage is not supported on this platform.".to_string())
     }
 }
 
@@ -140,7 +140,7 @@ pub fn streaming_secret_set(key: String, value: String) -> Result<(), String> {
     if value.is_empty() || value.len() > MAX_SECRET_BYTES {
         return Err("Streaming session payload is empty or too large.".to_string());
     }
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
     {
         let manifest_key = format!("{key}:manifest");
         let old_manifest = read_keyring_value(&manifest_key)?
@@ -182,16 +182,16 @@ pub fn streaming_secret_set(key: String, value: String) -> Result<(), String> {
         }
         return Ok(());
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
-        Err("Windows secure storage is unavailable on this platform.".to_string())
+        Err("Secure storage is not supported on this platform.".to_string())
     }
 }
 
 #[tauri::command]
 pub fn streaming_secret_remove(key: String) -> Result<(), String> {
     validate_secret_key(&key)?;
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
     {
         let manifest_key = format!("{key}:manifest");
         if let Some(raw_manifest) = read_keyring_value(&manifest_key)? {
@@ -204,9 +204,9 @@ pub fn streaming_secret_remove(key: String) -> Result<(), String> {
         remove_keyring_value(&manifest_key)?;
         return Ok(());
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
-        Err("Windows secure storage is unavailable on this platform.".to_string())
+        Err("Secure storage is not supported on this platform.".to_string())
     }
 }
 
